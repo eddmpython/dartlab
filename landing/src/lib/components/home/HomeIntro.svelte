@@ -5,7 +5,7 @@
 	import { Check, Copy, ArrowRight } from 'lucide-svelte';
 	import CompanySearch from './CompanySearch.svelte';
 
-	let { storyIndex = {} }: { storyIndex?: Record<string, string> } = $props();
+	let { companyCodes = [] }: { companyCodes?: string[] } = $props();
 
 	const installCommand = 'pip install dartlab';
 	let copied = $state(false);
@@ -38,7 +38,7 @@
 			한국 DART와 미국 SEC EDGAR 공시로 회사마다 재무, 사업보고서, 공시를 한곳에 모아 읽습니다.
 		</p>
 
-		<CompanySearch {storyIndex} />
+		<CompanySearch {companyCodes} />
 
 		<div class="intro-actions">
 			<button type="button" class="install-chip" onclick={copyInstall} aria-label="설치 명령 복사">

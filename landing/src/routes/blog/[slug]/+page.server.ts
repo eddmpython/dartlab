@@ -4,7 +4,9 @@
 //
 // 서버 load 라 prerender 시 1회 산출→정적, 클라이언트 네비게이션은 baked __data.json 재사용(HF 재페치 0).
 import { isKrStockCode } from '@dartlab/ui-contracts';
-import { loadCompanyFinance, type CompanyAnnualFinance, type CompanyQuarterlyFinance } from '@dartlab/ui-runtime/data/finance/annual';
+import type { CompanyAnnualFinance, CompanyQuarterlyFinance } from '@dartlab/ui-runtime/data/finance/annual';
+// 기업 페이지(/company/<코드>)와 같은 메모를 써서 한 회사 재무를 빌드에서 한 번만 받는다.
+import { companyFinance } from '$lib/server/companyData';
 
 // slug → stockCode (frontmatter). raw 글롭은 posts.ts·+page.ts 도 쓰는 동일 소스(추가 비용 0).
 const raw = import.meta.glob('@blog/**/index.md', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
@@ -27,6 +29,6 @@ for (const [path, md] of Object.entries(raw)) {
 export async function load({ params }: { params: { slug: string } }): Promise<{ companyFinance: CompanyAnnualFinance | null; companyQuarter: CompanyQuarterlyFinance | null }> {
 	const code = codeBySlug.get(params.slug);
 	if (!isKrStockCode(code)) return { companyFinance: null, companyQuarter: null };
-	const fin = await loadCompanyFinance(code);
+	const fin = await companyFinance(code);
 	return { companyFinance: fin.annual, companyQuarter: fin.quarterly };
 }

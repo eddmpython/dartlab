@@ -41,7 +41,8 @@
 		{ label: 'Terminal', href: `${base}/terminal` }
 	];
 
-	const DASHBOARD_PATHS = ['/dashboard', '/company'];
+	// '/company' 는 기업 페이지(콘텐츠)라 개발중 표시를 붙이지 않는다.
+	const DASHBOARD_PATHS = ['/dashboard'];
 
 	let isDashboard = $derived.by(() => {
 		const path = page.url.pathname;

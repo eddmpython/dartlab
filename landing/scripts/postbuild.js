@@ -250,12 +250,20 @@ for (const p of blogPosts) {
 	if (p.lastmod) sitemap += `    <lastmod>${p.lastmod}</lastmod>\n`;
 	sitemap += `  </url>\n`;
 }
+// 기업 페이지 · 미리 만든 build/company/<코드>.html 을 그대로 싣는다(글이나 카드뉴스가 있는 회사만 만들어진다).
+const companyDir = resolve(buildDir, 'company');
+const companyPages = existsSync(companyDir)
+	? readdirSync(companyDir).filter((name) => name.endsWith('.html')).map((name) => name.slice(0, -'.html'.length))
+	: [];
+for (const code of companyPages) {
+	sitemap += `  <url>\n    <loc>${siteUrl}/company/${code}</loc>\n    <changefreq>daily</changefreq>\n    <priority>0.8</priority>\n  </url>\n`;
+}
 
 sitemap += `</urlset>\n`;
 
 writeFileSync(resolve(buildDir, 'sitemap.xml'), sitemap, 'utf-8');
 writeFileSync(resolve(__dirname, '..', 'static', 'sitemap.xml'), sitemap, 'utf-8');
-console.log(`  -> sitemap.xml generated (${blogPosts.length} blog posts + ${skillEntries.length} skills)`);
+console.log(`  -> sitemap.xml generated (${blogPosts.length} blog posts + ${companyPages.length} company pages + ${skillEntries.length} skills)`);
 
 // RSS feed (Atom)
 const feedUpdated = blogPosts.length > 0 ? blogPosts[0].date || new Date().toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10);

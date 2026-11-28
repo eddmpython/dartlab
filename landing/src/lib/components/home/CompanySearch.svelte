@@ -1,13 +1,14 @@
 <script lang="ts">
 	// 첫 화면 회사 검색. 회사 목록(map/search-index*.json)은 입력창에 처음 들어올 때 받는다.
-	// 고르면 터미널로 가고, 그 회사를 다룬 기업이야기 글이 있으면 그 글 링크를 같이 보인다.
+	// 기업 페이지(/company/<코드>)가 있는 회사는 기업 페이지로, 나머지는 터미널로 간다.
 	import { base } from '$app/paths';
 	import { goto } from '$app/navigation';
 	import { loadJson, setStaticBase } from '@dartlab/ui-runtime/data/dartlabData';
 	import type { IndexRow } from '@dartlab/ui-contracts';
-	import { Search, BookOpen } from 'lucide-svelte';
+	import { Search, Building2 } from 'lucide-svelte';
 
-	let { storyIndex = {} }: { storyIndex?: Record<string, string> } = $props();
+	let { companyCodes = [] }: { companyCodes?: string[] } = $props();
+	const companyPages = $derived(new Set(companyCodes));
 
 	type Row = IndexRow & { market: '한국' | '미국' };
 	let rows = $state<Row[]>([]);
@@ -54,14 +55,16 @@
 		if (active >= hits.length) active = 0;
 	});
 
-	function terminalHref(code: string) {
-		return `${base}/terminal?sym=${encodeURIComponent(code)}`;
+	function rowHref(code: string) {
+		return companyPages.has(code)
+			? `${base}/company/${encodeURIComponent(code)}`
+			: `${base}/terminal?sym=${encodeURIComponent(code)}`;
 	}
 
 	function choose(row: Row | undefined) {
 		if (!row) return;
 		open = false;
-		goto(terminalHref(row.stockCode));
+		goto(rowHref(row.stockCode));
 	}
 
 	function onKeydown(event: KeyboardEvent) {
@@ -111,7 +114,7 @@
 					<li role="option" aria-selected={i === active} class:active={i === active}>
 						<a
 							class="result-main"
-							href={terminalHref(row.stockCode)}
+							href={rowHref(row.stockCode)}
 							onmouseenter={() => (active = i)}
 							onclick={(event) => {
 								event.preventDefault();
@@ -122,9 +125,9 @@
 							<span class="result-code">{row.stockCode}</span>
 							<span class="result-market">{row.market}</span>
 						</a>
-						{#if storyIndex[row.stockCode]}
-							<a class="result-story" href="{base}/blog/{storyIndex[row.stockCode]}" title="이 회사 기업이야기 읽기">
-								<BookOpen size={13} /> 기업이야기
+						{#if companyPages.has(row.stockCode)}
+							<a class="result-story" href={rowHref(row.stockCode)} title="이 회사 기업 페이지 열기">
+								<Building2 size={13} /> 기업 페이지
 							</a>
 						{/if}
 					</li>

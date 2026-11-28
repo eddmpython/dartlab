@@ -46,7 +46,7 @@
 
 <Header />
 <main class="overflow-x-hidden">
-	<HomeIntro storyIndex={data.storyIndex} />
+	<HomeIntro companyCodes={data.companyCodes} />
 	<StoryStrip items={data.strip} />
 	<PostFeed initial={data.feed} pages={data.feedPages} />
 	<Footer />

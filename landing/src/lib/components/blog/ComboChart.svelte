@@ -77,6 +77,8 @@
 
 	function fmt(v: number): string {
 		if (Math.abs(v) >= 1e4) return (v / 1e4).toFixed(1) + '조';
+		// 축 눈금은 구간을 4로 나눈 값이라 '12,345.679'처럼 소수가 붙는다. 100억 이상만 소수를 떼고, 작은 값은 그대로 둔다.
+		if (Math.abs(v) >= 100) return v.toLocaleString('ko-KR', { maximumFractionDigits: 0 });
 		if (Math.abs(v) >= 1) return v.toLocaleString('ko-KR');
 		return v.toFixed(1);
 	}

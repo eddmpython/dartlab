@@ -517,15 +517,14 @@ export function getStoryStrip(limit = 20): FeedItem[] {
 		.map(toFeedItem);
 }
 
-/** 종목코드 → 그 회사를 다룬 가장 최근 기업이야기 글 slug. 회사 검색 결과에 글 링크를 붙일 때 쓴다. */
-export function getStoryIndex(): Record<string, string> {
-	const index: Record<string, string> = {};
-	for (const post of posts) {
-		if (post.category === 'company-reports' && post.stockCode && !(post.stockCode in index)) {
-			index[post.stockCode] = post.slug;
-		}
-	}
-	return index;
+/** 그 회사를 다룬 글 전부, 최신순. 기업 페이지(/company/<코드>)가 쓴다. */
+export function getCompanyPosts(code: string): FeedItem[] {
+	return posts.filter((post) => post.stockCode === code).map(toFeedItem);
+}
+
+/** 글이 있는 회사 코드 전부. 기업 페이지를 미리 만들 회사 목록의 한 쪽이다. */
+export function getCompanyCodes(): string[] {
+	return [...new Set(posts.map((post) => post.stockCode).filter((code): code is string => !!code))];
 }
 
 export function findSeriesPrevNext(slug: string): { prev?: PostMeta; next?: PostMeta } {

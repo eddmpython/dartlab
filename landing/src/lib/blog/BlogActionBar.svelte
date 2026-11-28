@@ -1,5 +1,5 @@
 <script lang="ts">
-	// 블로그 상단 액션바 · 이 글에서 바로 갈 수 있는 표면(팟캐스트·카드뉴스·터미널)과 공유 버튼.
+	// 블로그 상단 액션바 · 이 글에서 바로 갈 수 있는 표면(기업 페이지·팟캐스트·카드뉴스·터미널)과 공유 버튼.
 	// 모두 기존 조인키·헬퍼 재사용(신규 데이터 0): 카드=manifests/carousels.json(code 조인), 팟캐스트=R2 index.json
 	// (stockCode/topicSlug 조인), 터미널=?sym= 딥링크, 공유=navigator.share→클립보드 폴백.
 	// 발행된 슬롯만 렌더(없으면 숨김) · 카드/팟캐스트는 라이브 fetch 라 mount 후 채워진다(점진 노출).
@@ -8,7 +8,7 @@
 	import { isKrStockCode } from '@dartlab/ui-contracts';
 	import { loadCarousels } from '$lib/cards/contract';
 	import { loadPodcastEpisodes, podcastFor } from '$lib/subjects/subjects';
-	import { Headphones, Images, Share2, Terminal, Check } from 'lucide-svelte';
+	import { Building2, Headphones, Images, Share2, Terminal, Check } from 'lucide-svelte';
 
 	interface Props {
 		/** 회사글 조인키(6자리) · 있으면 터미널·카드·팟캐스트 조인. */
@@ -26,6 +26,9 @@
 	const topic = $derived(topicSlug.trim());
 	// 터미널은 회사(KRX 단축코드)만 · 딥링크는 즉시(동기) 노출.
 	const terminalHref = $derived(isKrStockCode(code) ? `${base}/terminal?sym=${code}` : '');
+
+	// 회사 글이면 그 회사의 글·카드뉴스·숫자를 모은 기업 페이지가 늘 있다(글이 있는 회사는 모두 미리 만든다).
+	const companyHref = $derived(code ? `${base}/company/${encodeURIComponent(code)}` : '');
 
 	// 카드/팟캐스트는 라이브 인덱스 조인 → mount 후 채움.
 	let cardSlug = $state('');
@@ -73,6 +76,12 @@
 </script>
 
 <nav class="action-bar" aria-label="이 글의 관련 표면과 공유">
+	{#if companyHref}
+		<a href={companyHref} class="ab-btn">
+			<Building2 size={15} />
+			<span>기업 페이지</span>
+		</a>
+	{/if}
 	{#if hasPodcast}
 		<button type="button" class="ab-btn" onclick={toPodcast}>
 			<Headphones size={15} />

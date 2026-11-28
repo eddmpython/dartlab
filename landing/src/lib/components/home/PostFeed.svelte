@@ -10,8 +10,8 @@
 	// 첫 화면 글 목록. 처음 12편은 HTML 에 있고, 끝에 가까워지면 다음 12편(blog/list/<n>.json)을 받아 붙인다.
 	import { base } from '$app/paths';
 	import { onMount } from 'svelte';
-	import { Calendar, ArrowRight } from 'lucide-svelte';
-	import CardThumb from '$lib/blog/CardThumb.svelte';
+	import { ArrowRight } from 'lucide-svelte';
+	import PostCard from './PostCard.svelte';
 
 	let { initial, pages }: { initial: FeedItem[]; pages: number } = $props();
 
@@ -23,14 +23,6 @@
 
 	const items = $derived([...initial, ...extra]);
 	const hasMore = $derived(loadedPages < pages);
-
-	function assetUrl(path: string) {
-		return /^https?:\/\//i.test(path) ? path : `${base}${path}`;
-	}
-
-	function formatDate(iso: string): string {
-		return new Date(iso).toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' });
-	}
 
 	async function loadMore() {
 		if (loading || !hasMore) return;
@@ -80,25 +72,7 @@
 
 	<div class="feed-grid">
 		{#each items as post (post.slug)}
-			<a href="{base}/blog/{post.slug}" class="feed-card">
-				<div class="feed-thumb">
-					<CardThumb
-						image={assetUrl(post.cardPreview)}
-						imageWebp={post.cardPreviewWebp ? assetUrl(post.cardPreviewWebp) : undefined}
-						keyword={post.cardKeyword}
-						kicker={post.corpName ?? post.categoryLabel}
-						alt={post.title}
-					/>
-				</div>
-				<div class="feed-body">
-					<div class="feed-meta">
-						<span class="feed-badge">{post.categoryLabel}</span>
-						<span class="feed-date"><Calendar size={12} /> {formatDate(post.date)} · {post.readingMinutes}분</span>
-					</div>
-					<h3 class="feed-title">{post.title}</h3>
-					{#if post.description}<p class="feed-desc">{post.description}</p>{/if}
-				</div>
-			</a>
+			<PostCard {post} />
 		{/each}
 	</div>
 
@@ -149,71 +123,6 @@
 		display: grid;
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 		gap: 1.5rem 1.25rem;
-	}
-	.feed-card {
-		display: flex;
-		flex-direction: column;
-		gap: 0.7rem;
-		color: inherit;
-		text-decoration: none;
-	}
-	.feed-thumb {
-		aspect-ratio: 1200 / 630;
-		transition: transform 0.2s ease;
-	}
-	.feed-card:hover .feed-thumb {
-		transform: translateY(-3px);
-	}
-	.feed-body {
-		display: flex;
-		flex-direction: column;
-		gap: 0.35rem;
-	}
-	.feed-meta {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.5rem;
-		font-size: 0.75rem;
-		color: var(--dl-ink-dim);
-	}
-	.feed-badge {
-		padding: 0.12rem 0.5rem;
-		border-radius: 999px;
-		font-weight: 700;
-		color: var(--dl-red);
-		background: color-mix(in srgb, var(--dl-red) 12%, transparent);
-	}
-	.feed-date {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.3rem;
-	}
-	.feed-title {
-		margin: 0;
-		font-size: 1rem;
-		font-weight: 700;
-		line-height: 1.4;
-		color: var(--dl-ink);
-		display: -webkit-box;
-		-webkit-box-orient: vertical;
-		-webkit-line-clamp: 2;
-		line-clamp: 2;
-		overflow: hidden;
-	}
-	.feed-card:hover .feed-title {
-		color: var(--dl-red);
-	}
-	.feed-desc {
-		margin: 0;
-		font-size: 0.85rem;
-		line-height: 1.55;
-		color: var(--dl-ink-mute);
-		display: -webkit-box;
-		-webkit-box-orient: vertical;
-		-webkit-line-clamp: 2;
-		line-clamp: 2;
-		overflow: hidden;
 	}
 	.feed-foot {
 		display: flex;
