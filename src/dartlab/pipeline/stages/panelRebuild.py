@@ -54,6 +54,8 @@ _MIN_LOST_WORDS = 30
 _MAX_LENGTH_RATIO = 1.5
 _CHECK_WORKERS = 2
 _COMMIT_ATTEMPTS = 20
+# HF 가 "Another commit operation is in progress" 로 돌려주는 상태 코드.
+_COMMIT_BUSY = 409
 _MDNA = "경영진단"
 # 수리가 글자로 바꾼 장 구조 태그(있으면 보류)와 표 태그(세기만), 장(I~XII, 【】) 이름.
 _STRUCT_TEXT = re.compile(r"&lt;/?(?:SECTION-\d|BODY|LIBRARY|DOCUMENT)(?=[\s/>])")
@@ -482,9 +484,10 @@ def _commitChunk(api: Any, repo: str, records: list[dict[str, Any]], uploadDir: 
             )
         except HfHubHTTPError as exc:
             moved = _headSha(api, repo)
-            if moved == head:
-                raise
             status = getattr(getattr(exc, "response", None), "status_code", None)
+            # 409 는 다른 커밋이 아직 진행 중이라 HEAD 가 그대로여도 잠시 뒤 다시 걸면 된다(샤드 여러 대가 같이 커밋할 때).
+            if moved == head and status != _COMMIT_BUSY:
+                raise
             print(f"[panelRebuild] 커밋 겹침 {attempt + 1}회({status}, {head[:8]} -> {moved[:8]})", flush=True)
             time.sleep(random.uniform(3, 15))
             continue

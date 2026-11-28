@@ -128,10 +128,14 @@ def test_check_holds_on_seed_or_build_failure(tmp_path: Path) -> None:
 class _FakeApi:
     """HEAD 와 회사 파일 sha 만 가진 HF api. 첫 커밋은 다른 커밋과 겹치게 할 수 있다."""
 
-    def __init__(self, files: dict[str, str], *, conflictOnce: dict[str, str] | None = None) -> None:
+    def __init__(
+        self, files: dict[str, str], *, conflictOnce: dict[str, str] | None = None, busy: int = 0, busyStatus: int = 409
+    ) -> None:
         self.head = "h1"
         self.files = dict(files)
         self.conflictOnce = conflictOnce
+        self.busy = busy
+        self.busyStatus = busyStatus
         self.commits: list[tuple[str, list[str]]] = []
         self.preuploaded = 0
 
@@ -154,6 +158,14 @@ class _FakeApi:
 
         codes = [Path(op.path_in_repo).stem for op in operations]
         self.commits.append((parent_commit, codes))
+        if self.busy:
+            # 다른 커밋이 아직 진행 중이라 HEAD 는 그대로다.
+            import requests
+
+            self.busy -= 1
+            response = requests.Response()
+            response.status_code = self.busyStatus
+            raise HfHubHTTPError(f"{self.busyStatus} Client Error", response=response)
         if self.conflictOnce is not None:
             # 그사이 다른 작업이 커밋해 HEAD 가 움직이고 그 작업이 바꾼 회사 파일도 있다.
             self.files.update(self.conflictOnce)
@@ -190,6 +202,28 @@ def test_commit_retries_on_conflict_and_skips_raced_company(tmp_path: Path, monk
     assert byCode["AAA"]["uploaded"] and byCode["AAA"]["commit"] == "h3"
     assert byCode["BBB"]["status"] == "hold:raced" and not byCode["BBB"]["uploaded"]
     assert api.files["BBB"] == "other-writer", "다른 작업이 올린 파일을 덮지 않는다"
+
+
+def test_commit_waits_while_another_commit_is_in_progress(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """HF 가 409(다른 커밋 진행 중)를 주면 HEAD 가 그대로여도 멈추지 않고 다시 커밋한다."""
+    monkeypatch.setattr(mod.time, "sleep", lambda _s: None)
+    records = _records(tmp_path, ["AAA"])
+    api = _FakeApi({"AAA": "old-AAA"}, busy=2)
+    mod._commitChunk(api, "repo", records, tmp_path / "upload", "0/16")
+    assert api.commits == [("h1", ["AAA"])] * 3
+    assert records[0]["uploaded"] and records[0]["commit"] == "h3"
+
+
+def test_commit_raises_other_error_when_head_did_not_move(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """HEAD 가 그대로인 409 밖의 오류(권한 같은)는 다시 걸지 않고 그대로 올린다."""
+    from huggingface_hub.utils import HfHubHTTPError
+
+    monkeypatch.setattr(mod.time, "sleep", lambda _s: None)
+    records = _records(tmp_path, ["AAA"])
+    api = _FakeApi({"AAA": "old-AAA"}, busy=1, busyStatus=403)
+    with pytest.raises(HfHubHTTPError):
+        mod._commitChunk(api, "repo", records, tmp_path / "upload", "0/16")
+    assert len(api.commits) == 1 and not records[0]["uploaded"]
 
 
 def test_commit_marks_already_landed_file_without_new_commit(tmp_path: Path) -> None:
