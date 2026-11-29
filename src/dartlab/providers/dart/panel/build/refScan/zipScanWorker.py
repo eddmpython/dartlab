@@ -73,6 +73,10 @@ def _decodeXmlBytes(raw: bytes) -> str:
     실측 (005930 2015Q4 / 2016Q1~Q3): declaration utf-8 + 실제 cp949 → 한국어
     깨짐 회귀.
 
+    둘 다 엄격하게 못 읽으면 깨진 글자(U+FFFD)가 적은 쪽을 고른다. 실측 039130 2021
+    사업·반기보고서: cp949 문서 주소 칸의 0x80 한 바이트 때문에 utf-8 replace 로 넘어가 글
+    전체가 깨졌다(깨진 글자 cp949 2 개, utf-8 18 만 개).
+
     decode 한 문자열은 ``repairDartXml`` 로 글자 꺾쇠(``<신 설>``), 겹친 따옴표
     (``ENG=""Other ..."``), 알몸 ``&`` 를 고친다. 고치지 않으면 lxml recover 가
     태그 짝을 잃어 II~XII 장이 앞 장 표 한 칸 안으로 들어간다 (실측 005380
@@ -84,7 +88,10 @@ def _decodeXmlBytes(raw: bytes) -> str:
         try:
             text = raw.decode("cp949")
         except UnicodeDecodeError:
-            text = raw.decode("utf-8", errors="replace")
+            utf8 = raw.decode("utf-8", errors="replace")
+            cp949 = raw.decode("cp949", errors="replace")
+            broken = "\N{REPLACEMENT CHARACTER}"
+            text = cp949 if cp949.count(broken) < utf8.count(broken) else utf8
     return repairDartXml(text)
 
 

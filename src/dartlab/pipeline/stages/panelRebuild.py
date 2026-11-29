@@ -144,6 +144,24 @@ def _chapterSets(df: Any) -> dict[str, set[str]]:
     return out
 
 
+def _namedCount(chapters: set[str]) -> int:
+    """장(I~XII, 【】) 이름의 수."""
+    return sum(1 for c in chapters if _CHAPTER_NAME.match(c))
+
+
+def _lostNamedChapter(old: set[str], new: set[str]) -> bool:
+    """옛 보고서의 장(I~XII, 【】) 이름이 새 보고서에서 빠졌는지 본다.
+
+    빠진 이름이 모두 깨진 글자(U+FFFD)가 든 이름이고 새 보고서의 장 이름 수가 옛 보고서 이상이면,
+    옛 빌드가 글을 잘못 읽은 흔적이라 빠진 것으로 보지 않는다(실측 039130 2021 사업·반기보고서:
+    옛 장 이름 3 개가 깨져 있고 새로 바르게 읽은 장은 13~14 개).
+    """
+    lost = [c for c in old - new if _CHAPTER_NAME.match(c)]
+    if not lost:
+        return False
+    return not (all("\N{REPLACEMENT CHARACTER}" in c for c in lost) and _namedCount(new) >= _namedCount(old))
+
+
 def _fileSha(path: Path) -> str:
     """파일의 sha256 (HF LFS sha 와 같은 값)."""
     digest = hashlib.sha256()
@@ -309,7 +327,7 @@ def _compareOld(
     rec["lostChapterReports"] = sum(1 for r, s in oldSets.items() if r in newSets and not s <= newSets[r])
     rec["gainedChapterReports"] = sum(1 for r, s in newSets.items() if r in oldSets and not s <= oldSets[r])
     rec["lostNamedChapterReports"] = sum(
-        1 for r, s in oldSets.items() if r in newSets and any(_CHAPTER_NAME.match(c) for c in s - newSets[r])
+        1 for r, s in oldSets.items() if r in newSets and _lostNamedChapter(s, newSets[r])
     )
     if not oldOnly:
         return oldOnly, 0

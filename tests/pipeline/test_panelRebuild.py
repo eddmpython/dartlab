@@ -125,6 +125,31 @@ def test_check_holds_on_seed_or_build_failure(tmp_path: Path) -> None:
     assert mod._checkCompany(task)["status"] == "hold:build"
 
 
+def test_compareOld_skips_broken_old_chapter_names_but_counts_real_ones(tmp_path: Path) -> None:
+    """옛 panel 의 깨진 글자 장 이름이 새 파일에 없는 것은 새 장 이름 수가 옛 이상일 때만 빠진 장이 아니다.
+
+    RCEPT: 깨진 옛 이름 하나, 새로 바르게 읽은 장 하나(세지 않음). other: 바른 장 이름이 빠짐(셈).
+    third: 깨진 옛 이름 둘인데 새 장 이름은 하나라 장 표시가 사라졌을 수 있음(셈).
+    """
+    other, third = "20250515000002", "20250814000003"
+    bad = "\N{REPLACEMENT CHARACTER}"
+    broken = f"I. {bad * 4} {bad * 2}"
+    oldPath = tmp_path / "old.parquet"
+    pl.DataFrame(
+        {
+            "period": ["2024Q4"] * 5,
+            "rceptNo": [RCEPT, other, other, third, third],
+            "chapter": [broken, "I. 회사의 개요", "II. 사업의 내용", broken, f"II. {bad * 4}"],
+            "contentRaw": ["x"] * 5,
+        }
+    ).write_parquet(oldPath)
+    newSets = {RCEPT: {"I. 회사의 개요"}, other: {"I. 회사의 개요"}, third: {"I. 회사의 개요"}}
+    rec = mod._baseRec("AAA")
+    mod._compareOld(rec, oldPath, newSets, {RCEPT, other, third})
+    assert rec["lostChapterReports"] == 3
+    assert rec["lostNamedChapterReports"] == 2
+
+
 class _FakeApi:
     """HEAD 와 회사 파일 sha 만 가진 HF api. 첫 커밋은 다른 커밋과 겹치게 할 수 있다."""
 

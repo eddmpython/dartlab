@@ -257,6 +257,53 @@ def test_repair_is_idempotent() -> None:
     assert repairDartXml(once) == once
 
 
+# 사업의 내용 장에 책 이름을 꺾쇠로 쓴 꼴 (실측 095720·016880 2018~2020 보고서: 깨진 첫 글자 ``?``
+# 때문에 ``<?틴`` 이 처리 명령으로 읽혀 문서 끝까지 버려지고 III~XI 장이 모두 빠짐).
+_TEXT_PI = (
+    '<?xml version="1.0" encoding="utf-8"?>'
+    "<DOCUMENT><BODY>"
+    "<SECTION-1><TITLE>II. 사업의 내용</TITLE><P>영국 출판사의 <?틴 블레이크의 걸작선>, <!중요> 도서</P></SECTION-1>"
+    "<SECTION-1><TITLE>III. 재무에 관한 사항</TITLE><P>본문</P></SECTION-1>"
+    "</BODY></DOCUMENT>"
+)
+
+
+def test_text_question_and_bang_brackets_become_text_and_later_chapter_is_kept() -> None:
+    """선언·주석 꼴이 아닌 <? 와 <! 는 글자가 되고, 그 뒤 III 장을 walker 가 제 장으로 읽는다."""
+
+    from lxml import etree
+
+    from dartlab.providers.dart.panel.build import walkSections
+    from dartlab.providers.dart.panel.build.xmlRepair import repairDartXml
+
+    def chapters(xml: str) -> set[str]:
+        """recover 파서로 읽은 문서에서 walker 가 낸 장 이름 집합."""
+
+        parser = etree.XMLParser(recover=True, huge_tree=True)
+        root = etree.fromstring(xml.encode("utf-8"), parser)
+        return {str(row["chapter"]) for row in walkSections(root, "v2")}
+
+    assert "III. 재무에 관한 사항" not in chapters(_TEXT_PI), "수리 전 문서가 장 빠짐을 재현해야 시험이 뜻을 가진다"
+    fixed = repairDartXml(_TEXT_PI)
+    assert fixed.startswith('<?xml version="1.0" encoding="utf-8"?>')
+    assert "&lt;?틴 블레이크의 걸작선>, &lt;!중요>" in fixed
+    assert chapters(fixed) == {"II. 사업의 내용", "III. 재무에 관한 사항"}
+
+
+def test_decode_picks_cp949_when_one_stray_byte_breaks_both_strict_decodes() -> None:
+    """cp949 문서에 어느 인코딩으로도 못 읽는 바이트가 하나 섞여도 글 전체를 cp949 로 읽는다 (실측 039130 2021 보고서의 주소 칸 0x80)."""
+
+    from dartlab.providers.dart.panel.build.refScan.zipScanWorker import _decodeXmlBytes
+
+    raw = (
+        "<P>회사의 개요</P><TD>6001 BEACH ROAD".encode("cp949") + b"\x80" + "#12 - 01 사업의 내용</TD>".encode("cp949")
+    )
+    text = _decodeXmlBytes(raw)
+    assert "회사의 개요" in text
+    assert "사업의 내용" in text
+    assert text.count("\N{REPLACEMENT CHARACTER}") == 1
+
+
 @pytest.mark.parametrize("encoding", ["utf-8", "cp949"])
 def test_decode_applies_repair_for_both_encodings(encoding: str) -> None:
     """zip 본문 decode 가 utf-8·cp949 어느 쪽이든 수리를 적용한다."""
