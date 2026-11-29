@@ -94,20 +94,25 @@ def test_mcp_stdio_starts_and_logs_each_message_once():
     assert start_count == 1, f"기대 1, 실제 {start_count} — duplicate logger handler 회귀? stderr={stderr_text!r}"
 
 
-def test_mcp_create_server_cold_path_under_threshold():
-    """create_server() 가 timeout 임계 안에 끝나는지 — Claude Desktop attach 가드.
+# 판정 임계(자식이 쓴 CPU 시간)와 잰 횟수. 한 번이라도 임계 안이면 통과한다.
+_COLD_PATH_CPU_LIMIT_MS = 5000.0
+_COLD_PATH_ATTEMPTS = 3
+# 한 번 재는 데 주는 한도. 걸림 방지용이고 판정은 CPU 시간이 한다.
+# 횟수 x 한도가 preflight 의 --timeout=300 안에 들게 둔다.
+_COLD_PATH_ATTEMPT_TIMEOUT_SEC = 90
 
-    측정 대상: import dartlab.mcp + create_server() 합계.
-    임계: 5 초 (Claude Desktop ~23 초 timeout 대비 충분히 여유).
-    회귀 시 PEP 562 lazy 이탈 또는 module-top eager import 추가 가능성.
-    """
+
+def _coldPathMs() -> tuple[float, float]:
+    """새 프로세스에서 import dartlab.mcp + createServer() 의 (CPU ms, 벽시계 ms) 를 잰다."""
     code = (
         "import time, sys\n"
         "t0 = time.perf_counter()\n"
+        "c0 = time.process_time()\n"
         "from dartlab.mcp import createServer\n"
         "createServer()\n"
+        "c1 = time.process_time()\n"
         "t1 = time.perf_counter()\n"
-        "sys.stdout.write(f'{(t1-t0)*1000:.0f}\\n')\n"
+        "sys.stdout.write(f'{(c1-c0)*1000:.0f} {(t1-t0)*1000:.0f}\\n')\n"
     )
     import tempfile
 
@@ -123,12 +128,45 @@ def test_mcp_create_server_cold_path_under_threshold():
         encoding="utf-8",
         errors="replace",
         env=env,
-        timeout=30,
+        timeout=_COLD_PATH_ATTEMPT_TIMEOUT_SEC,
         cwd=tempfile.gettempdir(),  # tests/ namespace collision 차단
     )
     assert result.returncode == 0, f"create_server() 부팅 실패: {result.stderr}"
-    elapsed_ms = float(result.stdout.strip().splitlines()[-1])
-    assert elapsed_ms < 5000, (
-        f"create_server() cold path {elapsed_ms:.0f} ms — 5000 ms 임계 초과. "
-        "PEP 562 lazy 이탈 또는 module-top eager import 회귀 가능성."
+    cpuMs, wallMs = (float(v) for v in result.stdout.strip().splitlines()[-1].split())
+    return cpuMs, wallMs
+
+
+def test_mcp_create_server_cold_path_under_threshold():
+    """create_server() 가 timeout 임계 안에 끝나는지 본다. Claude Desktop attach 가드.
+
+    측정 대상: import dartlab.mcp + create_server() 합계.
+    임계: CPU 시간 5 초 (Claude Desktop ~23 초 timeout 대비 충분히 여유).
+    회귀 시 PEP 562 lazy 이탈 또는 module-top eager import 추가 가능성.
+
+    예전에는 벽시계 시간(perf_counter)을 한 번 쟀다. pre-push preflight 의 병렬 워커, 백신,
+    다른 프로세스가 CPU 와 디스크를 나눠 쓰면 코드가 같아도 벽시계 시간이 7.9 초, 5.4 초,
+    8.6 초로 흔들려 push 가 막혔다(2026-11-28~29). 그래서 두 가지를 바꿨다.
+
+    - 판정은 자식 프로세스가 실제로 쓴 CPU 시간(process_time)으로 한다. 기다린 시간이
+      빠져 한가할 때 2~3 초로 고르다. 벽시계 시간은 메시지에만 남긴다.
+    - 아주 바쁜 PC 에서는 CPU 시간도 부풀었다(같은 코드로 4.5~7.2 초, 벽시계 10~110 초).
+      그래서 최대 세 번 재고 한 번이라도 임계 안이면 통과한다. 잡음은 한때뿐이라 한 번은
+      내려오고, eager import 회귀는 하는 일 자체가 늘어 세 번 모두 임계를 넘는다.
+    - 한 번 재기가 한도(_COLD_PATH_ATTEMPT_TIMEOUT_SEC)를 넘어도 바로 떨어뜨리지 않고 그 번을
+      초과 한 번으로 세어 다음 번을 잰다.
+    """
+    runs: list[str] = []
+    for _ in range(_COLD_PATH_ATTEMPTS):
+        try:
+            cpuMs, wallMs = _coldPathMs()
+        except subprocess.TimeoutExpired:
+            runs.append(f"{_COLD_PATH_ATTEMPT_TIMEOUT_SEC} 초 한도 초과")
+            continue
+        if cpuMs < _COLD_PATH_CPU_LIMIT_MS:
+            return
+        runs.append(f"CPU {cpuMs:.0f} ms (벽시계 {wallMs:.0f} ms)")
+    measured = ", ".join(runs)
+    pytest.fail(
+        f"create_server() cold path 가 {_COLD_PATH_ATTEMPTS} 번 모두 CPU {_COLD_PATH_CPU_LIMIT_MS:.0f} ms "
+        f"임계 초과: {measured}. PEP 562 lazy 이탈 또는 module-top eager import 회귀 가능성."
     )
