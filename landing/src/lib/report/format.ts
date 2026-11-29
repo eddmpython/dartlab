@@ -1,4 +1,4 @@
-// 표시 포맷 헬퍼 · 재무 값은 모두 조(兆) KRW 단위(StmtRow.values 계약). 단위는 표별 자동 스케일.
+// 표시 포맷 헬퍼 · 재무 값은 모두 조(兆) 단위(StmtRow.values 계약), 통화는 번들의 currency(KRW·USD). 단위는 표별 자동 스케일.
 import type { Num } from '@dartlab/ui-contracts';
 import { fmtKrwFromJo, pickKrwUnit } from '@dartlab/ui-format/krw';
 
@@ -25,17 +25,27 @@ export function fmtMult(v: Num, digits = 2): string {
 	return `${(v as number).toFixed(digits)}배`;
 }
 
+/** 재무 금액의 통화. 한국 회사(DART)는 원, 미국 회사(EDGAR)는 달러다. 값은 둘 다 1조 단위로 들어온다
+ *  (TerminalFinanceBundle.currency). 원화는 지금처럼 접미 없이 '3,910억', 달러는 '3,910억 달러'로 쓴다. */
+export type Currency = 'KRW' | 'USD';
+
+export function currencyOf(v: string | null | undefined): Currency {
+	return v === 'USD' ? 'USD' : 'KRW';
+}
+
+const dollarTail = (cur: Currency): string => (cur === 'USD' ? ' 달러' : '');
+
 /** 단일 금액(조 단위 값) → 조/억 자연 단위. KPI·문장용. SSOT(@dartlab/ui-format) 위임 · 0.0조 차단. */
-export function fmtAmt1(v: Num): string {
+export function fmtAmt1(v: Num, cur: Currency = 'KRW'): string {
 	if (v == null || !Number.isFinite(v)) return '-';
-	return fmtKrwFromJo(v as number);
+	return `${fmtKrwFromJo(v as number)}${dollarTail(cur)}`;
 }
 
 /** 조 단위 값 묶음 → 표 전체 단일 스케일(SSOT pickKrwUnit). "억이 지배하면 전부 억" · 매출(조)·
  *  영업이익(억)이 섞이면 다수인 억으로 통일해 혼합·"0.0조"를 함께 없앤다. 전부 조면 조 유지. */
-export function scaleAmt(values: Num[]): { unit: string; scale: number } {
+export function scaleAmt(values: Num[], cur: Currency = 'KRW'): { unit: string; scale: number } {
 	const sc = pickKrwUnit(values, { from: '조' });
-	return { unit: `${sc.unit}원`, scale: sc.scale };
+	return { unit: cur === 'USD' ? `${sc.unit} 달러` : `${sc.unit}원`, scale: sc.scale };
 }
 
 export function fmtScaled(v: Num, scale: number): string {
@@ -84,12 +94,12 @@ export function fmtNum(v: Num, suffix = ''): string {
 }
 
 /** lo~hi 범위를 단일 단위로 일관 표기(조 축의 억·조 혼용 방지). */
-export function fmtRange(lo: Num, hi: Num, unit: '%' | '배' | '조'): string {
+export function fmtRange(lo: Num, hi: Num, unit: '%' | '배' | '조', cur: Currency = 'KRW'): string {
 	if (lo == null || hi == null || !Number.isFinite(lo) || !Number.isFinite(hi)) return '-';
 	if (unit === '%') return `${fmtPct(lo)} ~ ${fmtPct(hi)}`;
 	if (unit === '배') return `${fmtMult(lo)} ~ ${fmtMult(hi)}`;
-	// 조 · 두 값을 같은 단위로(둘 중 큰 절대값 기준)
+	// 조 · 두 값을 같은 단위로(둘 중 큰 절대값 기준). 달러는 범위 끝에 한 번만 붙인다('1.2조 ~ 3.4조 달러').
 	const maxAbs = Math.max(Math.abs(lo as number), Math.abs(hi as number));
-	if (maxAbs >= 1) return `${(lo as number).toFixed(1)}조 ~ ${(hi as number).toFixed(1)}조`;
-	return `${Math.round((lo as number) * 10000).toLocaleString('en-US')}억 ~ ${Math.round((hi as number) * 10000).toLocaleString('en-US')}억`;
+	if (maxAbs >= 1) return `${(lo as number).toFixed(1)}조 ~ ${(hi as number).toFixed(1)}조${dollarTail(cur)}`;
+	return `${Math.round((lo as number) * 10000).toLocaleString('en-US')}억 ~ ${Math.round((hi as number) * 10000).toLocaleString('en-US')}억${dollarTail(cur)}`;
 }

@@ -42,9 +42,12 @@
 		data.flatMap((d) => barKeys.map((k) => d[k] as number).filter((v) => v != null))
 	);
 
-	// 좌축 스케일 (라인)
-	const lMin = $derived(lineVals.length > 0 ? Math.min(...lineVals, 0) : 0);
-	const lMax = $derived(lineVals.length > 0 ? Math.max(...lineVals, 0) : 1);
+	// 좌축 스케일 (라인). 한 축 그래프(dualAxis=false)는 막대도 이 눈금에 그리므로 막대 값까지 넣는다.
+	// 라인 값만 넣으면 라인이 없는 현금흐름 그래프가 0~1 눈금에 그려져 막대가 모두 위로 넘치고
+	// 음수 막대가 연도와 범례를 덮었다.
+	const axisVals = $derived(dualAxis ? lineVals : [...lineVals, ...barVals]);
+	const lMin = $derived(axisVals.length > 0 ? Math.min(...axisVals, 0) : 0);
+	const lMax = $derived(axisVals.length > 0 ? Math.max(...axisVals, 0) : 1);
 	const lPad = $derived((lMax - lMin) * 0.12 || 1);
 	const lyMin = $derived(lMin < 0 ? lMin - lPad : 0);
 	const lyMax = $derived(lMax + lPad);
@@ -86,6 +89,16 @@
 	const lTicks = $derived(Array.from({ length: 5 }, (_, i) => lyMin + ((lyMax - lyMin) * i) / 4));
 	const rTicks = $derived(Array.from({ length: 5 }, (_, i) => ryMin + ((ryMax - ryMin) * i) / 4));
 
+	// 한 축의 눈금은 같은 단위로 쓴다. 값마다 단위를 고르면 '1.0조' 아래에 '7,578'이 오는 식으로 섞였다.
+	function axisFmt(ticks: number[]): (v: number) => string {
+		const top = Math.max(0, ...ticks.map((t) => Math.abs(t)));
+		if (top < 1e4) return fmt;
+		const digits = top < 2e4 ? 2 : 1;
+		return (v) => (v === 0 ? '0' : (v / 1e4).toFixed(digits) + '조');
+	}
+	const lFmt = $derived(axisFmt(lTicks));
+	const rFmt = $derived(axisFmt(rTicks));
+
 	let hoverIdx = $state<number | null>(null);
 
 	// legend 위치 계산
@@ -102,13 +115,13 @@
 		<!-- 좌축 grid + labels -->
 		{#each lTicks as tick}
 			<line x1={PAD.left} y1={yL(tick)} x2={W - PAD.right} y2={yL(tick)} stroke="#1e293b" stroke-width="0.5" />
-			<text x={PAD.left - 8} y={yL(tick) + 4} text-anchor="end" fill="#64748b" font-size="10">{fmt(tick)}</text>
+			<text x={PAD.left - 8} y={yL(tick) + 4} text-anchor="end" fill="#64748b" font-size="10">{lFmt(tick)}</text>
 		{/each}
 
 		<!-- 우축 labels (dualAxis) -->
 		{#if dualAxis && barKeys.length > 0}
 			{#each rTicks as tick}
-				<text x={W - PAD.right + 8} y={yR(tick) + 4} text-anchor="start" fill="#64748b" font-size="10">{fmt(tick)}</text>
+				<text x={W - PAD.right + 8} y={yR(tick) + 4} text-anchor="start" fill="#64748b" font-size="10">{rFmt(tick)}</text>
 			{/each}
 		{/if}
 
@@ -201,12 +214,12 @@
 			<line x1={legendStartX + i * 120} y1={height - 15} x2={legendStartX + i * 120 + 16} y2={height - 15}
 				stroke={lineColors[i]} stroke-width="2.5" />
 			<circle cx={legendStartX + i * 120 + 8} cy={height - 15} r="3" fill={lineColors[i]} />
-			<text x={legendStartX + i * 120 + 20} y={height - 11} fill="#94a3b8" font-size="11">{k} (좌)</text>
+			<text x={legendStartX + i * 120 + 20} y={height - 11} fill="#94a3b8" font-size="11">{k}{dualAxis && barKeys.length > 0 ? ' (좌)' : ''}</text>
 		{/each}
 		{#each barKeys as k, i}
 			<rect x={legendStartX + (lineKeys.length + i) * 120} y={height - 20} width="12" height="10" rx="2"
 				fill={barColors[i % barColors.length]} />
-			<text x={legendStartX + (lineKeys.length + i) * 120 + 16} y={height - 11} fill="#94a3b8" font-size="11">{k} (우)</text>
+			<text x={legendStartX + (lineKeys.length + i) * 120 + 16} y={height - 11} fill="#94a3b8" font-size="11">{k}{dualAxis ? ' (우)' : ''}</text>
 		{/each}
 	</svg>
 </div>

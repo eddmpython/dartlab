@@ -60,9 +60,8 @@
 		const wrap = chartBox?.querySelector<HTMLElement>('.chart-wrap');
 		if (wrap) wrap.scrollLeft = wrap.scrollWidth;
 		loadMediaIndex().then((m) => (media = m));
-		// 보고서 문장의 금액은 원화(조·억) 표시라 미국 회사는 짧은 보고서를 만들지 않는다(보고서 전체는 아래 링크로 연다).
-		if (!data.kr) return;
-		buildReport(rt, data.code, 'earningsPower')
+		// 보고서는 한국 회사(DART)와 미국 회사(EDGAR) 재무 모두로 만든다. 미국 회사 금액은 '억 달러'로 나온다.
+		buildReport(rt, data.code, 'earningsPower', data.corpName)
 			.then((r) => {
 				if (r && !isSkipped(r) && !r.pending && r.conclusion) {
 					report = r;
@@ -154,7 +153,6 @@
 		</section>
 	{/if}
 
-	{#if data.kr}
 	<section class="block" aria-labelledby="report-title">
 		<div class="block-head">
 			<h2 id="report-title">짧은 보고서</h2>
@@ -176,13 +174,12 @@
 		{/if}
 		{#if data.chart && data.chart.length > 1}
 			<!-- 제목은 그래프 상자 밖에 둔다. 휴대폰에서 그래프를 최근 연도 쪽으로 밀어 보여도 제목이 같이 밀려 나가지 않는다. -->
-			<h3 class="chart-title">연간 매출과 이익 <span>억원</span></h3>
+			<h3 class="chart-title">연간 매출과 이익 <span>{data.amountUnit}</span></h3>
 			<div class="chart" bind:this={chartBox}>
-				<ComboChart data={data.chart} lineKeys={['매출액']} barKeys={['영업이익', '당기순이익']} lineColors={['#22c55e']} barColors={['#3b82f6', '#f59e0b']} unit="억원" />
+				<ComboChart data={data.chart} lineKeys={['매출액']} barKeys={['영업이익', '당기순이익']} lineColors={['#22c55e']} barColors={['#3b82f6', '#f59e0b']} unit={data.amountUnit} />
 			</div>
 		{/if}
 	</section>
-	{/if}
 
 	{#if data.place}
 		<section class="block" aria-labelledby="place-title">

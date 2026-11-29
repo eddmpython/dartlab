@@ -1,12 +1,15 @@
 // 빌드할 때 기업 페이지와 블로그 글이 같이 쓰는 회사 자료. 같은 회사 재무는 한 빌드에서 한 번만 받는다.
 // 서버 load 에서만 쓴다(미리 만들기 때 한 번 돌고 결과가 HTML 에 들어간다).
-import { isKrStockCode } from '@dartlab/ui-contracts';
-import { loadCompanyFinance, type CompanyFinance } from '@dartlab/ui-runtime/data/finance/annual';
+import { isKrStockCode, resolveMarket } from '@dartlab/ui-contracts';
+import { FINANCE_COLUMNS, type RawRow } from '@dartlab/ui-runtime/data/finance/accounts';
+import { buildAnnualFromRows, loadCompanyFinance, type CompanyAnnualFinance, type CompanyFinance } from '@dartlab/ui-runtime/data/finance/annual';
 import { loadJson, type FetchLike } from '@dartlab/ui-runtime/data/dartlabData';
+import { readParquetWholeFile } from '@dartlab/ui-runtime/data/parquet/hfRange';
 import { originUrl } from '@dartlab/ui-runtime/data/origins/registry';
 import { getCompanyCodes } from '$lib/blog/posts';
 import { contractToCards } from '$lib/cards/contract';
 import type { CarouselCard, CarouselContract, ContractIndex } from '$lib/cards/model';
+import type { Currency } from '$lib/report/format';
 
 const finances = new Map<string, Promise<CompanyFinance>>();
 
@@ -19,6 +22,28 @@ export function companyFinance(code: string): Promise<CompanyFinance> {
 		finances.set(code, hit);
 	}
 	return hit;
+}
+
+/** 기업 페이지의 연간 재무. 값은 한국 회사가 억원, 미국 회사가 억 달러다(둘 다 1억 단위). */
+export interface CompanyAnnual {
+	annual: CompanyAnnualFinance | null;
+	currency: Currency;
+}
+
+/**
+ * 기업 페이지의 연간 재무. 한국 회사는 블로그 글과 같은 재무(companyFinance)를 나눠 쓰고, 미국 회사는
+ * 터미널과 같은 EDGAR 표준 재무(edgar/financeStmt/<티커>.parquet, 한국 재무와 같은 열)를 같은 방법으로 묶는다.
+ * 블로그 글의 재무 섹션은 억원 표시라 미국 회사 재무는 기업 페이지에서만 받는다.
+ */
+export async function companyAnnual(code: string): Promise<CompanyAnnual> {
+	const market = resolveMarket(code);
+	if (market.market !== 'US' || !market.ticker) return { annual: (await companyFinance(code)).annual, currency: 'KRW' };
+	const ticker = market.ticker;
+	const rows = await readParquetWholeFile<RawRow>(`edgar/financeStmt/${ticker}.parquet`, { columns: FINANCE_COLUMNS }).catch((e) => {
+		console.warn('[company/finance] EDGAR finance parquet load failed', ticker, e);
+		return null;
+	});
+	return { annual: rows?.length ? buildAnnualFromRows(ticker, rows) : null, currency: 'USD' };
 }
 
 /** 기업 페이지에 싣는 카드뉴스 한 편. 첫 장들(leadCards)까지 실어 휴대폰에서 바로 넘겨 보게 한다. */

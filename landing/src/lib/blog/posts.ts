@@ -1,4 +1,5 @@
 import blogIndex from 'virtual:dartlab-blog-index';
+import { deriveKeyword } from './keyword';
 
 export const categoryDefinitions = [
 	{
@@ -247,19 +248,6 @@ export type SeriesDefinition = (typeof seriesDefinitions)[SeriesId];
 
 const categoryById = new Map<string, CategoryDefinition>(categoryDefinitions.map((category) => [category.id, category]));
 const categoryBySlug = new Map<string, CategoryDefinition>(categoryDefinitions.map((category) => [category.slug, category]));
-
-/**
- * 카드 썸네일 위에 얹을 핵심키워드(카드뉴스 헤드라인) · 타이틀을 그대로 쓰지 않고 hook 한 구절만 뽑는다.
- * "회사 (코드) · hook" → hook · "주제 · sub" → sub · hook 에 ':' 있으면 앞부분(핵심). 대시 없으면 제목 그대로.
- */
-function deriveKeyword(title: string): string {
-	let s = title.trim();
-	const dash = s.search(/[·-]/); // em/en dash
-	if (dash >= 0) s = s.slice(dash + 1).trim();
-	const colon = s.search(/[:：]/);
-	if (colon > 0) s = s.slice(0, colon).trim();
-	return s || title.trim();
-}
 
 export interface PostMeta {
 	slug: string;

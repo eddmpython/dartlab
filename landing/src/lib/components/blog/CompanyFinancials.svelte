@@ -24,9 +24,12 @@
 		return v.toFixed(1);
 	}
 
+	// 연간 재무 표는 최신 연도가 앞이다. 그래프는 왼쪽에서 오른쪽으로 시간이 가게 뒤집는다(분기 그래프와 같은 방향).
+	const isChart = $derived(fin ? [...fin.charts.is].reverse() : []);
+	const cfChart = $derived(fin ? [...fin.charts.cf].reverse() : []);
 	const bsStack = $derived(
 		fin && fin.code === code
-			? fin.charts.bs.map((d) => ({
+			? [...fin.charts.bs].reverse().map((d) => ({
 					year: d.year,
 					segments: [
 						{ label: '부채', value: d.부채 ?? 0, color: '#ef4444' },
@@ -126,7 +129,7 @@ c.select("CF", freq="Y")  # 현금흐름표</code></pre>
 
 	<h3>손익계산서 (IS) · 단위 억원</h3>
 	<ComboChart
-		data={fin.charts.is}
+		data={isChart}
 		lineKeys={['매출액']}
 		barKeys={['영업이익', '당기순이익']}
 		lineColors={['#22c55e']}
@@ -142,7 +145,7 @@ c.select("CF", freq="Y")  # 현금흐름표</code></pre>
 
 	<h3>현금흐름표 (CF) · 단위 억원</h3>
 	<ComboChart
-		data={fin.charts.cf}
+		data={cfChart}
 		barKeys={['영업CF', '투자CF', '재무CF']}
 		barColors={['#22c55e', '#ef4444', '#3b82f6']}
 		title="영업·투자·재무 현금흐름"

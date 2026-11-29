@@ -79,4 +79,15 @@ describe('isTimeSeries / chunk / lineGeo / splitTitle / clean', () => {
 	it('clean · ** 강조 제거', () => {
 		expect(clean('**중요** 내용')).toBe('중요 내용');
 	});
+	it('clean · 긴 줄표만 쉼표로, 음수 부호와 가운뎃점은 그대로', () => {
+		const em = String.fromCodePoint(0x2014);
+		const en = String.fromCodePoint(0x2013);
+		expect(clean(`수익성 ${em} 마진은 유지`)).toBe('수익성, 마진은 유지');
+		expect(clean(`현금흐름 ${en} 견조`)).toBe('현금흐름, 견조');
+		expect(clean('영업현금흐름은 -2,158억, 잉여현금흐름 -3,569억입니다.')).toBe('영업현금흐름은 -2,158억, 잉여현금흐름 -3,569억입니다.');
+		expect(clean('영업이익률 18.3%·순이익률 7.8%')).toBe('영업이익률 18.3%·순이익률 7.8%');
+	});
+	it('splitTitle · em 대시도 구분자', () => {
+		expect(splitTitle(`재무분석 ${String.fromCodePoint(0x2014)} 수익성`)).toEqual({ head: '재무분석', sub: '수익성' });
+	});
 });

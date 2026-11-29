@@ -57,7 +57,8 @@ export async function buildDeck(
 	// noteSeries 는 panel XBRL 태그 런타임 직독(별도 bake 0). 어댑터 throw 는 null 로 흡수(덱 무회귀).
 	const wantNotes = perspectiveKey === 'earningsPower';
 	const [result, noteSeries, businessTables] = await Promise.all([
-		buildReport(rt, post.code, perspectiveKey),
+		// 미국 회사는 회사 이름 목록에 없어 'AAPL의'로 나온다. 편집 계약의 회사 이름을 넘긴다.
+		buildReport(rt, post.code, perspectiveKey, contract?.name),
 		wantNotes ? rt.report.noteSeries(post.code).catch(() => null) : Promise.resolve(null),
 		wantNotes ? rt.report.businessTables(post.code).catch(() => null) : Promise.resolve(null)
 	]);

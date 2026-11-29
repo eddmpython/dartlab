@@ -7,7 +7,9 @@ export function clean(t: unknown): string {
 	return String(t ?? '')
 		.replace(/\*\*(.+?)\*\*/g, '$1')
 		.replace(/\*\*/g, '')
-		.replace(/\s*[·-]\s*/g, ', ') // em/en 대시 제거 → 쉼표(절 구분)
+		// em/en 대시만 쉼표(절 구분)로 바꾼다. 하이픈(-)은 음수 부호, 가운뎃점(·)은 나열이라 그대로 둔다
+		// (06-30 일괄 치환이 [·-] 로 바꿔 음수 -2,158억이 ', 2,158억' 으로 읽혔다). 코드 포인트로 쓴다.
+		.replace(/\s*[\u{2014}\u{2013}]\s*/gu, ', ')
 		.replace(/\s*,\s*,/g, ',') // 중복 쉼표 정리
 		.replace(/\s{2,}/g, ' ')
 		.replace(/^[\s,]+|[\s,]+$/g, ''); // 앞뒤 잔여 쉼표·공백
@@ -139,7 +141,7 @@ export function wonLabel(v: number): string {
 
 export function splitTitle(t: string): { head: string; sub: string } {
 	const s = String(t ?? '');
-	const m = s.split(/\s*(?:--|·|·)\s*/);
+	const m = s.split(/\s*(?:--|\u{2014}|·)\s*/u);
 	if (m.length >= 2) return { head: m[0].trim(), sub: m.slice(1).join(' · ').trim() };
 	return { head: s.trim(), sub: '' };
 }
