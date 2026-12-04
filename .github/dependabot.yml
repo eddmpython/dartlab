@@ -17,6 +17,13 @@ updates:
       prefix: "보안"
       include: "scope"
     open-pull-requests-limit: 2
+    # mcp 2.x 는 dartlab.server 가 시작하지 못한다(pyproject 의 mcp 줄 주석). #132 가 상한을
+    # <2.2.1 로 넓혀 PyPI 0.12.0 사용자가 2.2.0 을 받았다. 아래 npm 절 설명대로 ignore 는 보안
+    # 업데이트도 막지만, 막는 범위가 쓸 수 없는 2.x 뿐이라 1.x 보안 수정은 그대로 온다.
+    # 서버를 mcp 2.x 로 옮길 때 이 줄을 지운다.
+    ignore:
+      - dependency-name: "mcp"
+        versions: [">=2"]
     groups:
       python-runtime:
         update-types:

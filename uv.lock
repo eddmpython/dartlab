@@ -540,7 +540,7 @@ requires-dist = [
     { name = "keyring", marker = "sys_platform != 'emscripten' and sys_platform != 'win32'", specifier = ">=25.7,<26" },
     { name = "lxml", marker = "sys_platform != 'emscripten'", specifier = ">=6.0.2,<7" },
     { name = "lxml", marker = "sys_platform == 'emscripten'" },
-    { name = "mcp", extras = ["cli"], marker = "sys_platform != 'emscripten'", specifier = ">=1.0,!=1.27.1,<2.2.1" },
+    { name = "mcp", extras = ["cli"], marker = "sys_platform != 'emscripten'", specifier = ">=1.0,!=1.27.1,<2" },
     { name = "model2vec", marker = "sys_platform != 'emscripten' and extra == 'semantic'", specifier = ">=0.9,<1" },
     { name = "numpy", marker = "sys_platform != 'emscripten'", specifier = ">=1.26.0,<3" },
     { name = "numpy", marker = "sys_platform == 'emscripten'" },

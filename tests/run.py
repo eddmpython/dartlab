@@ -87,7 +87,9 @@ DEV_SCHEMA_SNAPSHOT = (
     "vcrpy>=6.0.0",
     "syrupy>=4.7.0",
 )  # <0.32: 0.32.0 isin 빌트인 회귀 (pyproject 주석 참조)
-MCP_PIN = ("mcp[cli]>=1.0,!=1.27.1,<1.28.2",)
+# pyproject 의 mcp 범위와 같게 둔다. 예전에는 <1.28.2 로 따로 묶여 있어 pyproject 가 mcp 2.x 를
+# 허용한 동안 시험은 1.28 만 돌았고, PyPI 사용자가 받는 2.2.0 의 서버 시작 실패를 잡지 못했다.
+MCP_PIN = ("mcp[cli]>=1.0,!=1.27.1,<2",)
 
 # Realdata 20 shard — ci-nightly.yml realdata-suite-full matrix 와 1:1.
 REALDATA_SHARDS = (
