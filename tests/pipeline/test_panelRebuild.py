@@ -14,6 +14,7 @@ import pytest
 import yaml
 
 from dartlab.pipeline.stages import panelRebuild as mod
+from dartlab.pipeline.stages import panelRebuildHub as hub
 
 pytestmark = pytest.mark.unit
 
@@ -215,12 +216,19 @@ def _records(tmp_path: Path, codes: list[str]) -> list[dict]:
     return out
 
 
+def test_shaMap_reads_file_hash_and_skips_missing_company() -> None:
+    """HEAD 와 회사 파일 해시를 읽고, HF 에 없는 회사는 키를 두지 않는다."""
+    api = _FakeApi({"AAA": "sha-a"})
+    assert hub.headSha(api, "repo") == "h1"
+    assert hub.shaMap(api, "repo", ["AAA", "BBB"], "h1") == {"AAA": "sha-a"}
+
+
 def test_commit_retries_on_conflict_and_skips_raced_company(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """다른 커밋과 겹치면 다시 견주고, 그사이 바뀐 회사는 빼고 나머지만 다시 커밋한다."""
-    monkeypatch.setattr(mod.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(hub.time, "sleep", lambda _s: None)
     records = _records(tmp_path, ["AAA", "BBB"])
     api = _FakeApi({"AAA": "old-AAA", "BBB": "old-BBB"}, conflictOnce={"BBB": "other-writer"})
-    mod._commitChunk(api, "repo", records, tmp_path / "upload", "0/1")
+    hub.commitChunk(api, "repo", records, tmp_path / "upload", "0/1")
     byCode = {r["code"]: r for r in records}
     assert api.preuploaded == 2, "LFS 는 한 번만 올린다"
     assert api.commits == [("h1", ["AAA", "BBB"]), ("h2", ["AAA"])]
@@ -231,10 +239,10 @@ def test_commit_retries_on_conflict_and_skips_raced_company(tmp_path: Path, monk
 
 def test_commit_waits_while_another_commit_is_in_progress(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """HF 가 409(다른 커밋 진행 중)를 주면 HEAD 가 그대로여도 멈추지 않고 다시 커밋한다."""
-    monkeypatch.setattr(mod.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(hub.time, "sleep", lambda _s: None)
     records = _records(tmp_path, ["AAA"])
     api = _FakeApi({"AAA": "old-AAA"}, busy=2)
-    mod._commitChunk(api, "repo", records, tmp_path / "upload", "0/16")
+    hub.commitChunk(api, "repo", records, tmp_path / "upload", "0/16")
     assert api.commits == [("h1", ["AAA"])] * 3
     assert records[0]["uploaded"] and records[0]["commit"] == "h3"
 
@@ -243,11 +251,11 @@ def test_commit_raises_other_error_when_head_did_not_move(tmp_path: Path, monkey
     """HEAD 가 그대로인 409 밖의 오류(권한 같은)는 다시 걸지 않고 그대로 올린다."""
     from huggingface_hub.utils import HfHubHTTPError
 
-    monkeypatch.setattr(mod.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(hub.time, "sleep", lambda _s: None)
     records = _records(tmp_path, ["AAA"])
     api = _FakeApi({"AAA": "old-AAA"}, busy=1, busyStatus=403)
     with pytest.raises(HfHubHTTPError):
-        mod._commitChunk(api, "repo", records, tmp_path / "upload", "0/16")
+        hub.commitChunk(api, "repo", records, tmp_path / "upload", "0/16")
     assert len(api.commits) == 1 and not records[0]["uploaded"]
 
 
@@ -255,7 +263,7 @@ def test_commit_marks_already_landed_file_without_new_commit(tmp_path: Path) -> 
     """앞 시도가 서버에 들어갔는데 답만 못 받았으면 다시 커밋하지 않고 올린 것으로 적는다."""
     records = _records(tmp_path, ["AAA"])
     api = _FakeApi({"AAA": records[0]["outSha"]})
-    mod._commitChunk(api, "repo", records, tmp_path / "upload", "0/1")
+    hub.commitChunk(api, "repo", records, tmp_path / "upload", "0/1")
     assert api.commits == [] and records[0]["uploaded"] and records[0]["commit"] == "h1"
 
 
@@ -265,7 +273,7 @@ def test_verify_turns_changed_upload_into_raced(tmp_path: Path) -> None:
     for r in records:
         r["uploaded"] = True
     api = _FakeApi({"AAA": records[0]["outSha"], "BBB": "changed-later"})
-    assert mod._verifyUploaded(api, "repo", records) == ["BBB"]
+    assert hub.verifyUploaded(api, "repo", records) == ["BBB"]
     assert records[1]["status"] == "hold:raced" and not records[1]["uploaded"]
     assert records[0]["status"] == "ok" and records[0]["uploaded"]
 

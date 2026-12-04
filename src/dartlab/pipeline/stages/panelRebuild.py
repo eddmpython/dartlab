@@ -33,7 +33,6 @@ from __future__ import annotations
 import hashlib
 import html
 import os
-import random
 import re
 import shutil
 import time
@@ -43,6 +42,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from dartlab.pipeline.stages.panelRebuildHub import commitChunk, headSha, shaMap, verifyUploaded
 from dartlab.pipeline.types import PipelineMode, StageResult
 
 _WORD = re.compile(r"[가-힣A-Za-z0-9]{2,}")
@@ -53,9 +53,6 @@ _MIN_LOST_WORDS = 30
 # panel 글이 원문보다 이 배를 넘게 길면(같은 글이 겹쳐 들어감) 보류한다.
 _MAX_LENGTH_RATIO = 1.5
 _CHECK_WORKERS = 2
-_COMMIT_ATTEMPTS = 20
-# HF 가 "Another commit operation is in progress" 로 돌려주는 상태 코드.
-_COMMIT_BUSY = 409
 _MDNA = "경영진단"
 # 수리가 글자로 바꾼 장 구조 태그(있으면 보류)와 표 태그(세기만), 장(I~XII, 【】) 이름.
 _STRUCT_TEXT = re.compile(r"&lt;/?(?:SECTION-\d|BODY|LIBRARY|DOCUMENT)(?=[\s/>])")
@@ -435,99 +432,6 @@ def _writeOut(
         outPath.unlink(missing_ok=True)
 
 
-def _shaMap(api: Any, repo: str, codes: list[str], revision: str) -> dict[str, str]:
-    """그 revision 에서 회사 panel 파일의 sha256. HF 에 없는 회사는 키가 없다."""
-    from dartlab.core.hfRetry import retryHfCall
-
-    paths = [f"dart/panel/{c}.parquet" for c in codes]
-    out: dict[str, str] = {}
-    for i in range(0, len(paths), 200):
-        infos = retryHfCall(api.get_paths_info, repo, paths[i : i + 200], repo_type="dataset", revision=revision)
-        for info in infos:
-            lfs = getattr(info, "lfs", None)
-            out[Path(info.path).stem] = lfs.sha256 if lfs else info.blob_id
-    return out
-
-
-def _headSha(api: Any, repo: str) -> str:
-    """저장소의 지금 HEAD 커밋."""
-    from dartlab.core.hfRetry import retryHfCall
-
-    return retryHfCall(api.repo_info, repo, repo_type="dataset").sha
-
-
-def _commitChunk(api: Any, repo: str, records: list[dict[str, Any]], uploadDir: Path, label: str) -> None:
-    """통과한 회사 파일을 한 커밋으로 올린다.
-
-    LFS 파일은 먼저 한 번 올려 두고(preupload), 커밋만 ``parent_commit`` 으로 건다. 다른 커밋이 끼면
-    회사 파일을 다시 견주어, 그사이 바뀐 회사는 hold:raced 로 빼고 나머지를 다시 커밋한다.
-    """
-    from huggingface_hub import CommitOperationAdd
-    from huggingface_hub.utils import HfHubHTTPError
-
-    from dartlab.core.hfRetry import retryHfCall
-
-    ops = {
-        r["code"]: CommitOperationAdd(
-            path_in_repo=f"dart/panel/{r['code']}.parquet", path_or_fileobj=str(uploadDir / f"{r['code']}.parquet")
-        )
-        for r in records
-        if r["status"] == "ok" and not r["uploaded"]
-    }
-    if not ops:
-        return
-    retryHfCall(api.preupload_lfs_files, repo, additions=list(ops.values()), repo_type="dataset")
-    for attempt in range(_COMMIT_ATTEMPTS):
-        head = _headSha(api, repo)
-        pending = [r for r in records if r["status"] == "ok" and not r["uploaded"]]
-        current = _shaMap(api, repo, [r["code"] for r in pending], head)
-        for r in pending:
-            now = current.get(r["code"], "")
-            if now == r["outSha"]:
-                # 앞 시도가 서버에는 들어갔는데 답만 못 받은 경우다.
-                r["uploaded"], r["commit"] = True, head
-            elif now != r["oldSha"]:
-                r["status"] = "hold:raced"
-        send = [r for r in pending if r["status"] == "ok" and not r["uploaded"]]
-        if not send:
-            return
-        try:
-            info = retryHfCall(
-                api.create_commit,
-                repo_id=repo,
-                repo_type="dataset",
-                operations=[ops[r["code"]] for r in send],
-                commit_message=f"sync panel: {len(send)} files (rebuild {label})",
-                parent_commit=head,
-            )
-        except HfHubHTTPError as exc:
-            moved = _headSha(api, repo)
-            status = getattr(getattr(exc, "response", None), "status_code", None)
-            # 409 는 다른 커밋이 아직 진행 중이라 HEAD 가 그대로여도 잠시 뒤 다시 걸면 된다(샤드 여러 대가 같이 커밋할 때).
-            if moved == head and status != _COMMIT_BUSY:
-                raise
-            print(f"[panelRebuild] 커밋 겹침 {attempt + 1}회({status}, {head[:8]} -> {moved[:8]})", flush=True)
-            time.sleep(random.uniform(3, 15))
-            continue
-        for r in send:
-            r["uploaded"], r["commit"] = True, info.oid
-        return
-    raise RuntimeError(f"다른 커밋과 {_COMMIT_ATTEMPTS}번 겹쳐 올리지 못함")
-
-
-def _verifyUploaded(api: Any, repo: str, records: list[dict[str, Any]]) -> list[str]:
-    """올린 회사의 HF 현재 파일이 올린 파일과 같은지 보고, 다른 회사는 hold:raced 로 돌린다."""
-    sent = [r for r in records if r["uploaded"]]
-    if not sent:
-        return []
-    current = _shaMap(api, repo, [r["code"] for r in sent], _headSha(api, repo))
-    changed = [r["code"] for r in sent if current.get(r["code"], "") != r["outSha"]]
-    for r in sent:
-        if r["code"] in changed:
-            r["status"], r["uploaded"] = "hold:raced", False
-    return changed
-
-
 def _writeLedger(records: list[dict[str, Any]], path: Path) -> None:
     """장부를 parquet 로 쓴다(회사마다 한 줄)."""
     import polars as pl
@@ -631,8 +535,8 @@ def _finalizeChunk(run: _Run, chunk: list[str], safe: set[str], errors: dict[str
     from concurrent.futures import ProcessPoolExecutor
 
     t0 = time.monotonic()
-    revision = _headSha(run.api, run.repo)
-    shaAt = _shaMap(run.api, run.repo, chunk, revision)
+    revision = headSha(run.api, run.repo)
+    shaAt = shaMap(run.api, run.repo, chunk, revision)
     tasks = [
         {
             "code": c,
@@ -651,7 +555,7 @@ def _finalizeChunk(run: _Run, chunk: list[str], safe: set[str], errors: dict[str
     with ProcessPoolExecutor(max_workers=_CHECK_WORKERS, mp_context=run.spawn) as pool:
         chunkRecs = list(pool.map(_checkCompany, tasks))
     if run.upload:
-        _commitChunk(run.api, run.repo, chunkRecs, run.uploadDir, run.label)
+        commitChunk(run.api, run.repo, chunkRecs, run.uploadDir, run.label)
     for r in chunkRecs:
         (run.uploadDir / f"{r['code']}.parquet").unlink(missing_ok=True)
         (run.newDir / f"{r['code']}.parquet").unlink(missing_ok=True)
@@ -720,7 +624,7 @@ def _finishRun(run: _Run, res: StageResult, left: list[str]) -> StageResult:
     records = run.records
     records.extend({**_baseRec(c), "status": "left"} for c in left)
     if run.upload:
-        changed = _verifyUploaded(run.api, run.repo, records)
+        changed = verifyUploaded(run.api, run.repo, records)
         print(f"[panelRebuild] 확인: 올린 뒤 HF 파일이 바뀐 회사 {len(changed)} {changed[:20]}", flush=True)
     _writeLedger(records, run.ledgerPath)
     lines = _summaryLines(records, run.label)
