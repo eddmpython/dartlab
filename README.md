@@ -747,19 +747,24 @@ codex mcp add dartlab -- dartlab mcp
 
 > 같은 출력은 `dartlab mcp --config claude-desktop` / `dartlab mcp --config claude-code` 로도 받을 수 있습니다. 프로젝트 `.mcp.json` 자동 생성: `dartlab mcp --install`.
 
-### 원격 MCP (Claude Code · Cursor 등 SSE 지원 클라이언트만)
+### 웹 AI에서 바로 쓰기 (Claude.ai · ChatGPT)
 
-```jsonc
-{
-  "mcpServers": {
-    "dartlab": {
-      "url": "https://eddmpython-dartlab.hf.space/mcp/sse"
-    }
-  }
-}
+MCP 도구에는 코드 실행이 있어 공개 서버에서는 MCP를 열지 않습니다. 웹 AI는 설치 없이 아래 둘 가운데 하나로 씁니다.
+
+- **Claude.ai 스킬**: [dartlab-skill.zip](https://eddmpython.github.io/dartlab/ai/dartlab-skill.zip)을 Claude.ai 설정의 스킬 메뉴에 올립니다. 코드 실행에서는 `pip install dartlab`으로, 코드 실행이 없으면 아래 HTTPS 주소로 조회합니다. 내용은 [SKILL.md](https://eddmpython.github.io/dartlab/ai/dartlab/SKILL.md)에 있습니다.
+- **ChatGPT GPT 작업(Actions)**: GPT 편집기의 작업 추가에서 [openapi.json](https://eddmpython.github.io/dartlab/ai/openapi.json) 주소를 가져옵니다.
+
+읽기 전용 HTTPS 주소(키와 로그인 불필요, HuggingFace Spaces 호스팅):
+
+```
+GET https://eddmpython-dartlab.hf.space/api/search?q=삼성전자
+GET https://eddmpython-dartlab.hf.space/api/company/005930/show/IS        # BS, CF, ratios
+GET https://eddmpython-dartlab.hf.space/api/company/005930/panel/toc
+GET https://eddmpython-dartlab.hf.space/api/company/005930/panel?section=<sectionKey>&periods=2025Q4
+GET https://eddmpython-dartlab.hf.space/api/company/005930/insights
 ```
 
-HuggingFace Spaces 호스팅. DART API 키 불필요. **Claude Desktop 데스크톱 앱은 stdio 만 받으므로 이 URL 방식을 reject 합니다**. 위 stdio 경로를 사용하세요.
+재무표 열은 분기 단독 값입니다. `panel`은 목차의 `sectionKey`와 `periods`를 함께 줍니다. 둘 다 빼면 삼성전자 하나에 응답이 150MB가 넘습니다.
 
 ### 도구 표면
 

@@ -589,21 +589,24 @@ c.diff("businessOverview")              c.diff("10-K::item7Mdna")
 
 Built-in [MCP](https://modelcontextprotocol.io/) server with 25 tools covering all dartlab engines.
 
-### No Install Required (Remote MCP)
+### No Install Required (Claude.ai, ChatGPT)
 
-No need to install dartlab. Add to Claude Desktop `claude_desktop_config.json`:
+The MCP tools include code execution, so the public server does not expose MCP. Web AIs use one of these instead:
 
-```json
-{
-  "mcpServers": {
-    "dartlab": {
-      "url": "https://eddmpython-dartlab.hf.space/mcp/sse"
-    }
-  }
-}
+- **Claude.ai skill**: upload [dartlab-skill.zip](https://eddmpython.github.io/dartlab/ai/dartlab-skill.zip) in the Skills menu of Claude.ai settings. With code execution it runs `pip install dartlab`; without it, it reads the HTTPS endpoints below. Content: [SKILL.md](https://eddmpython.github.io/dartlab/ai/dartlab/SKILL.md).
+- **ChatGPT GPT Actions**: in the GPT editor, import [openapi.json](https://eddmpython.github.io/dartlab/ai/openapi.json) by URL.
+
+Read-only HTTPS endpoints (no key, no login, hosted on HuggingFace Spaces):
+
+```
+GET https://eddmpython-dartlab.hf.space/api/search?q=Apple
+GET https://eddmpython-dartlab.hf.space/api/company/AAPL/show/IS          # BS, CF, ratios
+GET https://eddmpython-dartlab.hf.space/api/company/005930/panel/toc
+GET https://eddmpython-dartlab.hf.space/api/company/005930/panel?section=<sectionKey>&periods=2025Q4
+GET https://eddmpython-dartlab.hf.space/api/company/005930/insights
 ```
 
-Hosted on HuggingFace Spaces. No DART API key needed. → [Details](/skills)
+Statement columns are single-quarter values. Always pass a `sectionKey` from the table of contents and `periods` to `panel`; without both, Samsung Electronics alone returns more than 150 MB.
 
 ### Local Install (stdio MCP)
 

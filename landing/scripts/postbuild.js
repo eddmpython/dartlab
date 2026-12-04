@@ -129,6 +129,16 @@ AI 크롤러와 답변 엔진을 위해 각 페이지의 markdown mirror도 함�
 ## Keywords
 전자공시, DART, EDGAR, 사업보고서, 재무제표, 공시분석, financial statements, annual report, 10-K, XBRL, Python, dartlab
 
+## AI 에이전트 바로 쓰기
+웹 AI와 에이전트가 설치 없이 공시 데이터를 조회하는 길이다. 모든 주소는 읽기 전용 GET이고 키가 필요 없다.
+
+- [SKILL.md](${siteUrl}/ai/dartlab/SKILL.md) - 파이썬 길과 HTTPS 길, 기간과 단위 읽는 규칙. Claude.ai 스킬 묶음: ${siteUrl}/ai/dartlab-skill.zip
+- [openapi.json](${siteUrl}/ai/openapi.json) - ChatGPT GPT 작업(Actions)에 가져오는 읽기 전용 API 스키마
+- 회사 찾기: https://eddmpython-dartlab.hf.space/api/search?q=삼성전자
+- 재무제표(분기 단독 값): https://eddmpython-dartlab.hf.space/api/company/005930/show/IS (BS, CF, ratios)
+- 사업보고서 목차: https://eddmpython-dartlab.hf.space/api/company/005930/panel/toc
+- 사업보고서 본문 한 절: https://eddmpython-dartlab.hf.space/api/company/005930/panel?section={sectionKey}&periods=2025Q4 (section 없이 부르지 않는다)
+
 `;
 
 let fullParts = [];
