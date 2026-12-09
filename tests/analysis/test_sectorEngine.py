@@ -96,6 +96,24 @@ class TestClassifyOverride:
         assert info.source == "ksic"
         assert info.industryGroup == group
 
+    @pytest.mark.parametrize(
+        ("name", "expected"),
+        [
+            ("삼성전자", "삼성전자"),
+            ("삼성전자우", "삼성전자"),
+            ("현대차2우B", "현대차"),
+            ("오리온홀딩스", "오리온"),
+            ("LG생활건강", None),
+            ("원익", None),
+        ],
+    )
+    def test_match_override_name(self, name, expected):
+        """같은 이름이거나 우선주·지주회사 꼬리만 붙을 때만 키를 돌려주고, 겹치면 긴 키를 고른다."""
+        from dartlab.core.sector import matchOverrideName
+
+        keys = ["삼성", "삼성전자", "현대차", "오리온", "LG", "원익IPS"]
+        assert matchOverrideName(name, keys) == expected
+
 
 class TestClassifyKSIC:
     """KSIC 매핑 분류 테스트."""
