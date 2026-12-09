@@ -74,6 +74,28 @@ class TestClassifyOverride:
         assert info.source == "override_partial"
         assert info.confidence == 0.95
 
+    def test_holding_name_match(self):
+        info = classify("오리온홀딩스", kindIndustry="기타 금융업")
+        assert info.industryGroup == IndustryGroup.FOOD_BEV_TOBACCO
+        assert info.source == "override_partial"
+
+    @pytest.mark.parametrize(
+        ("name", "ksic", "group"),
+        [
+            ("LG생활건강", "기타 화학제품 제조업", IndustryGroup.CHEMICAL),
+            ("한화생명", "보험업", IndustryGroup.INSURANCE),
+            ("SK증권", "금융 지원 서비스업", IndustryGroup.DIVERSIFIED_FINANCIALS),
+            ("CJ CGV", "영화, 비디오물, 방송프로그램 제작 및 배급업", IndustryGroup.MEDIA),
+            ("원익", "기계장비 및 관련 물품 도매업", IndustryGroup.CAPITAL_GOODS),
+            ("와토스코리아", "플라스틱제품 제조업", IndustryGroup.CHEMICAL),
+        ],
+    )
+    def test_group_name_does_not_capture_affiliate(self, name, ksic, group):
+        """그룹 이름 키('LG')나 짧은 회사명('원익' ⊂ '원익IPS')으로 다른 회사의 수동 분류를 받지 않는다."""
+        info = classify(name, kindIndustry=ksic)
+        assert info.source == "ksic"
+        assert info.industryGroup == group
+
 
 class TestClassifyKSIC:
     """KSIC 매핑 분류 테스트."""

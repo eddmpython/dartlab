@@ -4,13 +4,14 @@ KindList의 업종·주요제품을 taxonomy.json + sectorParams.json과 매칭�
 각 회사가 어떤 산업에 속하는지 대분류한다.
 
 우선순위:
-1. manualOverrides (삼성전자→semiconductor 등 116사)
+1. manualOverrides (삼성전자→semiconductor 등. 우선주·지주회사 이름도 같은 키로 받는다)
 2. 주요제품 키워드 (제품에 "반도체"→semiconductor)
 3. KSIC 업종명 매핑 ("반도체 제조업"→semiconductor)
 """
 
 from __future__ import annotations
 
+from dartlab.core.sector import matchOverrideName
 from dartlab.industry.taxonomy import findIndustryByKsic, loadTaxonomy
 from dartlab.industry.types import IndustryNode
 
@@ -117,14 +118,15 @@ def classify(kindList: list[dict]) -> list[IndustryNode]:
 
     Guide:
         본 함수는 ``buildIndustryMap`` 의 1 단계. manualOverrides 는 ``manualOverrides.json``
-        파일 — 부분명 매칭도 허용. confidence 0.95~1.0 (override) / 0.6~0.8 (KSIC) / 0.5~0.7
-        (제품 키워드).
+        파일. 우선주 (삼성전자우) 와 지주회사 (오리온홀딩스) 이름만 같은 키로 받고, 그룹 이름 키
+        ('LG') 가 계열사 (LG생활건강) 를 가리키지는 않는다. confidence 0.95~1.0 (override) /
+        0.6~0.8 (KSIC) / 0.5~0.7 (제품 키워드).
 
     When:
         manifest 빌드 1 단계. 일반 분석 흐름 호출 없다.
 
     How:
-        KindList 행 루프 → manualOverrides 우선 매칭 → 부분명 매칭 → 제품 키워드 인덱스 →
+        KindList 행 루프 → manualOverrides 우선 매칭 → 우선주·지주회사 이름 매칭 → 제품 키워드 인덱스 →
         KSIC 업종명 룩업 → IndustryNode 생성.
 
     Requires:
@@ -167,23 +169,19 @@ def classify(kindList: list[dict]) -> list[IndustryNode]:
             )
             continue
 
-        # 부분명 매칭
-        matched = False
-        for ovName, indId in manualOv.items():
-            if ovName in name or name in ovName:
-                nodes.append(
-                    IndustryNode(
-                        stockCode=code,
-                        corpName=name,
-                        industry=indId,
-                        stage="",
-                        confidence=0.95,
-                        source="override",
-                    )
+        # 우선주·지주회사 이름 매칭 (그룹 이름 키가 계열사를 가리키지 않게 한다)
+        ovName = matchOverrideName(name, manualOv)
+        if ovName:
+            nodes.append(
+                IndustryNode(
+                    stockCode=code,
+                    corpName=name,
+                    industry=manualOv[ovName],
+                    stage="",
+                    confidence=0.95,
+                    source="override",
                 )
-                matched = True
-                break
-        if matched:
+            )
             continue
 
         # 2. 주요제품 키워드 → taxonomy 매칭

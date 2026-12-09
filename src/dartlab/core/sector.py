@@ -9,6 +9,8 @@ L0 규칙: 이 모듈은 상위 레이어 (L1 company · gather / L1.5 scan · s
 from __future__ import annotations
 
 import json
+import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import Enum
 from functools import lru_cache
@@ -151,6 +153,38 @@ def _byValue(cls: type, val: str, default: Any = None) -> Any:
 
 # ── classify ──
 
+# 수동 분류 키 뒤에 붙어도 같은 회사로 보는 꼬리: 우선주 표시(우, 우B, 2우B)와 지주회사 꼬리.
+_OVERRIDE_HOLDING_TAILS = ("홀딩스", "지주", "Holdings")
+_OVERRIDE_PREFERRED_TAIL = re.compile(r"^\d?우[A-C]?(\(전환\))?$")
+
+
+def matchOverrideName(companyName: str, names: Iterable[str]) -> str | None:
+    """수동 분류 키 가운데 회사명이 가리키는 키를 돌려준다.
+
+    Args:
+        companyName: 분류할 회사명.
+        names: 수동 분류(manualOverrides)의 회사명 키.
+
+    Returns:
+        회사명이 키와 같으면 그 키. 회사명이 키로 시작하고 남은 꼬리가 우선주 표시나 지주회사
+        꼬리이면 가장 긴 키. 그 밖에는 None.
+
+    Notes:
+        그룹 이름 키('LG', 'SK', '한화')가 계열사(LG생활건강, SK증권, 한화생명)를 가리키거나,
+        짧은 회사명('원익')이 긴 키('원익IPS')에 들어간다고 같은 회사로 보지 않는다.
+    """
+    best: str | None = None
+    for name in names:
+        if companyName == name:
+            return name
+        if not name or not companyName.startswith(name):
+            continue
+        tail = companyName[len(name) :].strip()
+        if tail in _OVERRIDE_HOLDING_TAILS or _OVERRIDE_PREFERRED_TAIL.match(tail):
+            if best is None or len(name) > len(best):
+                best = name
+    return best
+
 
 def classify(
     companyName: str,
@@ -171,15 +205,16 @@ def classify(
             source="override",
         )
 
-    # 1.5 부분명 매칭
-    for name, ov in overrides.items():
-        if name in companyName or companyName in name:
-            return SectorInfo(
-                sector=_byValue(Sector, ov["sector"], Sector.UNKNOWN),
-                industryGroup=_byValue(IndustryGroup, ov["industryGroup"], IndustryGroup.UNKNOWN),
-                confidence=0.95,
-                source="override_partial",
-            )
+    # 1.5 우선주·지주회사 이름 매칭 (삼성전자우, 오리온홀딩스)
+    matched = matchOverrideName(companyName, overrides)
+    if matched:
+        ov = overrides[matched]
+        return SectorInfo(
+            sector=_byValue(Sector, ov["sector"], Sector.UNKNOWN),
+            industryGroup=_byValue(IndustryGroup, ov["industryGroup"], IndustryGroup.UNKNOWN),
+            confidence=0.95,
+            source="override_partial",
+        )
 
     # 2. 주요제품 키워드 매칭 (KSIC보다 우선 — 더 구체적)
     # 지주사("홀딩스", "지주")는 키워드 매칭 건너뛰기 — KSIC가 더 정확
