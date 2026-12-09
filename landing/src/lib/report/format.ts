@@ -87,6 +87,30 @@ export function fmtPay(v: Num): string {
 	return `${Math.round(n).toLocaleString('en-US')}원`;
 }
 
+/** 말 뒤에 '로/으로'를 붙인다. 끝 글자가 받침 있는 한글(ㄹ 받침 제외)이면 '으로'('3,910억으로'), 아니면 '로'('1.2조로'·'45일로'·'12.3%로'). */
+export function withRo(s: string): string {
+	const c = s.charCodeAt(s.length - 1);
+	if (c >= 0xac00 && c <= 0xd7a3) {
+		const jong = (c - 0xac00) % 28;
+		return s + (jong !== 0 && jong !== 8 ? '으로' : '로');
+	}
+	return s + '로';
+}
+
+/** 말 뒤에 '이/가'를 붙인다. 끝 글자가 받침 있는 한글이면 '이'('삼양식품이'), 아니면 '가'('오리온가' 대신 '오리온이', 'KT&G가'). */
+export function withIGa(s: string): string {
+	const c = s.charCodeAt(s.length - 1);
+	if (c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 !== 0) return s + '이';
+	return s + '가';
+}
+
+/** 말 뒤에 '을/를'을 붙인다. 받침은 s 끝 글자로 보고, 괄호 덧붙임(between)은 조사 앞에 끼운다('2,593억(10.1%)을', '1.2조(8.0%)를'). */
+export function withEulReul(s: string, between = ''): string {
+	const c = s.charCodeAt(s.length - 1);
+	const batchim = c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 !== 0;
+	return s + between + (batchim ? '을' : '를');
+}
+
 /** 정수 카운트 + 접미사. */
 export function fmtNum(v: Num, suffix = ''): string {
 	if (v == null || !Number.isFinite(v)) return '-';

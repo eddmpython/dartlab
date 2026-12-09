@@ -6,7 +6,8 @@ import type { Num } from './runtime';
 export interface IndexRow {
 	stockCode: string;
 	corpName: string;
-	industry: string;
+	industry: string; // 영어 키(분포·동종 매칭용)
+	industryName?: string; // 화면에 보일 한글 업종명
 	stage?: string;
 	revenue: Num;
 }

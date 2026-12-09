@@ -210,7 +210,7 @@
                 onmousedown={() => selectCompany(s.stockCode)} onmouseenter={() => (selIdx = i)}>
                 <span class="sgName">{s.corpName}</span>
                 <span class="sgCode">{s.stockCode}</span>
-                <span class="sgInd">{s.industry ?? ''}</span>
+                <span class="sgInd">{s.industryName ?? s.industry ?? ''}</span>
               </button>
             {/each}
           </div>

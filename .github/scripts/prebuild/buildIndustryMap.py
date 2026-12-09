@@ -1427,13 +1427,15 @@ def buildMovers(
 
 
 def buildSearchIndex() -> list[dict]:
-    """회사명/코드 검색 인덱스."""
+    """회사명/코드 검색 인덱스. industry 는 영어 키(분포·동종 매칭용), industryName 은 화면에 보일 한글명."""
     nodes = loadNodes()
+    taxonomy = loadTaxonomy()
     return [
         {
             "stockCode": n.stockCode,
             "corpName": n.corpName,
             "industry": n.industry,
+            "industryName": taxonomy[n.industry].name if n.industry in taxonomy else n.industry,
             "stage": n.stage,
             "revenue": round((n.revenue or 0) / 1e8),
         }
