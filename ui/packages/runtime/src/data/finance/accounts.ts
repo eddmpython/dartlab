@@ -142,5 +142,35 @@ export function buildGrid(parsed: Parsed[]): Record<string, Map<string, Parsed>>
 		}
 		grid[s.key] = m;
 	}
+	fillSumFallback(parsed, grid);
 	return grid;
+}
+
+// 합계 행 없이 구성 계정만 공시한 기간을 구성 계정의 합으로 채운다.
+// 판관비를 '판매비'와 '일반관리비'로 나눠 공시한 해(오리온 2025)는 합계 행이 없어 판관비 칸이 비었다.
+const SUM_FALLBACK: { key: string; sj: StdAcct['sj']; parts: string[] }[] = [
+	{ key: 'sga', sj: 'IS', parts: ['ifrs-full_SellingExpense', 'ifrs-full_GeneralAndAdministrativeExpense'] }
+];
+
+function fillSumFallback(parsed: Parsed[], grid: Record<string, Map<string, Parsed>>): void {
+	const rank = (x: Parsed) => (x.detail === '-' || x.detail === '' ? 0 : 100) + Math.min(x.ord, 99);
+	for (const f of SUM_FALLBACK) {
+		const target = grid[f.key];
+		if (!target) continue;
+		const best = new Map<string, Parsed>(); // `${part}|${pk}` → 대표 행
+		for (const p of parsed) {
+			if (p.sj !== f.sj || !f.parts.includes(p.id)) continue;
+			const k = `${p.id}|${p.year}-${p.q}`;
+			const cur = best.get(k);
+			if (!cur || rank(p) < rank(cur)) best.set(k, p);
+		}
+		const pks = new Set([...best.values()].map((p) => `${p.year}-${p.q}`));
+		for (const pk of pks) {
+			if (target.has(pk)) continue;
+			const rows = f.parts.map((id) => best.get(`${id}|${pk}`));
+			if (rows.some((r) => !r)) continue;
+			const first = rows[0]!;
+			target.set(pk, { ...first, id: `sum:${f.key}`, nm: rows.map((r) => r!.nm).join('+'), detail: '-', amt: rows.reduce((s, r) => s + r!.amt, 0) });
+		}
+	}
 }

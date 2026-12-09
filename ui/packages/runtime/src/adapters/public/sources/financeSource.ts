@@ -15,6 +15,7 @@ import {
 	num,
 	Q_BY_CODE,
 	selectFreshestFinanceScope,
+	STD_BY_KEY,
 	type Parsed,
 	type RawRow
 } from '../../../data/finance/accounts';
@@ -197,6 +198,10 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[]): Ter
 	const incomeSrc = rows.some((r) => (r.fs_div || '') === fs && r.sj_div === 'IS') ? 'IS' : 'CIS';
 	const parsed: Parsed[] = [];
 	const filedDates: Record<string, string> = {}; // (year,q) → 최초 접수일 · 실적 발표 마커용
+	// DART 규약: 반기·3분기 손익은 3개월(thstrm_amount)과 누계(thstrm_add_amount)를 따로 싣고,
+	// 현금흐름표는 누계 한 칸만 싣는다. 손익 행에 누계 칸이 있으면 이 파일의 분기 현금흐름은 누계다.
+	// EDGAR 는 누계 칸이 없고 현금흐름도 분기 단독이라 아래 합계 판정을 쓴다.
+	let dualColumn = false;
 	for (const r of rows) {
 		{
 			const q0 = Q_BY_CODE[String(r.reprt_code || '')];
@@ -213,6 +218,7 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[]): Ter
 		const amt = num(r.thstrm_amount);
 		if (!q || !Number.isFinite(year) || amt == null) continue;
 		const sjRaw = String(r.sj_div || '');
+		if (!dualColumn && (sjRaw === 'IS' || sjRaw === 'CIS') && (q === 2 || q === 3) && num(r.thstrm_add_amount) != null) dualColumn = true;
 		const mk = (sj: string): Parsed => ({
 			sj,
 			year,
@@ -257,6 +263,28 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[]): Ter
 
 	// IS/CF flow standalone(단일분기) · DART 분기 규약 혼합 자동판정.
 	// 연도 Σ(Q1..Q3) > annual 이면 YTD 누적(차분), 아니면 standalone(Q4 = annual − Σ).
+	const ytdKnown = (key: string, y: number): boolean | null => {
+		const q1 = rawV(key, y, 1), q2 = rawV(key, y, 2), q3 = rawV(key, y, 3), a = rawV(key, y, 4);
+		if (q1 == null || q2 == null || q3 == null || a == null) return null;
+		return q1 + q2 + q3 > a * 1.05;
+	};
+	// DART 현금흐름은 규약으로 누계다. 합계 판정은 1분기가 작은 해(Σ 가 연간×1.05 에 못 미침)와
+	// 사업보고서가 아직 없는 해에 standalone 으로 틀려, 누계 영업CF 가 분기 값처럼 보이고 이익품질이 몇 배로 부풀었다.
+	// 그 밖에는 합계 판정, 연간이 없는 해는 같은 계정의 직전 3년 판정을 이어 쓴다.
+	const ytdCache = new Map<string, boolean>();
+	const isYtd = (key: string, y: number): boolean => {
+		if (dualColumn && STD_BY_KEY[key]?.sj === 'CF') return true;
+		const ck = `${key}|${y}`;
+		const hit = ytdCache.get(ck);
+		if (hit !== undefined) return hit;
+		let res = ytdKnown(key, y);
+		if (res == null && rawV(key, y, 4) == null) {
+			for (let py = y - 1; res == null && py >= y - 3; py--) res = ytdKnown(key, py);
+		}
+		const out = res ?? false;
+		ytdCache.set(ck, out);
+		return out;
+	};
 	const stdCache = new Map<string, Num>();
 	const standalone = (key: string, y: number, q: number): Num => {
 		const ck = `${key}|${y}|${q}`;
@@ -264,7 +292,7 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[]): Ter
 		if (hit !== undefined) return hit;
 		const q1 = rawV(key, y, 1), q2 = rawV(key, y, 2), q3 = rawV(key, y, 3), a = rawV(key, y, 4);
 		const allInterim = q1 != null && q2 != null && q3 != null;
-		const ytd = allInterim && a != null && q1! + q2! + q3! > a! * 1.05;
+		const ytd = isYtd(key, y);
 		let res: Num;
 		if (q === 1) res = q1; // Q1 누적 = Q1 standalone
 		else if (q === 4) {

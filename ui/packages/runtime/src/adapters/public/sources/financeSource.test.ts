@@ -47,3 +47,79 @@ describe('bundleFromRows scope freshness', () => {
 		expect(bundle?.views.quarter?.periods.at(-1)).toBe('17Q2');
 	});
 });
+
+const CODE_BY_Q = ['', '11013', '11012', '11014', '11011'];
+const codeOf = (q: number): string => CODE_BY_Q[q] ?? '';
+
+function flow(sj: 'IS' | 'CF', id: string, nm: string, year: number, q: number, amount: number): RawRow {
+	return { fs_div: 'CFS', sj_div: sj, reprt_code: codeOf(q), bsns_year: year, account_id: id, account_nm: nm, account_detail: '-', thstrm_amount: amount, ord: 1 };
+}
+
+function stmt(bundle: ReturnType<typeof bundleFromRows>, sj: 'IS' | 'CF', key: string): (number | null)[] {
+	return bundle?.views.quarter?.statements[sj].find((r) => r.key === key)?.values ?? [];
+}
+
+describe('분기 단독 값 환산', () => {
+	const CFO = 'ifrs-full_CashFlowsFromUsedInOperatingActivities';
+
+	it('사업보고서가 아직 없는 해의 누계 영업CF 도 분기 값으로 나눈다', () => {
+		const rows: RawRow[] = [];
+		for (const y of [2025, 2026]) for (const q of [1, 2, 3]) rows.push(asset('CFS', y, codeOf(q), 100));
+		rows.push(asset('CFS', 2025, '11011', 100));
+		// 2025 은 누계(100·250·400·600), 2026 은 사업보고서 전이라 Q1~Q3 누계만(150·280·450)
+		[100, 250, 400, 600].forEach((v, i) => rows.push(flow('CF', CFO, '영업활동현금흐름', 2025, i + 1, v * 1e8)));
+		[150, 280, 450].forEach((v, i) => rows.push(flow('CF', CFO, '영업활동현금흐름', 2026, i + 1, v * 1e8)));
+
+		const bundle = bundleFromRows(rows);
+		const periods = bundle?.views.quarter?.periods ?? [];
+		const cfo = stmt(bundle, 'CF', 'cfOperating');
+		const at = (p: string) => cfo[periods.indexOf(p)];
+		expect(at('26Q2')).toBeCloseTo(at('26Q1')! * (130 / 150), 6);
+		expect(at('26Q3')).toBeCloseTo(at('26Q1')! * (170 / 150), 6);
+	});
+
+	it('DART 파일은 1분기가 작은 해에도 분기 영업CF 를 누계로 보고 나눈다', () => {
+		const rows: RawRow[] = [];
+		for (const q of [1, 2, 3, 4]) rows.push(asset('CFS', 2025, codeOf(q), 100));
+		// 손익은 3개월과 누계를 따로 싣는다(DART 규약). Σ(20·150·350)=520 은 연간 540 의 1.05배에 못 미친다.
+		for (const q of [1, 2, 3]) rows.push({ ...flow('IS', 'ifrs-full_Revenue', '매출액', 2025, q, 100e8), thstrm_add_amount: q * 100e8 });
+		[20, 150, 350, 540].forEach((v, i) => rows.push(flow('CF', CFO, '영업활동현금흐름', 2025, i + 1, v * 1e8)));
+
+		const bundle = bundleFromRows(rows);
+		const periods = bundle?.views.quarter?.periods ?? [];
+		const cfo = stmt(bundle, 'CF', 'cfOperating');
+		const at = (p: string) => cfo[periods.indexOf(p)];
+		expect(at('25Q2')).toBeCloseTo(at('25Q1')! * (130 / 20), 6);
+		expect(at('25Q3')).toBeCloseTo(at('25Q1')! * (200 / 20), 6);
+		expect(at('25Q4')).toBeCloseTo(at('25Q1')! * (190 / 20), 6);
+	});
+
+	it('누계 칸이 없는 파일(EDGAR)의 분기 영업CF 는 그대로 분기 값으로 둔다', () => {
+		const rows: RawRow[] = [];
+		for (const q of [1, 2, 3, 4]) rows.push(asset('CFS', 2025, codeOf(q), 100));
+		for (const q of [1, 2]) rows.push(asset('CFS', 2026, codeOf(q), 100));
+		[30, 24, 28, 111].forEach((v, i) => rows.push(flow('CF', CFO, 'Operating cash flow', 2025, i + 1, v * 1e8)));
+		[54, 29].forEach((v, i) => rows.push(flow('CF', CFO, 'Operating cash flow', 2026, i + 1, v * 1e8)));
+
+		const bundle = bundleFromRows(rows);
+		const periods = bundle?.views.quarter?.periods ?? [];
+		const cfo = stmt(bundle, 'CF', 'cfOperating');
+		const at = (p: string) => cfo[periods.indexOf(p)];
+		expect(at('25Q2')).toBeCloseTo(at('25Q1')! * (24 / 30), 6);
+		expect(at('25Q4')).toBeCloseTo(at('25Q1')! * (29 / 30), 6);
+		expect(at('26Q2')).toBeCloseTo(at('26Q1')! * (29 / 54), 6);
+	});
+
+	it('판관비 합계 행이 없으면 판매비와 일반관리비를 더한다', () => {
+		const rows: RawRow[] = [
+			asset('CFS', 2025, '11013', 100),
+			flow('IS', 'ifrs-full_SellingExpense', '판매비', 2025, 1, 120e8),
+			flow('IS', 'ifrs-full_GeneralAndAdministrativeExpense', '일반관리비', 2025, 1, 40e8)
+		];
+		const bundle = bundleFromRows(rows);
+		const sga = stmt(bundle, 'IS', 'sga');
+		const rev = bundleFromRows([asset('CFS', 2025, '11013', 100), flow('IS', 'ifrs-full_SellingGeneralAndAdministrativeExpense', '판매비와관리비', 2025, 1, 160e8)]);
+		expect(sga.at(-1)).not.toBeNull();
+		expect(sga.at(-1)).toBe(stmt(rev, 'IS', 'sga').at(-1));
+	});
+});
