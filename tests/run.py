@@ -15,16 +15,21 @@ test_runEntrypoint.py 가 차단하고, 게이트 개수·tier 분포도 같은 
 4. `list` — 전체 게이트 표 출력
 5. `audit-self` — GATES 무결성 점검 (dup name · 미정의 tier · 모순)
 6. `docs [--write]` — 사람용 문서의 게이트 표를 GATES 에서 렌더·동기화 (가드: test_runEntrypoint)
+7. `impacted-pytest`: Guard Index 로 고른 영향 테스트 (ci-full test-full 용)
+8. `push-check [--base origin/master]`: 검사용 브랜치(check/*) push 전 빠른 검사. 바뀐 .py 의
+   ruff format·check 와 영향 받는 test-fast 테스트만 실행한다. 전체는 GitHub CI Fast 가 검사한다
 
 # Args
 서브명령마다 다름. `gate` 는 `--dry-run` 으로 명령 문자열만 출력 (실행 안 함).
-matrix 인자 (`--python`, `--test`, `--os`) 는 해당 gate 만 사용.
+matrix 인자 (`--python`, `--test`, `--os`, `--shard`) 는 해당 gate 만 사용.
 
 # Example
     uv run python -X utf8 tests/run.py preflight
     uv run python -X utf8 tests/run.py gate format
     uv run python -X utf8 tests/run.py gate test-full --python 3.13
     uv run python -X utf8 tests/run.py gate realdata-suite --test test_ai.py
+    uv run python -X utf8 tests/run.py gate test-fast --shard 3/8
+    uv run python -X utf8 tests/run.py push-check
     uv run python -X utf8 tests/run.py audit-self
 
 # Returns
@@ -62,7 +67,8 @@ class Gate:
 
     matrix-driven 게이트 (test-full / cross-os-smoke / realdata-suite) 의 cmd
     는 `{python}` / `{os}` / `{test_file}` 같은 placeholder 를 가질 수 있고,
-    --python / --os / --test 인자로 채워진다.
+    --python / --os / --test 인자로 채워진다. test-fast 는 cmd 를 바꾸지 않고
+    --shard I/N 을 환경변수 DARTLAB_TEST_SHARD 로 넘긴다(tests/shard.py).
     """
 
     name: str
@@ -76,7 +82,9 @@ class Gate:
     runner: str = "ubuntu-latest"
     fetch_depth: int = 1
     timeout_minutes: int = 20
-    matrix_param: str | None = None  # "python" | "os" | "test" — None 이면 단일 잡
+    matrix_param: str | None = None  # "python" | "os" | "test" | "shard". None 이면 단일 잡
+    # matrix_param="shard" 게이트를 CI 에서 나누는 러너 수. 로컬 tier 는 나누지 않고 한 번에 돈다.
+    shards: int = 1
 
 
 # 헬퍼 dep 묶음 — 반복 줄임.
@@ -90,6 +98,22 @@ DEV_SCHEMA_SNAPSHOT = (
 # pyproject 의 mcp 범위와 같게 둔다. 예전에는 <1.28.2 로 따로 묶여 있어 pyproject 가 mcp 2.x 를
 # 허용한 동안 시험은 1.28 만 돌았고, PyPI 사용자가 받는 2.2.0 의 서버 시작 실패를 잡지 못했다.
 MCP_PIN = ("mcp[cli]>=1.0,!=1.27.1,<2",)
+
+# test-fast 가 고르는 테스트. 모듈 전체가 unit인 파일 안에서도 개별 테스트는 heavy를 추가할 수
+# 있다. unit만 고르면 격리 venv와 wheel 의존성을 설치하는 heavy 테스트까지 들어와 fast job을
+# 20분 이상 붙잡으므로 모든 비 fast 분류를 명시적으로 제외한다. push 전 빠른 검사도 같은 식을 쓴다.
+TEST_FAST_MARKERS = "unit and not network and not requires_data and not heavy and not realData and not freshInstall"
+TEST_FAST_IGNORES = (
+    "tests/_attempts",
+    "tests/test_fixture_analysis_real.py",
+    "tests/test_fixture_credit_real.py",
+    "tests/test_fixture_story_real.py",
+    "tests/realData",
+)
+# push 전 빠른 검사에서 대상 파일이 이 수 이하이면 xdist 워커 없이 한 프로세스로 실행한다.
+QUICK_SERIAL_TARGETS = 8
+# pytest 종료 코드 5: 선택된 테스트가 하나도 없다(pytest.ExitCode.NO_TESTS_COLLECTED).
+PYTEST_NO_TESTS_COLLECTED = 5
 
 # Realdata 20 shard — ci-nightly.yml realdata-suite-full matrix 와 1:1.
 REALDATA_SHARDS = (
@@ -249,18 +273,15 @@ GATES: dict[str, Gate] = {
             # Windows에서 16 worker를 띄워 무관한 callable import를 동시 OOM으로
             # 무너뜨렸다. CLAUDE.md 메모리 가드와 같은 상한을 CI 진입점에도 적용한다.
             "pytest tests/ -n 2 --dist loadfile --tb=short "
-            # 모듈 전체가 unit인 파일 안에서도 개별 테스트는 heavy를 추가할 수 있다.
-            # unit만 고르면 격리 venv와 wheel 의존성을 설치하는 heavy 테스트까지 들어와
-            # fast job을 20분 이상 붙잡으므로 모든 비 fast 분류를 명시적으로 제외한다.
-            "-m 'unit and not network and not requires_data and not heavy and not realData and not freshInstall' "
-            "--ignore=tests/_attempts "
-            "--ignore=tests/test_fixture_analysis_real.py "
-            "--ignore=tests/test_fixture_credit_real.py "
-            "--ignore=tests/test_fixture_story_real.py "
-            "--ignore=tests/realData "
-            "--benchmark-disable --no-cov"
+            f"-m '{TEST_FAST_MARKERS}' "
+            + "".join(f"--ignore={path} " for path in TEST_FAST_IGNORES)
+            + "--benchmark-disable --no-cov"
         ),
-        timeout_minutes=60,
+        # 묶음 하나의 제한이다. 한 러너에서 27~30분 걸리던 것을 ci-fast.yml matrix 의
+        # shard 1/8~8/8 로 나눴다. 로컬 tier 는 나누지 않고 한 번에 돈다.
+        timeout_minutes=15,
+        matrix_param="shard",
+        shards=8,
     ),
     "wheel-smoke": Gate(
         name="wheel-smoke",
@@ -738,6 +759,23 @@ def resolveGateEnv(raw: dict[str, str], base: dict[str, str] | None = None) -> d
     return out
 
 
+def shardProblem(gate: Gate, shard: str) -> str | None:
+    """--shard I/N 값이 이 게이트에 맞지 않으면 이유를, 맞으면 None 을 돌려준다.
+
+    N 은 GATES 의 shards 와 같아야 한다. ci-fast.yml matrix 의 shard 목록과 GATES 가
+    어긋나면 일부 파일이 어느 러너에서도 돌지 않으므로 실행 전에 멈춘다.
+    """
+    if gate.matrix_param != "shard":
+        return f"{gate.name}: --shard 는 matrix_param=shard 게이트만 받는다"
+    head, sep, tail = shard.partition("/")
+    if not sep or not head.isdigit() or not tail.isdigit():
+        return f"{gate.name}: --shard 는 I/N 형식이어야 한다: {shard!r}"
+    index, total = int(head), int(tail)
+    if total != gate.shards or not 1 <= index <= total:
+        return f"{gate.name}: --shard {shard} 는 1/{gate.shards}~{gate.shards}/{gate.shards} 범위여야 한다"
+    return None
+
+
 def runGate(name: str, *, dry_run: bool, mp: dict[str, str], strict: bool = False) -> int:
     """단일 게이트 실행. strict 검증에서는 정보용 게이트도 실제 실패 코드를 반환한다."""
     if name not in GATES:
@@ -749,6 +787,13 @@ def runGate(name: str, *, dry_run: bool, mp: dict[str, str], strict: bool = Fals
     # GITHUB_OUTPUT-style placeholder 는 로컬에선 의미 없으니 빼고 보여줌.
     # 단, GITHUB_WORKSPACE 는 tests/run.py 내부에서 직접 치환한다.
     env_local = resolveGateEnv(gate.env)
+    shard = (mp.get("shard") or "").strip()
+    if shard:
+        problem = shardProblem(gate, shard)
+        if problem:
+            print(f"[run.py] {problem}", file=sys.stderr)
+            return 2
+        env_local["DARTLAB_TEST_SHARD"] = shard
     if env_local:
         env_str = " ".join(f"{k}={shlex.quote(v)}" for k, v in env_local.items())
     else:
@@ -808,8 +853,13 @@ def _changedFilesForImpact(base: str) -> list[str] | None:
     return [line.strip() for line in diff.stdout.splitlines() if line.strip()]
 
 
-def runImpactedPytest(*, pythonVersion: str, base: str | None, forceFull: bool) -> int:
-    """Guard Index 역방향 closure로 push 테스트를 고르고 pytest를 실행한다."""
+def runImpactedPytest(*, pythonVersion: str, base: str | None, forceFull: bool, quick: bool = False) -> int:
+    """Guard Index 역방향 closure로 push 테스트를 고르고 pytest를 실행한다.
+
+    quick=True 는 검사용 브랜치 push 전 빠른 검사다. test-fast 와 같은 마커식만 고르고,
+    계획이 전수(full)로 나오면 로컬 실행을 생략한다(GitHub 의 분할 test-fast 가 전수를 실행한다).
+    계획 파일을 저장소 루트에 쓰지 않고, coverage 와 timeout 플러그인을 요구하지 않는다.
+    """
     changedFiles = None if forceFull else _changedFilesForImpact(base or os.environ.get("DARTLAB_TEST_BASE", ""))
     if changedFiles is None:
         plan = {
@@ -826,14 +876,52 @@ def runImpactedPytest(*, pythonVersion: str, base: str | None, forceFull: bool) 
         from guard.indexer import selectImpactedTestTargets
 
         plan = selectImpactedTestTargets(REPO_ROOT, changedFiles)
-    (REPO_ROOT / "impact-test-plan.json").write_text(
-        json.dumps(plan, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
-    )
-    print("[impacted-pytest] " + json.dumps(plan, ensure_ascii=False, sort_keys=True))
+    if not quick:
+        (REPO_ROOT / "impact-test-plan.json").write_text(
+            json.dumps(plan, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+    print("[impacted-pytest] " + json.dumps(plan, ensure_ascii=False, sort_keys=True), flush=True)
     if plan["mode"] == "skip":
         print("[impacted-pytest] 실행할 Python 테스트가 없다")
         return 0
+    if quick:
+        if plan["mode"] == "full":
+            print(
+                "[impacted-pytest] 전수 실행이 필요한 변경이다. 로컬은 생략하고 GitHub 의 분할 test-fast 가 전체를 실행한다"
+            )
+            return 0
+        targets = plan["targets"]
+        quickArgs = [
+            sys.executable,
+            "-X",
+            "utf8",
+            "-m",
+            "pytest",
+            *targets,
+            # 대상 파일이 적으면 워커를 띄우는 시간이 테스트 시간보다 길다.
+            "-n",
+            "2" if len(targets) > QUICK_SERIAL_TARGETS else "0",
+            "--dist",
+            "loadfile",
+            "--tb=short",
+            "-q",
+            "-m",
+            TEST_FAST_MARKERS,
+            *(f"--ignore={path}" for path in TEST_FAST_IGNORES),
+            "--benchmark-disable",
+            "--no-cov",
+        ]
+        # CI 의 test-fast 와 같은 데이터 폴더(fixtures)·메모리 한계·할당자 설정으로 실행한다.
+        quickEnv = os.environ.copy()
+        quickEnv["PYTHONUTF8"] = "1"
+        quickEnv.update(resolveGateEnv(GATES["test-fast"].env))
+        rc = subprocess.run(quickArgs, cwd=REPO_ROOT, env=quickEnv, check=False).returncode
+        if rc == PYTEST_NO_TESTS_COLLECTED:
+            # 영향 테스트가 모두 test-fast 마커 밖(integration 등)이면 로컬에서 실행할 것이 없다.
+            print("[impacted-pytest] 영향 테스트 가운데 test-fast 마커에 해당하는 것이 없다")
+            return 0
+        return rc
 
     args = [
         sys.executable,
@@ -870,6 +958,44 @@ def runImpactedPytest(*, pythonVersion: str, base: str | None, forceFull: bool) 
     else:
         args.append("--no-cov")
     return subprocess.run(args, cwd=REPO_ROOT, check=False).returncode
+
+
+def _pushCheckPythonFiles(changedFiles: list[str]) -> list[str]:
+    """format·lint 게이트가 보는 범위(src/dartlab, tests) 안에서 아직 남아 있는 .py 파일."""
+    out: list[str] = []
+    for path in changedFiles:
+        if not path.endswith(".py") or path.startswith("tests/_attempts/"):
+            continue
+        if not (path.startswith("src/dartlab/") or path.startswith("tests/")):
+            continue
+        if (REPO_ROOT / path).is_file():
+            out.append(path)
+    return out
+
+
+def runPushCheck(*, base: str) -> int:
+    """검사용 브랜치(check/*) push 전 빠른 검사. 전체 검사는 GitHub 의 ci-fast 가 한다.
+
+    base 와 HEAD 사이에 바뀐 파이썬 파일만 ruff format·check 로 보고, 바뀐 파일이 영향을
+    주는 test-fast 테스트만 실행한다. 비교 기준을 찾지 못하면 통과로 넘기지 않고 멈춘다.
+    """
+    changedFiles = _changedFilesForImpact(base)
+    if changedFiles is None:
+        print(
+            f"[push-check] 비교 기준 {base} 를 찾지 못했다. git fetch origin master 다음 다시 실행한다", file=sys.stderr
+        )
+        return 2
+    print(f"[push-check] {base}...HEAD 변경 파일 {len(changedFiles)}개", flush=True)
+    pyFiles = _pushCheckPythonFiles(changedFiles)
+    if pyFiles:
+        for ruffArgs in (["format", "--check"], ["check"]):
+            rc = subprocess.run(
+                [sys.executable, "-m", "ruff", *ruffArgs, *pyFiles], cwd=REPO_ROOT, check=False
+            ).returncode
+            if rc != 0:
+                print(f"[push-check] ruff {' '.join(ruffArgs)} 실패", file=sys.stderr)
+                return rc
+    return runImpactedPytest(pythonVersion="3.12", base=base, forceFull=False, quick=True)
 
 
 def runTier(tier: Tier, *, blocking_only: bool, dry_run: bool) -> int:
@@ -931,6 +1057,8 @@ def cmdAuditSelf() -> int:
             errors.append(f"{gate.name}: matrix_param=python 인데 {{python}} placeholder 없음")
         if gate.matrix_param == "test" and "{test_file}" not in gate.cmd:
             errors.append(f"{gate.name}: matrix_param=test 인데 {{test_file}} placeholder 없음")
+        if (gate.matrix_param == "shard") != (gate.shards > 1):
+            errors.append(f"{gate.name}: matrix_param=shard 와 shards>1 은 함께 써야 한다 (shards={gate.shards})")
         if gate.tier not in ("fast", "full", "nightly"):
             errors.append(f"{gate.name}: 알 수 없는 tier {gate.tier}")
     if errors:
@@ -1035,6 +1163,7 @@ def main(argv: list[str] | None = None) -> int:
     p_gate.add_argument("--python", default="3.12", help="test-full matrix python 버전")
     p_gate.add_argument("--test", default=REALDATA_SHARDS[0], help="realdata-suite matrix 파일명")
     p_gate.add_argument("--os", default="ubuntu-latest", help="cross-os-smoke matrix OS")
+    p_gate.add_argument("--shard", default="", help="test-fast 를 나눈 I/N 묶음 (CI matrix 호출용)")
     p_gate.add_argument("--dry-run", action="store_true", help="명령 문자열만 출력")
 
     p_tier = sub.add_parser("tier", help="tier 전체 실행")
@@ -1051,11 +1180,13 @@ def main(argv: list[str] | None = None) -> int:
     p_impact.add_argument("--python", default="3.12", help="coverage 정책용 Python 버전")
     p_impact.add_argument("--base", default=None, help="비교할 git commit")
     p_impact.add_argument("--force-full", action="store_true", help="영향 선택 없이 전수 실행")
+    p_push = sub.add_parser("push-check", help="검사용 브랜치 push 전 빠른 검사 (바뀐 파일의 ruff, 영향 테스트)")
+    p_push.add_argument("--base", default="origin/master", help="비교할 git ref")
 
     args = parser.parse_args(argv)
 
     if args.command == "gate":
-        mp = {"python": args.python, "test": args.test, "os": args.os}
+        mp = {"python": args.python, "test": args.test, "os": args.os, "shard": args.shard}
         return runGate(args.name, dry_run=args.dry_run, mp=mp)
     if args.command == "tier":
         return runTier(args.name, blocking_only=args.blocking_only, dry_run=args.dry_run)
@@ -1083,6 +1214,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmdDocs(write=args.write)
     if args.command == "impacted-pytest":
         return runImpactedPytest(pythonVersion=args.python, base=args.base, forceFull=args.force_full)
+    if args.command == "push-check":
+        return runPushCheck(base=args.base)
     return 2
 
 

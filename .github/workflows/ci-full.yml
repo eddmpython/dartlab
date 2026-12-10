@@ -6,7 +6,15 @@ name: CI Full
 on:
   push:
     branches: [master]
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      before:
+        # 검사용 브랜치 통과로 master 가 이동하면 advanceMaster.py 가 이동 전 master 를 넘긴다.
+        # push 이벤트의 github.event.before 와 같은 역할이다(영향 테스트 선택 기준).
+        description: "영향 테스트 비교 기준 (이동 전 master sha)"
+        required: false
+        default: ""
+        type: string
   workflow_call: {}
 
 # cancel-in-progress: false = 진행 중 run 은 완주하고, 대기열의 낡은 run 만 최신으로
@@ -56,7 +64,7 @@ jobs:
         shell: bash
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          DARTLAB_TEST_BASE: ${{ github.event_name == 'push' && github.event.before || '' }}
+          DARTLAB_TEST_BASE: ${{ github.event_name == 'push' && github.event.before || inputs.before || '' }}
         run: |
           python -X utf8 tests/run.py gate ${{ matrix.gate }} \
             ${{ matrix.python && format('--python {0}', matrix.python) || '' }}

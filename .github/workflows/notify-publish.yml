@@ -12,6 +12,13 @@ on:
       - 'blog/**/index.md' # detect _BLOG_RE 와 1:1
       - 'blog/_issues/**/cards.plan.json' # detect _ISSUE_RE 와 1:1
   workflow_dispatch:
+    inputs:
+      before:
+        # 검사용 브랜치 통과로 master 가 이동하면 advanceMaster.py 가 이동 전 master 를 넘긴다.
+        description: "발행 검출 비교 기준 (이동 전 master sha)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -34,7 +41,7 @@ jobs:
       - name: Send publish notifications
         # 직접 스크립트 경로 — sys.path[0]=notify/ 라 플랫 import(authHeaders·payload·sanitize) 해소, cwd=repo 루트라
         # git diff·frontmatter 경로 정합. --no-project = dartlab 전체 sync 회피(yaml 만 필요, 발송 지연 최소).
-        run: uv run --no-project --with pyyaml python -X utf8 .github/scripts/notify/send.py --before "${{ github.event.before }}" --sha "${{ github.sha }}"
+        run: uv run --no-project --with pyyaml python -X utf8 .github/scripts/notify/send.py --before "${{ github.event.before || inputs.before }}" --sha "${{ github.sha }}"
         env:
           PUSHHUB_URL: ${{ vars.VITE_PUSHHUB_URL }}
           PUSHHUB_SEND_TOKEN: ${{ secrets.PUSHHUB_SEND_TOKEN }}

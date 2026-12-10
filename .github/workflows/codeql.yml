@@ -7,6 +7,9 @@ on:
     branches: [master]
   schedule:
     - cron: "0 6 * * 1"
+  # 검사용 브랜치를 통과해 master 가 fast-forward 되면 GITHUB_TOKEN push 는 워크플로를
+  # 깨우지 않는다. advanceMaster.py 가 이 진입점으로 같은 분석을 실행한다.
+  workflow_dispatch:
 
 jobs:
   analyze:

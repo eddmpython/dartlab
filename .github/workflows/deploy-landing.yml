@@ -26,6 +26,14 @@ on:
     workflows: ["Industry Map Build", "Lens Product Build"]
     types: [completed]
   workflow_dispatch:
+    inputs:
+      before:
+        # 검사용 브랜치 통과로 master 가 이동하면 advanceMaster.py 가 이동 전 master 를 넘긴다.
+        # 이 값이 있으면 push 이벤트처럼 바뀐 블로그 글의 발행 게이트를 돈다.
+        description: "발행 게이트 비교 기준 (이동 전 master sha)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -63,10 +71,10 @@ jobs:
           blog/_scripts/test_publishGate.py -q
 
       - name: Gate changed blog posts
-        if: ${{ github.event_name == 'push' }}
+        if: ${{ github.event_name == 'push' || inputs.before != '' }}
         run: >-
           uv run python -X utf8 blog/_scripts/publishGate.py
-          --changed-from "${{ github.event.before }}"
+          --changed-from "${{ github.event.before || inputs.before }}"
           --head "${{ github.sha }}"
 
       # HF SSoT: map JSON 은 git 에 없음 (.gitignore). 빌드 전 HF 에서 내려받아

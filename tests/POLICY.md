@@ -137,6 +137,12 @@ tests/
 # Push 전 검증 — ci-fast 의 차단 게이트(fast·blocking) 전체
 uv run python -X utf8 tests/run.py preflight
 
+# 기본 push: 검사용 브랜치 check/<sha12> 로 올리고 CI Fast 통과 시 master 자동 이동
+bash tests/push.sh            # 기다리지 않고 CI 링크만 출력
+bash tests/push.sh --wait     # CI 결과와 master 이동까지 확인
+uv run python -X utf8 tests/run.py push-check           # pre-push 가 실행하는 빠른 검사
+uv run python -X utf8 tests/run.py gate test-fast --shard 3/8   # CI 의 분할 test-fast 한 묶음 재현
+
 # 단일 게이트 — CI matrix 가 호출하는 것과 동일
 uv run python -X utf8 tests/run.py gate format
 uv run python -X utf8 tests/run.py gate test-fast
@@ -158,7 +164,7 @@ $env:DARTLAB_TEST_LOCKED="1"; uv run python -X utf8 -m pytest tests/cli/test_out
 
 **신규 게이트 추가**: `tests/run.py` 의 `GATES` dict 항목 + `.github/workflows/ci-{fast,full,nightly}.yml` 의 `matrix.include` 항목 양쪽을 한 PR 에서 동시 추가. 한쪽만 추가하면 [tests/audit/test_runEntrypoint.py](audit/test_runEntrypoint.py) 가 fail.
 
-**git push 필수 검증**: `bash tests/installHooks.sh`는 `core.hooksPath = .githooks`를 설정한다. pre-commit의 버전 검사와 pre-push의 `tests/run.py preflight`가 실패하면 중단한다. `tests/hooks`와 skip 환경변수 경로는 폐기했다. 버전 및 배포 완료 계약은 `operation.contributionWorkflow`를 따른다.
+**git push 필수 검증**: `bash tests/installHooks.sh`는 `core.hooksPath = .githooks`를 설정한다. pre-commit의 버전 검사가 실패하면 중단한다. pre-push는 버전을 검사하고, 검사용 브랜치(`check/**`) push에는 `tests/run.py push-check`(바뀐 `.py`의 ruff와 영향 받는 test-fast 테스트)를, `master` push에는 그 커밋의 성공한 CI Fast run 확인 또는 `tests/run.py preflight` 전체를 실행한다. 전체 test-fast는 CI Fast가 8묶음으로 나눠 실행하고, 모두 통과하면 `advance` job이 `master`를 이동한다. `.github/workflows`를 바꾼 커밋은 `bash tests/push.sh --wait`가 CI 통과 확인 다음 로컬에서 `master`로 올린다. `tests/hooks`와 skip 환경변수 경로는 폐기했다. 버전 및 배포 완료 계약은 `operation.contributionWorkflow`를 따른다.
 
 ---
 
@@ -166,18 +172,18 @@ $env:DARTLAB_TEST_LOCKED="1"; uv run python -X utf8 -m pytest tests/cli/test_out
 
 | Tier | 파일 | 트리거 | 목표 시간 | 실행 marker |
 |---|---|---|---|---|
-| **Fast** | `.github/workflows/ci-fast.yml` | PR + master push | ≤ 3 분 | `unit and not requires_data` + smoke + format/lint/architecture + **snapshot + schema** |
+| **Fast** | `.github/workflows/ci-fast.yml` | PR + master push + `check/**` push | ≤ 3 분 | `unit and not requires_data` + smoke + format/lint/architecture + **snapshot + schema** |
 | **Full** | `.github/workflows/ci-full.yml` | master push | ≤ 10 분 | `integration` + `metamorphic` + 부분 mutation |
 | **Nightly** | `.github/workflows/ci-nightly.yml` | cron 15:00 UTC | ≤ 45 분 | `realData` + `heavy` + AI eval + full mutation |
 
 ### 파이프라인 흐름 — 로컬 → Fast → Full → Nightly → Release
 
 ```
-로컬 preflight (fast·blocking)  ──통과만──▶  git push (master)
+로컬 push-check (바뀐 파일만)  ──통과만──▶  bash tests/push.sh (check/<sha12>)
                                                 │
-                                        CI Fast (PR+push, ≤3분)
-                                        ├─ fail ─▶ 작성자 수정 후 재push (loop back)
-                                        └─ pass ─▶ CI Full (master push, ≤10분)
+                                        CI Fast (test-fast 8묶음 분할)
+                                        ├─ fail ─▶ master 그대로, 작성자 수정 후 재push (loop back)
+                                        └─ pass ─▶ advance: master fast-forward + CI Full dispatch (≤10분)
                                                         ├─ fail ─▶ 작성자 수정
                                                         └─ pass ─▶ Nightly 큐 (cron 15:00 UTC, ≤45분)
                                                                         ├─ fail ─▶ 알람 + 분석 (§15 플레이북)
@@ -198,7 +204,7 @@ $env:DARTLAB_TEST_LOCKED="1"; uv run python -X utf8 -m pytest tests/cli/test_out
 | `architecture-l0-l15` | fast | ✅ | - | 20m |
 | `typecheck` | fast | - | - | 20m |
 | `smoke` | fast | ✅ | - | 20m |
-| `test-fast` | fast | ✅ | - | 60m |
+| `test-fast` | fast | ✅ | shard | 15m |
 | `wheel-smoke` | fast | ✅ | - | 20m |
 | `quality-gate` | fast | ✅ | - | 20m |
 | `security` | fast | - | - | 20m |

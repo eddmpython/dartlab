@@ -309,6 +309,91 @@ def test_realdataShardsMatchNightlyMatrix():
 
 
 @pytest.mark.unit
+def testTestFastShardMatrixMatchesGates():
+    """ci-fast.yml 의 test-fast shard 목록이 GATES 의 shards 와 같아야 모든 파일이 어느 러너에서든 돈다."""
+    gate = GATES["test-fast"]
+    text = (WORKFLOWS / "ci-fast.yml").read_text(encoding="utf-8")
+    shards = re.findall(r"- gate: test-fast\s+shard: (\d+)/(\d+)", text)
+
+    assert gate.matrix_param == "shard" and gate.shards > 1
+    assert sorted(int(index) for index, _ in shards) == list(range(1, gate.shards + 1))
+    assert {int(total) for _, total in shards} == {gate.shards}
+    assert "format('--shard {0}', matrix.shard)" in text
+
+
+@pytest.mark.unit
+def testShardProblemRejectsMismatchedShard():
+    from run import shardProblem
+
+    gate = GATES["test-fast"]
+    assert shardProblem(gate, f"1/{gate.shards}") is None
+    assert shardProblem(gate, f"{gate.shards}/{gate.shards}") is None
+    assert shardProblem(gate, f"1/{gate.shards + 1}") is not None
+    assert shardProblem(gate, f"0/{gate.shards}") is not None
+    assert shardProblem(gate, "abc") is not None
+    assert shardProblem(GATES["format"], "1/2") is not None
+
+
+@pytest.mark.unit
+def testShardedGateRunPassesShardEnvironment(monkeypatch):
+    """--shard 값은 cmd 를 바꾸지 않고 DARTLAB_TEST_SHARD 로 pytest 에 간다."""
+    import run
+
+    seen = {}
+
+    def fakeRun(*args, env=None, **kwargs):
+        seen["env"] = env
+
+        class Done:
+            returncode = 0
+
+        return Done()
+
+    monkeypatch.setattr(run, "_shellInvocation", lambda cmd: (([cmd],), {}))
+    monkeypatch.setattr(run.subprocess, "run", fakeRun)
+    assert run.runGate("test-fast", dry_run=False, mp={"shard": f"2/{GATES['test-fast'].shards}"}) == 0
+    assert seen["env"]["DARTLAB_TEST_SHARD"] == f"2/{GATES['test-fast'].shards}"
+    assert run.runGate("test-fast", dry_run=False, mp={"shard": "2/99"}) == 2
+
+
+@pytest.mark.unit
+def testPushCheckPythonFilesStayInsideLintScope(tmp_path, monkeypatch):
+    import run
+
+    monkeypatch.setattr(run, "REPO_ROOT", tmp_path)
+    for rel in ("src/dartlab/a.py", "tests/b.py", "tests/_attempts/c.py", "blog/d.py"):
+        path = tmp_path / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("", encoding="utf-8")
+    changed = ["src/dartlab/a.py", "tests/b.py", "tests/_attempts/c.py", "blog/d.py", "tests/gone.py", "README.md"]
+
+    assert run._pushCheckPythonFiles(changed) == ["src/dartlab/a.py", "tests/b.py"]
+
+
+@pytest.mark.unit
+def testQuickImpactedPytestTreatsNoMatchingMarkerAsPass(monkeypatch):
+    """영향 테스트가 모두 test-fast 마커 밖이면 pytest 는 5 를 내지만 push 전 검사는 통과다."""
+    import types
+    from types import SimpleNamespace
+
+    import run
+
+    fakeIndexer = types.ModuleType("guard.indexer")
+    fakeIndexer.selectImpactedTestTargets = lambda root, changed: {
+        "mode": "selected",
+        "targets": ["tests/fakeTarget"],
+    }
+    monkeypatch.setitem(sys.modules, "guard.indexer", fakeIndexer)
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    monkeypatch.setattr(run, "_changedFilesForImpact", lambda base: ["src/dartlab/x.py"])
+    codes = iter([run.PYTEST_NO_TESTS_COLLECTED, 1])
+    monkeypatch.setattr(run.subprocess, "run", lambda *args, **kwargs: SimpleNamespace(returncode=next(codes)))
+
+    assert run.runImpactedPytest(pythonVersion="3.12", base="origin/master", forceFull=False, quick=True) == 0
+    assert run.runImpactedPytest(pythonVersion="3.12", base="origin/master", forceFull=False, quick=True) == 1
+
+
+@pytest.mark.unit
 def test_totalGateCountFrozen():
     """31 게이트 동결. 의도 없는 추가와 삭제를 방지한다."""
     assert len(GATES) == 31, f"게이트 수 변경: {len(GATES)} (의도된 변경이면 본 테스트도 수정)"

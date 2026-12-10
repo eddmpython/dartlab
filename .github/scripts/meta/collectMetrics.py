@@ -50,7 +50,8 @@ def fetchCiFastStats(repo: str, token: str | None) -> tuple[float, float]:
         headers["Authorization"] = f"Bearer {token}"
 
     url = f"https://api.github.com/repos/{repo}/actions/workflows/ci-fast.yml/runs"
-    params = {"per_page": 100, "branch": "master"}
+    # master 는 검사용 브랜치(check/*)의 CI 가 통과해야 이동하므로 두 브랜치의 run 을 함께 본다.
+    params = {"per_page": 100, "event": "push"}
     try:
         resp = requests.get(url, headers=headers, params=params, timeout=30)
         resp.raise_for_status()
@@ -66,6 +67,9 @@ def fetchCiFastStats(repo: str, token: str | None) -> tuple[float, float]:
         except (KeyError, ValueError):
             continue
         if created < cutoff:
+            continue
+        branch = str(run.get("head_branch") or "")
+        if branch != "master" and not branch.startswith("check/"):
             continue
         recent.append(run)
 

@@ -70,6 +70,7 @@ repo 의 `scripts/` (build/dev/audit 도구) 와 *별개* — `.github/scripts/`
 |---|---|---|
 | [ops/monitorPipeline.py](ops/monitorPipeline.py) | 파이프라인 health check (단발 실패 자동 재실행, 조치 필요 실패만 issue) | `dataAudit.yml` |
 | [ops/planRealdata.py](ops/planRealdata.py) | PR diff 기반 realData 테스트 plan JSON 생성 | `ci-full.yml` |
+| [ops/advanceMaster.py](ops/advanceMaster.py) | 검사용 브랜치(check/*) CI 통과 후 master fast-forward, master push 에 걸린 워크플로 dispatch, 브랜치 삭제 | `ci-fast.yml` |
 
 ## sub-dir 스크립트의 `_hfRetry` import 규약
 

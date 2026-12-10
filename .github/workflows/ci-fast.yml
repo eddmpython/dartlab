@@ -5,9 +5,14 @@ name: CI Fast
 # 신규 게이트 추가: tests/run.py 의 GATES + 본 파일 matrix.include 양쪽 동시 수정
 # (tests/audit/test_runEntrypoint.py 가 drift 차단).
 
+#
+# check/** 는 검사용 브랜치다. tests/push.sh 가 커밋을 check/<sha> 로 올리면 이 워크플로가
+# 돌고, 모든 차단 게이트가 통과하면 advance job 이 master 를 그 커밋으로 fast-forward 한다.
+# 실패하면 master 는 그대로다.
+
 on:
   push:
-    branches: [master]
+    branches: [master, "check/**"]
   pull_request:
     branches: [master]
 
@@ -23,6 +28,31 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # test-fast 는 오래 걸리는 묶음이라 먼저 시작한다. shard 수는 GATES["test-fast"].shards.
+          - gate: test-fast
+            shard: 1/8
+            timeout: 15
+          - gate: test-fast
+            shard: 2/8
+            timeout: 15
+          - gate: test-fast
+            shard: 3/8
+            timeout: 15
+          - gate: test-fast
+            shard: 4/8
+            timeout: 15
+          - gate: test-fast
+            shard: 5/8
+            timeout: 15
+          - gate: test-fast
+            shard: 6/8
+            timeout: 15
+          - gate: test-fast
+            shard: 7/8
+            timeout: 15
+          - gate: test-fast
+            shard: 8/8
+            timeout: 15
           - gate: format
           - gate: lint
             fetch-depth: 2
@@ -31,8 +61,6 @@ jobs:
           - gate: smoke
             artifact_name: product-smoke-quick
             artifact_path: product-smoke-quick.json
-          - gate: test-fast
-            timeout: 30
           - gate: wheel-smoke
           - gate: quality-gate
           - gate: security
@@ -83,10 +111,10 @@ jobs:
           key: hf-${{ runner.os }}-${{ hashFiles('src/dartlab/core/data/version.json') }}-v1
           restore-keys: |
             hf-${{ runner.os }}-
-      - name: Run ${{ matrix.gate }}
+      - name: Run ${{ matrix.gate }} ${{ matrix.shard }}
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
-        run: python -X utf8 tests/run.py gate ${{ matrix.gate }}
+        run: python -X utf8 tests/run.py gate ${{ matrix.gate }} ${{ matrix.shard && format('--shard {0}', matrix.shard) || '' }}
       - name: Upload artifact
         if: ${{ always() && matrix.artifact_name }}
         uses: actions/upload-artifact@v7
@@ -94,3 +122,30 @@ jobs:
           name: ${{ matrix.artifact_name }}
           path: ${{ matrix.artifact_path }}
           retention-days: 30
+
+  # 검사용 브랜치의 모든 게이트가 통과했을 때만 master 를 그 커밋으로 fast-forward 한다.
+  # 비차단 게이트(typecheck 등)는 tests/run.py 가 0 으로 끝내므로 여기서 막지 않는다.
+  advance:
+    needs: gate
+    if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/check/') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: write
+    concurrency:
+      group: advance-master
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install pyyaml
+        run: python -m pip install pyyaml
+      - name: Advance master
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -X utf8 .github/scripts/ops/advanceMaster.py --sha "${{ github.sha }}" --branch "${{ github.ref_name }}"

@@ -20,8 +20,8 @@ DARTLAB_DATA_DIR 환경변수 또는 dartlab.dataDir로 변경 가능.
 
 메모리 안전 정책:
   - Company fixture는 module scope (session scope 금지)
-  - 각 모듈 테스트 완료 후 GC 강제 실행
-  - 1200MB 초과 시 pytest.exit()으로 안전 종료
+  - 각 테스트 완료 후 RSS 측정, 한계의 60% 초과 시에만 전체 GC 실행
+  - GC 후에도 PRESSURE_CRITICAL_MB(PYTEST_MEMORY_LIMIT_MB) 초과 시 pytest.exit()으로 안전 종료
 """
 
 import gc
@@ -66,6 +66,10 @@ def pytest_configure(config):
     # pytest-benchmark 의 pytest_configure 는 trylast 라 이 훅이 먼저 돈다. 명시 지정이 없을 때만 옮긴다.
     if getattr(config.option, "benchmark_storage", None) == _BENCHMARK_DEFAULT_STORAGE:
         config.option.benchmark_storage = "file://" + (_CACHE_ROOT / "benchmarks").as_posix()
+    # DARTLAB_TEST_SHARD=I/N 이면 test-fast 를 파일 단위 N 묶음으로 나눠 I 번째만 실행한다.
+    from tests.shard import registerShardPlugin
+
+    registerShardPlugin(config)
     # test-lock.sh 없이 직접 pytest를 호출한 경우 경고
     lock_marker = _CACHE_ROOT / "dartlab-test.locked"
     if not os.environ.get("DARTLAB_TEST_LOCKED") and not lock_marker.exists():
@@ -98,6 +102,8 @@ AAPL = "AAPL"
 # M1 (2026-05-12): PRESSURE_FATAL 이 2000 으로 분리됐지만 테스트 종료 임계는
 # CRITICAL=1500 그대로. 테스트 환경은 더 보수적이어야 한다 (병렬 테스트 압박).
 _PYTEST_MEMORY_LIMIT_MB = float(os.environ.get("PYTEST_MEMORY_LIMIT_MB", str(PRESSURE_CRITICAL_MB)))
+# 테스트 후 RSS가 이 값을 넘을 때만 전체 GC를 실행한다(한계의 60%).
+_PYTEST_GC_TRIGGER_MB = _PYTEST_MEMORY_LIMIT_MB * 0.6
 
 
 def _has_data(code: str, category: str = "panel") -> bool:
@@ -205,15 +211,24 @@ def _isolated_dartlab_home(tmp_path, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _memory_guard_per_test():
-    """매 테스트 후 메모리 체크 + GC.
+    """매 테스트 후 메모리를 측정하고, 한계에 가까울 때만 전체 GC를 실행한다.
 
-    PRESSURE_CRITICAL_MB 초과 시 pytest를 안전 종료하여 OOM/시스템 크래시 방지.
+    전체 gc.collect()는 살아 있는 객체 수에 비례해 테스트마다 0.1~0.4초가 걸려,
+    테스트마다 실행하면 test-fast 시간의 절반 이상을 차지한다(2026-12-10 측정:
+    1,829회 301.7초, 전체 568초). RSS 측정은 비용이 거의 없으므로 먼저 측정하고
+    ``_PYTEST_GC_TRIGGER_MB`` 를 넘을 때만 전체 GC를 실행한 다음 다시 측정한다.
+    순환 참조가 없는 객체는 참조 계수로 즉시 해제되고, 순환 참조는 파이썬의
+    세대별 GC가 계속 회수한다.
+
+    GC 후에도 PRESSURE_CRITICAL_MB 초과 시 pytest를 안전 종료하여 OOM/시스템 크래시 방지.
     Polars 네이티브 메모리는 gc.collect()로 회수 불가하므로,
     이 시점에서 잡히면 이미 위험한 상태 → 즉시 종료가 유일한 안전책.
     """
     yield
-    gc.collect()
     mem = getMemoryMb()
+    if mem > _PYTEST_GC_TRIGGER_MB:
+        gc.collect()
+        mem = getMemoryMb()
     if mem > _PYTEST_MEMORY_LIMIT_MB:
         pytest.exit(
             f"⚠ 메모리 안전 종료: {mem:.0f}MB > {_PYTEST_MEMORY_LIMIT_MB:.0f}MB 한계 초과.\n"

@@ -95,8 +95,8 @@ def testSkipVariablesDoNotAuthorizeMinor(monkeypatch):
     assert releasePolicy.main() == 1
 
 
-def testHookPropagatesPreflightFailure(tmp_path):
-    """실제 shell hook에서 preflight의 실패가 tail/skip 환경변수로 사라지지 않는다."""
+def _runHook(tmp_path, stdin: str, fakes: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    """추적되는 pre-push를 가짜 python3·uv·gh로 실행한다. 버전/산출물 단계는 성공으로 둔다."""
     from tests.run import _windowsPosixBash
 
     bash = _windowsPosixBash()
@@ -104,16 +104,15 @@ def testHookPropagatesPreflightFailure(tmp_path):
         pytest.skip("POSIX shell 없음")
     root = Path(__file__).resolve().parents[2]
     hook = (root / ".githooks/pre-push").read_text(encoding="utf-8")
-    # 버전/산출물 단계는 이미 성공한 상황을 재현하고 preflight의 원 종료코드를 검사한다.
     localHook = tmp_path / "pre-push"
     localHook.write_text(hook, encoding="utf-8", newline="\n")
     fakeBin = tmp_path / "bin"
     fakeBin.mkdir()
-    for name, body in {"python3": "exit 0", "uv": "echo preflight-failed; exit 23"}.items():
+    for name, body in {"python3": "exit 0", **fakes}.items():
         executable = fakeBin / name
         executable.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8", newline="\n")
         executable.chmod(0o755)
-    result = subprocess.run(
+    return subprocess.run(
         [
             bash,
             "-c",
@@ -123,11 +122,40 @@ def testHookPropagatesPreflightFailure(tmp_path):
             str(localHook),
         ],
         cwd=tmp_path,
-        input="",
+        input=stdin,
         capture_output=True,
         text=True,
         encoding="utf-8",
         check=False,
     )
+
+
+def testHookPropagatesPreflightFailure(tmp_path):
+    """실제 shell hook에서 preflight의 실패가 tail/skip 환경변수로 사라지지 않는다."""
+    result = _runHook(tmp_path, "", {"uv": "echo preflight-failed; exit 23"})
     assert result.returncode == 23, result.stdout + result.stderr
     assert "preflight-failed" in result.stdout
+
+
+def testHookRunsOnlyPushCheckForCheckBranch(tmp_path):
+    """검사용 브랜치 push는 preflight 대신 바뀐 파일 검사만 실행하고 그 실패를 전달한다."""
+    stdin = f"refs/heads/master {'a' * 40} refs/heads/check/{'a' * 12} {'0' * 40}\n"
+    result = _runHook(tmp_path, stdin, {"uv": 'echo "uv-args: $*"; exit 7'})
+    assert result.returncode == 7, result.stdout + result.stderr
+    assert "push-check --base origin/master" in result.stdout
+    assert "preflight" not in result.stdout.replace("[pre-push]", "")
+
+
+def testHookSkipsPreflightWhenCommitPassedCi(tmp_path):
+    """검사용 브랜치에서 CI Fast를 통과한 커밋을 master로 올릴 때는 preflight를 다시 돌리지 않는다."""
+    stdin = f"refs/heads/master {'b' * 40} refs/heads/master {'c' * 40}\n"
+    result = _runHook(tmp_path, stdin, {"uv": "echo preflight-ran; exit 23", "gh": "echo 1"})
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "preflight-ran" not in result.stdout
+
+
+def testHookRunsPreflightWhenCiNotPassed(tmp_path):
+    stdin = f"refs/heads/master {'b' * 40} refs/heads/master {'c' * 40}\n"
+    result = _runHook(tmp_path, stdin, {"uv": "echo preflight-ran; exit 23", "gh": "echo 0"})
+    assert result.returncode == 23, result.stdout + result.stderr
+    assert "preflight-ran" in result.stdout

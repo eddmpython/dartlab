@@ -11,17 +11,90 @@ else
   PYTHON=python
 fi
 
+runPython() {
+  if command -v uv >/dev/null 2>&1; then
+    uv run --no-sync python -X utf8 "$@"
+  else
+    "$PYTHON" -X utf8 "$@"
+  fi
+}
+
+ZERO=0000000000000000000000000000000000000000
+
 # stdin은 한 번만 읽고 각 검사에 같은 실제 push ref를 전달한다.
 PUSH_REFS=$(cat)
-printf '%s\n' "$PUSH_REFS" | "$PYTHON" -X utf8 tests/audit/releasePolicy.py --pre-push
-printf '%s\n' "$PUSH_REFS" | "$PYTHON" -X utf8 tests/audit/commitPolicy.py --check-push
+
+# 검사용 브랜치(refs/heads/check/*)를 새로 만드는 push는 원격 sha가 0이다. 그대로 넘기면
+# 커밋 정책이 마지막 커밋 하나만 보므로 origin/master와의 분기점을 비교 기준으로 넘긴다.
+HAS_REF=0
+ALL_CHECK=1
+CHECK_UPDATE=0
+NON_CHECK_SHAS=""
+NORMALIZED=""
+while read -r localRef localSha remoteRef remoteSha; do
+  [ -n "${localRef:-}" ] || continue
+  HAS_REF=1
+  case "$remoteRef" in
+    refs/heads/check/*)
+      if [ "$localSha" != "$ZERO" ]; then
+        CHECK_UPDATE=1
+      fi
+      if [ "$remoteSha" = "$ZERO" ] && [ "$localSha" != "$ZERO" ]; then
+        base=$(git merge-base "$localSha" origin/master 2>/dev/null || true)
+        if [ -n "$base" ]; then
+          remoteSha=$base
+        fi
+      fi
+      ;;
+    *)
+      ALL_CHECK=0
+      if [ "$localSha" != "$ZERO" ]; then
+        NON_CHECK_SHAS="$NON_CHECK_SHAS $localSha"
+      fi
+      ;;
+  esac
+  NORMALIZED="$NORMALIZED$localRef $localSha $remoteRef $remoteSha
+"
+done <<EOF
+$PUSH_REFS
+EOF
+
+printf '%s' "$NORMALIZED" | "$PYTHON" -X utf8 tests/audit/releasePolicy.py --pre-push
+printf '%s' "$NORMALIZED" | "$PYTHON" -X utf8 tests/audit/commitPolicy.py --check-push
 "$PYTHON" -X utf8 blog/_scripts/blogMediaGate.py --ref HEAD
+
+if [ "$HAS_REF" = 1 ] && [ "$ALL_CHECK" = 1 ]; then
+  # 검사용 브랜치는 GitHub의 CI Fast(분할 test-fast 포함)가 전체를 검사하고, 통과하면
+  # master를 그 커밋으로 이동한다. 로컬은 바뀐 파일의 ruff와 영향 테스트만 실행한다.
+  if [ "$CHECK_UPDATE" = 1 ]; then
+    echo "[pre-push] 검사용 브랜치: 바뀐 파일만 빠르게 검사 (전체 검사는 GitHub CI Fast)"
+    runPython tests/run.py push-check --base origin/master
+  fi
+  exit 0
+fi
+
+# master로 바로 올리는 커밋이 이미 검사용 브랜치에서 CI Fast를 통과했으면 다시 돌리지 않는다.
+# 워크플로 파일을 바꾼 커밋은 GITHUB_TOKEN이 master로 이동하지 못해 이 경로로 올린다.
+ciPassed() {
+  command -v gh >/dev/null 2>&1 || return 1
+  count=$(gh api "repos/:owner/:repo/actions/workflows/ci-fast.yml/runs?head_sha=$1&status=success&per_page=1" --jq '.total_count' 2>/dev/null || true)
+  [ -n "$count" ] && [ "$count" != "0" ]
+}
+
+if [ -n "$NON_CHECK_SHAS" ]; then
+  ALL_PASSED=1
+  for sha in $NON_CHECK_SHAS; do
+    if ! ciPassed "$sha"; then
+      ALL_PASSED=0
+    fi
+  done
+  if [ "$ALL_PASSED" = 1 ]; then
+    echo "[pre-push] 이 커밋은 GitHub CI Fast를 이미 통과했다. preflight 생략"
+    exit 0
+  fi
+fi
 
 # 폐기된 키워드 선택기와 skip 환경변수 없이 공식 fast 필수 검증 전체를 실행한다.
 # 테스트 출력을 tail에 넘기지 않아 실패 종료코드를 그대로 Git에 전달한다.
-echo "[pre-push] tests/run.py preflight: fast 필수 검증 전체"
-if command -v uv >/dev/null 2>&1; then
-  uv run --no-sync python -X utf8 tests/run.py preflight
-else
-  "$PYTHON" -X utf8 tests/run.py preflight
-fi
+echo "[pre-push] tests/run.py preflight: fast 필수 검증 전체 (빠른 길: bash tests/push.sh)"
+runPython tests/run.py preflight
