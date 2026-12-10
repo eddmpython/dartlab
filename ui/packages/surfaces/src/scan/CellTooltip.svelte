@@ -31,7 +31,7 @@
 	});
 	// 한국 증시 정서 · 상승 빨강, 하락 파랑
 	let trendColor = $derived(
-		trend === 'up' ? '#ef4444' : trend === 'down' ? '#3b82f6' : '#94a3b8'
+		trend === 'up' ? 'var(--dl-up)' : trend === 'down' ? 'var(--dl-down)' : 'var(--dl-tool-ink-mute)'
 	);
 	let trendPct = $derived.by(() => {
 		if (spark.length < 2 || spark[0] === 0) return null;
@@ -82,10 +82,10 @@
 		min-width: 200px;
 		max-width: 240px;
 		padding: 10px 12px;
-		background: #0f172a;
-		border: 1px solid #334155;
+		background: var(--dl-tool-bg-2);
+		border: 1px solid var(--dl-tool-line-3);
 		border-radius: 6px;
-		box-shadow: 0 12px 28px -10px rgba(0, 0, 0, 0.8);
+		box-shadow: 0 12px 28px -10px var(--dl-tool-shadow);
 		z-index: 200;
 		pointer-events: none;
 		animation: fadein 100ms ease-out;
@@ -103,11 +103,11 @@
 	.t-label {
 		font-size: 12px;
 		font-weight: 600;
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 	}
 	.t-code {
 		font-family: monospace;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		font-size: 10px;
 	}
 	.t-metric {
@@ -115,15 +115,15 @@
 		justify-content: space-between;
 		align-items: baseline;
 		padding: 4px 0;
-		border-top: 1px solid #1e2433;
+		border-top: 1px solid var(--dl-tool-line);
 	}
 	.t-mlbl {
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 	}
 	.t-mval {
 		font-family: monospace;
 		font-weight: 600;
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 		font-variant-numeric: tabular-nums;
 	}
 	.t-spark {
@@ -137,17 +137,17 @@
 		font-family: monospace;
 	}
 	.t-period {
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 	}
 	.t-trend {
 		font-weight: 600;
 	}
 	.t-noprice {
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		font-size: 10px;
 		text-align: center;
 		padding: 8px 0;
-		border-top: 1px solid #1e2433;
+		border-top: 1px solid var(--dl-tool-line);
 	}
 	@keyframes fadein {
 		from {

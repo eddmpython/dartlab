@@ -140,8 +140,8 @@
 
 <style>
 	.cell {
-		background: #050811;
-		border: 1px solid #1e2433;
+		background: var(--dl-tool-bg);
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 6px;
 		overflow: hidden;
 	}
@@ -150,8 +150,8 @@
 		align-items: center;
 		gap: 8px;
 		padding: 6px 10px;
-		background: #0a0e18;
-		border-bottom: 1px solid #1e2433;
+		background: var(--dl-tool-bg-2);
+		border-bottom: 1px solid var(--dl-tool-line);
 	}
 	.cell-id {
 		display: inline-flex;
@@ -159,7 +159,7 @@
 		gap: 5px;
 		font-family: monospace;
 		font-size: 10px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 	}
 	.cell-actions {
 		margin-left: auto;
@@ -169,15 +169,15 @@
 	.cell-icon-btn {
 		background: transparent;
 		border: none;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		cursor: pointer;
 		padding: 2px 6px;
 		font-size: 11px;
 		border-radius: 3px;
 	}
 	.cell-icon-btn:hover {
-		color: #cbd5e1;
-		background: rgba(255, 255, 255, 0.03);
+		color: var(--dl-tool-ink-2);
+		background: rgba(var(--dl-tool-wash-rgb), 0.03);
 	}
 	.cell-icon-btn.delete:hover {
 		color: #ef4444;
@@ -186,9 +186,9 @@
 	.md-textarea {
 		width: 100%;
 		padding: 10px 14px;
-		background: #050811;
+		background: var(--dl-tool-bg);
 		border: none;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 		font-family: 'JetBrains Mono', monospace;
 		font-size: 12px;
 		line-height: 1.6;
@@ -196,31 +196,31 @@
 	}
 	.md-textarea:focus {
 		outline: none;
-		background: #0a0e18;
+		background: var(--dl-tool-bg-2);
 	}
 
 	.md-rendered {
 		padding: 12px 16px;
 		font-size: 13px;
 		line-height: 1.6;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 	}
 	.md-rendered :global(h1) {
 		font-size: 18px;
 		font-weight: 700;
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 		margin: 8px 0 6px;
 	}
 	.md-rendered :global(h2) {
 		font-size: 15px;
 		font-weight: 600;
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 		margin: 8px 0 4px;
 	}
 	.md-rendered :global(h3) {
 		font-size: 13px;
 		font-weight: 600;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 		margin: 6px 0 4px;
 	}
 	.md-rendered :global(p) {
@@ -236,13 +236,13 @@
 		font-family: 'JetBrains Mono', monospace;
 		font-size: 11px;
 		padding: 1px 5px;
-		background: #1e2433;
+		background: var(--dl-tool-line);
 		border-radius: 3px;
 		color: var(--amber);
 	}
 	.md-rendered :global(pre) {
-		background: #0a0e18;
-		border: 1px solid #1e2433;
+		background: var(--dl-tool-bg-2);
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 4px;
 		padding: 8px 12px;
 		overflow-x: auto;
@@ -252,7 +252,7 @@
 	.md-rendered :global(pre code) {
 		background: transparent;
 		padding: 0;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 	}
 	.md-rendered :global(a) {
 		color: #60a5fa;
@@ -263,10 +263,10 @@
 	}
 	.md-rendered :global(strong) {
 		font-weight: 600;
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 	}
 	.md-rendered :global(em) {
 		font-style: italic;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 	}
 </style>

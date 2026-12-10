@@ -283,20 +283,52 @@
 	// 축의 만·억 이 시스템 폰트(맑은 고딕)로 폴백돼 숫자와 다른 활자·다른 덩치로 렌더됐다.
 	// 숫자 = JetBrains Mono(터미널 .mono 와 동일), 한글 = Pretendard 폴백으로 전 페인 통일.
 	const CHART_FONT = "'JetBrains Mono', 'Pretendard Variable', ui-monospace, monospace";
-	const themeStyles = () => ({
-		grid: { horizontal: { color: 'rgba(48,58,78,0.55)' }, vertical: { color: 'rgba(38,46,62,0.3)' } },
-		candle: {
-			type: effectiveCandleType,
-			bar: { upColor: '#34d399', downColor: '#f0616f', noChangeColor: '#8b919e', upBorderColor: '#34d399', downBorderColor: '#f0616f', noChangeBorderColor: '#8b919e', upWickColor: '#5eead4', downWickColor: '#fb7185', noChangeWickColor: '#8b919e' },
-			area: { lineColor: '#5b9bf0', lineSize: 1.4, backgroundColor: [{ offset: 0, color: 'rgba(91,155,240,0.22)' }, { offset: 1, color: 'rgba(91,155,240,0.01)' }] },
-			priceMark: { high: { color: '#8b919e', textFamily: CHART_FONT }, low: { color: '#8b919e', textFamily: CHART_FONT }, last: { upColor: '#34d399', downColor: '#f0616f', noChangeColor: '#8b919e', text: { color: '#0b0e14', family: CHART_FONT } } },
-			tooltip: { offsetTop: 4, custom: tooltipCustom(lang), text: { color: '#cfd3dc', size: 11, family: CHART_FONT }, rect: { color: 'rgba(14,17,23,0.85)', borderColor: '#222b3a' } }
-		},
-		indicator: { tooltip: { text: { color: '#8b919e', size: 10, family: CHART_FONT } } },
-		xAxis: { axisLine: { color: '#222b3a' }, tickLine: { color: '#222b3a' }, tickText: { color: '#8b919e', size: 10, family: CHART_FONT } },
-		yAxis: { type: ctl.yMode, axisLine: { color: '#222b3a' }, tickLine: { color: '#222b3a' }, tickText: { color: '#8b919e', size: 10, family: CHART_FONT } },
-		separator: { color: '#222b3a', fill: true, activeBackgroundColor: 'rgba(var(--amber-rgb),0.1)' },
-		crosshair: { horizontal: { line: { color: 'rgba(255,255,255,0.6)' }, text: { backgroundColor: '#ff3f6f', family: CHART_FONT } }, vertical: { line: { color: 'rgba(255,255,255,0.6)' }, text: { backgroundColor: '#ff3f6f', family: CHART_FONT } } }
+	// 밝은 화면 감지 · 캔버스는 CSS 변수를 읽지 못해 <html data-theme> 를 보고 색 묶음을 고른다.
+	// 사이트(theme.ts)가 data-theme 를 변경하면 아래 effect 가 setStyles 로 다시 칠한다(인스턴스 유지).
+	let lightUi = $state(false);
+	$effect(() => {
+		if (!browser) return;
+		const root = document.documentElement;
+		const read = () => { lightUi = root.dataset.theme === 'light'; };
+		read();
+		const mo = new MutationObserver(read);
+		mo.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+		return () => mo.disconnect();
+	});
+	// 차트 색 묶음 · 어두운 화면은 기존 색 그대로, 밝은 화면은 종이 바탕(상승 빨강 --dl-up, 하락 파랑 --dl-down, 강조 보라).
+	function chartPalette(light: boolean) {
+		if (!light) {
+			return { up: '#34d399', dn: '#f0616f', upWick: '#5eead4', dnWick: '#fb7185', flat: '#8b919e', area: '91,155,240', gridH: 'rgba(48,58,78,0.55)', gridV: 'rgba(38,46,62,0.3)', axis: '#222b3a', tick: '#8b919e', tipText: '#cfd3dc', tipBg: 'rgba(14,17,23,0.85)', lastText: '#0b0e14', cross: 'rgba(255,255,255,0.6)', crossBg: '#ff3f6f' };
+		}
+		const cs = el ? getComputedStyle(el) : null;
+		const up = cs?.getPropertyValue('--dl-up').trim() || '#d42f33';
+		const dn = cs?.getPropertyValue('--dl-down').trim() || '#1d64dc';
+		return { up, dn, upWick: up, dnWick: dn, flat: '#8f8c96', area: '91,63,208', gridH: 'rgba(23,22,29,0.07)', gridV: 'rgba(23,22,29,0.04)', axis: '#e6e3dc', tick: '#5d5b66', tipText: '#17161d', tipBg: 'rgba(255,255,255,0.94)', lastText: '#ffffff', cross: 'rgba(23,22,29,0.45)', crossBg: '#5b3fd0' };
+	}
+	const themeStyles = () => {
+		const p = chartPalette(lightUi);
+		return {
+			grid: { horizontal: { color: p.gridH }, vertical: { color: p.gridV } },
+			candle: {
+				type: effectiveCandleType,
+				bar: { upColor: p.up, downColor: p.dn, noChangeColor: p.flat, upBorderColor: p.up, downBorderColor: p.dn, noChangeBorderColor: p.flat, upWickColor: p.upWick, downWickColor: p.dnWick, noChangeWickColor: p.flat },
+				area: { lineColor: `rgb(${p.area})`, lineSize: 1.4, backgroundColor: [{ offset: 0, color: `rgba(${p.area},0.22)` }, { offset: 1, color: `rgba(${p.area},0.01)` }] },
+				priceMark: { high: { color: p.tick, textFamily: CHART_FONT }, low: { color: p.tick, textFamily: CHART_FONT }, last: { upColor: p.up, downColor: p.dn, noChangeColor: p.flat, text: { color: p.lastText, family: CHART_FONT } } },
+				tooltip: { offsetTop: 4, custom: tooltipCustom(lang), text: { color: p.tipText, size: 11, family: CHART_FONT }, rect: { color: p.tipBg, borderColor: p.axis } }
+			},
+			indicator: { tooltip: { text: { color: p.tick, size: 10, family: CHART_FONT } } },
+			xAxis: { axisLine: { color: p.axis }, tickLine: { color: p.axis }, tickText: { color: p.tick, size: 10, family: CHART_FONT } },
+			yAxis: { type: ctl.yMode, axisLine: { color: p.axis }, tickLine: { color: p.axis }, tickText: { color: p.tick, size: 10, family: CHART_FONT } },
+			separator: { color: p.axis, fill: true, activeBackgroundColor: 'rgba(var(--amber-rgb),0.1)' },
+			crosshair: { horizontal: { line: { color: p.cross }, text: { backgroundColor: p.crossBg, family: CHART_FONT } }, vertical: { line: { color: p.cross }, text: { backgroundColor: p.crossBg, family: CHART_FONT } } }
+		};
+	};
+	// 화면 밝기 변경 → 캔버스 색 다시 칠하기. 다른 상태(yMode·캔들형·언어)는 각자의 effect 가 맡아 여기선 추적하지 않는다.
+	$effect(() => {
+		void lightUi;
+		const c = chart;
+		if (!c) return;
+		untrack(() => { try { c.setStyles(themeStyles()); } catch { /* */ } });
 	});
 
 	// 보조 페인 높이 · 컨테이너 비례(16%) 적응. 전체화면 진입 시 78px 고정 납작 페인 방지.
@@ -1449,7 +1481,7 @@
 		padding: 0;
 		border: none;
 		border-radius: 50%;
-		background: #8b97ad; /* 건수=opacity(인라인) */
+		background: var(--tl-mute, #8b97ad); /* 건수=opacity(인라인) */
 		cursor: pointer;
 		pointer-events: auto;
 		transition: transform 0.1s, background 0.1s;
@@ -1457,7 +1489,7 @@
 	.discDot.multi {
 		width: 8px;
 		height: 8px;
-		background: #aeb9cc;
+		background: var(--tl-ink3, #aeb9cc);
 	}
 	/* 정기보고서(사업/반기/분기) 포함 날짜 · 한눈에 찾도록 amber 링 (캔들 실적 마커와 같은 계열색) */
 	.discDot.hasReg {
@@ -1465,12 +1497,12 @@
 	}
 	/* 뉴스 포함 날짜 · teal 배경(공시 회색과 구분). hasReg 와 조합 시 amber 링 + teal 점(공시·뉴스 공존 표시). */
 	.discDot.hasNews {
-		background: #2dd4bf;
+		background: var(--tl-up, #2dd4bf);
 	}
 	.discDot:hover,
 	.discDot:focus-visible {
 		transform: translate(-50%, -50%) scale(1.5);
-		background: #cfe0ff;
+		background: var(--tl-blue, #cfe0ff);
 		outline: none;
 	}
 	/* 호버 툴팁 · 그날 공시 전부. 레일 위로 띄움(chartWrap overflow:hidden 안이라 위로는 안 잘림). pointer-events:none. */
@@ -1481,28 +1513,28 @@
 		min-width: 180px;
 		max-width: 264px;
 		pointer-events: none;
-		background: rgba(12, 16, 24, 0.96);
-		border: 1px solid #2a3142;
+		background: rgba(var(--tl-paper-rgb, 12, 16, 24), 0.96);
+		border: 1px solid var(--tl-line, #2a3142);
 		border-radius: 4px;
 		padding: 5px 7px;
 		z-index: 12;
-		box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+		box-shadow: 0 6px 18px rgba(var(--tl-shadow-rgb, 0, 0, 0), calc(0.45 * var(--tl-shadow-k, 1)));
 	}
 	.discTipHd {
 		font-size: 9px;
-		color: #8b919e;
+		color: var(--tl-mute, #8b919e);
 		letter-spacing: 0.4px;
 		margin-bottom: 3px;
 	}
 	.discTipDate {
-		color: #e2e8f5;
+		color: var(--tl-ink, #e2e8f5);
 		font-weight: 700;
 		font-size: 10px;
 	}
 	.discTipRow {
 		font-size: 10.5px;
 		line-height: 1.45;
-		color: #cfd3dc;
+		color: var(--tl-ink, #cfd3dc);
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -1518,8 +1550,8 @@
 		vertical-align: 1px;
 	}
 	.discTipTag.news {
-		color: #2dd4bf;
-		border-color: rgba(45, 212, 191, 0.5);
+		color: var(--tl-up, #2dd4bf);
+		border-color: rgba(var(--tl-up-rgb, 45, 212, 191), 0.5);
 	}
 	.discTipMore {
 		font-size: 9.5px;
@@ -1528,9 +1560,9 @@
 	}
 	.discTipFoot {
 		font-size: 9px;
-		color: #5b8aa0;
+		color: var(--tl-mute, #5b8aa0);
 		margin-top: 4px;
-		border-top: 1px solid #1c2330;
+		border-top: 1px solid var(--tl-line, #1c2330);
 		padding-top: 3px;
 	}
 	/* 공시일 세로 가이드선 · dot 호버 시 캔버스 전 높이. 차트 크로스헤어(amber)와 같은 결, 살짝 옅게. */
@@ -1538,7 +1570,7 @@
 		position: absolute;
 		width: 1px;
 		pointer-events: none;
-		background: rgba(174, 185, 204, 0.5);
+		background: rgba(var(--tl-slate-rgb, 174, 185, 204), 0.5);
 		z-index: 4;
 	}
 </style>

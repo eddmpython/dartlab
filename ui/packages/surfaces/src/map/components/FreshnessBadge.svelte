@@ -115,10 +115,9 @@
 		height: 32px;
 		padding: 0 12px;
 		font-size: 11px;
-		background: var(--dl-tool-bg);
-		border: 1px solid var(--dl-tool-line);
-		border-radius: 5px;
-		font-family: monospace;
+		background: transparent;
+		border: 0;
+		font-variant-numeric: tabular-nums;
 		line-height: 1;
 	}
 	.chip-k {

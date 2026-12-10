@@ -156,7 +156,7 @@
 	}
 	.bswIcon:hover {
 		color: var(--dl-ink-print, #ffffff);
-		background: rgba(255, 255, 255, 0.08);
+		background: rgba(var(--tl-wash-rgb, 255, 255, 255), 0.08);
 	}
 	.bswDot {
 		position: absolute;
@@ -178,9 +178,9 @@
 		padding: 10px;
 		width: 234px;
 		background: var(--dl-bg-modal, #25272d);
-		border: 1px solid var(--dl-line-strong, rgba(255, 255, 255, 0.12));
+		border: 1px solid var(--dl-line-strong, rgba(var(--tl-wash-rgb, 255, 255, 255), 0.12));
 		border-radius: 10px;
-		box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+		box-shadow: 0 10px 30px rgba(var(--tl-shadow-rgb, 0, 0, 0), calc(0.5 * var(--tl-shadow-k, 1)));
 		font-family: var(--dl-font-ui, sans-serif);
 	}
 	.bswHead {
@@ -196,7 +196,7 @@
 		width: 22px;
 		height: 22px;
 		border-radius: 50%;
-		border: 1px solid rgba(255, 255, 255, 0.18);
+		border: 1px solid rgba(var(--tl-wash-rgb, 255, 255, 255), 0.18);
 		padding: 0;
 		cursor: pointer;
 		transition: transform 0.1s;
@@ -230,7 +230,7 @@
 		font-size: 11px;
 		color: var(--dl-ink, #e8eaef);
 		background: transparent;
-		border: 1px solid var(--dl-line, rgba(255, 255, 255, 0.08));
+		border: 1px solid var(--dl-line, rgba(var(--tl-wash-rgb, 255, 255, 255), 0.08));
 		cursor: pointer;
 		text-align: left;
 	}

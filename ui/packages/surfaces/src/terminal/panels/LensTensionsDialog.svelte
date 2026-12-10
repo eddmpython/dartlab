@@ -149,17 +149,17 @@
 	.lensDialogTarget { color: var(--dim); font-family: var(--mono); font-size: 9px; }
 	.lensTabs { display: flex; gap: 2px; margin-left: auto; }
 	.lensTabs button { min-width: 54px; padding: 4px 9px; border: 1px solid var(--bd); background: transparent; color: var(--dim); font-size: 9px; cursor: pointer; }
-	.lensTabs button.active { border-color: rgba(245, 158, 11, .55); background: rgba(245, 158, 11, .08); color: var(--amber); }
+	.lensTabs button.active { border-color: rgba(var(--tl-warn-rgb, 245, 158, 11), .55); background: rgba(var(--tl-warn-rgb, 245, 158, 11), .08); color: var(--amber); }
 	.lensDialog .scrClose { margin-left: 0; }
 	.tensionDialogBody, .lensDialogBody { min-height: 0; overflow-y: auto; padding: 12px; }
 	.lensDialogBody { padding: 0; }
-	.tensionRuleNote { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; padding: 8px 10px; border: 1px solid var(--bd); background: rgba(255, 255, 255, .015); }
+	.tensionRuleNote { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; padding: 8px 10px; border: 1px solid var(--bd); background: rgba(var(--tl-wash-rgb, 255, 255, 255), .015); }
 	.tensionRuleNote b { color: var(--text); font-size: 10.5px; white-space: nowrap; }
 	.tensionRuleNote span { color: var(--dim); font-size: 9.5px; line-height: 1.45; }
 	.tensionCards { display: grid; gap: 9px; }
-	.tensionCard { border: 1px solid var(--bd); background: rgba(148, 163, 184, .018); }
+	.tensionCard { border: 1px solid var(--bd); background: rgba(var(--tl-slate-rgb, 148, 163, 184), .018); }
 	.tensionCard > header { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--bd); }
-	.kindBadge { padding: 2px 4px; border: 1px solid rgba(245, 158, 11, .38); color: var(--amber); font-family: var(--mono); font-size: 8px; text-align: center; }
+	.kindBadge { padding: 2px 4px; border: 1px solid rgba(var(--tl-warn-rgb, 245, 158, 11), .38); color: var(--amber); font-family: var(--mono); font-size: 8px; text-align: center; }
 	.tensionCard h3 { margin: 0; color: var(--text); font-size: 12px; }
 	.tensionCard time { color: var(--dimmer); font-family: var(--mono); font-size: 8.5px; }
 	.mechanism { margin: 0; padding: 8px 10px; color: var(--dim); font-size: 10px; line-height: 1.45; }

@@ -264,51 +264,51 @@
 
 <style>
 	.ipoModal { width: min(1060px, 96vw); max-height: 88vh; display: flex; flex-direction: column; }
-	.ipoSub { font-size: 10px; color: #c2cad6; font-style: italic; }
+	.ipoSub { font-size: 10px; color: var(--tl-ink2, #c2cad6); font-style: italic; }
 	.scrClose { margin-left: auto; }
 	.ipoBody { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 250px 1fr; border-top: 1px solid var(--dl-line, #1b2130); }
 	.ipoList { overflow-y: auto; border-right: 1px solid var(--dl-line, #1b2130); }
 	.ipoRow { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; padding: 7px 10px; border-left: 2px solid transparent; border-bottom: 1px solid var(--dl-line, #1b2130); cursor: pointer; }
 	.ipoRow.sel { border-left-color: var(--amber, #e3b341); background: rgba(var(--amber-rgb, 227, 179, 65), 0.1); }
 	.ipoCorp { font-size: 11.5px; color: var(--dl-ink, #c8cfdb); }
-	.ipoDate { font-size: 10px; color: #8b93a0; font-variant-numeric: tabular-nums; }
+	.ipoDate { font-size: 10px; color: var(--tl-mute, #8b93a0); font-variant-numeric: tabular-nums; }
 	.ipoTags { display: inline-flex; gap: 4px; }
 	.tag { font-style: normal; font-size: 8.5px; font-weight: 700; border-radius: 3px; padding: 1px 5px; }
-	.tSpac { color: #d2a8ff; background: rgba(210, 168, 255, 0.12); }
-	.tConf { color: #56d364; background: rgba(86, 211, 100, 0.12); }
-	.tCorr { color: #d29922; background: rgba(210, 153, 34, 0.12); }
+	.tSpac { color: var(--tl-violet, #d2a8ff); background: rgba(var(--tl-violet-rgb, 210, 168, 255), 0.12); }
+	.tConf { color: var(--tl-up, #56d364); background: rgba(var(--tl-up-rgb, 86, 211, 100), 0.12); }
+	.tCorr { color: var(--tl-warn, #d29922); background: rgba(var(--tl-warn-rgb, 210, 153, 34), 0.12); }
 	.ipoDetail { overflow-y: auto; padding: 10px 14px; min-width: 0; }
 	.ipoDetHead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding-bottom: 8px; border-bottom: 1px solid var(--dl-line, #1b2130); }
 	.ipoDetName { font-size: 13px; color: var(--dl-ink, #c8cfdb); }
-	.ipoDetMeta { font-size: 10.5px; color: #8b93a0; }
+	.ipoDetMeta { font-size: 10.5px; color: var(--tl-mute, #8b93a0); }
 	.ipoExt { margin-left: auto; font-size: 10px; color: var(--amber, #e3b341); text-decoration: none; white-space: nowrap; }
 	.ipoExt:hover { text-decoration: underline; }
-	.ipoState { padding: 26px 14px; font-size: 12px; color: #c2cad6; text-align: center; }
+	.ipoState { padding: 26px 14px; font-size: 12px; color: var(--tl-ink2, #c2cad6); text-align: center; }
 	.ipoSpin { display: inline-block; margin-right: 6px; animation: ipospin 0.9s linear infinite; }
 	@keyframes ipospin { to { transform: rotate(360deg); } }
-	.ipoPublicNote { padding: 16px 4px; font-size: 11.5px; color: #aab2bf; line-height: 1.6; }
+	.ipoPublicNote { padding: 16px 4px; font-size: 11.5px; color: var(--tl-ink3, #aab2bf); line-height: 1.6; }
 	.ipoConfNote { margin-top: 10px; }
 	.ipoConfNote a { color: var(--amber, #e3b341); }
 	.ipoKpis { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 0; }
 	.kpi { min-width: 118px; padding: 6px 10px; border: 1px solid var(--dl-line, #2a3142); border-radius: 4px; display: flex; flex-direction: column; gap: 2px; }
-	.kLbl { font-size: 8.5px; text-transform: uppercase; letter-spacing: 0.04em; color: #8b93a0; }
+	.kLbl { font-size: 8.5px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--tl-mute, #8b93a0); }
 	.kVal { font-size: 13px; font-weight: 700; color: var(--dl-ink, #c8cfdb); font-variant-numeric: tabular-nums; }
-	.kSub { font-size: 9px; color: #8b93a0; }
+	.kSub { font-size: 9px; color: var(--tl-mute, #8b93a0); }
 	.kpiHot { border-color: var(--amber, #e3b341); }
 	.kpiHot .kVal { color: var(--amber, #e3b341); }
 	.kUp .kVal { color: var(--up, #56d364); }
 	.kDn .kVal { color: var(--dn, #f85149); }
 	.ipoSections { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; padding-bottom: 8px; }
 	.ipoSec { border: 1px solid var(--dl-line, #1b2130); border-radius: 4px; padding: 8px 10px; }
-	.ipoSec h4 { margin: 0 0 6px; font-size: 10.5px; letter-spacing: 0.03em; color: #aab2bf; display: flex; align-items: center; gap: 8px; }
+	.ipoSec h4 { margin: 0 0 6px; font-size: 10.5px; letter-spacing: 0.03em; color: var(--tl-ink3, #aab2bf); display: flex; align-items: center; gap: 8px; }
 	.secBadge { font-size: 8.5px; font-weight: 700; border-radius: 3px; padding: 1px 5px; }
-	.secBadge.ok { color: #56d364; background: rgba(86, 211, 100, 0.12); }
-	.secBadge.no { color: #d29922; background: rgba(210, 153, 34, 0.12); }
+	.secBadge.ok { color: var(--tl-up, #56d364); background: rgba(var(--tl-up-rgb, 86, 211, 100), 0.12); }
+	.secBadge.no { color: var(--tl-warn, #d29922); background: rgba(var(--tl-warn-rgb, 210, 153, 34), 0.12); }
 	.ipoSec dl { margin: 0; display: grid; grid-template-columns: minmax(84px, auto) 1fr; gap: 3px 10px; font-size: 11px; }
-	.ipoSec dt { color: #8b93a0; }
+	.ipoSec dt { color: var(--tl-mute, #8b93a0); }
 	.ipoSec dd { margin: 0; color: var(--dl-ink, #c8cfdb); overflow-wrap: anywhere; }
-	.ipoFoot { font-size: 9.5px; color: #8b93a0; line-height: 1.5; margin: 2px 0 4px; }
-	.ipoFootBar { display: flex; gap: 14px; align-items: center; padding: 6px 14px; border-top: 1px solid var(--dl-line, #1b2130); font-size: 10px; color: #c2cad6; }
+	.ipoFoot { font-size: 9.5px; color: var(--tl-mute, #8b93a0); line-height: 1.5; margin: 2px 0 4px; }
+	.ipoFootBar { display: flex; gap: 14px; align-items: center; padding: 6px 14px; border-top: 1px solid var(--dl-line, #1b2130); font-size: 10px; color: var(--tl-ink2, #c2cad6); }
 	.ipoFootBar .tAmber { color: var(--amber, #e3b341); }
 	.ipoCount { margin-left: auto; font-variant-numeric: tabular-nums; }
 	@media (max-width: 720px) {

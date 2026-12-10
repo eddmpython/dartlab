@@ -80,14 +80,14 @@
 	}
 	.snsBtn:hover {
 		color: var(--brandSocial-fgHover, #ffffff);
-		background: var(--brandSocial-bgHover, rgba(255, 255, 255, 0.08));
+		background: var(--brandSocial-bgHover, rgba(var(--tl-wash-rgb, 255, 255, 255), 0.08));
 	}
 	.snsHeart {
 		color: #fb7185; /* 후원·기여 진입. 하트 핑크(살짝 채움) */
 	}
 	.snsHeart:hover {
 		color: #fda4c0;
-		background: var(--brandSocial-bgHover, rgba(255, 255, 255, 0.08));
+		background: var(--brandSocial-bgHover, rgba(var(--tl-wash-rgb, 255, 255, 255), 0.08));
 	}
 	.ghStars {
 		/* GitHub 스타 라이브 배지. 사회적 증명(과홍보 아님) */
@@ -105,11 +105,11 @@
 		transition: color 0.15s, background 0.15s;
 	}
 	.ghStars:hover {
-		color: #fbbf24;
-		background: var(--brandSocial-bgHover, rgba(255, 255, 255, 0.08));
+		color: var(--tl-warn, #fbbf24);
+		background: var(--brandSocial-bgHover, rgba(var(--tl-wash-rgb, 255, 255, 255), 0.08));
 	}
 	.ghStars .ghStar {
-		color: #fbbf24;
+		color: var(--tl-warn, #fbbf24);
 		font-size: 10px;
 		line-height: 1;
 	}

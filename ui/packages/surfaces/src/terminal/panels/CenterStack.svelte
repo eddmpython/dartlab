@@ -16,7 +16,7 @@
 	import type { PortfolioBtResult, BtPreflight, BtFullRef } from '../lib/backtest';
 	import FinFullscreen from './FinFullscreen.svelte';
 	import GradeExplainDialog from './GradeExplainDialog.svelte';
-	import { tx, txc, chgClass, sign, fmtNum, sparkPts as kpiSpark } from '../ui/helpers';
+	import { tx, txc, chgClass, gradeClass, sign, fmtNum, sparkPts as kpiSpark } from '../ui/helpers';
 	import { fmtKRW, fmtMoney } from '../lib/engine';
 	import { requestViewer } from '../lib/viewerEntry.svelte'; // 공시뷰어 전체화면 · 우측 ViewerOverlay 열기 신호
 	import { finFullEntry } from '../lib/finFullEntry.svelte'; // 우측 레일 도시에 섹션 상세보기 → 재무 전체화면 특정 탭(people·shareholder) 열기 신호
@@ -41,9 +41,9 @@
 	const rt = useDartLabRuntime();
 	const localViewerHref = $derived(rt.viewer.urlForCompany(co.code));
 	const localTerminalHref = $derived(`/analysis/${co.code}`);
-	const tcls = (t: string) => (({ up: 'tUp', good: 'tGood', neutral: 'tNeu', warn: 'tWarn', down: 'tDn' }) as Record<string, string>)[t] || 'tNeu';
-	// 등급 칩 상단 바 색 = 품질 tone(녹→청→회→앰버→적). 축 카테고리 무지개(GROUP_COLOR) 대체 · 색이 등급 *의미*를 가리키게.
-	const toneCol = (t: string) => (({ up: 'var(--up)', good: 'var(--good)', neutral: 'var(--dim)', warn: 'var(--warn)', down: 'var(--dn)' }) as Record<string, string>)[t] || 'var(--dim)';
+	const tcls = gradeClass; // 등급은 점 색(증감 색과 분리)
+	// 등급 칩 상단 바 색 = 등급 점과 같은 색(우수 보라 → 위험 빨강). 축 카테고리 무지개(GROUP_COLOR) 대체 · 색이 등급 *의미*를 가리키게.
+	const toneCol = (t: string) => (({ up: 'var(--gUp)', good: 'var(--gGood)', neutral: 'var(--gNeu)', warn: 'var(--gWarn)', down: 'var(--gDn)' }) as Record<string, string>)[t] || 'var(--gNeu)';
 	let gradeOpen = $state(false); // 스캔등급 설명 다이얼로그
 	// 차트 상태 · TerminalSurface 가 주입하면 Macro Lens 와 ECON 토글을 공유한다. 단독 사용 시 기본 인스턴스 생성.
 
@@ -165,6 +165,39 @@
 	let finState = $state<'loading' | 'ready' | 'empty'>('loading');
 	const finData = $derived(finBundle ? finBundle.views[finMode] ?? null : null);
 	const finModeLabel: Record<FinMode, string> = { ttm: 'TTM', quarter: '분기', annual: '연간' };
+	// 핵심 숫자 5개 · 최근 사업연도(연간 묶음, 새 데이터 없음)와 전년 대비 증감. 연결/별도는 아래 토글과 같은 범위.
+	// 증감: 금액은 %, 이익률은 %p. 직전 연도가 적자이거나 0 이면 비율 대신 흑자전환·적자전환·적자지속으로 쓴다.
+	const keyNums = $derived.by(() => {
+		const a = finBundle?.views.annual;
+		if (!a || !a.periods.length) return null;
+		const vals = (sj: 'IS' | 'BS', key: string): Num[] => a.statements[sj]?.find((r) => r.key === key)?.values ?? [];
+		const rev = vals('IS', 'revenue'), op = vals('IS', 'operatingIncome'), ni = vals('IS', 'netIncome'), ta = vals('BS', 'assets');
+		let i = a.periods.length - 1;
+		while (i > 0 && rev[i] == null && op[i] == null) i--;
+		const cur = finBundle?.currency ?? co.currency;
+		const money = (v: Num) => (v == null ? '·' : cur === 'USD' ? fmtMoney(v * 1e12, 'USD') : (v < 0 ? '-' : '') + fmtMoney(Math.abs(v) * 1e12, 'KRW'));
+		const chg = (s: Num[]): { d: string; t: string } => {
+			const c = s[i], p = i > 0 ? s[i - 1] : null;
+			if (c == null || p == null) return { d: '', t: '' };
+			if (p <= 0) return c > 0 ? { d: lang === 'en' ? 'turned +' : '흑자전환', t: 'tUp' } : { d: lang === 'en' ? 'loss' : '적자지속', t: 'tNeu' };
+			if (c < 0) return { d: lang === 'en' ? 'turned −' : '적자전환', t: 'tDn' };
+			const r = ((c - p) / p) * 100;
+			return { d: sign(r, 1) + '%', t: chgClass(r) };
+		};
+		const opm = rev.map((r, k) => (r != null && r > 0 && op[k] != null ? ((op[k] as number) / r) * 100 : null));
+		const opmC = opm[i], opmP = i > 0 ? opm[i - 1] : null;
+		const opmD = opmC != null && opmP != null ? opmC - opmP : null;
+		return {
+			period: a.periods[i],
+			items: [
+				{ l: lang === 'en' ? 'Revenue' : '매출', v: money(rev[i]), ...chg(rev) },
+				{ l: lang === 'en' ? 'Op. income' : '영업이익', v: money(op[i]), ...chg(op) },
+				{ l: lang === 'en' ? 'Op. margin' : '영업이익률', v: opmC == null ? '·' : opmC.toFixed(1) + '%', d: opmD == null ? '' : sign(opmD, 1) + '%p', t: chgClass(opmD) },
+				{ l: lang === 'en' ? 'Net income' : '순이익', v: money(ni[i]), ...chg(ni) },
+				{ l: lang === 'en' ? 'Total assets' : '총자산', v: money(ta[i]), ...chg(ta) }
+			]
+		};
+	});
 	const finScopeLabel = (s: FinScope): string => (s === 'CFS' ? (lang === 'en' ? 'CONS' : '연결') : lang === 'en' ? 'SEP' : '별도');
 	// 회사 전환 시 범위는 자동으로 (정의 순서상 아래 fetch effect 보다 먼저 · 같은 flush 에서 finScope=null 선반영)
 	$effect(() => {
@@ -477,6 +510,15 @@
 		{#each stats as s (s.l)}<div class="symStat"><span>{s.l}</span><b class={'mono ' + s.t}>{s.v}</b></div>{/each}
 	</div>
 </div>
+<!-- 핵심 숫자 5개 · 회사 이름 아래 한 줄(최근 사업연도, 전년 대비 증감). 색은 증감에만. -->
+{#if keyNums}
+	<div class="symKeys" title={lang === 'en' ? 'latest fiscal year · vs prior year' : '최근 사업연도 · 전년 대비'}>
+		<span class="skPeriod mono">{keyNums.period}</span>
+		{#each keyNums.items as k (k.l)}
+			<span class="skItem"><i>{k.l}</i><b class="mono">{k.v}</b>{#if k.d}<em class={'mono ' + k.t}>{k.d}</em>{/if}</span>
+		{/each}
+	</div>
+{/if}
 
 <!-- GRADE STRIP · 백테스트 모드에선 숨김(비-백테스트 company 컨텍스트, 하단 보고서·프리플라이트 above-fold 확보). -->
 {#if !ctl.btReportMode}

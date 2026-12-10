@@ -229,7 +229,7 @@
 	.de-backdrop {
 		position: fixed;
 		inset: 0;
-		background: rgba(0, 0, 0, 0.65);
+		background: var(--dl-tool-scrim);
 		backdrop-filter: blur(4px);
 		display: flex;
 		align-items: center;
@@ -242,10 +242,10 @@
 		height: min(900px, 92vh);
 		display: flex;
 		flex-direction: column;
-		background: #0a0e18;
-		border: 1px solid #334155;
+		background: var(--dl-tool-bg-2);
+		border: 1px solid var(--dl-tool-line-3);
 		border-radius: 8px;
-		box-shadow: 0 32px 64px -12px rgba(0, 0, 0, 0.8);
+		box-shadow: 0 32px 64px -12px var(--dl-tool-shadow);
 		overflow: hidden;
 	}
 	.de-head {
@@ -253,23 +253,23 @@
 		align-items: baseline;
 		gap: 12px;
 		padding: 12px 16px;
-		background: #0f172a;
-		border-bottom: 1px solid #1e2433;
+		background: var(--dl-tool-bg-2);
+		border-bottom: 1px solid var(--dl-tool-line);
 	}
 	.de-title {
 		font-size: 14px;
 		font-weight: 700;
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 	}
 	.de-sub {
 		font-size: 11px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		flex: 1;
 	}
 	.de-close {
 		background: transparent;
 		border: none;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		cursor: pointer;
 		font-size: 16px;
 		padding: 4px 8px;
@@ -286,13 +286,13 @@
 		gap: 0;
 	}
 	.de-tabs {
-		border-right: 1px solid #1e2433;
+		border-right: 1px solid var(--dl-tool-line);
 		overflow-y: auto;
 		padding: 8px 6px;
 		display: flex;
 		flex-direction: column;
 		gap: 2px;
-		background: #050811;
+		background: var(--dl-tool-bg);
 	}
 	.de-tab {
 		display: flex;
@@ -302,15 +302,15 @@
 		background: transparent;
 		border: 1px solid transparent;
 		border-radius: 4px;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 		cursor: pointer;
 		font-family: inherit;
 		font-size: 12px;
 		text-align: left;
 	}
 	.de-tab:hover {
-		background: rgba(255, 255, 255, 0.03);
-		border-color: #1e2433;
+		background: rgba(var(--dl-tool-wash-rgb), 0.03);
+		border-color: var(--dl-tool-line);
 	}
 	.de-tab.active {
 		background: rgba(var(--amber-rgb), 0.1);
@@ -322,7 +322,7 @@
 		display: inline-flex;
 		align-items: center;
 		flex-shrink: 0;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 	}
 	.de-tab.active .de-tab-icon {
 		color: var(--amber);
@@ -335,10 +335,10 @@
 	.de-tab-count {
 		font-family: monospace;
 		font-size: 9px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 	}
 	.de-tab-count.loading {
-		color: #fbbf24;
+		color: var(--dl-tool-warn);
 		animation: pulse 1.4s ease-in-out infinite;
 	}
 	.de-tab.active .de-tab-count {

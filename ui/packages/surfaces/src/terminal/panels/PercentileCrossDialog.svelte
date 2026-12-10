@@ -5,6 +5,7 @@
 	// 정직: composite/verdict/매수매도·목표주가 금지(scan-grade 레인). 결손 축은 "·"(0대체 금지). 가격은 펀더와 분리 격자. n<10 띠·곡선 숨김. 유니버스별 출처·cross-sector caveat 강제.
 	import type { Company, Lang, Universe, UniversePercentile, PercentileMetric } from '../lib/types';
 	import DistCurve from './DistCurve.svelte';
+	import { gradeClass } from '../ui/helpers';
 
 	interface Props {
 		co: Company;
@@ -47,10 +48,11 @@
 		return ps.length >= 2 ? Math.max(...ps) - Math.min(...ps) : 0;
 	};
 
-	const pcCol = (p: number): string => (p >= 80 ? 'var(--up)' : p >= 55 ? 'var(--good)' : p >= 35 ? 'var(--warn)' : 'var(--dn)');
-	const tcls = (t: string) => (({ up: 'tUp', good: 'tGood', neutral: 'tNeu', warn: 'tWarn', down: 'tDn' }) as Record<string, string>)[t] || 'tNeu';
-	// 등급 톤 → 막대 색(터미널 토큰, 신규 색 0) · 정성 등급 분포 스택바.
-	const TONE_COL: Record<string, string> = { up: 'var(--up)', good: 'var(--good)', neutral: 'var(--dim)', warn: 'var(--warn)', down: 'var(--dn)' };
+	// 백분위·등급 색은 등급 점 팔레트(--g*) · 증감 색(빨강 상승, 파랑 하락)과 섞지 않는다.
+	const pcCol = (p: number): string => (p >= 80 ? 'var(--gUp)' : p >= 55 ? 'var(--gGood)' : p >= 35 ? 'var(--gWarn)' : 'var(--gDn)');
+	const tcls = gradeClass;
+	// 등급 톤 → 막대 색 · 정성 등급 분포 스택바.
+	const TONE_COL: Record<string, string> = { up: 'var(--gUp)', good: 'var(--gGood)', neutral: 'var(--gNeu)', warn: 'var(--gWarn)', down: 'var(--gDn)' };
 	const topPct = (p: number): string => (lang === 'en' ? 'top ' + (100 - p + 1) + '%' : '상위 ' + (100 - p + 1) + '%');
 	const fmtVal = (m: { unit: string; v: number | null } | undefined): string => {
 		if (!m || m.v == null) return '·';
@@ -223,11 +225,11 @@
 		font-weight: 400;
 		margin-left: 7px;
 		font-size: 10.5px;
-		color: #aeb6c2;
+		color: var(--tl-ink3, #aeb6c2);
 	}
 	.pcxLens {
 		font-size: 10px;
-		color: #aeb6c2;
+		color: var(--tl-ink3, #aeb6c2);
 		font-style: italic;
 	}
 	.pcxBody {
@@ -240,7 +242,7 @@
 		padding: 40px 0;
 		text-align: center;
 		font-size: 12px;
-		color: #aeb6c2;
+		color: var(--tl-ink3, #aeb6c2);
 	}
 	/* 행×열 격자 · head·row 동일 grid template (지표명 | 유니버스 N칸 | 값). */
 	.pcxHead,
@@ -265,7 +267,7 @@
 		font-size: 9.5px;
 		font-weight: 700;
 		letter-spacing: 0.03em;
-		color: #aeb6c2;
+		color: var(--tl-ink3, #aeb6c2);
 		text-transform: uppercase;
 	}
 	.pcxColH {
@@ -281,12 +283,12 @@
 		font-weight: 400;
 		font-size: 9px;
 		font-variant-numeric: tabular-nums;
-		color: #aeb6c2;
+		color: var(--tl-ink3, #aeb6c2);
 	}
 	/* 분포 곡선 범례 */
 	.pcxLegend {
 		font-size: 9.5px;
-		color: #aeb6c2;
+		color: var(--tl-ink3, #aeb6c2);
 		padding: 2px 6px 8px;
 		line-height: 1.4;
 	}
@@ -317,7 +319,7 @@
 		min-width: 0;
 	}
 	.pcxFlip {
-		color: #aeb6c2;
+		color: var(--tl-ink3, #aeb6c2);
 		font-size: 11px;
 		font-weight: 700;
 		flex: 0 0 auto;
@@ -342,20 +344,20 @@
 		bottom: 0;
 		height: 3px;
 		border-radius: 1px;
-		background: linear-gradient(to right, rgba(248, 81, 73, 0.5), rgba(210, 153, 34, 0.32), rgba(63, 185, 80, 0.5));
+		background: linear-gradient(to right, rgba(var(--tl-down-rgb, 248, 81, 73), 0.5), rgba(var(--tl-warn-rgb, 210, 153, 34), 0.32), rgba(var(--tl-up-rgb, 63, 185, 80), 0.5));
 	}
 	.pcxDir.low {
-		background: linear-gradient(to right, rgba(63, 185, 80, 0.5), rgba(210, 153, 34, 0.32), rgba(248, 81, 73, 0.5));
+		background: linear-gradient(to right, rgba(var(--tl-up-rgb, 63, 185, 80), 0.5), rgba(var(--tl-warn-rgb, 210, 153, 34), 0.32), rgba(var(--tl-down-rgb, 248, 81, 73), 0.5));
 	}
 	.pcxNoDist {
 		font-style: italic;
 		font-weight: 400;
-		color: #aeb6c2;
+		color: var(--tl-ink3, #aeb6c2);
 	}
 	.pcxTrack {
 		height: 8px;
 		width: 100%;
-		background: var(--dl-bg-overlay, rgba(255, 255, 255, 0.05));
+		background: var(--dl-bg-overlay, rgba(var(--tl-wash-rgb, 255, 255, 255), 0.05));
 		border-radius: 2px;
 		overflow: hidden;
 	}
@@ -365,7 +367,7 @@
 		border-radius: 2px;
 	}
 	.pcxFill.priceFill {
-		background: rgba(139, 148, 158, 0.55); /* 가격 = 중립 회색(우열 프레이밍 금지) */
+		background: rgba(var(--tl-slate-rgb, 139, 148, 158), 0.55); /* 가격 = 중립 회색(우열 프레이밍 금지) */
 	}
 	.pcxP {
 		font-size: 9px;
@@ -374,13 +376,13 @@
 		font-weight: 700;
 	}
 	.pcxP.dim {
-		color: #aeb6c2 !important;
+		color: var(--tl-ink3, #aeb6c2) !important;
 		font-weight: 400;
 	}
 	.pcxThin,
 	.pcxDash {
 		font-size: 9.5px;
-		color: #aeb6c2;
+		color: var(--tl-ink3, #aeb6c2);
 		font-style: italic;
 	}
 	/* 정성 칩 + 동급비중 */
@@ -391,7 +393,7 @@
 		font-size: 9.5px;
 		font-weight: 700;
 		letter-spacing: 0.02em;
-		color: #aeb6c2;
+		color: var(--tl-ink3, #aeb6c2);
 		border-top: 1px dashed var(--dl-line, #1b2130);
 	}
 	.pcxQTop {
@@ -405,12 +407,12 @@
 		padding: 1px 7px;
 		border-radius: 9px;
 		border: 1px solid var(--dl-line, #1b2130);
-		background: rgba(255, 255, 255, 0.03);
+		background: rgba(var(--tl-wash-rgb, 255, 255, 255), 0.03);
 		white-space: nowrap;
 	}
 	.pcxShare {
 		font-size: 9px;
-		color: #aeb6c2;
+		color: var(--tl-ink3, #aeb6c2);
 		font-variant-numeric: tabular-nums;
 	}
 	/* 정성 등급 분포 스택바 · 등급레벨별 동종사 비중(넓은 칸 = 많이 몰림). 회사 등급 = 불투명+테두리. */
@@ -420,7 +422,7 @@
 		height: 7px;
 		border-radius: 2px;
 		overflow: hidden;
-		background: var(--dl-bg-overlay, rgba(255, 255, 255, 0.05));
+		background: var(--dl-bg-overlay, rgba(var(--tl-wash-rgb, 255, 255, 255), 0.05));
 		margin-top: 2px;
 	}
 	.pcxQSeg {
@@ -430,7 +432,7 @@
 	}
 	.pcxQSeg.on {
 		opacity: 1;
-		outline: 1px solid rgba(255, 255, 255, 0.65);
+		outline: 1px solid rgba(var(--tl-wash-rgb, 255, 255, 255), 0.65);
 		outline-offset: -1px;
 	}
 	.pcxNotes {
@@ -444,22 +446,6 @@
 	.pcxNotes div {
 		font-size: 9px;
 		line-height: 1.45;
-		color: #aeb6c2;
-	}
-	/* 톤 색 · 터미널 토큰(신규 색 0) */
-	.tUp {
-		color: var(--up);
-	}
-	.tGood {
-		color: var(--good);
-	}
-	.tNeu {
-		color: #aeb6c2;
-	}
-	.tWarn {
-		color: var(--warn);
-	}
-	.tDn {
-		color: var(--dn);
+		color: var(--tl-ink3, #aeb6c2);
 	}
 </style>

@@ -124,7 +124,7 @@
 		text-overflow: ellipsis;
 	}
 	.btTbl tbody tr:hover td {
-		background: rgba(91, 155, 240, 0.06);
+		background: rgba(var(--tl-blue-rgb, 91, 155, 240), 0.06);
 	}
 	.btTbl .r {
 		text-align: right;

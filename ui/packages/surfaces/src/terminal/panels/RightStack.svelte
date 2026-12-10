@@ -33,7 +33,7 @@
 	import { viewerEntry } from '../lib/viewerEntry.svelte'; // 중앙 "공시뷰어" 버튼 신호 구독
 	import { disclosureFocus } from '../lib/disclosureFocus.svelte'; // 주가차트 공시 dot 클릭 → 그 날짜 행 스크롤+하이라이트
 	// 정량재무제표 = 공시뷰어 FinanceDialog 그대로 (한몸두입구) · 셸 주입 lazy 로더, 터미널 청크 무증가
-	import { tx, txc, chgClass, sign, toneClass, fmtNum } from '../ui/helpers';
+	import { tx, txc, chgClass, gradeClass, sign, toneClass, fmtNum } from '../ui/helpers';
 	import { fmtKRW } from '../lib/engine';
 	import { lossSummary, controlShiftSummary, type ControlShift } from '../lib/holdings'; // 타법인출자 lossPct(앵커)·control-shift(지배이동) 순수계산
 	import type { ListedLookup } from '../lib/holdings'; // 피출자사명→상장 종목 해소 hook 타입
@@ -279,7 +279,7 @@
 	const viewerHref = $derived(localViewerHref ?? `${base}/viewer/company/${co.code}`);
 	const externalTarget = $derived(localViewerHref ? undefined : '_blank');
 	const externalRel = $derived(localViewerHref ? undefined : 'noopener');
-	const tcls = (t: string) => (({ up: 'tUp', good: 'tGood', neutral: 'tNeu', warn: 'tWarn', down: 'tDn' }) as Record<string, string>)[t] || 'tNeu';
+	const tcls = gradeClass; // 등급은 점 색(증감 색과 분리)
 
 	let relations = $state<CompanyRelations | null>(null);
 	let regFilings = $state<RegularFiling[]>([]);
@@ -585,7 +585,8 @@
 
 	const risks = $derived(co.risks);
 	const pc = $derived(co.percentile);
-	const pcCol = (p: number) => (p >= 80 ? 'var(--up)' : p >= 55 ? 'var(--good)' : p >= 35 ? 'var(--warn)' : 'var(--dn)');
+	// 백분위 색 = 등급 점 팔레트(--g*) · 증감 색(빨강 상승, 파랑 하락)과 섞지 않는다.
+	const pcCol = (p: number) => (p >= 80 ? 'var(--gUp)' : p >= 55 ? 'var(--gGood)' : p >= 35 ? 'var(--gWarn)' : 'var(--gDn)');
 	const pcFmtV = (m: { unit: string; v: number | null }) =>
 		m.v == null
 			? '·'
@@ -647,7 +648,7 @@
 <!-- RISK FLAGS · 글랜스는 점등(red/yellow)만. 헤더 '상세보기' → 점검 차원 전체 카탈로그·조건·현상태 다이얼로그.
      포렌식 신호(감사인 독립성·단기 상환벽)도 이 패널에 흡수 · 출처만 다른 같은 조기경보라 별 패널로 나누지 않는다. -->
 <Panel {lang} className="eCredit" prov="real" title={{ kr: '리스크 경고등', en: 'RISK FLAGS' }}>
-	{#snippet right()}<span><b class="tDn">{risks.filter((r) => r.lv === 'red').length + forensic.filter((f) => f.level === 'red').length}</b> <b class="tWarn">{risks.filter((r) => r.lv === 'yellow').length + forensic.filter((f) => f.level === 'amber').length}</b></span><button class="finFullBtn" onclick={() => (riskDlgOpen = true)} title={lang === 'en' ? 'what each light checks · conditions & this company' : '각 경고등이 점검하는 조건 · 이 회사 현상태'}>{lang === 'en' ? 'detail' : '상세보기'}</button>{/snippet}
+	{#snippet right()}<span><b class="gDot gDn" title={lang === 'en' ? 'red lights' : '위험'}>{risks.filter((r) => r.lv === 'red').length + forensic.filter((f) => f.level === 'red').length}</b> <b class="gDot gWarn" title={lang === 'en' ? 'yellow lights' : '주의'}>{risks.filter((r) => r.lv === 'yellow').length + forensic.filter((f) => f.level === 'amber').length}</b></span><button class="finFullBtn" onclick={() => (riskDlgOpen = true)} title={lang === 'en' ? 'what each light checks · conditions & this company' : '각 경고등이 점검하는 조건 · 이 회사 현상태'}>{lang === 'en' ? 'detail' : '상세보기'}</button>{/snippet}
 	<div class="riskWrap">
 		{#each risks as r, i (i)}
 			<div class={'riskRow ' + r.lv}><span class={'riskDot ' + r.lv}></span><span class="riskName">{lang === 'en' ? r.en : r.kr}</span>{#if r.d}<span class="riskDetail">{r.d}</span>{/if}</div>
@@ -1241,12 +1242,12 @@
 		flex-direction: column;
 		gap: 1px;
 		padding: 5px 6px;
-		border-bottom: 1px solid var(--bd, rgba(48, 58, 78, 0.4));
+		border-bottom: 1px solid var(--bd, rgba(var(--tl-wash-rgb, 48, 58, 78), 0.4));
 		text-decoration: none;
 		color: inherit;
 	}
 	.newsRow:hover {
-		background: rgba(91, 155, 240, 0.08);
+		background: rgba(var(--tl-blue-rgb, 91, 155, 240), 0.08);
 	}
 	.nwTop {
 		display: flex;
@@ -1281,7 +1282,7 @@
 	@keyframes filingFlash {
 		0%,
 		55% {
-			background: rgba(91, 155, 240, 0.28);
+			background: rgba(var(--tl-blue-rgb, 91, 155, 240), 0.28);
 			box-shadow: inset 2px 0 0 var(--amber, var(--amber));
 		}
 		100% {
@@ -1297,13 +1298,13 @@
 		z-index: 120;
 		display: grid;
 		place-items: center;
-		background: rgba(0, 0, 0, 0.66);
+		background: rgba(var(--tl-shadow-rgb, 0, 0, 0), calc(0.66 * var(--tl-shadow-k, 1)));
 	}
 	.hostFallbackPanel {
 		width: min(420px, calc(100vw - 32px));
-		border: 1px solid rgba(255, 255, 255, 0.12);
-		background: #0f0f10;
-		color: #e8eaef;
+		border: 1px solid rgba(var(--tl-wash-rgb, 255, 255, 255), 0.12);
+		background: var(--tl-deep, #0f0f10);
+		color: var(--tl-ink, #e8eaef);
 		border-radius: 4px;
 		overflow: hidden;
 	}
@@ -1312,14 +1313,14 @@
 		align-items: center;
 		justify-content: space-between;
 		padding: 9px 12px;
-		border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+		border-bottom: 1px solid rgba(var(--tl-wash-rgb, 255, 255, 255), 0.1);
 		font: 700 11px/1 var(--dl-font-mono, ui-monospace, monospace);
 		color: var(--amber);
 	}
 	.hostFallbackBar button {
 		border: 0;
 		background: transparent;
-		color: #a3a8b3;
+		color: var(--tl-mute, #a3a8b3);
 		font-size: 18px;
 		cursor: pointer;
 	}
@@ -1327,6 +1328,6 @@
 		padding: 18px 12px;
 		font-size: 13px;
 		line-height: 1.5;
-		color: #a3a8b3;
+		color: var(--tl-mute, #a3a8b3);
 	}
 </style>

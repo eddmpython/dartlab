@@ -69,6 +69,8 @@
 		onFilterChange?: (metric: string, conds: FilterCond[]) => void;
 		onSelect: (id: string) => void;
 		onCellHover?: (info: CellHoverInfo | null) => void;
+		/** 회사 이름 링크 · 기업 페이지가 있는 회사만 주소를 돌려준다. 없으면 이름을 눌러도 상세 패널이 열린다. */
+		companyHref?: (id: string) => string | null;
 	}
 
 	let {
@@ -87,7 +89,8 @@
 		onSort,
 		onFilterChange,
 		onSelect,
-		onCellHover
+		onCellHover,
+		companyHref
 	}: Props = $props();
 
 	function rowMarket(rd: Record<string, unknown>, id: string): unknown {
@@ -121,10 +124,10 @@
 		let strength = 0;
 		if (ratio >= 0.7) {
 			strength = (ratio - 0.7) / 0.3;
-			color = inverted ? '#ef4444' : '#22c55e';
+			color = inverted ? 'var(--dl-up)' : '#22c55e';
 		} else if (ratio <= 0.3) {
 			strength = (0.3 - ratio) / 0.3;
-			color = inverted ? '#22c55e' : '#ef4444';
+			color = inverted ? '#22c55e' : 'var(--dl-up)';
 		}
 		if (strength === 0) return 'transparent';
 		const pct = Math.round(strength * 14);
@@ -315,13 +318,13 @@
 
 	function seriesTrend(series: SeriesMetric): string {
 		const values = series.values.filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
-		if (values.length < 2) return '#94a3b8';
+		if (values.length < 2) return 'var(--dl-tool-ink-mute)';
 		const first = values[0];
 		const last = values[values.length - 1];
-		if (first === 0) return last >= 0 ? '#ef4444' : '#3b82f6';
-		if (last > first * 1.005) return '#ef4444';
-		if (last < first * 0.995) return '#3b82f6';
-		return '#94a3b8';
+		if (first === 0) return last >= 0 ? 'var(--dl-up)' : 'var(--dl-down)';
+		if (last > first * 1.005) return 'var(--dl-up)';
+		if (last < first * 0.995) return 'var(--dl-down)';
+		return 'var(--dl-tool-ink-mute)';
 	}
 </script>
 
@@ -429,6 +432,16 @@
 						{#if notInMarket}
 							<!-- 결측('·')이 아니다. 이 시장엔 그 개념이 없다. 언젠가 채워질 값이 아니다. -->
 							<span class="na" title="이 시장에는 없는 지표입니다">NA</span>
+						{:else if key === 'label' && companyHref?.(id)}
+							<a
+								class="company-link company-page-link"
+								href={companyHref(id)}
+								title="{rowLabel(rd)} 기업 페이지"
+								onclick={(e) => e.stopPropagation()}
+							>
+								<span class="ind-dot" style:background={rowColor(rd)}></span>
+								<span class="company-name">{rowLabel(rd)}</span>
+							</a>
 						{:else if key === 'label'}
 							<button
 								type="button"
@@ -462,10 +475,10 @@
 							{#if Array.isArray(sparkData) && sparkData.length >= 2}
 								{@const trend =
 									sparkData[sparkData.length - 1] > sparkData[0] * 1.005
-										? '#ef4444'
+										? 'var(--dl-up)'
 										: sparkData[sparkData.length - 1] < sparkData[0] * 0.995
-											? '#3b82f6'
-											: '#94a3b8'}
+											? 'var(--dl-down)'
+											: 'var(--dl-tool-ink-mute)'}
 								<span class="spark-wrap" style:color={trend}>
 									<Sparkline data={sparkData} width={88} height={24} stroke="currentColor" smooth />
 								</span>
@@ -515,12 +528,12 @@
 
 	<!-- footer count -->
 	<div class="grid-footer">
-		<span class="count">{totalRows.toLocaleString('ko-KR')} 사</span>
+		<span class="count">{totalRows.toLocaleString('ko-KR')}개 회사</span>
 		{#if sorts.length > 0}
 			<span class="sort-hint">
-				정렬:
+				·
 				{#each sorts as s, i (s.key)}
-					{#if i > 0} › {/if}{METRICS_BY_KEY[s.key]?.label ?? s.key} {s.dir === 'asc' ? '↑' : '↓'}
+					{#if i > 0} › {/if}{METRICS_BY_KEY[s.key]?.label ?? s.key} {s.dir === 'asc' ? '낮은 순' : '높은 순'}
 				{/each}
 			</span>
 		{/if}
@@ -533,8 +546,8 @@
 		flex-direction: column;
 		height: 100%;
 		min-height: 0;
-		background: #050811;
-		border: 1px solid #1e2433;
+		background: var(--dl-tool-bg);
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 6px;
 		overflow: hidden;
 	}
@@ -547,8 +560,8 @@
 		min-width: 100%;
 		height: 40px;
 		flex-shrink: 0;
-		background: #0a0e18;
-		border-bottom: 1px solid #1e2433;
+		background: var(--dl-tool-bg-2);
+		border-bottom: 1px solid var(--dl-tool-line);
 		z-index: 10;
 	}
 	.hcell {
@@ -556,7 +569,7 @@
 		align-items: center;
 		gap: 4px;
 		padding: 0 8px;
-		border-right: 1px solid #1e2433;
+		border-right: 1px solid var(--dl-tool-line);
 		overflow: visible;
 		position: relative;
 	}
@@ -571,8 +584,8 @@
 	.hcell.pinned {
 		position: sticky;
 		z-index: 30;
-		background: #0a0e18;
-		box-shadow: 1px 0 0 #1e2433;
+		background: var(--dl-tool-bg-2);
+		box-shadow: 1px 0 0 var(--dl-tool-line);
 	}
 	.hbtn {
 		display: inline-flex;
@@ -619,21 +632,21 @@
 		min-width: 100%;
 		/* ROW_H 상수와 반드시 동일. 어긋나면 가상스크롤 오프셋이 밀린다. */
 		height: 30px;
-		border-bottom: 1px solid rgba(30, 36, 51, 0.5);
+		border-bottom: 1px solid rgba(var(--dl-tool-tint-rgb), 0.5);
 		position: relative;
 		cursor: pointer;
 		background: color-mix(in srgb, var(--row-tint, transparent) 4%, transparent);
 		transition: background 0.1s;
 	}
 	.row:hover {
-		background: color-mix(in srgb, var(--row-tint, #94a3b8) 10%, rgba(255, 255, 255, 0.02));
+		background: color-mix(in srgb, var(--row-tint, var(--dl-tool-ink-mute)) 10%, rgba(var(--dl-tool-wash-rgb), 0.02));
 	}
 	.row.selected {
 		background: color-mix(in srgb, var(--row-tint, var(--amber)) 14%, rgba(var(--amber-rgb), 0.06));
 	}
 	/* 근접후보 = 통과가 아니다. 좌측 마커로 격리해 랭킹과 섞이지 않게 한다. */
 	.row.nearmiss {
-		box-shadow: inset 3px 0 0 var(--dl-warn, #fbbf24);
+		box-shadow: inset 3px 0 0 var(--dl-warn, var(--dl-tool-warn));
 		opacity: 0.82;
 	}
 	.row:focus-visible {
@@ -646,8 +659,8 @@
 		align-items: center;
 		padding: 0 10px;
 		font-size: 12px;
-		color: #cbd5e1;
-		border-right: 1px solid rgba(30, 36, 51, 0.4);
+		color: var(--dl-tool-ink-2);
+		border-right: 1px solid rgba(var(--dl-tool-tint-rgb), 0.4);
 		overflow: hidden;
 		white-space: nowrap;
 		text-overflow: ellipsis;
@@ -683,30 +696,30 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 		font-size: 10px;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 	}
 	.cell.pinned {
 		position: sticky;
 		z-index: 20;
-		background: #050811;
-		box-shadow: 1px 0 0 rgba(30, 36, 51, 0.8);
+		background: var(--dl-tool-bg);
+		box-shadow: 1px 0 0 rgba(var(--dl-tool-tint-rgb), 0.8);
 	}
 	.row:hover .cell.pinned {
-		background: #0b1120;
+		background: var(--dl-tool-bg-2);
 	}
 	.row.selected .cell.pinned {
-		background: #101827;
+		background: var(--dl-tool-bg-2);
 	}
 
 	.dim {
-		color: #475569;
+		color: var(--dl-tool-ink-faint);
 	}
 	/* NA = 이 시장에 없는 지표. 결측('·')과 시각적으로 달라야 오해가 없다. */
 	.na {
 		font-size: 9px;
 		letter-spacing: 0.04em;
-		color: #3f4a5f;
-		border: 1px dashed #2a3346;
+		color: var(--dl-tool-line-3);
+		border: 1px dashed var(--dl-tool-line-strong);
 		border-radius: 2px;
 		padding: 0 3px;
 		line-height: 13px;
@@ -716,8 +729,8 @@
 			135deg,
 			transparent,
 			transparent 4px,
-			rgba(148, 163, 184, 0.045) 4px,
-			rgba(148, 163, 184, 0.045) 5px
+			rgba(var(--dl-tool-slate-rgb), 0.045) 4px,
+			rgba(var(--dl-tool-slate-rgb), 0.045) 5px
 		);
 	}
 
@@ -738,7 +751,7 @@
 		gap: 6px;
 		background: transparent;
 		border: none;
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 		cursor: pointer;
 		font-family: inherit;
 		font-size: 12px;
@@ -749,6 +762,15 @@
 	.company-link:hover .company-name {
 		color: var(--amber);
 		text-decoration: underline;
+	}
+	/* 기업 페이지가 있는 회사 · 옅은 밑줄로 링크임을 보인다 */
+	.company-page-link {
+		text-decoration: none;
+	}
+	.company-page-link .company-name {
+		text-decoration: underline;
+		text-decoration-color: var(--dl-tool-line-3);
+		text-underline-offset: 3px;
 	}
 	.market-tag {
 		display: inline-flex;
@@ -766,7 +788,15 @@
 	}
 	.code-cell {
 		font-family: 'JetBrains Mono', 'Fira Code', monospace;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
+	}
+	/* 종이 화면은 숫자를 본문 글꼴의 고정폭 숫자로 쓰고 분류 색 점을 숨긴다(분류 이름이 산업 칸에 있다). */
+	:global(:root[data-theme='light']) .cell.numeric,
+	:global(:root[data-theme='light']) .code-cell {
+		font-family: inherit;
+	}
+	:global(:root[data-theme='light']) .ind-dot {
+		display: none;
 	}
 	.ind-dot {
 		width: 6px;
@@ -782,12 +812,12 @@
 	.empty {
 		padding: 40px 20px;
 		text-align: center;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		font-size: 13px;
 	}
 	.empty .hint {
 		font-size: 11px;
-		color: #475569;
+		color: var(--dl-tool-ink-faint);
 		margin-top: 6px;
 	}
 
@@ -795,19 +825,19 @@
 		flex-shrink: 0;
 		display: flex;
 		align-items: center;
-		gap: 12px;
+		gap: 6px;
 		padding: 6px 12px;
-		background: #0a0e18;
-		border-top: 1px solid #1e2433;
+		background: var(--dl-tool-bg-2);
+		border-top: 1px solid var(--dl-tool-line);
 		font-size: 11px;
-		color: #94a3b8;
-		font-family: monospace;
+		color: var(--dl-tool-ink-mute);
+		font-variant-numeric: tabular-nums;
 	}
 	.count {
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 		font-weight: 600;
 	}
 	.sort-hint {
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 	}
 </style>

@@ -78,7 +78,7 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
-		background: rgba(10, 14, 21, 0.88);
+		background: rgba(var(--tl-paper-rgb, 10, 14, 21), 0.88);
 		border: 1px solid var(--dl-line-strong, #2a3142);
 		border-radius: 5px;
 		padding: 3px 9px;
@@ -89,7 +89,7 @@
 		white-space: nowrap;
 		overflow: hidden;
 	}
-	.btChipOC:hover { border-color: #3a4456; }
+	.btChipOC:hover { border-color: var(--tl-lineHi, #3a4456); }
 	.btChipOC.lag { opacity: 0.9; }
 	.oc-dot { width: 9px; height: 9px; border-radius: 2px; display: inline-block; flex: none; }
 	.oc-ret { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -102,5 +102,5 @@
 	.oc-more { font-size: 11px; color: var(--amber, var(--amber)); font-weight: 600; }
 	.tUp { color: var(--up, #34d399); }
 	.tDn { color: var(--dn, #f0616f); }
-	.tNeu { color: #aeb6c2; }
+	.tNeu { color: var(--tl-ink3, #aeb6c2); }
 </style>

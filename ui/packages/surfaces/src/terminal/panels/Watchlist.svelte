@@ -147,14 +147,14 @@
 		align-items: center;
 		gap: 6px;
 		padding: 4px 6px;
-		border-bottom: 1px solid var(--bd, rgba(48, 58, 78, 0.4));
+		border-bottom: 1px solid var(--bd, rgba(var(--tl-wash-rgb, 48, 58, 78), 0.4));
 		cursor: pointer;
 	}
 	.watchRow:hover {
-		background: rgba(91, 155, 240, 0.08);
+		background: rgba(var(--tl-blue-rgb, 91, 155, 240), 0.08);
 	}
 	.watchRow.on {
-		background: rgba(91, 155, 240, 0.14);
+		background: rgba(var(--tl-blue-rgb, 91, 155, 240), 0.14);
 	}
 	.wName {
 		display: flex;

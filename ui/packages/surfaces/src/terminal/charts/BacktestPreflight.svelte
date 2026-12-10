@@ -56,28 +56,28 @@
 <style>
 	.btPre { display: flex; flex-direction: column; gap: 8px; padding: 9px 11px 11px; }
 	/* ① 히어로 · 이겨야 할 선 */
-	.bpHero { border: 1px solid var(--dl-line, #1b2130); border-radius: 6px; padding: 9px 12px; background: rgba(255, 255, 255, 0.02); }
-	.bpHeroLbl { font-size: 11.5px; color: #aeb6c2; margin-bottom: 7px; }
+	.bpHero { border: 1px solid var(--dl-line, #1b2130); border-radius: 6px; padding: 9px 12px; background: rgba(var(--tl-wash-rgb, 255, 255, 255), 0.02); }
+	.bpHeroLbl { font-size: 11.5px; color: var(--tl-ink3, #aeb6c2); margin-bottom: 7px; }
 	.bpHeroLbl b { color: var(--amber, var(--amber)); font-weight: 700; }
 	.bpHeroLbl i { font-style: normal; color: var(--dimmer, #5b6573); font-size: 11px; }
 	.bpNums { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 22px; }
 	.bpBig { display: flex; flex-direction: column; gap: 1px; }
 	.bpBig > span { font-size: 11px; color: var(--dim, #8b94a3); }
 	.bpBig > b { font-size: 24px; font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; color: var(--dl-ink, #c8cfdb); }
-	.bpBig.sub > b { font-size: 17px; color: #aeb6c2; }
+	.bpBig.sub > b { font-size: 17px; color: var(--tl-ink3, #aeb6c2); }
 	/* ②③ 정보 행 */
-	.bpRow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 14px; font-size: 11.5px; color: #aeb6c2; padding: 6px 2px; border-top: 1px solid var(--dl-line, #1b2130); }
-	.bpK { font-size: 11px; font-weight: 700; letter-spacing: 0.03em; color: #8b94a3; text-transform: uppercase; flex: 0 0 auto; min-width: 92px; }
-	.bpV { color: #aeb6c2; }
+	.bpRow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 14px; font-size: 11.5px; color: var(--tl-ink3, #aeb6c2); padding: 6px 2px; border-top: 1px solid var(--dl-line, #1b2130); }
+	.bpK { font-size: 11px; font-weight: 700; letter-spacing: 0.03em; color: var(--tl-mute, #8b94a3); text-transform: uppercase; flex: 0 0 auto; min-width: 92px; }
+	.bpV { color: var(--tl-ink3, #aeb6c2); }
 	.bpV b { color: var(--dl-ink, #c8cfdb); font-weight: 700; }
 	.bpV i { font-style: normal; color: var(--dimmer, #5b6573); font-size: 11px; }
 	.bpFlag { font-size: 11px; border-radius: 3px; padding: 0 6px; }
 	.bpFlag.warn { color: var(--amber, var(--amber)); border: 1px solid rgba(var(--amber-rgb), 0.4); }
-	.bpFlag.ok { color: var(--up, #34d399); border: 1px solid rgba(52, 211, 153, 0.35); }
-	.bpHint { font-size: 11.5px; color: #8b94a3; padding-top: 2px; }
-	.bpHint b { color: #a78bfa; font-weight: 600; }
+	.bpFlag.ok { color: var(--up, #34d399); border: 1px solid rgba(var(--tl-up-rgb, 52, 211, 153), 0.35); }
+	.bpHint { font-size: 11.5px; color: var(--tl-mute, #8b94a3); padding-top: 2px; }
+	.bpHint b { color: var(--tl-violet, #a78bfa); font-weight: 600; }
 	.bpHint i { font-style: normal; color: var(--dimmer, #5b6573); }
 	.tUp { color: var(--up, #34d399); }
 	.tDn { color: var(--dn, #f0616f); }
-	.tNeu { color: #aeb6c2; }
+	.tNeu { color: var(--tl-ink3, #aeb6c2); }
 </style>

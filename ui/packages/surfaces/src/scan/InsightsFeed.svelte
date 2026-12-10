@@ -320,8 +320,8 @@
 <style>
 	.insights {
 		flex-shrink: 0;
-		background: #0a0e18;
-		border: 1px solid #1e2433;
+		background: var(--dl-tool-bg-2);
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 6px;
 		padding: 8px 10px;
 		display: flex;
@@ -341,13 +341,13 @@
 	.i-eyebrow {
 		font-size: 10px;
 		font-weight: 600;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 		text-transform: uppercase;
 		letter-spacing: 0.06em;
 	}
 	.i-sub {
 		font-size: 10px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 	}
 	.i-grid {
 		display: grid;
@@ -362,14 +362,17 @@
 		}
 	}
 	@media (max-width: 768px) {
+		/* 한 줄에 카드 하나 · 카드가 서로 겹치지 않게 내용 높이로 쌓고 이 영역 안에서 스크롤한다. */
 		.i-grid {
 			grid-template-columns: 1fr;
+			grid-auto-rows: max-content;
+			overflow-y: auto;
 		}
 	}
 
 	.card {
-		background: #050811;
-		border: 1px solid #1e2433;
+		background: var(--dl-tool-bg);
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 5px;
 		padding: 7px 8px;
 		display: flex;
@@ -386,7 +389,7 @@
 		top: 12px;
 		bottom: 12px;
 		width: 2px;
-		background: #22c55e;
+		background: var(--dl-tool-good);
 		border-radius: 2px;
 		opacity: 0.6;
 	}
@@ -411,7 +414,7 @@
 	.card-title {
 		font-size: 10.5px;
 		font-weight: 600;
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 		letter-spacing: -0.01em;
 	}
 	.card-cta {
@@ -428,7 +431,7 @@
 	}
 	.card-desc {
 		font-size: 9px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		line-height: 1.35;
 		padding-left: 7px;
 	}
@@ -469,7 +472,7 @@
 	.r-label {
 		flex: 1;
 		font-size: 9px;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -480,14 +483,14 @@
 		font-variant-numeric: tabular-nums;
 	}
 	.r-val.good {
-		color: #22c55e;
+		color: var(--dl-tool-good);
 	}
 	.r-val.bad {
 		color: #ef4444;
 	}
 	.empty-row {
 		padding: 8px 4px 4px 8px;
-		color: #475569;
+		color: var(--dl-tool-ink-faint);
 		font-size: 10px;
 	}
 </style>

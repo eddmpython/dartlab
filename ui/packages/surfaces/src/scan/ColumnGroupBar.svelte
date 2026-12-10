@@ -106,32 +106,32 @@
 		align-items: center;
 		gap: 6px;
 		padding: 6px 10px;
-		background: #050811;
-		border: 1px solid #1e2433;
+		background: var(--dl-tool-bg);
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 5px;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 		font-size: 11px;
 		font-weight: 500;
 		cursor: pointer;
 		transition: background 0.15s, border-color 0.15s, color 0.15s;
 	}
 	.grp:hover {
-		background: #0b1120;
-		border-color: #334155;
-		color: #f1f5f9;
+		background: var(--dl-tool-bg-2);
+		border-color: var(--dl-tool-line-3);
+		color: var(--dl-tool-ink-print);
 	}
 	.grp.partial {
 		border-color: var(--cg);
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 	}
 	.grp.on {
 		background: color-mix(in srgb, var(--cg) 12%, transparent);
 		border-color: var(--cg);
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 	}
 	.grp.loading {
-		border-color: color-mix(in srgb, var(--cg) 70%, #1e2433);
-		color: #f1f5f9;
+		border-color: color-mix(in srgb, var(--cg) 70%, var(--dl-tool-line));
+		color: var(--dl-tool-ink-print);
 	}
 	.dot {
 		width: 6px;
@@ -145,7 +145,7 @@
 		height: 9px;
 		flex: 0 0 auto;
 		border-radius: 50%;
-		border: 1.5px solid color-mix(in srgb, var(--cg) 24%, #334155);
+		border: 1.5px solid color-mix(in srgb, var(--cg) 24%, var(--dl-tool-line-3));
 		border-top-color: var(--cg);
 		animation: spin 0.75s linear infinite;
 	}
@@ -159,10 +159,39 @@
 	.cnt {
 		font-family: monospace;
 		font-size: 10px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 	}
 	.grp.on .cnt {
 		color: var(--cg);
+	}
+	/* 종이 화면 · 분류마다 색을 쓰지 않는다. 흰 칩 하나로 맞추고 고른 칩만 진한 보라로 칠한다 */
+	:global(:root[data-theme='light']) .grp {
+		border-radius: 999px;
+		background: var(--dl-tool-bg);
+		color: var(--dl-tool-ink-2);
+		padding: 5px 12px;
+	}
+	:global(:root[data-theme='light']) .grp .dot {
+		display: none;
+	}
+	:global(:root[data-theme='light']) .grp.partial {
+		border-color: var(--dl-accent);
+		color: var(--dl-accent);
+	}
+	:global(:root[data-theme='light']) .grp.on {
+		background: var(--dl-red-deep);
+		border-color: var(--dl-red-deep);
+		color: var(--p-white, #fff);
+	}
+	:global(:root[data-theme='light']) .grp.on .cnt {
+		color: rgba(255, 255, 255, 0.72);
+	}
+	:global(:root[data-theme='light']) .grp.loading {
+		border-color: var(--dl-accent);
+	}
+	:global(:root[data-theme='light']) .spinner {
+		border-color: var(--dl-tool-line-3);
+		border-top-color: var(--dl-accent);
 	}
 	@keyframes spin {
 		to {

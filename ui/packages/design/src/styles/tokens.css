@@ -175,6 +175,12 @@
 	--dl-tool-halo: rgba(5, 8, 17, 0.85);
 	--dl-tool-flow: var(--p-amber-400);
 	--dl-tool-flow-scale: 1;
+	/* 반투명 물감 · rgba(var(토큰), 알파) 로 쓴다. 어두운 바탕은 흰색·남색, 종이는 먹색·베이지 */
+	--dl-tool-wash-rgb: 255, 255, 255;
+	--dl-tool-slate-rgb: 148, 163, 184;
+	--dl-tool-tint-rgb: 30, 36, 51;
+	--dl-tool-bg-rgb: 5, 8, 17;
+	--dl-tool-scrim: rgba(0, 0, 0, 0.7); /* 대화상자 뒤 가림막 */
 
 	/* ── Border · 매우 절제, shadow 대신 1px (theme 의존) ── */
 	--dl-line: rgba(255, 255, 255, 0.06);
@@ -332,6 +338,11 @@
 	--dl-tool-halo: rgba(255, 255, 255, 0.9);
 	--dl-tool-flow: #17161d;
 	--dl-tool-flow-scale: 0.42;
+	--dl-tool-wash-rgb: 23, 22, 29;
+	--dl-tool-slate-rgb: 93, 91, 102;
+	--dl-tool-tint-rgb: 230, 227, 220;
+	--dl-tool-bg-rgb: 255, 255, 255;
+	--dl-tool-scrim: rgba(23, 22, 29, 0.32);
 }
 
 /* ═══════════════════════════════════════════════════════════════════════

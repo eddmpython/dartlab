@@ -283,12 +283,12 @@
 	.tv-name {
 		font-size: 13px;
 		font-weight: 700;
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 		font-family: monospace;
 	}
 	.tv-count {
 		font-size: 11px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		font-family: monospace;
 	}
 	.tv-actions {
@@ -301,10 +301,10 @@
 		align-items: center;
 		gap: 6px;
 		padding: 6px 10px;
-		background: #050811;
-		border: 1px solid #1e2433;
+		background: var(--dl-tool-bg);
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 4px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 	}
 	.tv-search-wrap:focus-within {
 		border-color: var(--amber);
@@ -313,7 +313,7 @@
 		width: 160px;
 		background: transparent;
 		border: none;
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 		font-size: 11px;
 		font-family: inherit;
 		outline: none;
@@ -324,10 +324,10 @@
 		gap: 5px;
 		padding: 6px 10px;
 		font-size: 11px;
-		background: #050811;
-		border: 1px solid #1e2433;
+		background: var(--dl-tool-bg);
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 4px;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 		cursor: pointer;
 		font-family: inherit;
 	}
@@ -349,10 +349,10 @@
 		min-width: 220px;
 		max-height: 320px;
 		overflow-y: auto;
-		background: #0f172a;
-		border: 1px solid #334155;
+		background: var(--dl-tool-bg-2);
+		border: 1px solid var(--dl-tool-line-3);
 		border-radius: 5px;
-		box-shadow: 0 12px 28px -10px rgba(0, 0, 0, 0.7);
+		box-shadow: 0 12px 28px -10px var(--dl-tool-shadow);
 		z-index: 50;
 		padding: 4px;
 		display: flex;
@@ -379,12 +379,12 @@
 		gap: 6px;
 		padding: 4px 8px;
 		font-size: 11px;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 		cursor: pointer;
 		border-radius: 3px;
 	}
 	.tv-cols-item:hover {
-		background: rgba(255, 255, 255, 0.04);
+		background: rgba(var(--dl-tool-wash-rgb), 0.04);
 	}
 	.tv-cols-item input {
 		accent-color: var(--amber);
@@ -395,8 +395,8 @@
 		min-height: 0;
 		display: flex;
 		flex-direction: column;
-		background: #050811;
-		border: 1px solid #1e2433;
+		background: var(--dl-tool-bg);
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 6px;
 		overflow: auto;
 	}
@@ -405,16 +405,16 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		color: #475569;
+		color: var(--dl-tool-ink-faint);
 		font-size: 12px;
 	}
 	.tv-more {
 		padding: 8px 12px;
 		font-size: 10px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		text-align: center;
 		font-family: monospace;
-		border-top: 1px solid #1e2433;
+		border-top: 1px solid var(--dl-tool-line);
 		flex-shrink: 0;
 	}
 
@@ -428,11 +428,11 @@
 	thead th {
 		position: sticky;
 		top: 0;
-		background: #0a0e18;
-		color: #cbd5e1;
+		background: var(--dl-tool-bg-2);
+		color: var(--dl-tool-ink-2);
 		text-align: left;
 		padding: 0;
-		border-bottom: 1px solid #1e2433;
+		border-bottom: 1px solid var(--dl-tool-line);
 		font-size: 10px;
 		font-weight: 600;
 		z-index: 5;
@@ -469,8 +469,8 @@
 
 	tbody td {
 		padding: 5px 10px;
-		border-bottom: 1px solid rgba(30, 36, 51, 0.5);
-		color: #cbd5e1;
+		border-bottom: 1px solid rgba(var(--dl-tool-tint-rgb), 0.5);
+		color: var(--dl-tool-ink-2);
 		white-space: nowrap;
 		max-width: 280px;
 		overflow: hidden;
@@ -484,7 +484,7 @@
 		cursor: pointer;
 	}
 	tbody tr:hover td {
-		background: rgba(255, 255, 255, 0.02);
+		background: rgba(var(--dl-tool-wash-rgb), 0.02);
 	}
 	tbody tr:focus-visible {
 		outline: 1px solid var(--amber);

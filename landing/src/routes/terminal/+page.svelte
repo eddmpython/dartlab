@@ -11,6 +11,7 @@
 	import { loadMediaIndex } from '$lib/cards/media';
 	import type { MediaIndex, CarouselContract } from '$lib/cards/model';
 	import PostModal from '$lib/cards/PostModal.svelte';
+	import { termThemePref, toggleTermTheme } from '$lib/theme';
 
 	// DuckDB-WASM 프리워밍 · JSON 데이터 로드와 병렬로 미리 인스턴스화 (주가 차트 체감속도↑)
 	void loadDartDb();
@@ -25,12 +26,20 @@
 	// 모바일 이관 · 3패널 고밀도 터미널은 좁은 화면에서 구조적으로 못 쓴다. 같은 데이터의 단일컬럼 읽기형 /report
 	// 로 이관(데스크톱은 그대로). 클라 폭 판정이라 onMount(하이드레이션 후). replaceState=뒤로가기 루프 방지.
 	let mobileRedirect = $state(false);
+	// 위 줄 「기업 페이지」 · 기업 페이지가 만들어진 회사만 링크를 보인다(스캔 화면과 같은 목록).
+	let companyPages = $state<Set<string>>(new Set());
 	onMount(() => {
 		if (window.matchMedia('(max-width: 767px)').matches) {
 			mobileRedirect = true;
 			void goto(`${base}/report`, { replaceState: true });
+			return;
 		}
+		fetch(`${base}/company/codes.json`)
+			.then((r) => (r.ok ? r.json() : []))
+			.then((codes: string[]) => (companyPages = new Set(codes)))
+			.catch(() => {});
 	});
+	const companyHref = (code: string) => (companyPages.has(code) ? `${base}/company/${code}` : null);
 
 	// 카드뉴스(편집 캐러셀) · 발간된 글 목록(회사당 N편) + 미디어(hero·표시명). 회사 네비「카드뉴스」노출 판단·다이얼로그 데이터.
 	// surface 는 cardsCodes/onOpenCards 콜백만 받고, 포스트 다이얼로그(Deck=landing 의존)는 이 셸이 오버레이로 띄운다.
@@ -62,7 +71,8 @@
 {#if mobileRedirect}
 	<div class="loading">모바일 · 보고서 뷰로 이동 중 …</div>
 {:else if ready}
-	<TerminalSurface {eng} {runtime} hosts={terminalHosts} links={terminalLinks} initial="005930" {cardsCodes} onOpenCards={openCards} />
+	<TerminalSurface {eng} {runtime} hosts={terminalHosts} links={terminalLinks} initial="005930" {cardsCodes} onOpenCards={openCards}
+		{companyHref} mapHref="{base}/map" theme={$termThemePref} onToggleTheme={toggleTermTheme} />
 {:else}
 	<div class="loading">HuggingFace · dartlab-data 연결 중 …</div>
 {/if}

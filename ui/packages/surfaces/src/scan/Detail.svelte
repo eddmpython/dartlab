@@ -269,8 +269,8 @@
 			<section class="d-section mini-chart">
 				<div class="mini-title">IS</div>
 						<svg viewBox="0 0 {W} {H}">
-							<line x1={PAD.left} x2={W - PAD.right} y1={PAD.top + plotH} y2={PAD.top + plotH} stroke="#334155" />
-							<line x1={W - PAD.right} x2={W - PAD.right} y1={PAD.top} y2={PAD.top + plotH} stroke="#334155" stroke-dasharray="2 3" />
+							<line x1={PAD.left} x2={W - PAD.right} y1={PAD.top + plotH} y2={PAD.top + plotH} style="stroke: var(--dl-tool-line-3)" />
+							<line x1={W - PAD.right} x2={W - PAD.right} y1={PAD.top} y2={PAD.top + plotH} style="stroke: var(--dl-tool-line-3)" stroke-dasharray="2 3" />
 							{#each isData as d, i}
 								{@const sales = typeof d.sales === 'number' ? d.sales : 0}
 								{@const barH = (Math.max(0, sales) / isMax) * plotH}
@@ -292,7 +292,7 @@
 										])}
 									onmouseleave={hideHover}
 								/>
-								<text x={x(i, isData.length)} y={H - 5} text-anchor="middle" fill="#64748b" font-size="9">{d.label}</text>
+								<text x={x(i, isData.length)} y={H - 5} text-anchor="middle" style="fill: var(--dl-tool-ink-dim)" font-size="9">{d.label}</text>
 							{/each}
 							{#if isOpPath}<path d={isOpPath} fill="none" stroke="#22c55e" stroke-width="2.2" />{/if}
 							{#if isNetPath}<path d={isNetPath} fill="none" stroke="#ec4899" stroke-width="2" stroke-dasharray="4 3" />{/if}
@@ -345,8 +345,8 @@
 									onmouseleave={hideHover}
 								/>
 							{/each}
-							<text x="6" y="14" fill="#64748b" font-size="10">단위 억원</text>
-							<text x={W - 6} y="14" text-anchor="end" fill="#64748b" font-size="10">매출/이익 별도축</text>
+							<text x="6" y="14" style="fill: var(--dl-tool-ink-dim)" font-size="10">단위 억원</text>
+							<text x={W - 6} y="14" text-anchor="end" style="fill: var(--dl-tool-ink-dim)" font-size="10">매출/이익 별도축</text>
 						</svg>
 						<div class="legend"><span class="b"></span>매출액 <span class="g"></span>영업이익 <span class="o"></span>당기순이익</div>
 			</section>
@@ -379,16 +379,16 @@
 									<rect x={x(i, bsData.length) - bw / 2} y={PAD.top + plotH - h1 - h2 - h3} width={bw} height={h3} fill="#22c55e" opacity="0.76" />
 									<rect x={x(i, bsData.length) - bw / 2} y={PAD.top + plotH - h1 - h2 - h3 - h4} width={bw} height={h4} fill="#14b8a6" opacity="0.76" />
 								</g>
-								<text x={x(i, bsData.length)} y={H - 5} text-anchor="middle" fill="#64748b" font-size="9">{d.label}</text>
+								<text x={x(i, bsData.length)} y={H - 5} text-anchor="middle" style="fill: var(--dl-tool-ink-dim)" font-size="9">{d.label}</text>
 							{/each}
-							<text x="6" y="14" fill="#64748b" font-size="10">단위 억원</text>
+							<text x="6" y="14" style="fill: var(--dl-tool-ink-dim)" font-size="10">단위 억원</text>
 						</svg>
 						<div class="legend"><span class="r"></span>영업부채 <span class="o"></span>비영업부채 <span class="g"></span>이익잉여금 <span class="t"></span>기타자본</div>
 			</section>
 			<section class="d-section mini-chart">
 				<div class="mini-title">CF</div>
 						<svg viewBox="0 0 {W} {H}">
-							<line x1={PAD.left} x2={W - PAD.right} y1={PAD.top + plotH / 2} y2={PAD.top + plotH / 2} stroke="#334155" />
+							<line x1={PAD.left} x2={W - PAD.right} y1={PAD.top + plotH / 2} y2={PAD.top + plotH / 2} style="stroke: var(--dl-tool-line-3)" />
 							{#if cfOcfPath}<path d={cfOcfPath} fill="none" stroke="#22c55e" stroke-width="2.2" />{/if}
 							{#if cfIcfPath}<path d={cfIcfPath} fill="none" stroke="#3b82f6" stroke-width="2" stroke-dasharray="4 3" />{/if}
 							{#if cfFcfPath}<path d={cfFcfPath} fill="none" stroke="#a78bfa" stroke-width="2" stroke-dasharray="2 3" />{/if}
@@ -417,9 +417,9 @@
 										])}
 									onmouseleave={hideHover}
 								/>
-								<text x={x(i, cfData.length)} y={H - 5} text-anchor="middle" fill="#64748b" font-size="9">{d.label}</text>
+								<text x={x(i, cfData.length)} y={H - 5} text-anchor="middle" style="fill: var(--dl-tool-ink-dim)" font-size="9">{d.label}</text>
 							{/each}
-							<text x="6" y="14" fill="#64748b" font-size="10">단위 억원</text>
+							<text x="6" y="14" style="fill: var(--dl-tool-ink-dim)" font-size="10">단위 억원</text>
 						</svg>
 						<div class="legend"><span class="g"></span>영업CF <span class="b"></span>투자CF <span class="p"></span>재무CF</div>
 			</section>
@@ -482,8 +482,8 @@
 <style>
 	.detail {
 		flex-shrink: 0;
-		background: #0a0e18;
-		border: 1px solid #1e2433;
+		background: var(--dl-tool-bg-2);
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 6px;
 		overflow: hidden;
 		display: flex;
@@ -498,8 +498,8 @@
 		align-items: center;
 		gap: 12px;
 		padding: 4px 10px;
-		background: #0f172a;
-		border-bottom: 1px solid #1e2433;
+		background: var(--dl-tool-bg-2);
+		border-bottom: 1px solid var(--dl-tool-line);
 		flex-shrink: 0;
 		min-height: 30px;
 	}
@@ -518,16 +518,16 @@
 	.d-label {
 		font-size: 12px;
 		font-weight: 700;
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 	}
 	.d-id, .d-ind {
 		font-size: 10px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 	}
 	.d-close {
 		background: transparent;
 		border: none;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		cursor: pointer;
 		font-size: 12px;
 	}
@@ -543,8 +543,8 @@
 	.d-section {
 		min-width: 0;
 		min-height: 0;
-		background: #050811;
-		border: 1px solid #1e2433;
+		background: var(--dl-tool-bg);
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 5px;
 		padding: 6px;
 		overflow: hidden;
@@ -558,7 +558,7 @@
 	}
 	.sec-title {
 		font-size: 10px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		text-transform: uppercase;
 		letter-spacing: 0.05em;
 		margin-bottom: 4px;
@@ -591,10 +591,10 @@
 	.mini-chart {
 		min-width: 0;
 		min-height: 0;
-		background: #070b14;
+		background: var(--dl-tool-bg-sunk);
 	}
 	.mini-title {
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 		font-size: 10px;
 		font-weight: 700;
 		margin-bottom: 2px;
@@ -611,7 +611,7 @@
 		align-items: center;
 		justify-content: center;
 		gap: 4px;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 		font-size: 8.5px;
 		line-height: 1.1;
 		text-align: center;
@@ -625,7 +625,7 @@
 		flex-shrink: 0;
 	}
 	.b { background: #2563eb; }
-	.g { background: #22c55e; }
+	.g { background: var(--dl-tool-good); }
 	.o { background: var(--amber); }
 	.r { background: #ef4444; }
 	.p { background: #a78bfa; }
@@ -635,20 +635,20 @@
 		z-index: 2000;
 		transform: translate(-50%, calc(-100% - 8px));
 		padding: 6px 8px;
-		background: #020617;
-		border: 1px solid #334155;
+		background: var(--dl-tool-bg);
+		border: 1px solid var(--dl-tool-line-3);
 		border-radius: 4px;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 		font-size: 10px;
 		line-height: 1.45;
 		font-family: 'JetBrains Mono', 'Fira Code', monospace;
 		font-variant-numeric: tabular-nums;
 		pointer-events: none;
-		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+		box-shadow: 0 8px 24px var(--dl-tool-shadow);
 	}
 	.tip-title {
 		margin-bottom: 3px;
-		color: #f8fafc;
+		color: var(--dl-tool-ink-strong);
 		font-weight: 700;
 		font-family: inherit;
 	}
@@ -664,13 +664,13 @@
 		justify-content: space-between;
 		align-items: center;
 		gap: 6px;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 		font-size: 10px;
 		min-width: 0;
 	}
 	.grade-cell {
 		min-height: 21px;
-		border-bottom: 1px solid rgba(30, 36, 51, 0.5);
+		border-bottom: 1px solid rgba(var(--dl-tool-tint-rgb), 0.5);
 	}
 	.grade-cell > span:first-child {
 		min-width: 0;
@@ -700,8 +700,8 @@
 		text-align: center;
 	}
 	.g-chip.dim {
-		color: #475569;
-		border-color: #1e2433;
+		color: var(--dl-tool-ink-faint);
+		border-color: var(--dl-tool-line);
 	}
 	.grades, .filings {
 		overflow-y: auto;
@@ -722,14 +722,14 @@
 		align-items: center;
 		gap: 6px;
 		padding: 4px 2px;
-		border-bottom: 1px solid #1e2433;
+		border-bottom: 1px solid var(--dl-tool-line);
 		text-decoration: none;
 	}
 	.filing-row:hover {
 		background: rgba(var(--amber-rgb), 0.06);
 	}
 	.filing-title {
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 		font-size: 11px;
 		font-weight: 700;
 		overflow: hidden;
@@ -737,7 +737,7 @@
 		white-space: nowrap;
 	}
 	.filing-date {
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		font-size: 10px;
 		font-family: monospace;
 		text-align: right;
@@ -745,7 +745,7 @@
 	.loading, .empty {
 		padding: 20px 8px;
 		text-align: center;
-		color: #475569;
+		color: var(--dl-tool-ink-faint);
 		font-size: 11px;
 	}
 	@media (max-width: 1180px) {

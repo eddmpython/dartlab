@@ -101,7 +101,7 @@
 
 <style>
 	/* 도크 하단 결과+정직 푸터 · normal flow(도크가 sticky 처리). 11px floor 유지. */
-	.btFooter { padding: 6px 7px 5px; font-size: 11.5px; border-top: 1px solid var(--dl-line-strong, #2a3142); background: rgba(10, 14, 21, 0.6); }
+	.btFooter { padding: 6px 7px 5px; font-size: 11.5px; border-top: 1px solid var(--dl-line-strong, #2a3142); background: rgba(var(--tl-paper-rgb, 10, 14, 21), 0.6); }
 	.btFooter.btLag { opacity: 0.92; }
 	.btHead { display: flex; align-items: baseline; gap: 7px; flex-wrap: wrap; }
 	.btRet { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -110,25 +110,25 @@
 	.btMore { margin-left: auto; background: rgba(var(--amber-rgb), 0.1); border: 1px solid rgba(var(--amber-rgb), 0.45); color: var(--amber, var(--amber)); font-size: 11px; font-weight: 600; padding: 2px 10px; border-radius: 3px; cursor: pointer; font-family: inherit; }
 	.btMore:hover { background: rgba(var(--amber-rgb), 0.2); }
 	.btChips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
-	.btChip { display: inline-flex; align-items: center; gap: 5px; background: none; border: 1px solid var(--dl-line, #1b2130); border-radius: 12px; padding: 1px 8px 1px 5px; cursor: pointer; font-family: inherit; font-size: 11px; color: #aeb6c2; }
-	.btChip:hover { border-color: #3a4456; }
-	.btChip.on { border-color: #3a4456; background: rgba(255, 255, 255, 0.04); }
+	.btChip { display: inline-flex; align-items: center; gap: 5px; background: none; border: 1px solid var(--dl-line, #1b2130); border-radius: 12px; padding: 1px 8px 1px 5px; cursor: pointer; font-family: inherit; font-size: 11px; color: var(--tl-ink3, #aeb6c2); }
+	.btChip:hover { border-color: var(--tl-lineHi, #3a4456); }
+	.btChip.on { border-color: var(--tl-lineHi, #3a4456); background: rgba(var(--tl-wash-rgb, 255, 255, 255), 0.04); }
 	.btSw { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
 	.btChipLbl { color: var(--dl-ink, #c8cfdb); }
 	.btChip b { font-size: 11px; font-variant-numeric: tabular-nums; }
 	.btTier { margin-top: 4px; line-height: 1.5; font-size: 11px; }
 	.btTierFlags { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
 	.btWarnChip { font-size: 11px; color: var(--amber, var(--amber)); border: 1px solid rgba(var(--amber-rgb), 0.35); border-radius: 3px; padding: 0 6px; }
-	.btFlagChip { font-size: 11px; color: #8b94a3; background: none; border: 1px solid var(--dl-line, #1b2130); border-radius: 3px; padding: 1px 7px; cursor: pointer; font-family: inherit; }
-	.btFlagChip:hover { color: #aeb6c2; border-color: #3a4456; }
-	.btDiv { font-weight: 600; font-style: normal; color: #aeb6c2; }
+	.btFlagChip { font-size: 11px; color: var(--tl-mute, #8b94a3); background: none; border: 1px solid var(--dl-line, #1b2130); border-radius: 3px; padding: 1px 7px; cursor: pointer; font-family: inherit; }
+	.btFlagChip:hover { color: var(--tl-ink3, #aeb6c2); border-color: var(--tl-lineHi, #3a4456); }
+	.btDiv { font-weight: 600; font-style: normal; color: var(--tl-ink3, #aeb6c2); }
 	.btTierSpec { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--dimmer); }
-	.btStamp { color: #8b94a3; background: rgba(255, 255, 255, 0.03); border: 1px solid var(--dl-line, #1b2130); border-radius: 3px; padding: 0 6px; letter-spacing: 0.01em; }
-	.btMethod { font-size: 11px; background: none; border: 1px solid var(--dl-line-strong, #2a3142); color: #aeb6c2; border-radius: 3px; padding: 0 7px; cursor: pointer; font-family: inherit; }
-	.btMethod:hover, .btMethod.on { color: var(--dl-ink, #c8cfdb); border-color: #3a4456; }
-	.btLedger { margin-top: 4px; padding: 6px 8px; background: rgba(255, 255, 255, 0.02); border: 1px solid var(--dl-line, #1b2130); border-radius: 4px; font-size: 11px; color: #8b94a3; line-height: 1.6; }
-	.btAttrLine { color: #5b6573; font-size: 10px; margin-top: 2px; }
+	.btStamp { color: var(--tl-mute, #8b94a3); background: rgba(var(--tl-wash-rgb, 255, 255, 255), 0.03); border: 1px solid var(--dl-line, #1b2130); border-radius: 3px; padding: 0 6px; letter-spacing: 0.01em; }
+	.btMethod { font-size: 11px; background: none; border: 1px solid var(--dl-line-strong, #2a3142); color: var(--tl-ink3, #aeb6c2); border-radius: 3px; padding: 0 7px; cursor: pointer; font-family: inherit; }
+	.btMethod:hover, .btMethod.on { color: var(--dl-ink, #c8cfdb); border-color: var(--tl-lineHi, #3a4456); }
+	.btLedger { margin-top: 4px; padding: 6px 8px; background: rgba(var(--tl-wash-rgb, 255, 255, 255), 0.02); border: 1px solid var(--dl-line, #1b2130); border-radius: 4px; font-size: 11px; color: var(--tl-mute, #8b94a3); line-height: 1.6; }
+	.btAttrLine { color: var(--tl-mute, #5b6573); font-size: 10px; margin-top: 2px; }
 	.tUp { color: var(--up, #34d399); }
 	.tDn { color: var(--dn, #f0616f); }
-	.tNeu { color: #aeb6c2; }
+	.tNeu { color: var(--tl-ink3, #aeb6c2); }
 </style>

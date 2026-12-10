@@ -20,6 +20,14 @@ export function toneClass(t: Tone | string | undefined): string {
 		{ up: 'tUp', down: 'tDn', good: 'tGood', warn: 'tWarn', neutral: 'tNeu' } as Record<string, string>
 	)[t || 'neutral'] || 'tNeu';
 }
+// 등급 표시 · 글자는 본문 색이고 앞의 점 색으로 등급을 보인다(우수 보라, 양호 연보라, 주의 주황, 위험 빨강, 판단 없음 회색).
+// 증감 색(빨강 상승, 파랑 하락)과 섞이지 않게 등급은 이 클래스만 쓴다.
+export function gradeClass(t: Tone | string | undefined): string {
+	return (
+		'gDot ' +
+		(({ up: 'gUp', good: 'gGood', warn: 'gWarn', down: 'gDn', neutral: 'gNeu' } as Record<string, string>)[t || 'neutral'] || 'gNeu')
+	);
+}
 export function chgClass(n: number | null | undefined): string {
 	return n != null && n > 0 ? 'tUp' : n != null && n < 0 ? 'tDn' : 'tNeu';
 }

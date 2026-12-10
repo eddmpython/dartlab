@@ -124,7 +124,7 @@
 		padding: 4px 0;
 		font-size: 11px;
 		font-family: var(--dl-font-mono, monospace);
-		color: var(--dl-ink-mute, #94a3b8);
+		color: var(--dl-ink-mute, var(--dl-tool-ink-mute));
 	}
 	.step {
 		display: inline-flex;
@@ -132,24 +132,24 @@
 		gap: 5px;
 		height: 22px;
 		padding: 0 8px;
-		border: 1px solid var(--dl-line, #1e2433);
+		border: 1px solid var(--dl-line, var(--dl-tool-line));
 		border-radius: 3px;
-		background: var(--dl-bg-sunken, #050811);
-		color: var(--dl-ink-mute, #94a3b8);
+		background: var(--dl-bg-sunken, var(--dl-tool-bg));
+		color: var(--dl-ink-mute, var(--dl-tool-ink-mute));
 		font-family: inherit;
 		font-size: 11px;
 		line-height: 1;
 		white-space: nowrap;
 	}
 	.start {
-		color: var(--dl-ink-dim, #64748b);
+		color: var(--dl-ink-dim, var(--dl-tool-ink-dim));
 	}
 	.cond {
 		cursor: pointer;
 	}
 	.cond:hover {
-		border-color: var(--dl-line-strong, #334155);
-		color: var(--dl-ink, #f1f5f9);
+		border-color: var(--dl-line-strong, var(--dl-tool-line-3));
+		color: var(--dl-ink, var(--dl-tool-ink-print));
 	}
 	.cond.killer {
 		border-color: rgba(var(--dl-accent-rgb), 0.5);
@@ -158,19 +158,19 @@
 		font-family: var(--dl-font-ui, inherit);
 	}
 	.cond-n {
-		color: var(--dl-ink, #f1f5f9);
+		color: var(--dl-ink, var(--dl-tool-ink-print));
 		font-variant-numeric: tabular-nums;
 	}
 	.cond-unknown {
-		color: var(--dl-warn, #fbbf24);
+		color: var(--dl-warn, var(--dl-tool-warn));
 		font-variant-numeric: tabular-nums;
 	}
 	.arrow {
-		color: var(--dl-ink-dim, #475569);
+		color: var(--dl-ink-dim, var(--dl-tool-ink-faint));
 	}
 	.tally {
 		margin-left: 4px;
-		color: var(--dl-ink-mute, #94a3b8);
+		color: var(--dl-ink-mute, var(--dl-tool-ink-mute));
 	}
 	.tally strong {
 		color: var(--dl-accent);
@@ -180,10 +180,10 @@
 	.chip {
 		height: 22px;
 		padding: 0 8px;
-		border: 1px solid var(--dl-line, #1e2433);
+		border: 1px solid var(--dl-line, var(--dl-tool-line));
 		border-radius: 3px;
 		background: transparent;
-		color: var(--dl-ink-mute, #94a3b8);
+		color: var(--dl-ink-mute, var(--dl-tool-ink-mute));
 		font-family: inherit;
 		font-size: 11px;
 		line-height: 1;
@@ -191,8 +191,8 @@
 		white-space: nowrap;
 	}
 	.chip:hover {
-		border-color: var(--dl-line-strong, #334155);
-		color: var(--dl-ink, #f1f5f9);
+		border-color: var(--dl-line-strong, var(--dl-tool-line-3));
+		color: var(--dl-ink, var(--dl-tool-ink-print));
 	}
 	.chip.on {
 		border-color: rgba(var(--dl-accent-rgb), 0.5);
@@ -201,15 +201,15 @@
 	}
 	.chip.relax {
 		border-style: dashed;
-		border-color: var(--dl-warn, #fbbf24);
-		color: var(--dl-warn, #fbbf24);
+		border-color: var(--dl-warn, var(--dl-tool-warn));
+		color: var(--dl-warn, var(--dl-tool-warn));
 	}
 	.chip.relax:hover {
 		background: rgba(251, 191, 36, 0.08);
 	}
 	.relax-n {
 		margin-left: 4px;
-		color: var(--dl-ink-dim, #64748b);
+		color: var(--dl-ink-dim, var(--dl-tool-ink-dim));
 		font-variant-numeric: tabular-nums;
 	}
 </style>

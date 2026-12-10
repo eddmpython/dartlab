@@ -140,14 +140,14 @@
 		padding-bottom: 5px;
 	}
 	.rfRow {
-		border-bottom: 1px solid var(--bd, rgba(48, 58, 78, 0.4));
+		border-bottom: 1px solid var(--bd, rgba(var(--tl-wash-rgb, 48, 58, 78), 0.4));
 	}
 	/* 점등 행만 미세 배경 · 통과/판정불가는 무채색(글랜스의 '초과만' 정신을 다이얼로그에서도 톤으로 유지) */
 	.rfRow.rf-red {
-		background: rgba(240, 97, 111, 0.06);
+		background: rgba(var(--tl-down-rgb, 240, 97, 111), 0.06);
 	}
 	.rfRow.rf-yellow {
-		background: rgba(251, 191, 36, 0.05);
+		background: rgba(var(--tl-warn-rgb, 251, 191, 36), 0.05);
 	}
 	.rfDim b {
 		font-size: 11px;
@@ -201,7 +201,7 @@
 		padding: 8px 10px;
 		border: 1px solid var(--bd, #1b2130);
 		border-radius: 4px;
-		background: rgba(255, 255, 255, 0.012);
+		background: rgba(var(--tl-wash-rgb, 255, 255, 255), 0.012);
 		font-size: 9.5px;
 		line-height: 1.5;
 		color: var(--dim, #8b919e);

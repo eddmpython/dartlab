@@ -377,7 +377,7 @@ ORDER BY avg_roe DESC`
 		flex-direction: column;
 		height: 100%;
 		min-height: 0;
-		background: #0a0e18;
+		background: var(--dl-tool-bg-2);
 		border-radius: 6px;
 		overflow: hidden;
 	}
@@ -386,18 +386,18 @@ ORDER BY avg_roe DESC`
 		align-items: baseline;
 		gap: 12px;
 		padding: 10px 14px;
-		background: #0f172a;
-		border-bottom: 1px solid #1e2433;
+		background: var(--dl-tool-bg-2);
+		border-bottom: 1px solid var(--dl-tool-line);
 		flex-shrink: 0;
 	}
 	.nb-title {
 		font-size: 13px;
 		font-weight: 700;
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 	}
 	.nb-sub {
 		font-size: 10px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		font-family: monospace;
 		flex: 1;
 	}
@@ -429,10 +429,10 @@ ORDER BY avg_roe DESC`
 		min-width: 280px;
 		max-height: 400px;
 		overflow-y: auto;
-		background: #0f172a;
-		border: 1px solid #334155;
+		background: var(--dl-tool-bg-2);
+		border: 1px solid var(--dl-tool-line-3);
 		border-radius: 5px;
-		box-shadow: 0 18px 32px -12px rgba(0, 0, 0, 0.7);
+		box-shadow: 0 18px 32px -12px var(--dl-tool-shadow);
 		z-index: 50;
 		padding: 6px;
 		display: flex;
@@ -456,19 +456,19 @@ ORDER BY avg_roe DESC`
 	.nb-menu-empty {
 		padding: 12px 10px;
 		font-size: 10px;
-		color: #475569;
+		color: var(--dl-tool-ink-faint);
 		text-align: center;
 	}
 	.nb-menu-divider {
 		height: 1px;
-		background: #1e2433;
+		background: var(--dl-tool-line);
 		margin: 4px 0;
 	}
 	.nb-menu-row {
 		display: flex;
 		align-items: stretch;
 		gap: 1px;
-		background: #050811;
+		background: var(--dl-tool-bg);
 		border-radius: 3px;
 	}
 	.nb-menu-row.active {
@@ -489,22 +489,22 @@ ORDER BY avg_roe DESC`
 		gap: 8px;
 	}
 	.nb-menu-load:hover {
-		background: rgba(255, 255, 255, 0.03);
+		background: rgba(var(--dl-tool-wash-rgb), 0.03);
 	}
 	.nb-menu-name {
 		font-size: 11px;
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 		font-weight: 500;
 	}
 	.nb-menu-meta {
 		font-size: 9px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		font-family: monospace;
 	}
 	.nb-menu-icon {
 		background: transparent;
 		border: none;
-		color: #475569;
+		color: var(--dl-tool-ink-faint);
 		cursor: pointer;
 		padding: 0 8px;
 		font-size: 11px;
@@ -519,11 +519,11 @@ ORDER BY avg_roe DESC`
 		right: 14px;
 		padding: 6px 12px;
 		background: var(--amber);
-		color: #0a0e18;
+		color: var(--dl-tool-bg-2);
 		border-radius: 4px;
 		font-size: 11px;
 		font-weight: 600;
-		box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+		box-shadow: 0 4px 12px var(--dl-tool-shadow);
 		z-index: 100;
 	}
 
@@ -551,7 +551,7 @@ ORDER BY avg_roe DESC`
 	.cc-btn {
 		background: transparent;
 		border: none;
-		color: #475569;
+		color: var(--dl-tool-ink-faint);
 		cursor: pointer;
 		padding: 2px;
 		font-size: 9px;
@@ -582,9 +582,9 @@ ORDER BY avg_roe DESC`
 		font-size: 10px;
 		padding: 3px 10px;
 		background: transparent;
-		border: 1px dashed #1e2433;
+		border: 1px dashed var(--dl-tool-line);
 		border-radius: 3px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		cursor: pointer;
 		font-family: inherit;
 	}

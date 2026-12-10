@@ -119,8 +119,8 @@
 	.lensStateChip i { margin-top: 1px; color: var(--dimmer); font-family: var(--mono); font-size: 8px; font-style: normal; }
 	.tensionList { display: flex; flex-direction: column; }
 	.tensionRow { display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 2px 7px; padding: 7px 9px; border: 0; border-bottom: 1px solid var(--bd); background: transparent; color: inherit; text-align: left; cursor: pointer; }
-	.tensionRow:hover { background: rgba(245, 158, 11, .045); }
-	.tensionKind { grid-row: span 2; align-self: start; margin-top: 1px; padding: 2px 3px; border: 1px solid rgba(245, 158, 11, .34); color: var(--amber); font-family: var(--mono); font-size: 8px; text-align: center; }
+	.tensionRow:hover { background: rgba(var(--tl-warn-rgb, 245, 158, 11), .045); }
+	.tensionKind { grid-row: span 2; align-self: start; margin-top: 1px; padding: 2px 3px; border: 1px solid rgba(var(--tl-warn-rgb, 245, 158, 11), .34); color: var(--amber); font-family: var(--mono); font-size: 8px; text-align: center; }
 	.tensionRow strong { min-width: 0; overflow: hidden; color: var(--text); font-size: 10px; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
 	.tensionSides { min-width: 0; overflow: hidden; color: var(--dim); font-family: var(--mono); font-size: 8.5px; text-overflow: ellipsis; white-space: nowrap; }
 	.tensionSides b { color: var(--text); font-weight: 600; }

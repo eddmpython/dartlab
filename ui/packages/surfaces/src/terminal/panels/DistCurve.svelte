@@ -107,19 +107,19 @@
 		overflow: visible;
 	}
 	.dcArea {
-		fill: rgba(139, 148, 158, 0.18);
-		stroke: rgba(139, 148, 158, 0.5);
+		fill: rgba(var(--tl-slate-rgb, 139, 148, 158), 0.18);
+		stroke: rgba(var(--tl-slate-rgb, 139, 148, 158), 0.5);
 		stroke-width: 1;
 	}
 	.dcBar {
-		fill: rgba(139, 148, 158, 0.45);
+		fill: rgba(var(--tl-slate-rgb, 139, 148, 158), 0.45);
 	}
 	.dcBase {
-		stroke: rgba(139, 148, 158, 0.3);
+		stroke: rgba(var(--tl-slate-rgb, 139, 148, 158), 0.3);
 		stroke-width: 1;
 	}
 	.dcMed {
-		stroke: rgba(139, 148, 158, 0.5);
+		stroke: rgba(var(--tl-slate-rgb, 139, 148, 158), 0.5);
 		stroke-width: 1;
 		stroke-dasharray: 2 2;
 	}
@@ -127,27 +127,27 @@
 		stroke-width: 2;
 	}
 	.dcMark.up {
-		stroke: #3fb950;
+		stroke: var(--tl-up, #3fb950);
 	}
 	.dcMark.dn {
-		stroke: #f85149;
+		stroke: var(--tl-down, #f85149);
 	}
 	.dcMark.mid {
-		stroke: #d29922;
+		stroke: var(--tl-warn, #d29922);
 	}
 	.dcMark.neu {
-		stroke: rgba(160, 168, 179, 0.9);
+		stroke: rgba(var(--tl-slate-rgb, 160, 168, 179), 0.9);
 	}
 	.dcPin.up {
-		fill: #3fb950;
+		fill: var(--tl-up, #3fb950);
 	}
 	.dcPin.dn {
-		fill: #f85149;
+		fill: var(--tl-down, #f85149);
 	}
 	.dcPin.mid {
-		fill: #d29922;
+		fill: var(--tl-warn, #d29922);
 	}
 	.dcPin.neu {
-		fill: rgba(160, 168, 179, 0.95);
+		fill: rgba(var(--tl-slate-rgb, 160, 168, 179), 0.95);
 	}
 </style>

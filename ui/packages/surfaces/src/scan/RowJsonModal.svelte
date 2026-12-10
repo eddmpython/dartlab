@@ -80,7 +80,7 @@
 	.rj-backdrop {
 		position: fixed;
 		inset: 0;
-		background: rgba(0, 0, 0, 0.7);
+		background: var(--dl-tool-scrim);
 		backdrop-filter: blur(4px);
 		display: flex;
 		align-items: center;
@@ -93,10 +93,10 @@
 		max-height: 80vh;
 		display: flex;
 		flex-direction: column;
-		background: #0f172a;
-		border: 1px solid #334155;
+		background: var(--dl-tool-bg-2);
+		border: 1px solid var(--dl-tool-line-3);
 		border-radius: 8px;
-		box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.7);
+		box-shadow: 0 24px 48px -12px var(--dl-tool-shadow);
 		overflow: hidden;
 	}
 	.rj-head {
@@ -104,12 +104,12 @@
 		justify-content: space-between;
 		align-items: center;
 		padding: 12px 16px;
-		border-bottom: 1px solid #1e2433;
+		border-bottom: 1px solid var(--dl-tool-line);
 	}
 	.rj-title {
 		font-size: 13px;
 		font-weight: 600;
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 	}
 	.rj-actions {
 		display: flex;
@@ -122,10 +122,10 @@
 		gap: 5px;
 		padding: 5px 10px;
 		font-size: 11px;
-		background: #050811;
-		border: 1px solid #1e2433;
+		background: var(--dl-tool-bg);
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 3px;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 		cursor: pointer;
 		font-family: inherit;
 	}
@@ -136,7 +136,7 @@
 	.rj-close {
 		background: transparent;
 		border: none;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		cursor: pointer;
 		font-size: 14px;
 		padding: 4px 6px;
@@ -159,20 +159,20 @@
 	th {
 		text-align: left;
 		padding: 6px 16px;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 		font-weight: 500;
 		font-family: monospace;
 		font-size: 11px;
 		vertical-align: top;
 		min-width: 140px;
-		border-bottom: 1px solid rgba(30, 36, 51, 0.5);
-		background: #0a0e18;
+		border-bottom: 1px solid rgba(var(--dl-tool-tint-rgb), 0.5);
+		background: var(--dl-tool-bg-2);
 	}
 	td {
 		padding: 6px 16px;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 		font-family: 'JetBrains Mono', monospace;
-		border-bottom: 1px solid rgba(30, 36, 51, 0.5);
+		border-bottom: 1px solid rgba(var(--dl-tool-tint-rgb), 0.5);
 		word-break: break-word;
 	}
 	pre {

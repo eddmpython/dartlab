@@ -4,12 +4,12 @@
 	// 중앙 스택            = 시각화 중심 (차트·그래프·전체화면 분석)
 	// 우측 스택            = 테이블·텍스트·수치·정성 · 그래프 배치 금지 (그래프는 중앙으로)
 	import './terminal.css';
-	import type { Candle, DartLabRuntime, LensProductBundle, MacroLatest } from '@dartlab/ui-contracts';
+	import type { DartLabRuntime, LensProductBundle, MacroLatest } from '@dartlab/ui-contracts';
 	import { setDartLabRuntime } from '@dartlab/ui-runtime';
 	import type { Engine } from './lib/engine';
 	import type { TerminalHosts, TerminalBrandLinks } from './lib/hosts';
 	import type { Lang } from './lib/types';
-	import { chgClass, fmtNum, sign, sparkPts } from './ui/helpers';
+	import { chgClass, sign } from './ui/helpers';
 	import BrandMark from './ui/BrandMark.svelte'; // 브랜드 마크 SSOT (아바타·이름·표면 태그)
 	import BrandSocial from './ui/BrandSocial.svelte'; // SNS 행 SSOT (마크업+간격+별 배지 소유)
 	import BrandSwitch from './ui/BrandSwitch.svelte'; // 브랜드 색 테마 · SNS 행 첫 아이콘(카드·랜딩 Header 와 동일 컨트롤)
@@ -46,8 +46,15 @@
 		 *  surface 는 콜백만 받는다(viewer 포트와 동형 호스트 주입). */
 		onOpenCards?: (code: string) => void;
 		initial?: string;
+		/** 위 줄 「기업 페이지」 주소 · 셸이 기업 페이지가 있는 회사만 주소를 준다(null 이면 링크 숨김). */
+		companyHref?: (code: string) => string | null;
+		/** 위 줄 「산업지도」 주소 · 미주입이면 링크 숨김. */
+		mapHref?: string;
+		/** 지금 화면 밝기 · onToggleTheme 과 함께 주면 위 줄 오른쪽 끝에 밝은/어두운 화면 선택이 보인다(로컬 앱은 미주입). */
+		theme?: 'light' | 'dark';
+		onToggleTheme?: () => void;
 	}
-	let { eng, runtime, hosts, links, cardsCodes, onOpenCards, initial = '005930' }: Props = $props();
+	let { eng, runtime, hosts, links, cardsCodes, onOpenCards, initial = '005930', companyHref, mapHref, theme, onToggleTheme }: Props = $props();
 	// 하위 패널 전체가 useDartLabRuntime() 컨텍스트로 같은 인스턴스를 본다 (컴포넌트 init 시 1회).
 	setDartLabRuntime(runtime);
 	// base path · $app/paths 대신 runtime 환경 계약 (ui/web 셸에서도 동작)
@@ -95,13 +102,20 @@
 	let flashTimer: ReturnType<typeof setTimeout> | null = null;
 	$effect(() => { writeStore('dlTerm.bottomTab', bottomTab === 'watch' ? 'watch' : null); });
 
-	// viewer 식 자동완성 검색
+	// viewer 식 자동완성 검색 · 입력이 비어 있으면 주요 회사(옛 종목 시세 띠)를 1개월 등락과 함께 보인다.
 	let cmdInput = $state<HTMLInputElement | null>(null);
 	let showSuggest = $state(false);
 	let selIdx = $state(-1);
-	const suggestions = $derived(showSuggest ? eng.suggest(cmd, 8) : []);
+	const suggestions = $derived.by<{ code: string; name: string; side: string; cls: string }[]>(() => {
+		if (!showSuggest) return [];
+		if (cmd.trim()) return eng.suggest(cmd, 8).map((s) => ({ code: s.code, name: s.name, side: s.industry, cls: '' }));
+		return tickerCodes.flatMap((c) => {
+			const px = eng.priceOf(c);
+			return px ? [{ code: c, name: eng.nameOf(c), side: sign(px.return1m, 1) + '%', cls: 'mono ' + chgClass(px.return1m) }] : [];
+		}).slice(0, 8);
+	});
 	function onInput() {
-		showSuggest = cmd.trim().length > 0;
+		showSuggest = true;
 		selIdx = -1;
 	}
 	function onKey(e: KeyboardEvent) {
@@ -117,6 +131,21 @@
 		showSuggest = false;
 		selIdx = -1;
 	}
+	// 위 줄 「더보기」 메뉴 · 바깥을 누르면 닫는다. 데이터 다운로드 창은 메뉴 밖에 두고 열림만 연결한다.
+	let moreOpen = $state(false);
+	let dataOpen = $state(false);
+	$effect(() => {
+		if (!moreOpen) return;
+		const onDoc = (e: MouseEvent) => {
+			if (!(e.target as HTMLElement | null)?.closest('.moreWrap')) moreOpen = false;
+		};
+		const onEsc = (e: KeyboardEvent) => { if (e.key === 'Escape') moreOpen = false; };
+		document.addEventListener('click', onDoc);
+		window.addEventListener('keydown', onEsc);
+		return () => { document.removeEventListener('click', onDoc); window.removeEventListener('keydown', onEsc); };
+	});
+	const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '');
+	const cmdKey = isMac ? '⌘K' : 'Ctrl K';
 	$effect(() => {
 		const onDocKey = (e: KeyboardEvent) => {
 			// 차트 전체화면 중엔 양보 · 오버레이 밑 보이지 않는 검색창에 포커스가 걸려 이후 모든
@@ -168,9 +197,6 @@
 		if (c) warmCompany(runtime, c.code);
 	});
 	const tickerCodes = $derived(eng.featured(14));
-	// 회사 티커 스파크라인 · recent.parquet(최근 30거래일 전종목) 재사용, 추가 다운로드 0 (어댑터 캐시 공유)
-	let recentMap = $state<Record<string, Candle[]> | null>(null);
-	runtime.price.govRecent().then((m) => (recentMap = m));
 	// 실 경제지표 최신값 (ECOS·FRED 시계열) · 종목명·주가차트 윗단 KPI 티커에 합류.
 	let macroLatest = $state<MacroLatest[]>([]);
 	runtime.macro.getLatest().then((m) => (macroLatest = m));
@@ -263,16 +289,18 @@
 			<div class="bootMsg">{lang === 'en' ? 'company not found' : '회사 데이터를 찾을 수 없습니다'}</div>
 		</div>
 	{:else}
+		<!-- 위 줄 한 줄: 브랜드 · 회사 검색 · 지금 회사 · 같은 회사로 여는 다른 화면 · 더보기 · 밝은/어두운 화면.
+		     옛 메뉴 버튼 줄과 종목 시세 띠(두 줄)는 더보기 메뉴와 검색창의 주요 회사 목록으로 옮겼다. -->
 		<header class="topBar">
 			<BrandMark tag="terminal" href="{base}/" {base} title="dartlab" />
 			<form class="cmdBar" onsubmit={go} role="search">
-				<span class="cmdPrompt">‹GO›</span>
+				<svg class="cmdIcon" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2" /><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
 				<input class="cmdInput" bind:this={cmdInput} bind:value={cmd} spellcheck={false}
 					oninput={onInput} onkeydown={onKey} onfocus={onInput}
 					onblur={() => setTimeout(() => (showSuggest = false), 120)}
-					placeholder={lang === 'en' ? 'Search code or name  (005930 · 삼성전자 · 기아)' : '종목코드 · 회사명 검색'} />
-				<kbd class="cmdKbd">⌘K</kbd>
-				<button class="cmdGo" type="submit">GO</button>
+					aria-label={lang === 'en' ? 'Search company' : '회사 검색'}
+					placeholder={lang === 'en' ? 'Company name or code' : '회사 이름 또는 종목코드'} />
+				<kbd class="cmdKbd">{cmdKey}</kbd>
 				{#if flash}<span class="cmdFlash">{flash}</span>{/if}
 				{#if showSuggest && suggestions.length}
 					<div class="suggest">
@@ -281,53 +309,64 @@
 								onmousedown={() => choose(s.code)} onmouseenter={() => (selIdx = i)}>
 								<span class="sgName">{s.name}</span>
 								<span class="sgCode mono">{s.code}</span>
-								<span class="sgInd">{s.industry}</span>
+								<span class={'sgInd ' + s.cls}>{s.side}</span>
 							</button>
 						{/each}
 					</div>
 				{/if}
 			</form>
-			<div class="topRight">
-				<div class="langSwitch">{#each langTabs as t (t.k)}<button class={'langBtn ' + (lang === t.k ? 'on' : '')} onclick={() => (lang = t.k)}>{t.l}</button>{/each}</div>
-				<span class="clock mono">{clock}</span>
-				<span class="connDot"><span class="dot"></span>HF</span>
-				<div class="hdrLinks">
-					{#if co}
-						<DataMenu {runtime} code={co.code} corpName={co.name.kr} {lang} />
-						<a class="hdrLink hdrViewer" href="{base}/viewer/company/{co.code}" target="_blank" rel="noopener" title={lang === 'en' ? 'Disclosure viewer · full filing text with financial reading' : '공시뷰어 · 공시 원문·재무 읽기 전용 뷰'}>{lang === 'en' ? 'Viewer' : '공시뷰어'}</a>
-						<a class="hdrLink hdrReport" href="{base}/report?sym={co.code}" target="_blank" rel="noopener" title={lang === 'en' ? 'Corporate analysis report · printable (PDF)' : '기업분석보고서 · 인쇄 가능 (PDF)'}>{lang === 'en' ? 'Report' : '보고서'}</a>
-						<a class="hdrLink hdrCards" href="{base}/cards" target="_blank" rel="noopener" title={lang === 'en' ? 'Card stories · Instagram-style feed (all companies)' : '카드뉴스 · 인스타그램형 피드(전체 회사)'}>{lang === 'en' ? 'Cards' : '카드뉴스'}</a>
-						<a class="hdrLink hdrBlog" href="{base}/blog" target="_blank" rel="noopener" title={lang === 'en' ? 'Blog · company stories, disclosure reading, dartlab news' : '블로그 · 기업 이야기·공시 읽기·dartlab 소식'}>{lang === 'en' ? 'Blog' : '블로그'}</a>
-					{/if}
-					{#if allowTerminalAsk}
-						<a class="hdrLink hdrAsk" href={runtime.navigation.href({ kind: 'chat' })} title="AI 챗 모드 · 대화형 분석 작업대" aria-label="챗 모드" style="display:inline-flex;align-items:center;gap:4px">
-							<picture><source srcset="{base}/avatar-detective.webp" type="image/webp" /><img src="{base}/avatar-detective.png" alt="" width="14" height="14" style="border-radius:50%" /></picture>챗
-						</a>
-					{/if}
-					<button class={'hdrLink' + (ipoOpen ? ' on' : '')} onclick={() => (ipoOpen = true)} title={lang === 'en' ? 'IPO offerings · live discovery from registration statements (equity)' : '신규상장 IPO 공모 발굴 · 증권신고서(지분증권) 라이브'}>IPO</button>
-					<button class={'hdrLink' + (discussOpen ? ' on' : '')} onclick={() => (discussOpen = !discussOpen)} title="종목 토론 · giscus(GitHub Discussions) 인-터미널">{lang === 'en' ? 'Discuss' : '토론'}</button>
-					<a class="hdrLink" href="{links.repo}/issues/new" target="_blank" rel="noopener" title="GitHub 이슈 등록 · 버그·요청">{lang === 'en' ? 'Issue' : '이슈'}</a>
-				</div>
-				<BrandSocial {links} {ghStars} {lang} onSupport={() => (supportOpen = true)}>
-					{#snippet leading()}<BrandSwitch />{/snippet}
-				</BrandSocial>
-			</div>
-		</header>
-
-		<div class="tickerStrip"><div class="tickerTrack">
-			{#each tickerCodes.concat(tickerCodes) as c, i (i)}
-				{@const px = eng.priceOf(c)}
-				{#if px}
-					{@const sp = recentMap?.[c]}
-					<span class="tickerItem" role="button" tabindex="0" onclick={() => pick(c)} onkeydown={(ev) => ev.key === 'Enter' && pick(c)}>
-						<b>{eng.nameOf(c)}</b>
-						{#if sp && sp.length > 1}<svg class={'kpiSpark ' + chgClass(px.return1m)} viewBox="0 0 34 11" preserveAspectRatio="none" aria-hidden="true"><polyline points={sparkPts(sp.map((k) => k.c))} fill="none" stroke="currentColor" stroke-width="1.1" /></svg>{/if}
-						<span class="mono">{fmtNum(px.currentPrice)}</span>
-						<span class={'mono ' + chgClass(px.return1m)}>{sign(px.return1m, 1)}%</span>
-					</span>
+			<span class="coChip" title={co.name.kr + ' · ' + co.code + ' · ' + co.marketLabel}>
+				<b>{lang === 'en' && co.name.en ? co.name.en : co.name.kr}</b><span class="mono">{co.code}</span><span class="coMkt">{co.marketLabel}</span>
+			</span>
+			<nav class="topRight" aria-label={lang === 'en' ? 'Other views' : '다른 화면'}>
+				{#if companyHref?.(co.code)}
+					<a class="navLink" href={companyHref(co.code)} title={lang === 'en' ? 'Company page · story and key numbers' : '기업 페이지 · 회사 이야기와 핵심 숫자'}>{lang === 'en' ? 'Company' : '기업 페이지'}</a>
 				{/if}
-			{/each}
-		</div></div>
+				<a class="navLink" href="{base}/viewer/company/{co.code}" target="_blank" rel="noopener" title={lang === 'en' ? 'Disclosure viewer · full filing text with financial reading' : '공시뷰어 · 공시 원문·재무 읽기 전용 뷰'}>{lang === 'en' ? 'Viewer' : '공시뷰어'}</a>
+				<a class="navLink" href="{base}/report?sym={co.code}" target="_blank" rel="noopener" title={lang === 'en' ? 'Corporate analysis report · printable (PDF)' : '기업분석보고서 · 인쇄 가능 (PDF)'}>{lang === 'en' ? 'Report' : '보고서'}</a>
+				{#if mapHref}
+					<a class="navLink" href={mapHref} title={lang === 'en' ? 'Industry map · supply chain and peers' : '산업지도 · 공급망과 같은 업종 회사'}>{lang === 'en' ? 'Map' : '산업지도'}</a>
+				{/if}
+				<div class="moreWrap">
+					<button class={'moreBtn' + (moreOpen ? ' on' : '')} onclick={() => (moreOpen = !moreOpen)} aria-haspopup="menu" aria-expanded={moreOpen} title={lang === 'en' ? 'More' : '더보기'} aria-label={lang === 'en' ? 'More' : '더보기'}>
+						<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="5" cy="12" r="1.8" fill="currentColor" /><circle cx="12" cy="12" r="1.8" fill="currentColor" /><circle cx="19" cy="12" r="1.8" fill="currentColor" /></svg>
+					</button>
+					{#if moreOpen}
+						<div class="moreMenu" role="menu">
+							<button role="menuitem" onclick={() => { dataOpen = true; moreOpen = false; }} title={lang === 'en' ? 'Download data for this company' : '이 회사 데이터 다운로드'}>{lang === 'en' ? 'Data download' : '데이터 다운로드'}</button>
+							<a role="menuitem" href="{base}/cards" target="_blank" rel="noopener" title={lang === 'en' ? 'Card stories · Instagram-style feed (all companies)' : '카드뉴스 · 인스타그램형 피드(전체 회사)'}>{lang === 'en' ? 'Cards' : '카드뉴스'}</a>
+							<a role="menuitem" href="{base}/blog" target="_blank" rel="noopener" title={lang === 'en' ? 'Blog · company stories, disclosure reading, dartlab news' : '블로그 · 기업 이야기·공시 읽기·dartlab 소식'}>{lang === 'en' ? 'Blog' : '블로그'}</a>
+							<button role="menuitem" onclick={() => { ipoOpen = true; moreOpen = false; }} title={lang === 'en' ? 'IPO offerings · live discovery from registration statements (equity)' : '신규상장 IPO 공모 발굴 · 증권신고서(지분증권) 라이브'}>{lang === 'en' ? 'IPO offerings' : 'IPO 공모'}</button>
+							<button role="menuitem" onclick={() => { discussOpen = !discussOpen; moreOpen = false; }} title="종목 토론 · giscus(GitHub Discussions) 인-터미널">{lang === 'en' ? 'Discuss' : '종목 토론'}</button>
+							<a role="menuitem" href="{links.repo}/issues/new" target="_blank" rel="noopener" title="GitHub 이슈 등록 · 버그·요청">{lang === 'en' ? 'Report issue' : '이슈 등록'}</a>
+							{#if allowTerminalAsk}
+								<a role="menuitem" href={runtime.navigation.href({ kind: 'chat' })} title="AI 챗 모드 · 대화형 분석 작업대">{lang === 'en' ? 'Chat' : '챗'}</a>
+							{/if}
+							<div class="moreSep"></div>
+							<div class="moreLang" role="group" aria-label={lang === 'en' ? 'Language' : '언어'}>
+								{#each langTabs as t (t.k)}<button class={lang === t.k ? 'on' : ''} onclick={() => (lang = t.k)}>{t.l}</button>{/each}
+							</div>
+							<div class="moreSns">
+								<BrandSocial {links} {ghStars} {lang} onSupport={() => { supportOpen = true; moreOpen = false; }}>
+									{#snippet leading()}<BrandSwitch />{/snippet}
+								</BrandSocial>
+							</div>
+						</div>
+					{/if}
+				</div>
+				{#if onToggleTheme}
+					<div class="themeSeg" role="group" aria-label={lang === 'en' ? 'Screen brightness' : '화면 밝기'}>
+						<button class={theme !== 'dark' ? 'on' : ''} onclick={() => theme === 'dark' && onToggleTheme?.()} title={lang === 'en' ? 'Light' : '밝은 화면'} aria-label={lang === 'en' ? 'Light' : '밝은 화면'} aria-pressed={theme !== 'dark'}>
+							<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+						</button>
+						<button class={theme === 'dark' ? 'on' : ''} onclick={() => theme !== 'dark' && onToggleTheme?.()} title={lang === 'en' ? 'Dark' : '어두운 화면'} aria-label={lang === 'en' ? 'Dark' : '어두운 화면'} aria-pressed={theme === 'dark'}>
+							<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" /></svg>
+						</button>
+					</div>
+				{/if}
+			</nav>
+		</header>
+		<DataMenu {runtime} code={co.code} corpName={co.name.kr} {lang} trigger={false} bind:open={dataOpen} />
 
 		<main class="board">
 			<div class="col colL">
@@ -354,6 +393,7 @@
 				<span class="provTag pDeriv">파생</span><span class="dim">{lang === 'en' ? 'computed' : '계산'}</span>
 			</span>
 			<span class="sbSpacer"></span>
+			<span class="sbItem dim mono">{clock}</span>
 			<span class="sbItem dim">prices {co.price.asOf} · {eng.raw.index.length} 종목 · KR</span>
 			<span class="sbItem"><b class="tUp">{co.code}</b> {co.name.kr} · {co.marketLabel}</span>
 		</footer>

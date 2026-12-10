@@ -69,17 +69,17 @@
 		<svg bind:this={svgEl} width="100%" height={H} role="img" aria-label={T('거래별 MAE 산점도', 'per-trade MAE scatter')}>
 			<!-- y 그리드 + 라벨(실현수익%) -->
 			{#each yt as tick (tick)}
-				<line x1={AX.l} y1={yAt(tick)} x2={AX.l + plotW} y2={yAt(tick)} stroke="rgba(139,145,158,0.09)" stroke-width="1" />
+				<line x1={AX.l} y1={yAt(tick)} x2={AX.l + plotW} y2={yAt(tick)} stroke="rgba(var(--tl-slate-rgb, 139, 145, 158), 0.09)" stroke-width="1" />
 				<text class="tsAx" x={AX.l - 5} y={yAt(tick) + 3} text-anchor="end">{sgn(tick, 0)}%</text>
 			{/each}
 			<!-- x 그리드 + 라벨(MAE%) -->
 			{#each xt as tick (tick)}
-				<line x1={xAt(tick)} y1={AX.t} x2={xAt(tick)} y2={AX.t + plotH} stroke="rgba(139,145,158,0.06)" stroke-width="1" />
+				<line x1={xAt(tick)} y1={AX.t} x2={xAt(tick)} y2={AX.t + plotH} stroke="rgba(var(--tl-slate-rgb, 139, 145, 158), 0.06)" stroke-width="1" />
 				<text class="tsAx" x={xAt(tick)} y={H - AX.b + 14} text-anchor="middle">{tick.toFixed(0)}%</text>
 			{/each}
 			<!-- 손익분기 y=0 -->
 			{#if zeroY != null}
-				<line x1={AX.l} y1={zeroY} x2={AX.l + plotW} y2={zeroY} stroke="rgba(139,145,158,0.32)" stroke-width="1" stroke-dasharray="2 3" />
+				<line x1={AX.l} y1={zeroY} x2={AX.l + plotW} y2={zeroY} stroke="rgba(var(--tl-slate-rgb, 139, 145, 158), 0.32)" stroke-width="1" stroke-dasharray="2 3" />
 			{/if}
 			<!-- 점 · 초록 승 / 빨강 패. 클릭 → 진입봉. -->
 			{#each pts as p, i (p.entryT + '-' + i)}
@@ -124,7 +124,7 @@
 	.tsWrap {
 		position: relative;
 		width: 100%;
-		background: rgba(8, 11, 18, 0.55);
+		background: rgba(var(--tl-paper-rgb, 8, 11, 18), 0.55);
 		border: 1px solid var(--dl-line, #1b2130);
 		border-radius: 5px;
 		padding: 2px 0 4px;

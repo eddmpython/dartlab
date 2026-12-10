@@ -6,7 +6,7 @@
 	import type { Company, Lang } from '../lib/types';
 	import { GRADE_SCALE } from '../lib/engine';
 	import { GRADE_GUIDE, CF_PATTERN_GUIDE, CF_PATTERN_SIGNS } from '../lib/gradeGuide';
-	import { txc } from '../ui/helpers';
+	import { txc, gradeClass } from '../ui/helpers';
 	import RadarChart from '../../map/components/RadarChart.svelte';
 
 	interface Props {
@@ -16,12 +16,11 @@
 	}
 	let { co, lang, onClose }: Props = $props();
 
-	const tcls = (t: string) =>
-		(({ up: 'tUp', good: 'tGood', neutral: 'tNeu', warn: 'tWarn', down: 'tDn' }) as Record<string, string>)[t] || 'tNeu';
-	// 등급 톤 → 막대 색. ★터미널 기존 토큰만 사용(신규 색 금지) · --up/good/warn/dn 은 .tUp 등과 동일 팔레트.
-	const TONE_COL: Record<string, string> = { up: 'var(--up)', good: 'var(--good)', neutral: 'var(--dim)', warn: 'var(--warn)', down: 'var(--dn)' };
-	// 신용 구성 점수(0~100) → 같은 터미널 토큰 색(높을수록 양호). credit.tone 임계(70/49)와 정합.
-	const creditCol = (s: number): string => (s >= 70 ? 'var(--up)' : s >= 50 ? 'var(--good)' : s >= 30 ? 'var(--warn)' : 'var(--dn)');
+	const tcls = gradeClass; // 등급은 점 색(증감 색과 분리)
+	// 등급 톤 → 막대 색. 등급 점 팔레트(--g*)와 같은 색 · 증감 색(빨강 상승, 파랑 하락)과 섞지 않는다.
+	const TONE_COL: Record<string, string> = { up: 'var(--gUp)', good: 'var(--gGood)', neutral: 'var(--gNeu)', warn: 'var(--gWarn)', down: 'var(--gDn)' };
+	// 신용 구성 점수(0~100) → 같은 등급 색(높을수록 양호). credit.tone 임계(70/49)와 정합.
+	const creditCol = (s: number): string => (s >= 70 ? 'var(--gUp)' : s >= 50 ? 'var(--gGood)' : s >= 30 ? 'var(--gWarn)' : 'var(--gDn)');
 
 	const vd = $derived(co.verdict);
 	const pct = $derived(co.percentile);
@@ -246,18 +245,18 @@
 		padding: 2px 7px;
 		border-radius: 10px;
 		border: 1px solid var(--dl-line, #1b2130);
-		background: rgba(255, 255, 255, 0.02);
+		background: rgba(var(--tl-wash-rgb, 255, 255, 255), 0.02);
 	}
 	.geTag.up {
-		border-color: rgba(52, 211, 153, 0.35);
+		border-color: rgba(var(--tl-up-rgb, 52, 211, 153), 0.35);
 	}
 	.geTag.dn {
-		border-color: rgba(234, 70, 71, 0.35);
+		border-color: rgba(var(--tl-down-rgb, 234, 70, 71), 0.35);
 	}
 	.geCriteria {
 		border-top: 1px solid var(--dl-line, #1b2130);
 		padding: 10px 14px 14px;
-		background: rgba(255, 255, 255, 0.012);
+		background: rgba(var(--tl-wash-rgb, 255, 255, 255), 0.012);
 		flex: 1 1 auto; /* 남은 높이 차지 + 넘치면 스크롤(모달 잘림 방지) */
 		min-height: 0;
 		overflow-y: auto;
@@ -296,7 +295,7 @@
 		padding: 1px 5px;
 		border-radius: 7px;
 		color: var(--dl-ink-dim, #5b6473);
-		background: rgba(255, 255, 255, 0.03);
+		background: rgba(var(--tl-wash-rgb, 255, 255, 255), 0.03);
 	}
 	.geStep.on {
 		color: var(--dl-bg-raised, #0e141f);
@@ -333,7 +332,7 @@
 		padding: 1px 7px;
 		border-radius: 9px;
 		border: 1px solid var(--dl-line, #1b2130);
-		background: rgba(255, 255, 255, 0.03);
+		background: rgba(var(--tl-wash-rgb, 255, 255, 255), 0.03);
 		white-space: nowrap;
 	}
 	.geCrType {
@@ -355,7 +354,7 @@
 		gap: 1px;
 		padding: 4px 0;
 		border-radius: 4px;
-		background: rgba(139, 148, 158, 0.1);
+		background: rgba(var(--tl-slate-rgb, 139, 148, 158), 0.1);
 		border: 1px solid var(--dl-line, #1b2130);
 	}
 	.geCfL {
@@ -398,7 +397,7 @@
 	.geDcBar {
 		width: 100%;
 		min-width: 0;
-		background: rgba(139, 148, 158, 0.26); /* 기본 = 회색(분포 형태만) · 회사 칼럼만 톤색(인라인)으로 구분 */
+		background: rgba(var(--tl-slate-rgb, 139, 148, 158), 0.26); /* 기본 = 회색(분포 형태만) · 회사 칼럼만 톤색(인라인)으로 구분 */
 		border-radius: 2px 2px 0 0;
 		transition: height 0.2s;
 	}
@@ -466,7 +465,7 @@
 		flex: 1 1 auto;
 		height: 7px;
 		border-radius: 4px;
-		background: rgba(139, 148, 158, 0.14);
+		background: rgba(var(--tl-slate-rgb, 139, 148, 158), 0.14);
 		overflow: hidden;
 	}
 	.geCtBar {

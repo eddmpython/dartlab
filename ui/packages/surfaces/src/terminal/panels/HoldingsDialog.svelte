@@ -519,7 +519,7 @@
 		color: var(--amber);
 		border-color: var(--bd);
 		border-bottom-color: var(--dl-bg-raised, #0e141f);
-		background: rgba(245, 158, 11, 0.06);
+		background: rgba(var(--tl-warn-rgb, 245, 158, 11), 0.06);
 	}
 	.hdTabN {
 		font-size: 9.5px;
@@ -553,7 +553,7 @@
 	.hdGranBtn.on {
 		color: var(--amber);
 		border-color: var(--amber);
-		background: rgba(245, 158, 11, 0.08);
+		background: rgba(var(--tl-warn-rgb, 245, 158, 11), 0.08);
 	}
 	.hdChips {
 		display: inline-flex;
@@ -576,7 +576,7 @@
 	.hdChip.on {
 		color: var(--amber);
 		border-color: var(--amber);
-		background: rgba(245, 158, 11, 0.1);
+		background: rgba(var(--tl-warn-rgb, 245, 158, 11), 0.1);
 		font-weight: 700;
 	}
 	.hdPbNote {
@@ -600,7 +600,7 @@
 	.hdPlay.on {
 		color: var(--amber);
 		border-color: var(--amber);
-		background: rgba(245, 158, 11, 0.08);
+		background: rgba(var(--tl-warn-rgb, 245, 158, 11), 0.08);
 	}
 	.hdPane {
 		flex: 1;
@@ -613,7 +613,7 @@
 		border: 1px solid var(--bd);
 		border-radius: 3px;
 		padding: 7px 9px;
-		background: var(--dl-bg-base, rgba(255, 255, 255, 0.02));
+		background: var(--dl-bg-base, rgba(var(--tl-wash-rgb, 255, 255, 255), 0.02));
 	}
 	.hdSumLbl {
 		font-size: 9px;
@@ -697,7 +697,7 @@
 		border: 1px solid var(--dl-line-strong, #2a3142);
 		border-radius: 5px;
 		padding: 9px 12px 8px;
-		box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+		box-shadow: 0 12px 32px rgba(var(--tl-shadow-rgb, 0, 0, 0), calc(0.55 * var(--tl-shadow-k, 1)));
 		line-height: 1.5;
 	}
 	.hdHelpH {
@@ -723,7 +723,7 @@
 	.hdNetCanvas {
 		flex: 1;
 		min-height: 0;
-		background: var(--dl-bg-base, rgba(255, 255, 255, 0.02));
+		background: var(--dl-bg-base, rgba(var(--tl-wash-rgb, 255, 255, 255), 0.02));
 		border: 1px solid var(--bd);
 		border-radius: 3px;
 		padding: 0;
@@ -833,7 +833,7 @@
 	.hdLegend .lg.dia {
 		width: 8px;
 		height: 8px;
-		background: #9ca3af;
+		background: var(--tl-mute, #9ca3af);
 		transform: rotate(45deg);
 	}
 	.hdMapNote {
@@ -902,7 +902,7 @@
 		padding: 7px 9px;
 		font-size: 10px;
 		color: var(--txt);
-		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+		box-shadow: 0 8px 24px rgba(var(--tl-shadow-rgb, 0, 0, 0), calc(0.5 * var(--tl-shadow-k, 1)));
 		min-width: 162px;
 		max-width: 244px;
 	}

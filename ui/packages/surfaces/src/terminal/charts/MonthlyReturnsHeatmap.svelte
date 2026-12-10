@@ -76,29 +76,29 @@
 	.heat th.yh {
 		text-align: right;
 		padding-right: 8px;
-		color: #aeb6c2;
+		color: var(--tl-ink3, #aeb6c2);
 		min-width: 38px;
 	}
 	.heat th.ytdh {
 		border-left: 1px solid var(--dl-line-strong, #2a3142);
-		color: #aeb6c2;
+		color: var(--tl-ink3, #aeb6c2);
 	}
 	.cell {
 		font-size: 11px;
 		color: var(--dl-ink, #c8cfdb);
 		text-align: center;
 		padding: 4px 5px;
-		border: 1px solid rgba(27, 33, 48, 0.5);
+		border: 1px solid rgba(var(--tl-paper-rgb, 27, 33, 48), 0.5);
 		min-width: 38px;
 		white-space: nowrap;
 	}
 	.cell.empty {
 		color: transparent;
-		background-image: repeating-linear-gradient(45deg, transparent, transparent 3px, rgba(139, 145, 158, 0.06) 3px, rgba(139, 145, 158, 0.06) 4px);
+		background-image: repeating-linear-gradient(45deg, transparent, transparent 3px, rgba(var(--tl-slate-rgb, 139, 145, 158), 0.06) 3px, rgba(var(--tl-slate-rgb, 139, 145, 158), 0.06) 4px);
 	}
 	.cell.ytd {
 		border-left: 1px solid var(--dl-line-strong, #2a3142);
-		background: rgba(255, 255, 255, 0.02);
+		background: rgba(var(--tl-wash-rgb, 255, 255, 255), 0.02);
 	}
 	.cell.ytd b {
 		font-weight: 700;

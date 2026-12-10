@@ -14,8 +14,12 @@
 		code: string;
 		corpName: string;
 		lang: Lang;
+		/** 다운로드 창 열림 · 위 줄 「더보기」 메뉴가 바깥에서 열 때 bind 한다. */
+		open?: boolean;
+		/** false 면 위 줄 「데이터」 버튼을 그리지 않고 창만 둔다(더보기 메뉴에서 연다). */
+		trigger?: boolean;
 	}
-	let { runtime, code, corpName, lang }: Props = $props();
+	let { runtime, code, corpName, lang, open = $bindable(false), trigger = true }: Props = $props();
 
 	const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 	const en = $derived(lang === 'en');
@@ -63,7 +67,6 @@
 		{ path: 'edgar/tickers/tickers.parquet', label: en ? 'SEC ticker↔CIK map' : 'SEC ticker↔CIK 맵', desc: en ? 'US ticker mapping' : '美 종목코드 매핑' }
 	]);
 
-	let open = $state(false);
 	let busy = $state('');
 	let err = $state('');
 	let sel = $state(new Set<string>());
@@ -303,11 +306,13 @@
 </script>
 
 <svelte:window onkeydown={(e) => { if (open && e.key === 'Escape') open = false; }} />
-<div class="dataDl">
-	<button class={'hdrLink' + (open ? ' on' : '')} onclick={() => (open = !open)} title={en ? 'Download data for this company' : '이 회사 데이터 다운로드'}>
-		{en ? 'Data' : '데이터'}
-	</button>
-</div>
+{#if trigger}
+	<div class="dataDl">
+		<button class={'hdrLink' + (open ? ' on' : '')} onclick={() => (open = !open)} title={en ? 'Download data for this company' : '이 회사 데이터 다운로드'}>
+			{en ? 'Data' : '데이터'}
+		</button>
+	</div>
+{/if}
 {#if open}
 	<button class="dlgBackdrop" aria-label={en ? 'close' : '닫기'} onclick={() => (open = false)}></button>
 	<div class="dlg" role="dialog" aria-modal="true" aria-label={en ? 'Data download' : '데이터 다운로드'}>
@@ -387,7 +392,7 @@
 		position: fixed;
 		inset: 0;
 		z-index: 200;
-		background: rgba(2, 6, 16, 0.66);
+		background: rgba(var(--tl-paper-rgb, 2, 6, 16), 0.66);
 		border: 0;
 		cursor: default;
 	}
@@ -402,33 +407,33 @@
 		display: flex;
 		flex-direction: column;
 		overflow: hidden;
-		background: #0a0e18;
-		border: 1px solid #263145;
+		background: var(--tl-deep, #0a0e18);
+		border: 1px solid var(--tl-line, #263145);
 		border-radius: 10px;
-		box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+		box-shadow: 0 24px 64px rgba(var(--tl-shadow-rgb, 0, 0, 0), calc(0.6 * var(--tl-shadow-k, 1)));
 	}
 	.dlgHead {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		padding: 11px 16px;
-		border-bottom: 1px solid #1e2433;
+		border-bottom: 1px solid var(--tl-line, #1e2433);
 		flex-shrink: 0;
 	}
 	.dlgTitle {
 		font-size: 13px;
 		font-weight: 600;
-		color: #e2e8f0;
+		color: var(--tl-ink, #e2e8f0);
 	}
 	.dlgSub {
-		color: #64748b;
+		color: var(--tl-mute, #64748b);
 		font-weight: 400;
 		margin-left: 6px;
 	}
 	.dlgClose {
 		border: 0;
 		background: transparent;
-		color: #64748b;
+		color: var(--tl-mute, #64748b);
 		font-size: 15px;
 		line-height: 1;
 		cursor: pointer;
@@ -436,16 +441,16 @@
 		border-radius: 4px;
 	}
 	.dlgClose:hover {
-		color: #e2e8f0;
-		background: rgba(255, 255, 255, 0.06);
+		color: var(--tl-ink, #e2e8f0);
+		background: rgba(var(--tl-wash-rgb, 255, 255, 255), 0.06);
 	}
 	.dlgHint {
 		flex-shrink: 0;
 		padding: 7px 16px;
 		font-size: 11px;
-		color: #94a3b8;
-		background: rgba(245, 158, 11, 0.05);
-		border-bottom: 1px solid #1e2433;
+		color: var(--tl-mute, #94a3b8);
+		background: rgba(var(--tl-warn-rgb, 245, 158, 11), 0.05);
+		border-bottom: 1px solid var(--tl-line, #1e2433);
 	}
 	.dcGo {
 		flex-shrink: 0;
@@ -456,7 +461,7 @@
 		color: var(--amber, #f59e0b);
 		text-decoration: none;
 		background: rgba(var(--amber-rgb, 245, 158, 11), 0.08);
-		border-bottom: 1px solid #1e2433;
+		border-bottom: 1px solid var(--tl-line, #1e2433);
 	}
 	.dcGo:hover {
 		background: rgba(var(--amber-rgb, 245, 158, 11), 0.16);
@@ -485,7 +490,7 @@
 		margin-bottom: 2px;
 		font-size: 10px;
 		font-weight: 600;
-		color: #9fb0c6;
+		color: var(--tl-ink3, #9fb0c6);
 		text-transform: uppercase;
 		letter-spacing: 0.04em;
 	}
@@ -503,13 +508,13 @@
 		cursor: pointer;
 	}
 	.rowSel:hover {
-		background: rgba(245, 158, 11, 0.06);
+		background: rgba(var(--tl-warn-rgb, 245, 158, 11), 0.06);
 	}
 	.dsRow input[type='checkbox'] {
 		flex-shrink: 0;
 		width: 15px;
 		height: 15px;
-		accent-color: #f59e0b;
+		accent-color: var(--tl-warn, #f59e0b);
 		cursor: pointer;
 		margin: 0;
 	}
@@ -519,7 +524,7 @@
 		flex: 1;
 		min-width: 0;
 		font-size: 12px;
-		color: #e2e8f0;
+		color: var(--tl-ink, #e2e8f0);
 		line-height: 1.25;
 	}
 	.dsLabelPad {
@@ -527,16 +532,16 @@
 	}
 	.dsDir {
 		font-size: 10px;
-		color: #8493a8;
+		color: var(--tl-mute, #8493a8);
 	}
 	.dsBtn {
 		flex-shrink: 0;
 		min-width: 46px;
 		padding: 5px 10px;
-		border: 1px solid rgba(245, 158, 11, 0.4);
+		border: 1px solid rgba(var(--tl-warn-rgb, 245, 158, 11), 0.4);
 		border-radius: 5px;
-		background: rgba(245, 158, 11, 0.1);
-		color: #fbbf24;
+		background: rgba(var(--tl-warn-rgb, 245, 158, 11), 0.1);
+		color: var(--tl-warn, #fbbf24);
 		font: inherit;
 		font-size: 11px;
 		font-weight: 600;
@@ -544,23 +549,23 @@
 		text-align: center;
 	}
 	.dsBtn:hover:not(:disabled) {
-		background: rgba(245, 158, 11, 0.2);
+		background: rgba(var(--tl-warn-rgb, 245, 158, 11), 0.2);
 	}
 	.dsBtn:disabled {
 		opacity: 0.45;
 		cursor: default;
 	}
 	.dsBtnGo {
-		background: #f59e0b;
-		color: #0a0e18;
-		border-color: #f59e0b;
+		background: var(--tl-warn, #f59e0b);
+		color: var(--tl-deep, #0a0e18);
+		border-color: var(--tl-warn, #f59e0b);
 	}
 	.dsBtnGo:hover:not(:disabled) {
-		background: #fbbf24;
+		background: var(--tl-warn, #fbbf24);
 	}
 	.dsErr {
 		font-size: 11px;
-		color: #fca5a5;
+		color: var(--tl-down, #fca5a5);
 		padding: 3px 16px;
 		flex-shrink: 0;
 	}
@@ -570,13 +575,13 @@
 		gap: 12px;
 		flex-shrink: 0;
 		padding: 9px 16px;
-		border-top: 1px solid #1e2433;
-		background: #0c1120;
+		border-top: 1px solid var(--tl-line, #1e2433);
+		background: var(--tl-deep, #0c1120);
 	}
 	.footSel {
-		border: 1px solid #334155;
+		border: 1px solid var(--tl-lineHi, #334155);
 		background: transparent;
-		color: #cbd5e1;
+		color: var(--tl-ink2, #cbd5e1);
 		font: inherit;
 		font-size: 11px;
 		font-weight: 600;
@@ -585,11 +590,11 @@
 		cursor: pointer;
 	}
 	.footSel:hover {
-		background: rgba(255, 255, 255, 0.05);
+		background: rgba(var(--tl-wash-rgb, 255, 255, 255), 0.05);
 	}
 	.footN {
 		font-size: 11px;
-		color: #94a3b8;
+		color: var(--tl-mute, #94a3b8);
 	}
 	.footBtns {
 		margin-left: auto;
@@ -602,17 +607,17 @@
 		gap: 3px;
 		flex-shrink: 0;
 		padding: 9px 16px 12px;
-		border-top: 1px solid #1e2433;
+		border-top: 1px solid var(--tl-line, #1e2433);
 		font-size: 10.5px;
 		line-height: 1.5;
-		color: #a8b4c6;
+		color: var(--tl-ink3, #a8b4c6);
 	}
 	.dpPolicy b {
-		color: #cbd5e1;
+		color: var(--tl-ink2, #cbd5e1);
 		font-weight: 600;
 	}
 	.dpWarn {
-		color: #fbbf24;
+		color: var(--tl-warn, #fbbf24);
 	}
 	.dpTerms {
 		align-self: flex-start;

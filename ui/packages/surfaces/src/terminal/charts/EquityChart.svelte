@@ -84,45 +84,45 @@
 	<svg class="eqSvg" bind:this={eqSvg} width="100%" height={H_EQ} role="presentation">
 		<!-- OOS 검증구간 음영 -->
 		{#if splitX != null}
-			<rect x={splitX} y="0" width={Math.max(0, AX.l + plotW - splitX)} height={H_EQ} fill="rgba(96,165,250,0.06)" />
-			<line x1={splitX} y1="0" x2={splitX} y2={H_EQ} stroke="rgba(96,165,250,0.5)" stroke-width="1" stroke-dasharray="4 3" />
+			<rect x={splitX} y="0" width={Math.max(0, AX.l + plotW - splitX)} height={H_EQ} fill="rgba(var(--tl-blue-rgb, 96, 165, 250), 0.06)" />
+			<line x1={splitX} y1="0" x2={splitX} y2={H_EQ} stroke="rgba(var(--tl-blue-rgb, 96, 165, 250), 0.5)" stroke-width="1" stroke-dasharray="4 3" />
 			<text class="ax oos" x={splitX + 4} y={AX.t + 9}>OOS</text>
 		{/if}
 		<!-- y 그리드 + 우측 %라벨(시작 100 대비) -->
 		{#each yt as tick (tick)}
-			<line x1={AX.l} y1={yEq(tick)} x2={AX.l + plotW} y2={yEq(tick)} stroke="rgba(139,145,158,0.09)" stroke-width="1" />
+			<line x1={AX.l} y1={yEq(tick)} x2={AX.l + plotW} y2={yEq(tick)} stroke="rgba(var(--tl-slate-rgb, 139, 145, 158), 0.09)" stroke-width="1" />
 			<text class="ax" x={AX.l - 5} y={yEq(tick) + 3} text-anchor="end">{sgn(tick - 100, 0)}%</text>
 		{/each}
 		<!-- 100 손익분기선 -->
 		{#if base100Y != null}
-			<line x1={AX.l} y1={base100Y} x2={AX.l + plotW} y2={base100Y} stroke="rgba(139,145,158,0.32)" stroke-width="1" stroke-dasharray="2 3" />
+			<line x1={AX.l} y1={base100Y} x2={AX.l + plotW} y2={base100Y} stroke="rgba(var(--tl-slate-rgb, 139, 145, 158), 0.32)" stroke-width="1" stroke-dasharray="2 3" />
 		{/if}
 		<!-- x 연경계 세로선 -->
 		{#each xt as x (x.idx)}
-			<line x1={xAt(x.idx)} y1={AX.t} x2={xAt(x.idx)} y2={H_EQ - AX.b} stroke="rgba(139,145,158,0.06)" stroke-width="1" />
+			<line x1={xAt(x.idx)} y1={AX.t} x2={xAt(x.idx)} y2={H_EQ - AX.b} stroke="rgba(var(--tl-slate-rgb, 139, 145, 158), 0.06)" stroke-width="1" />
 		{/each}
 		<!-- B&H(점선) → 전략(승자 굵기강조 금지) -->
-		<path d={bhPath} fill="none" stroke="#8b919e" stroke-width="1.4" stroke-dasharray="5 3" />
+		<path d={bhPath} fill="none" stroke="var(--tl-mute, #8b919e)" stroke-width="1.4" stroke-dasharray="5 3" />
 		<path d={eqPath} fill="none" stroke={stratColor} stroke-width="2" />
 		<!-- 크로스헤어 -->
 		{#if hv != null}
-			<line x1={hv.x} y1={AX.t} x2={hv.x} y2={H_EQ - AX.b} stroke="rgba(200,207,219,0.35)" stroke-width="1" />
+			<line x1={hv.x} y1={AX.t} x2={hv.x} y2={H_EQ - AX.b} stroke="rgba(var(--tl-slate-rgb, 200, 207, 219), 0.35)" stroke-width="1" />
 			<circle cx={hv.x} cy={yEq(eq[hoverIdx ?? 0] ?? 100)} r="2.6" fill={stratColor} />
-			<circle cx={hv.x} cy={yEq(bhq[hoverIdx ?? 0] ?? 100)} r="2.6" fill="#8b919e" />
+			<circle cx={hv.x} cy={yEq(bhq[hoverIdx ?? 0] ?? 100)} r="2.6" fill="var(--tl-mute, #8b919e)" />
 		{/if}
 	</svg>
 
 	<!-- 하단: 언더워터(낙폭) · 상단과 동일 x -->
 	<svg class="ddSvg" width="100%" height={H_DD} role="presentation">
-		<path d={ddFill} fill="rgba(240,97,111,0.16)" stroke="none" />
-		<path d={ddPath} fill="none" stroke="#f0616f" stroke-width="1.4" />
+		<path d={ddFill} fill="rgba(var(--tl-down-rgb, 240, 97, 111), 0.16)" stroke="none" />
+		<path d={ddPath} fill="none" stroke="var(--tl-down, #f0616f)" stroke-width="1.4" />
 		<text class="ax dn" x={AX.l - 5} y={yDd(ddMin) + 3} text-anchor="end">{ddMin.toFixed(0)}%</text>
 		{#each xt as x (x.idx)}
-			<line x1={xAt(x.idx)} y1={AX.t} x2={xAt(x.idx)} y2={H_DD - AX.b} stroke="rgba(139,145,158,0.06)" stroke-width="1" />
+			<line x1={xAt(x.idx)} y1={AX.t} x2={xAt(x.idx)} y2={H_DD - AX.b} stroke="rgba(var(--tl-slate-rgb, 139, 145, 158), 0.06)" stroke-width="1" />
 		{/each}
 		{#if hv != null}
-			<line x1={hv.x} y1={AX.t} x2={hv.x} y2={H_DD - AX.b} stroke="rgba(200,207,219,0.35)" stroke-width="1" />
-			<circle cx={hv.x} cy={yDd(dd[hoverIdx ?? 0] ?? 0)} r="2.6" fill="#f0616f" />
+			<line x1={hv.x} y1={AX.t} x2={hv.x} y2={H_DD - AX.b} stroke="rgba(var(--tl-slate-rgb, 200, 207, 219), 0.35)" stroke-width="1" />
+			<circle cx={hv.x} cy={yDd(dd[hoverIdx ?? 0] ?? 0)} r="2.6" fill="var(--tl-down, #f0616f)" />
 		{/if}
 	</svg>
 
@@ -143,7 +143,7 @@
 		<div class="eqTip" style={`left:${tipLeft}px`}>
 			<div class="eqTipD">{fmtD(hv.t)}</div>
 			<div class="eqTipR"><i style={`color:${stratColor}`}>{T('전략', 'strat')}</i><b class={hv.s >= 0 ? 'u' : 'd'}>{sgn(hv.s)}%</b></div>
-			<div class="eqTipR"><i style="color:#8b919e">{T('보유', 'B&H')}</i><b class={hv.b >= 0 ? 'u' : 'd'}>{sgn(hv.b)}%</b></div>
+			<div class="eqTipR"><i style="color:var(--tl-mute, #8b919e)">{T('보유', 'B&H')}</i><b class={hv.b >= 0 ? 'u' : 'd'}>{sgn(hv.b)}%</b></div>
 			<div class="eqTipR"><i>{T('초과', 'excess')}</i><b class={hv.s - hv.b >= 0 ? 'u' : 'd'}>{sgn(hv.s - hv.b)}%p</b></div>
 			<div class="eqTipR"><i>{T('낙폭', 'DD')}</i><b class="d">{hv.d.toFixed(1)}%</b></div>
 		</div>
@@ -154,7 +154,7 @@
 	.eqWrap {
 		position: relative;
 		width: 100%;
-		background: rgba(8, 11, 18, 0.55);
+		background: rgba(var(--tl-paper-rgb, 8, 11, 18), 0.55);
 		border: 1px solid var(--dl-line, #1b2130);
 		border-radius: 5px;
 		padding: 2px 0 4px;
@@ -172,10 +172,10 @@
 		font-variant-numeric: tabular-nums;
 	}
 	.ax.dn {
-		fill: rgba(240, 97, 111, 0.85);
+		fill: rgba(var(--tl-down-rgb, 240, 97, 111), 0.85);
 	}
 	.ax.oos {
-		fill: #60a5fa;
+		fill: var(--tl-blue, #60a5fa);
 		text-anchor: start;
 	}
 	.eqXax {
@@ -197,7 +197,7 @@
 		align-items: center;
 		gap: 5px;
 		font-size: 11px;
-		color: #aeb6c2;
+		color: var(--tl-ink3, #aeb6c2);
 		padding: 3px 10px 1px;
 	}
 	.eqLeg .lk {
@@ -206,18 +206,18 @@
 		height: 0;
 		border-top-width: 2px;
 		border-top-style: solid;
-		border-top-color: #8b919e;
+		border-top-color: var(--tl-mute, #8b919e);
 		margin: 0 1px 0 9px;
 	}
 	.eqLeg .lk:first-child {
 		margin-left: 0;
 	}
 	.eqLeg .lk.bh {
-		border-top-color: #8b919e;
+		border-top-color: var(--tl-mute, #8b919e);
 		border-top-style: dashed;
 	}
 	.eqLeg .lk.ddk {
-		border-top-color: #f0616f;
+		border-top-color: var(--tl-down, #f0616f);
 	}
 	.eqTip {
 		position: absolute;

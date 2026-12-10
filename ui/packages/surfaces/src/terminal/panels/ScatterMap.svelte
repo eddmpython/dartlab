@@ -36,13 +36,15 @@
 	let { pts, xLabel, yLabel, compact = false, compactH = 134, showLabels = false, zeroX = false, yFloor0 = false, highlightId = '', hint = '', trails = [], onPick }: Props = $props();
 	let hoverId = $state('');
 
+	// 점 색 = 등급 점 팔레트(--g*, terminal.css)와 같은 색 · 증감 색과 섞지 않는다. 채움은 같은 색을 반투명으로.
+	const gTone = (v: string, fb: string, k = 42) => ({ f: `color-mix(in srgb, var(${v}, ${fb}) ${k}%, transparent)`, s: `var(${v}, ${fb})` });
 	const TONE: Record<string, { f: string; s: string }> = {
-		up: { f: 'rgba(63,185,80,0.42)', s: '#3fb950' },
-		good: { f: 'rgba(111,191,115,0.4)', s: '#6fbf73' },
-		neutral: { f: 'rgba(139,147,160,0.4)', s: '#8b93a0' },
-		warn: { f: 'rgba(210,153,34,0.45)', s: '#d29922' },
-		down: { f: 'rgba(248,81,73,0.42)', s: '#f85149' },
-		base: { f: 'rgba(106,163,255,0.42)', s: '#6aa3ff' }
+		up: gTone('--gUp', '#a78bfa'),
+		good: gTone('--gGood', '#c4b5fd', 40),
+		neutral: gTone('--gNeu', '#6b7280', 40),
+		warn: gTone('--gWarn', '#fbbf24', 45),
+		down: gTone('--gDn', '#f0616f'),
+		base: gTone('--tl-blue', '#6aa3ff')
 	};
 
 	const geo = $derived.by(() => {
@@ -166,15 +168,15 @@
 	.smHiRing { fill: none; stroke: var(--amber, var(--amber)); stroke-width: 1.3; }
 	.smDot:focus-visible .smC { stroke: var(--amber, var(--amber)); stroke-width: 2; }
 	.smCtop { fill: none; stroke-width: 2; }
-	.smLbl { fill: #c2cad6; font-size: 11px; pointer-events: none; }
+	.smLbl { fill: var(--tl-ink2, #c2cad6); font-size: 11px; pointer-events: none; }
 	.sm-mini .smLbl { font-size: 10px; }
-	.smDot.on .smLbl, .smDot.hi .smLbl, .smLtop { fill: #f0f3f7; font-weight: 700; }
-	.smAxLbl { fill: #d2d8e2; font-size: 10px; }
-	.smTick { fill: #aab2bf; font-size: 9px; }
-	.smInfo { font-size: 10.5px; color: #c2cad6; line-height: 1.45; margin-top: 14px; padding: 0 2px; min-height: 26px; }
-	.smInfo b { color: #f0f3f7; }
+	.smDot.on .smLbl, .smDot.hi .smLbl, .smLtop { fill: var(--tl-ink, #f0f3f7); font-weight: 700; }
+	.smAxLbl { fill: var(--tl-ink, #d2d8e2); font-size: 10px; }
+	.smTick { fill: var(--tl-ink3, #aab2bf); font-size: 9px; }
+	.smInfo { font-size: 10.5px; color: var(--tl-ink2, #c2cad6); line-height: 1.45; margin-top: 14px; padding: 0 2px; min-height: 26px; }
+	.smInfo b { color: var(--tl-ink, #f0f3f7); }
 	.smInfo em { font-style: normal; color: var(--amber, var(--amber)); }
-	.smEmpty { font-size: 10px; color: #aab2bf; padding: 12px; text-align: center; }
+	.smEmpty { font-size: 10px; color: var(--tl-ink3, #aab2bf); padding: 12px; text-align: center; }
 	.smTrail { stroke-width: 1.3; stroke-opacity: 0.42; stroke-linejoin: round; stroke-linecap: round; }
 	.smTrailDot { opacity: 0.5; }
 </style>

@@ -15,7 +15,7 @@
 	import { computeMacroSim } from '../lib/macroSimCompute'; // 거시 전망 BVAR · 브라우저 런타임 계산(별도 배선·발행 0)
 	import { watchlist } from '../lib/watchlist.svelte'; // 워치 카운트 · 하단 탭 라벨 배지
 	import { finTypeOf, displayPair } from '../lib/finType'; // 재무 유형 라벨 SSOT (기준=data/finType.ts 한 곳)
-	import { chgClass, sign, sparkPts } from '../ui/helpers';
+	import { chgClass, gradeClass, sign, sparkPts } from '../ui/helpers';
 
 	interface Props {
 		eng: Engine;
@@ -32,7 +32,7 @@
 	let { eng, lang, active, onPick, onIndustry, onFilingSearch, sectorFilter, bottomTab, onSectorFilter, onBottomTab }: Props = $props();
 	const rt = useDartLabRuntime();
 	const base = rt.env.basePath;
-	const tcls = (t: string) => (({ up: 'tUp', good: 'tGood', neutral: 'tNeu', warn: 'tWarn', down: 'tDn' }) as Record<string, string>)[t] || 'tNeu';
+	const tcls = gradeClass; // 등급은 점 색(증감 색과 분리)
 
 	// ── 거시 국면 · 좌측 최상단 글랜스(econoVision 개념: 판정+근거+확신도). 데이터 = macro.json 라이브(이미 산출). ──
 	// 옛 마켓펄스(RegimeQuadrant 2점 격자)가 버린 quadrant·assets·confidence·전이를 살린다. 깊이는 다이얼로그.

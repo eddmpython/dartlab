@@ -101,6 +101,9 @@
 	let selectedRow = $state<string | null>(null);
 	let searchQuery = $state('');
 	let presetOpen = $state(false);
+	let moreOpen = $state(false);
+	// 기업 페이지가 있는 종목코드. 표의 회사 이름을 그 페이지로 연결한다.
+	let companyPages = $state<Set<string>>(new Set());
 	let activePresetId = $state<string | null>(null);
 	let activeScreenSpec = $state<ScanScreenSpec | null>(null);
 	let activeScreenLimit = $state<number | null>(null);
@@ -550,7 +553,16 @@
 		void bootRuntime();
 		void bootProductIndexRuntime();
 		void ensureLoaders(inferLoaders(activeColumns));
+		fetch(`${base}/company/codes.json`)
+			.then((r) => (r.ok ? (r.json() as Promise<string[]>) : []))
+			.then((codes) => (companyPages = new Set(codes)))
+			.catch(() => { /* 목록을 못 받으면 회사 이름은 상세 열기 버튼으로 둔다 */ });
+		const closeMore = (e: MouseEvent) => {
+			if (moreOpen && !(e.target as HTMLElement)?.closest?.('.more-wrap')) moreOpen = false;
+		};
+		document.addEventListener('click', closeMore);
 		return () => {
+			document.removeEventListener('click', closeMore);
 			runtimeWorker?.terminate();
 			runtimeWorker = null;
 			priceWorker?.terminate();
@@ -1156,10 +1168,10 @@
 <Header context="landing" />
 
 <main class="scan-page">
-	<!-- Page header strip -->
+	<!-- 머리 줄 · 제목, 시장, 검색이 먼저 보이고 오른쪽에 다운로드와 더보기만 둔다 -->
 	<header class="page-head">
 		<div class="page-head-left">
-			<h1 class="page-title">Scan Studio</h1>
+			<h1 class="page-title">스캔</h1>
 			<div class="market-switch" role="group" aria-label="조회 시장">
 				{#each ['KR', 'US', 'ALL'] as const as scope (scope)}
 					<button
@@ -1178,36 +1190,43 @@
 			{#if usState === 'error' && marketScope !== 'KR'}
 				<span class="ms-error">{usError}</span>
 			{/if}
-		</div>
-		<div class="page-head-right">
-			<button type="button" class="explore-btn" onclick={exportScreenCsv} disabled={sortedNodes.length === 0}>
-				<span>CSV 내보내기</span>
-			</button>
-			<button type="button" class="explore-btn" onclick={openDataExplorer}>
-				<SlidersHorizontal size={14} />
-				<span>데이터 탐색</span>
-			</button>
-			<button type="button" class="explore-btn" onclick={openUniverse} title="전종목 크로스섹셔널 백테스트 (17년 가격보존)">
-				<span>유니버스 백테스트 ▸</span>
-			</button>
-			<span class="db-badge db-{dbBadgeKind}" title={dbError ?? trendError ?? ''}>
-				<span class="db-dot"></span> {dbBadgeText}
-			</span>
 			<input
 				type="text"
 				bind:value={searchQuery}
-				placeholder="회사명 / 종목코드 / 산업"
+				placeholder="회사 이름, 종목코드, 업종"
 				class="search-input"
 				aria-label="검색"
 			/>
-			<button type="button" class="cmdk-btn" onclick={() => (presetOpen = true)} aria-label="프리셋 모달 열기">
-				<span>⌘K</span>
-				<span class="cmdk-lbl">프리셋</span>
-			</button>
-			<SavedSets cols={activeColumns} {conds} {sorts} {shareUrl} onLoad={loadSavedSet} />
+		</div>
+		<div class="page-head-right">
+			<span class="db-badge db-{dbBadgeKind}" title={dbError ?? trendError ?? dbBadgeText} aria-label={dbBadgeText}>
+				<span class="db-dot"></span>
+			</span>
 			{#if runtimeMeta?.dataAsOf}
 				<FreshnessBadge dataAsOf={runtimeMeta.dataAsOf} variant="compact" />
 			{/if}
+			<SavedSets cols={activeColumns} {conds} {sorts} {shareUrl} onLoad={loadSavedSet} />
+			<button type="button" class="head-btn" onclick={exportScreenCsv} disabled={sortedNodes.length === 0} title="지금 표를 CSV 파일로 받습니다">
+				다운로드
+			</button>
+			<div class="more-wrap">
+				<button type="button" class="head-btn" aria-haspopup="menu" aria-expanded={moreOpen} onclick={() => (moreOpen = !moreOpen)}>
+					더보기
+				</button>
+				{#if moreOpen}
+					<div class="more-menu" role="menu">
+						<button type="button" role="menuitem" onclick={() => { moreOpen = false; presetOpen = true; }}>
+							<span>프리셋</span><kbd>Ctrl K</kbd>
+						</button>
+						<button type="button" role="menuitem" onclick={() => { moreOpen = false; openDataExplorer(); }}>
+							<span>데이터 탐색</span><SlidersHorizontal size={13} />
+						</button>
+						<button type="button" role="menuitem" title="전종목 크로스섹셔널 백테스트 (17년 가격보존)" onclick={() => { moreOpen = false; openUniverse(); }}>
+							<span>유니버스 백테스트</span>
+						</button>
+					</div>
+				{/if}
+			</div>
 		</div>
 	</header>
 
@@ -1287,6 +1306,7 @@
 				onFilterChange={setColumnFilters}
 				onSelect={handleSelect}
 				onCellHover={handleCellHover}
+				companyHref={(id) => (companyPages.has(id) ? `${base}/company/${id}` : null)}
 			/>
 		</div>
 		{#if hasDistribution}
@@ -1375,21 +1395,20 @@
 
 <style>
 	.scan-page {
-		/* 색 백킹 · 이 표면의 유일한 색 선언부 (terminal.css 의 .dlTerm 로컬 var 패턴).
-		 * 아래 규칙에서 hex 리터럴 금지. terminal.css 통째 import 는 하지 않는다
-		 * (그 파일은 .dlTerm 접두 없는 전역 선택자 다수 보유 = landing 전역 오염). */
-		--scan-bg-sunken: #050811;
-		--scan-bg-panel: #0a0e18;
-		--scan-line: #1e2433;
-		--scan-line-strong: #334155;
-		--scan-ink: #f1f5f9;
-		--scan-ink-2: #cbd5e1;
-		--scan-ink-mute: #94a3b8;
-		--scan-ink-dim: #64748b;
-		--scan-ink-faint: #475569;
-		--scan-warn: var(--dl-warn); /* #fbbf24 · tokens.css --p-amber-400 과 동일값 실측 */
-		--scan-good: #22c55e;
-		--scan-bad: #ef4444;
+		/* 색 · 이 표면의 유일한 색 선언부. 값은 tokens.css 의 도구 화면 토큰(--dl-tool-*)이 정하고
+		 * 종이 화면(라이트)과 다크에서 함께 따라간다. 아래 규칙에서 hex 리터럴 금지. */
+		--scan-bg-sunken: var(--dl-tool-bg-sunk);
+		--scan-bg-panel: var(--dl-tool-bg-2);
+		--scan-line: var(--dl-tool-line);
+		--scan-line-strong: var(--dl-tool-line-strong);
+		--scan-ink: var(--dl-tool-ink);
+		--scan-ink-2: var(--dl-tool-ink-2);
+		--scan-ink-mute: var(--dl-tool-ink-mute);
+		--scan-ink-dim: var(--dl-tool-ink-dim);
+		--scan-ink-faint: var(--dl-tool-ink-faint);
+		--scan-warn: var(--dl-tool-warn);
+		--scan-good: var(--dl-tool-good);
+		--scan-bad: var(--dl-tool-bad);
 		--scan-bottom-panel-height: clamp(244px, 27vh, 278px);
 		--scan-detail-panel-height: clamp(260px, 28vh, 280px);
 		max-width: 100%;
@@ -1415,33 +1434,32 @@
 	}
 	.market-switch {
 		display: inline-flex;
-		border: 1px solid var(--scan-line);
-		border-radius: 5px;
-		overflow: hidden;
+		gap: 4px;
 	}
 	.ms-btn {
 		display: inline-flex;
 		align-items: center;
 		gap: 5px;
 		height: 28px;
-		padding: 0 11px;
-		border: 0;
-		background: var(--scan-bg-sunken);
-		color: var(--scan-ink-mute);
-		font-size: 11px;
+		padding: 0 12px;
+		border: 1px solid var(--scan-line);
+		border-radius: 999px;
+		background: var(--dl-tool-bg-raised);
+		color: var(--scan-ink-2);
+		font-size: 12px;
+		font-weight: 600;
 		font-family: inherit;
 		line-height: 1;
 		cursor: pointer;
 	}
-	.ms-btn + .ms-btn {
-		border-left: 1px solid var(--scan-line);
-	}
 	.ms-btn:hover {
-		color: var(--scan-ink-2);
+		border-color: var(--scan-line-strong);
+		color: var(--scan-ink);
 	}
 	.ms-btn.active {
-		background: rgba(var(--dl-accent-rgb), 0.1);
-		color: var(--dl-accent);
+		background: var(--dl-red-deep);
+		border-color: var(--dl-red-deep);
+		color: var(--dl-tool-on-accent);
 	}
 	.ms-dot {
 		width: 5px;
@@ -1458,8 +1476,8 @@
 		display: none;
 	}
 	.page-title {
-		font-size: 18px;
-		font-weight: 700;
+		font-size: 20px;
+		font-weight: 800;
 		color: var(--scan-ink);
 		letter-spacing: -0.02em;
 		margin: 0;
@@ -1467,18 +1485,18 @@
 	.page-head-right {
 		display: flex;
 		align-items: center;
-		gap: 10px;
+		gap: 8px;
 	}
-	.explore-btn {
+	.head-btn {
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
 		height: 32px;
-		padding: 0 12px;
-		border: 1px solid rgba(var(--dl-accent-rgb), 0.45);
-		border-radius: 5px;
-		background: rgba(var(--dl-accent-rgb), 0.08);
-		color: var(--dl-accent);
+		padding: 0 14px;
+		border: 1px solid var(--scan-line);
+		border-radius: 8px;
+		background: var(--dl-tool-bg-raised);
+		color: var(--scan-ink);
 		font-size: 12px;
 		font-weight: 600;
 		font-family: inherit;
@@ -1486,17 +1504,66 @@
 		cursor: pointer;
 		white-space: nowrap;
 	}
-	.explore-btn:hover {
-		border-color: rgba(var(--dl-accent-rgb), 0.85);
-		background: rgba(var(--dl-accent-rgb), 0.13);
+	.head-btn:hover:not(:disabled) {
+		border-color: var(--dl-accent);
+		color: var(--dl-accent);
+	}
+	.head-btn:disabled {
+		opacity: 0.45;
+		cursor: default;
+	}
+	.more-wrap {
+		position: relative;
+	}
+	.more-menu {
+		position: absolute;
+		top: calc(100% + 6px);
+		right: 0;
+		z-index: 60;
+		min-width: 200px;
+		padding: 6px;
+		display: flex;
+		flex-direction: column;
+		background: var(--dl-tool-bg-raised);
+		border: 1px solid var(--scan-line);
+		border-radius: 10px;
+		box-shadow: 0 10px 28px var(--dl-tool-shadow);
+	}
+	.more-menu button {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		height: 34px;
+		padding: 0 10px;
+		border: 0;
+		border-radius: 6px;
+		background: transparent;
+		color: var(--scan-ink);
+		font-size: 13px;
+		font-family: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+	.more-menu button:hover {
+		background: rgba(var(--dl-accent-rgb), 0.08);
+		color: var(--dl-accent);
+	}
+	.more-menu kbd {
+		font-family: var(--dl-font-mono, monospace);
+		font-size: 10px;
+		padding: 2px 5px;
+		border: 1px solid var(--scan-line);
+		border-radius: 4px;
+		color: var(--scan-ink-mute);
 	}
 	.search-input {
-		width: 260px;
+		width: 280px;
 		height: 32px;
-		padding: 0 12px;
-		background: var(--scan-bg-sunken);
+		padding: 0 14px;
+		background: var(--dl-tool-bg-raised);
 		border: 1px solid var(--scan-line);
-		border-radius: 5px;
+		border-radius: 999px;
 		color: var(--scan-ink);
 		font-size: 12px;
 		font-family: inherit;
@@ -1505,21 +1572,15 @@
 	.db-badge {
 		display: inline-flex;
 		align-items: center;
-		gap: 6px;
+		justify-content: center;
+		width: 18px;
 		height: 32px;
-		padding: 0 12px;
-		font-size: 11px;
-		font-family: monospace;
-		border: 1px solid var(--scan-line);
-		border-radius: 5px;
 		color: var(--scan-ink-mute);
-		background: var(--scan-bg-sunken);
-		white-space: nowrap;
-		line-height: 1;
+		cursor: help;
 	}
 	.db-dot {
-		width: 6px;
-		height: 6px;
+		width: 8px;
+		height: 8px;
 		border-radius: 50%;
 		background: currentColor;
 	}
@@ -1527,9 +1588,9 @@
 	.db-loading .db-dot, .db-phase .db-dot {
 		animation: pulse 1.4s ease-in-out infinite;
 	}
-	.db-ready { color: var(--scan-good); border-color: rgba(34, 197, 94, 0.3); }
+	.db-ready { color: var(--scan-good); }
 	.db-unsupported { color: var(--scan-ink-mute); }
-	.db-error { color: var(--scan-bad); border-color: rgba(239, 68, 68, 0.3); }
+	.db-error { color: var(--scan-bad); }
 	@keyframes pulse {
 		0%, 100% { opacity: 0.3; }
 		50% { opacity: 1; }
@@ -1537,35 +1598,6 @@
 	.search-input:focus {
 		outline: none;
 		border-color: var(--dl-accent);
-	}
-	.cmdk-btn {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		height: 32px;
-		padding: 0 12px;
-		background: var(--scan-bg-sunken);
-		border: 1px solid var(--scan-line-strong);
-		border-radius: 5px;
-		color: var(--scan-ink-2);
-		font-size: 12px;
-		cursor: pointer;
-		font-family: inherit;
-		line-height: 1;
-	}
-	.cmdk-btn:hover {
-		border-color: var(--dl-accent);
-		color: var(--dl-accent);
-	}
-	.cmdk-btn span:first-child {
-		font-family: monospace;
-		font-size: 10px;
-		padding: 1px 5px;
-		background: var(--scan-line);
-		border-radius: 3px;
-	}
-	.cmdk-lbl {
-		font-weight: 500;
 	}
 
 	.industry-bar {
@@ -1576,12 +1608,14 @@
 	}
 	.clear-btn {
 		flex-shrink: 0;
-		padding: 4px 10px;
+		height: 26px;
+		padding: 0 11px;
 		font-size: 11px;
+		font-weight: 600;
 		color: var(--dl-accent);
-		background: rgba(var(--dl-accent-rgb), 0.08);
-		border: 1px solid rgba(var(--dl-accent-rgb), 0.3);
-		border-radius: 4px;
+		background: transparent;
+		border: 1px solid rgba(var(--dl-accent-rgb), 0.35);
+		border-radius: 999px;
 		cursor: pointer;
 		font-family: inherit;
 	}
@@ -1596,12 +1630,14 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 5px;
-		padding: 4px 9px;
-		background: var(--scan-bg-sunken);
+		height: 26px;
+		padding: 0 11px;
+		background: var(--dl-tool-bg-raised);
 		border: 1px solid var(--scan-line);
-		border-radius: 4px;
-		color: var(--scan-ink-mute);
+		border-radius: 999px;
+		color: var(--scan-ink-2);
 		font-size: 11px;
+		font-weight: 600;
 		cursor: pointer;
 		flex-shrink: 0;
 		font-family: inherit;
@@ -1611,15 +1647,19 @@
 		color: var(--scan-ink-2);
 	}
 	.ind-chip.active {
-		background: rgba(var(--dl-accent-rgb), 0.08);
-		border-color: rgba(var(--dl-accent-rgb), 0.5);
-		color: var(--scan-ink);
+		background: var(--dl-red-deep);
+		border-color: var(--dl-red-deep);
+		color: var(--dl-tool-on-accent);
 	}
+	/* 분류마다 다른 색 점은 다크 화면에서만 보인다. 종이 화면은 흰 칩 하나로 통일한다. */
 	.ind-chip-dot {
 		width: 6px;
 		height: 6px;
 		border-radius: 50%;
 		flex-shrink: 0;
+	}
+	:global(:root[data-theme='light']) .ind-chip-dot {
+		display: none;
 	}
 	.ind-chip-count {
 		font-family: monospace;
@@ -1627,7 +1667,8 @@
 		color: var(--scan-ink-faint);
 	}
 	.ind-chip.active .ind-chip-count {
-		color: var(--dl-accent);
+		color: inherit;
+		opacity: 0.75;
 	}
 
 	.active-preset {
@@ -1710,7 +1751,7 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		background: rgba(0, 0, 0, 0.55);
+		background: var(--dl-tool-scrim);
 		color: var(--scan-ink-2);
 		font-size: 12px;
 		z-index: 1000;
@@ -1723,10 +1764,34 @@
 		justify-content: center;
 		padding: 5vh 16px;
 		overflow-y: auto;
-		background: rgba(0, 0, 0, 0.55);
+		background: var(--dl-tool-scrim);
 		z-index: 1000;
 	}
 
+	.page-title,
+	.ms-btn,
+	.head-btn,
+	.page-head :global(.chip) {
+		white-space: nowrap;
+	}
+	@media (max-width: 640px) {
+		.scan-page {
+			padding: 60px 12px 8px;
+		}
+		.page-head-left,
+		.page-head-right {
+			flex-wrap: wrap;
+			gap: 8px;
+		}
+		.search-input {
+			flex: 1 1 100%;
+			width: auto;
+			order: 3;
+		}
+		.page-head-right {
+			width: 100%;
+		}
+	}
 	@media (max-width: 1024px) {
 		.studio {
 			grid-template-columns: 1fr;

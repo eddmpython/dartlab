@@ -122,7 +122,7 @@
 	.lensMessage { min-height: 74px; display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 10px 12px; color: var(--dim); font-size: 10px; }
 	.lensMessage b { color: var(--text); font-family: var(--cond); font-size: 11px; }
 	.lensGrid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
-	.lensRow { grid-column: span 2; min-width: 0; padding: 7px 8px 6px; border-right: 1px solid var(--bd); border-bottom: 1px solid var(--bd); border-top: 2px solid var(--good); background: rgba(148, 163, 184, 0.025); }
+	.lensRow { grid-column: span 2; min-width: 0; padding: 7px 8px 6px; border-right: 1px solid var(--bd); border-bottom: 1px solid var(--bd); border-top: 2px solid var(--good); background: rgba(var(--tl-slate-rgb, 148, 163, 184), 0.025); }
 	.lensRow:nth-child(n + 4) { grid-column: span 3; }
 	.lensRow:nth-child(3), .lensRow:nth-child(5) { border-right: 0; }
 	.lensRow[data-status='partial'] { border-top-color: var(--warn); }

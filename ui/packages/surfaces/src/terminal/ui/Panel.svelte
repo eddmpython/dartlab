@@ -19,10 +19,8 @@
 
 <section class={'panel ' + className}>
 	<header class="panelHead">
-		<span class="panelTitle">{tx(title, lang)}</span>
-		{#if p}
-			<span class={'provTag ' + p.cls} title={lang === 'en' ? p.t.en : p.t.kr}>{lang === 'en' ? p.en : p.kr}</span>
-		{/if}
+		<!-- 패널 머리는 굵은 제목 하나 · 자료 구분 배지(실데이터·파생 등) 설명은 제목에 마우스를 올리면 보인다. -->
+		<span class="panelTitle" title={p ? (lang === 'en' ? p.en + ' · ' + p.t.en : p.kr + ' · ' + p.t.kr) : undefined}>{tx(title, lang)}</span>
 		{#if sub}<span class="panelSub">{tx(sub, lang)}</span>{/if}
 		<span class="panelRight">{#if right}{@render right()}{/if}</span>
 	</header>

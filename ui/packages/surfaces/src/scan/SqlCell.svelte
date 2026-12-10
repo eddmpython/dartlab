@@ -184,8 +184,8 @@
 
 <style>
 	.cell {
-		background: #050811;
-		border: 1px solid #1e2433;
+		background: var(--dl-tool-bg);
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 6px;
 		display: flex;
 		flex-direction: column;
@@ -196,8 +196,8 @@
 		align-items: center;
 		gap: 8px;
 		padding: 6px 10px;
-		background: #0a0e18;
-		border-bottom: 1px solid #1e2433;
+		background: var(--dl-tool-bg-2);
+		border-bottom: 1px solid var(--dl-tool-line);
 	}
 	.cell-run {
 		display: inline-flex;
@@ -236,7 +236,7 @@
 	.cell-id {
 		font-family: monospace;
 		font-size: 10px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 	}
 	.cell-badge {
 		display: inline-flex;
@@ -247,7 +247,7 @@
 		background: rgba(34, 197, 94, 0.1);
 		border: 1px solid rgba(34, 197, 94, 0.3);
 		border-radius: 3px;
-		color: #22c55e;
+		color: var(--dl-tool-good);
 		font-family: monospace;
 	}
 	.cell-icon-btn {
@@ -263,15 +263,15 @@
 	.cell-icon-btn {
 		background: transparent;
 		border: none;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		cursor: pointer;
 		padding: 2px 6px;
 		font-size: 11px;
 		border-radius: 3px;
 	}
 	.cell-icon-btn:hover {
-		color: #cbd5e1;
-		background: rgba(255, 255, 255, 0.03);
+		color: var(--dl-tool-ink-2);
+		background: rgba(var(--dl-tool-wash-rgb), 0.03);
 	}
 	.cell-icon-btn.delete:hover {
 		color: #ef4444;
@@ -300,10 +300,10 @@
 	.cell-meta {
 		padding: 5px 12px;
 		font-size: 10px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		font-family: monospace;
-		background: #0a0e18;
-		border-top: 1px solid #1e2433;
+		background: var(--dl-tool-bg-2);
+		border-top: 1px solid var(--dl-tool-line);
 	}
 	.cell-result {
 		padding: 8px;

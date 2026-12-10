@@ -410,7 +410,7 @@
 	.sdTtl { font-size: 12px; font-weight: 700; letter-spacing: 0.04em; color: var(--dl-ink, #c8cfdb); }
 	.sdSub { font-size: 10px; color: var(--dim, #8b94a3); }
 	.sdHbtn { background: none; border: 1px solid var(--dl-line, #1b2130); color: var(--dim, #8b94a3); cursor: pointer; font-size: 12px; line-height: 1; width: 22px; height: 22px; border-radius: 3px; font-family: inherit; }
-	.sdHbtn:hover { color: var(--dl-ink, #c8cfdb); border-color: #3a4456; }
+	.sdHbtn:hover { color: var(--dl-ink, #c8cfdb); border-color: var(--tl-lineHi, #3a4456); }
 	.sdBody { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 7px; display: flex; flex-direction: column; gap: 4px; }
 	.sdCtx { display: flex; align-items: baseline; gap: 5px; font-size: 11px; flex-wrap: wrap; }
 	.sdCtxSym { color: var(--dl-ink, #c8cfdb); font-weight: 600; }
@@ -419,12 +419,12 @@
 	/* 검증 구간 = 백테스트 창. 박스+헤더로 '차트 기간' 오인 차단(UIUX 그룹핑). 11px floor 준수. */
 	.sdWindow { display: flex; flex-direction: column; gap: 5px; margin: 2px 0 6px; padding: 6px 7px; border: 1px solid var(--dl-line-strong, #2a3142); border-radius: 5px; background: rgba(var(--amber-rgb), 0.03); }
 	.sdWinHd { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
-	.sdWinLbl { font-size: 11px; font-weight: 600; color: #aeb6c2; letter-spacing: 0.02em; flex: none; }
+	.sdWinLbl { font-size: 11px; font-weight: 600; color: var(--tl-ink3, #aeb6c2); letter-spacing: 0.02em; flex: none; }
 	.sdWinHint { font-size: 11px; color: var(--dim, #8b94a3); text-align: left; }
 	.sdWinSeg { display: inline-flex; flex: 1 1 auto; border: 1px solid var(--dl-line, #1b2130); border-radius: 4px; overflow: hidden; }
-	.sdWinBtn { flex: 1 1 0; font-size: 11px; background: var(--dl-bg-raised, #0e141f); color: #aeb6c2; border: none; border-left: 1px solid var(--dl-line, #1b2130); padding: 3px 0; cursor: pointer; font-family: inherit; font-variant-numeric: tabular-nums; }
+	.sdWinBtn { flex: 1 1 0; font-size: 11px; background: var(--dl-bg-raised, #0e141f); color: var(--tl-ink3, #aeb6c2); border: none; border-left: 1px solid var(--dl-line, #1b2130); padding: 3px 0; cursor: pointer; font-family: inherit; font-variant-numeric: tabular-nums; }
 	.sdWinBtn:first-child { border-left: none; }
-	.sdWinBtn:hover { color: var(--dl-ink, #c8cfdb); background: rgba(255, 255, 255, 0.04); }
+	.sdWinBtn:hover { color: var(--dl-ink, #c8cfdb); background: rgba(var(--tl-wash-rgb, 255, 255, 255), 0.04); }
 	.sdWinBtn.on { background: var(--amber, var(--amber)); color: #1a1206; font-weight: 700; }
 	.sdWinBtn:disabled { opacity: 0.4; cursor: default; }
 	/* 검증 구간 · 시작/종료 날짜창(상시) + 국면 프리셋 + 체리피킹 정직 노트 + 데이터 범위 캡션. */
@@ -432,7 +432,7 @@
 	.sdDate { flex: 1 1 0; min-width: 0; font-size: 11px; background: var(--dl-bg-raised, #0e141f); color: var(--dl-ink, #c8cfdb); border: 1px solid var(--dl-line, #1b2130); border-radius: 4px; padding: 3px 5px; font-family: inherit; color-scheme: dark; }
 	.sdCustTo { color: var(--dim, #8b94a3); font-size: 12px; flex: none; }
 	.sdPhaseRow { display: flex; flex-wrap: wrap; gap: 4px; }
-	.sdPhase { font-size: 11px; background: var(--dl-bg-raised, #0e141f); color: #aeb6c2; border: 1px solid var(--dl-line, #1b2130); border-radius: 4px; padding: 3px 9px; cursor: pointer; font-family: inherit; }
+	.sdPhase { font-size: 11px; background: var(--dl-bg-raised, #0e141f); color: var(--tl-ink3, #aeb6c2); border: 1px solid var(--dl-line, #1b2130); border-radius: 4px; padding: 3px 9px; cursor: pointer; font-family: inherit; }
 	.sdPhase:hover { border-color: var(--amber, var(--amber)); color: var(--amber, var(--amber)); }
 	.sdCustNote { font-size: 11px; color: var(--dim, #8b94a3); line-height: 1.5; }
 	.sdRangeNote { font-size: 10.5px; color: var(--dimmer, #5b6573); font-variant-numeric: tabular-nums; }
@@ -447,25 +447,25 @@
 	.sdSpineRet { writing-mode: vertical-rl; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
 
 	/* ── 흡수: BtConfig 빌더 스타일(11px floor 유지) ── */
-	.ctMenuLbl { font-size: 11px; font-weight: 600; color: #aeb6c2; margin-bottom: 4px; letter-spacing: 0.02em; }
+	.ctMenuLbl { font-size: 11px; font-weight: 600; color: var(--tl-ink3, #aeb6c2); margin-bottom: 4px; letter-spacing: 0.02em; }
 	.ctRow { display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; margin-bottom: 3px; }
 	.ctRowWrap { flex-wrap: wrap; }
-	.mItem { font-size: 11px; background: var(--dl-bg-raised, #0e141f); color: #aeb6c2; border: 1px solid var(--dl-line, #1b2130); border-radius: 3px; padding: 2px 8px; cursor: pointer; font-family: inherit; }
-	.mItem:hover { color: var(--dl-ink, #c8cfdb); border-color: #3a4456; }
+	.mItem { font-size: 11px; background: var(--dl-bg-raised, #0e141f); color: var(--tl-ink3, #aeb6c2); border: 1px solid var(--dl-line, #1b2130); border-radius: 3px; padding: 2px 8px; cursor: pointer; font-family: inherit; }
+	.mItem:hover { color: var(--dl-ink, #c8cfdb); border-color: var(--tl-lineHi, #3a4456); }
 	.mItem.on { background: var(--amber, var(--amber)); color: #1a1206; border-color: var(--amber, var(--amber)); font-weight: 600; }
 	.btSlot { border: 1px solid var(--dl-line, #1b2130); border-radius: 5px; padding: 5px 6px; margin-bottom: 4px; }
-	.btSlot.on { border-color: #2a3142; background: rgba(255, 255, 255, 0.02); }
+	.btSlot.on { border-color: var(--tl-line, #2a3142); background: rgba(var(--tl-wash-rgb, 255, 255, 255), 0.02); }
 	.btSlotHd { display: flex; align-items: center; gap: 5px; }
 	.btSwBtn { background: none; border: none; padding: 2px; cursor: pointer; display: inline-flex; }
 	.btSw { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
 	.btSlotLbl { flex: 1 1 auto; min-width: 0; font-size: 11.5px; color: var(--dl-ink, #c8cfdb); display: flex; align-items: center; gap: 5px; }
-	.btRuleTag { font-style: normal; font-size: 10px; color: #a78bfa; border: 1px solid rgba(167, 139, 250, 0.4); border-radius: 3px; padding: 0 3px; }
+	.btRuleTag { font-style: normal; font-size: 10px; color: var(--tl-violet, #a78bfa); border: 1px solid rgba(var(--tl-violet-rgb, 167, 139, 250), 0.4); border-radius: 3px; padding: 0 3px; }
 	.btSelect { flex: 1 1 auto; min-width: 0; font-size: 11px; background: var(--dl-bg-raised, #0e141f); color: var(--dl-ink, #c8cfdb); border: 1px solid var(--dl-line, #1b2130); border-radius: 3px; padding: 2px 4px; font-family: inherit; }
 	.btAdd { width: 100%; margin-top: 2px; }
 	.btDel { background: none; border: none; color: var(--dimmer, #5b6573); cursor: pointer; font-size: 12px; padding: 0 3px; }
 	.btDel:hover { color: var(--dn, #f0616f); }
 	.btParamRow { gap: 3px; }
-	.btParamLbl { font-size: 11px; color: #8b94a3; }
+	.btParamLbl { font-size: 11px; color: var(--tl-mute, #8b94a3); }
 	.btParamVal { font-size: 12px; min-width: 30px; text-align: center; color: var(--dl-ink, #c8cfdb); font-variant-numeric: tabular-nums; }
 	.btDesc { font-size: 10.5px; color: var(--dim, #8b94a3); line-height: 1.5; margin-top: 3px; }
 	.btDesc.warn { color: var(--amber, var(--amber)); }
@@ -473,33 +473,33 @@
 		.sdHonestBar { flex: none; padding: 5px 8px 6px; border-top: 1px solid var(--dl-line-strong, #2a3142); background: var(--dl-bg-base, #0a0e15); }
 		.btBench { font-size: 10.5px; color: var(--dim, #8b94a3); }
 		/* 전략 추가 토글 · 프리셋 그리드 접힘(전략 >=1). 빈 상태는 그리드 직접 노출. */
-		.btAddToggle { width: 100%; margin-top: 4px; font-size: 11px; background: rgba(255, 255, 255, 0.03); border: 1px dashed var(--dl-line-strong, #2a3142); color: #aeb6c2; border-radius: 4px; padding: 6px 8px; cursor: pointer; font-family: inherit; display: flex; align-items: center; justify-content: center; gap: 6px; }
+		.btAddToggle { width: 100%; margin-top: 4px; font-size: 11px; background: rgba(var(--tl-wash-rgb, 255, 255, 255), 0.03); border: 1px dashed var(--dl-line-strong, #2a3142); color: var(--tl-ink3, #aeb6c2); border-radius: 4px; padding: 6px 8px; cursor: pointer; font-family: inherit; display: flex; align-items: center; justify-content: center; gap: 6px; }
 		.btAddToggle:hover { border-color: var(--amber, var(--amber)); color: var(--amber, var(--amber)); }
 		.btAddCaret { color: var(--dimmer, #5b6573); }
 	.btModelNote { font-size: 10px; color: var(--dimmer, #5b6573); line-height: 1.5; margin-top: 2px; }
-	.btEmpty { padding: 10px; background: rgba(255, 255, 255, 0.02); border: 1px dashed var(--dl-line-strong, #2a3142); border-radius: 5px; margin-bottom: 4px; }
-	.btEmptyDesc { font-size: 11px; color: #aeb6c2; line-height: 1.6; }
-	.condBlk { margin-top: 5px; padding: 5px; border: 1px solid rgba(27, 33, 48, 0.7); border-radius: 4px; }
-	.condHd { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; font-weight: 700; color: #aeb6c2; letter-spacing: 0.04em; text-transform: uppercase; margin-bottom: 5px; }
+	.btEmpty { padding: 10px; background: rgba(var(--tl-wash-rgb, 255, 255, 255), 0.02); border: 1px dashed var(--dl-line-strong, #2a3142); border-radius: 5px; margin-bottom: 4px; }
+	.btEmptyDesc { font-size: 11px; color: var(--tl-ink3, #aeb6c2); line-height: 1.6; }
+	.condBlk { margin-top: 5px; padding: 5px; border: 1px solid rgba(var(--tl-paper-rgb, 27, 33, 48), 0.7); border-radius: 4px; }
+	.condHd { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; font-weight: 700; color: var(--tl-ink3, #aeb6c2); letter-spacing: 0.04em; text-transform: uppercase; margin-bottom: 5px; }
 	.combineTg { display: flex; gap: 2px; }
 	.combineTg button { font-size: 10px; padding: 1px 6px; background: none; border: 1px solid var(--dl-line, #1b2130); color: var(--dimmer, #5b6573); border-radius: 3px; cursor: pointer; font-family: inherit; }
-	.combineTg button.on { color: #a78bfa; border-color: rgba(167, 139, 250, 0.5); }
+	.combineTg button.on { color: var(--tl-violet, #a78bfa); border-color: rgba(var(--tl-violet-rgb, 167, 139, 250), 0.5); }
 	.condRow { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; margin-bottom: 3px; }
 	.condSel, .condOp, .condKind { font-size: 11px; background: var(--dl-bg-raised, #0e141f); color: var(--dl-ink, #c8cfdb); border: 1px solid var(--dl-line, #1b2130); border-radius: 3px; padding: 2px 3px; font-family: inherit; }
 	.condOp { min-width: 30px; }
 	.condNum { width: 56px; font-size: 11px; background: var(--dl-bg-raised, #0e141f); color: var(--dl-ink, #c8cfdb); border: 1px solid var(--dl-line, #1b2130); border-radius: 3px; padding: 2px 4px; font-variant-numeric: tabular-nums; }
 	.condP { display: inline-flex; align-items: center; gap: 1px; }
-	.condP button { font-size: 11px; width: 17px; height: 17px; line-height: 1; background: none; border: 1px solid var(--dl-line, #1b2130); color: #aeb6c2; border-radius: 3px; cursor: pointer; padding: 0; }
+	.condP button { font-size: 11px; width: 17px; height: 17px; line-height: 1; background: none; border: 1px solid var(--dl-line, #1b2130); color: var(--tl-ink3, #aeb6c2); border-radius: 3px; cursor: pointer; padding: 0; }
 	.condP b { font-size: 12px; min-width: 22px; text-align: center; font-family: var(--dl-font-mono, monospace); color: var(--dl-ink, #c8cfdb); font-variant-numeric: tabular-nums; }
 	.condDel { background: none; border: none; color: var(--dimmer, #5b6573); cursor: pointer; font-size: 11px; padding: 0 2px; }
 	.condDel:hover { color: var(--dn, #f0616f); }
-	.condAdd { font-size: 10px; background: none; border: 1px dashed var(--dl-line-strong, #2a3142); color: #8b94a3; border-radius: 3px; padding: 3px 8px; cursor: pointer; font-family: inherit; margin-top: 2px; }
+	.condAdd { font-size: 10px; background: none; border: 1px dashed var(--dl-line-strong, #2a3142); color: var(--tl-mute, #8b94a3); border-radius: 3px; padding: 3px 8px; cursor: pointer; font-family: inherit; margin-top: 2px; }
 	.condAdd:hover { color: var(--dl-ink, #c8cfdb); }
 		.sdScope { display: flex; gap: 3px; margin-bottom: 4px; }
-	.sdScopeBtn { flex: 1 1 0; font-size: 11px; background: var(--dl-bg-raised, #0e141f); color: #aeb6c2; border: 1px solid var(--dl-line, #1b2130); border-radius: 4px; padding: 4px 0; cursor: pointer; font-family: inherit; }
+	.sdScopeBtn { flex: 1 1 0; font-size: 11px; background: var(--dl-bg-raised, #0e141f); color: var(--tl-ink3, #aeb6c2); border: 1px solid var(--dl-line, #1b2130); border-radius: 4px; padding: 4px 0; cursor: pointer; font-family: inherit; }
 	.sdScopeBtn.on { background: var(--amber, var(--amber)); color: #1a1206; border-color: var(--amber, var(--amber)); font-weight: 700; }
 	.sdScopeNote { font-size: 10.5px; color: var(--dim, #8b94a3); line-height: 1.5; margin-bottom: 5px; }
-	.sdScopeNote.callout { color: #d7c4a8; background: rgba(var(--amber-rgb), 0.07); border: 1px solid rgba(var(--amber-rgb), 0.3); border-radius: 4px; padding: 5px 7px; }
+	.sdScopeNote.callout { color: var(--tl-ink2, #d7c4a8); background: rgba(var(--amber-rgb), 0.07); border: 1px solid rgba(var(--amber-rgb), 0.3); border-radius: 4px; padding: 5px 7px; }
 	/* 프리셋 picker · 4패밀리 카테고리 + 작은 칩(라벨+설명) + 스크롤 + 검색. '약하다'=발견성 0 해소(깎기). */
 	.ptPicker { margin-top: 2px; }
 	.ptSearch { width: 100%; box-sizing: border-box; font-size: 11px; background: var(--dl-bg-raised, #0e141f); color: var(--dl-ink, #c8cfdb); border: 1px solid var(--dl-line, #1b2130); border-radius: 4px; padding: 4px 7px; margin-bottom: 4px; font-family: inherit; }
@@ -507,15 +507,15 @@
 	.ptScroll { max-height: 250px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding-right: 2px; }
 	.ptFamHd { position: sticky; top: 0; background: var(--dl-bg-base, #0a0e15); font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--amber, var(--amber)); padding: 4px 2px 2px; display: flex; align-items: center; gap: 5px; z-index: 1; }
 	.ptFamN { font-size: 9.5px; color: var(--dimmer, #5b6573); font-weight: 400; border: 1px solid var(--dl-line, #1b2130); border-radius: 7px; padding: 0 5px; }
-	.ptChip { display: flex; flex-direction: column; gap: 1px; text-align: left; background: rgba(255, 255, 255, 0.02); border: 1px solid var(--dl-line, #1b2130); border-radius: 4px; padding: 4px 7px; cursor: pointer; font-family: inherit; }
+	.ptChip { display: flex; flex-direction: column; gap: 1px; text-align: left; background: rgba(var(--tl-wash-rgb, 255, 255, 255), 0.02); border: 1px solid var(--dl-line, #1b2130); border-radius: 4px; padding: 4px 7px; cursor: pointer; font-family: inherit; }
 	.ptChip:hover { border-color: var(--amber, var(--amber)); background: rgba(var(--amber-rgb), 0.05); }
-	.ptChip.rule { border-left: 2px dashed rgba(167, 139, 250, 0.5); }
+	.ptChip.rule { border-left: 2px dashed rgba(var(--tl-violet-rgb, 167, 139, 250), 0.5); }
 	.ptChipName { font-size: 11.5px; color: var(--dl-ink, #c8cfdb); font-weight: 600; display: flex; align-items: center; gap: 5px; }
-	.ptRuleTag { font-style: normal; font-size: 9px; color: #a78bfa; border: 1px solid rgba(167, 139, 250, 0.4); border-radius: 3px; padding: 0 3px; }
+	.ptRuleTag { font-style: normal; font-size: 9px; color: var(--tl-violet, #a78bfa); border: 1px solid rgba(var(--tl-violet-rgb, 167, 139, 250), 0.4); border-radius: 3px; padding: 0 3px; }
 	.ptChipDesc { font-size: 10px; color: var(--dim, #8b94a3); line-height: 1.35; }
 	/* 커스텀 빌더 진입점 · 검색창 위 상단 고정(스크롤 없이 발견). 클릭=슬롯 추가→프리셋 picker가 빌더로 교체(프리셋 공간 숨김). 보라=직접 규칙 신호. */
-		.ptCustomTop { width: 100%; text-align: center; font-size: 11.5px; font-weight: 600; background: rgba(167, 139, 250, 0.07); border: 1px solid rgba(167, 139, 250, 0.4); color: #a78bfa; border-radius: 4px; padding: 6px; margin-bottom: 5px; cursor: pointer; font-family: inherit; }
-	.ptCustomTop:hover { border-color: #a78bfa; background: rgba(167, 139, 250, 0.12); }
+		.ptCustomTop { width: 100%; text-align: center; font-size: 11.5px; font-weight: 600; background: rgba(var(--tl-violet-rgb, 167, 139, 250), 0.07); border: 1px solid rgba(var(--tl-violet-rgb, 167, 139, 250), 0.4); color: var(--tl-violet, #a78bfa); border-radius: 4px; padding: 6px; margin-bottom: 5px; cursor: pointer; font-family: inherit; }
+	.ptCustomTop:hover { border-color: var(--tl-violet, #a78bfa); background: rgba(var(--tl-violet-rgb, 167, 139, 250), 0.12); }
 	.tUp { color: var(--up, #34d399); }
 	.tDn { color: var(--dn, #f0616f); }
 </style>

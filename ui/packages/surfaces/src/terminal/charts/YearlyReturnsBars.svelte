@@ -58,10 +58,10 @@
 	<div class="yrWrap" bind:clientWidth={cw}>
 		<svg width="100%" height={H} role="img" aria-label={T('연간 수익률', 'yearly returns')}>
 			{#each yt as tick (tick)}
-				<line x1={AX.l} y1={yAt(tick)} x2={AX.l + plotW} y2={yAt(tick)} stroke="rgba(139,145,158,0.09)" stroke-width="1" />
+				<line x1={AX.l} y1={yAt(tick)} x2={AX.l + plotW} y2={yAt(tick)} stroke="rgba(var(--tl-slate-rgb, 139, 145, 158), 0.09)" stroke-width="1" />
 				<text class="yrAx" x={AX.l - 5} y={yAt(tick) + 3} text-anchor="end">{sgn(tick, 0)}%</text>
 			{/each}
-			<line x1={AX.l} y1={zeroY} x2={AX.l + plotW} y2={zeroY} stroke="rgba(139,145,158,0.32)" stroke-width="1" />
+			<line x1={AX.l} y1={zeroY} x2={AX.l + plotW} y2={zeroY} stroke="rgba(var(--tl-slate-rgb, 139, 145, 158), 0.32)" stroke-width="1" />
 			{#each rows as r, i (r.year)}
 				{@const cx = slotX(i)}
 				<!-- 전략 막대(좌) -->
@@ -87,8 +87,8 @@
 						y={Math.min(yAt(r.bh), zeroY)}
 						width={barW}
 						height={Math.max(1, Math.abs(yAt(r.bh) - zeroY))}
-						fill="rgba(139,145,158,0.32)"
-						stroke="rgba(139,145,158,0.6)"
+						fill="rgba(var(--tl-slate-rgb, 139, 145, 158), 0.32)"
+						stroke="rgba(var(--tl-slate-rgb, 139, 145, 158), 0.6)"
 						stroke-width="1"
 						opacity={hover == null || hover === i ? 1 : 0.45}
 						onmouseenter={() => (hover = i)}
@@ -121,7 +121,7 @@
 	.yrWrap {
 		position: relative;
 		width: 100%;
-		background: rgba(8, 11, 18, 0.55);
+		background: rgba(var(--tl-paper-rgb, 8, 11, 18), 0.55);
 		border: 1px solid var(--dl-line, #1b2130);
 		border-radius: 5px;
 		padding: 2px 0 4px;
@@ -147,7 +147,7 @@
 		align-items: center;
 		gap: 5px;
 		font-size: 11px;
-		color: #aeb6c2;
+		color: var(--tl-ink3, #aeb6c2);
 		padding: 3px 10px 1px;
 	}
 	.yrLk {
@@ -161,11 +161,11 @@
 		margin-left: 0;
 	}
 	.yrLk.strat {
-		background: rgba(52, 211, 153, 0.85);
+		background: rgba(var(--tl-up-rgb, 52, 211, 153), 0.85);
 	}
 	.yrLk.bh {
-		background: rgba(139, 145, 158, 0.32);
-		border: 1px solid rgba(139, 145, 158, 0.6);
+		background: rgba(var(--tl-slate-rgb, 139, 145, 158), 0.32);
+		border: 1px solid rgba(var(--tl-slate-rgb, 139, 145, 158), 0.6);
 	}
 	.yrPart {
 		font-style: normal;

@@ -189,22 +189,22 @@
 		gap: 4px;
 		height: 32px;
 		padding: 0 12px;
-		background: #050811;
-		border: 1px solid #1e2433;
+		background: var(--dl-tool-bg);
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 5px;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 		font-size: 12px;
 		cursor: pointer;
 		line-height: 1;
 		font-family: inherit;
 	}
 	.ss-btn:hover {
-		border-color: #334155;
-		color: #f1f5f9;
+		border-color: var(--dl-tool-line-3);
+		color: var(--dl-tool-ink-print);
 	}
 	.caret {
 		font-size: 9px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 	}
 
 	.ss-menu {
@@ -214,10 +214,10 @@
 		width: 280px;
 		max-height: 480px;
 		overflow-y: auto;
-		background: #0f172a;
-		border: 1px solid #334155;
+		background: var(--dl-tool-bg-2);
+		border: 1px solid var(--dl-tool-line-3);
 		border-radius: 6px;
-		box-shadow: 0 18px 32px -12px rgba(0, 0, 0, 0.7);
+		box-shadow: 0 18px 32px -12px var(--dl-tool-shadow);
 		z-index: 100;
 		font-size: 11px;
 	}
@@ -226,7 +226,7 @@
 	}
 	.ss-label {
 		font-size: 10px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		text-transform: uppercase;
 		letter-spacing: 0.05em;
 		margin-bottom: 6px;
@@ -238,10 +238,10 @@
 	.ss-input {
 		flex: 1;
 		padding: 5px 8px;
-		background: #050811;
-		border: 1px solid #1e2433;
+		background: var(--dl-tool-bg);
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 3px;
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 		font-family: inherit;
 		font-size: 11px;
 	}
@@ -263,26 +263,26 @@
 	.ss-share {
 		width: 100%;
 		padding: 6px 10px;
-		background: #050811;
-		border: 1px solid #1e2433;
+		background: var(--dl-tool-bg);
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 3px;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 		font-size: 11px;
 		cursor: pointer;
 		text-align: left;
 		font-family: inherit;
 	}
 	.ss-share:hover {
-		border-color: #334155;
+		border-color: var(--dl-tool-line-3);
 		color: var(--amber);
 	}
 	.ss-divider {
 		height: 1px;
-		background: #1e2433;
+		background: var(--dl-tool-line);
 	}
 	.ss-empty {
 		font-size: 10px;
-		color: #475569;
+		color: var(--dl-tool-ink-faint);
 		padding: 8px 0;
 	}
 	.ss-list {
@@ -297,7 +297,7 @@
 		display: flex;
 		align-items: stretch;
 		gap: 2px;
-		background: #050811;
+		background: var(--dl-tool-bg);
 		border-radius: 3px;
 	}
 	.ss-load {
@@ -315,18 +315,18 @@
 	}
 	.ss-name {
 		font-weight: 500;
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 		font-size: 11px;
 	}
 	.ss-meta {
 		font-size: 9px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		font-family: monospace;
 	}
 	.ss-icon {
 		background: transparent;
 		border: none;
-		color: #475569;
+		color: var(--dl-tool-ink-faint);
 		cursor: pointer;
 		padding: 0 6px;
 		font-size: 11px;
@@ -341,10 +341,10 @@
 		right: 0;
 		padding: 6px 12px;
 		background: var(--amber);
-		color: #0a0e18;
+		color: var(--dl-tool-bg-2);
 		border-radius: 4px;
 		font-size: 11px;
 		font-weight: 600;
-		box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+		box-shadow: 0 4px 12px var(--dl-tool-shadow);
 	}
 </style>

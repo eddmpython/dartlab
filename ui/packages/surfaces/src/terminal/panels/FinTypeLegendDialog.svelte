@@ -90,18 +90,18 @@
 	}
 	/* 톤 색 · 터미널 라벨 칩과 동일 팔레트(신규 색 금지) */
 	.ftRow .ft-down {
-		color: #f0616f;
+		color: var(--tl-down, #f0616f);
 	}
 	.ftRow .ft-warn {
-		color: #fbbf24;
+		color: var(--tl-warn, #fbbf24);
 	}
 	.ftRow .ft-up {
-		color: #34d399;
+		color: var(--tl-up, #34d399);
 	}
 	.ftRow .ft-good {
-		color: #60a5fa;
+		color: var(--tl-blue, #60a5fa);
 	}
 	.ftRow .ft-neutral {
-		color: #cbd5e1;
+		color: var(--tl-ink2, #cbd5e1);
 	}
 </style>

@@ -14,8 +14,8 @@
 	/* 강조(핑크) 위 잉크 · 옛 앰버 전제 갈색(#1a1206) 대체. 밝은 핑크엔 근흑이 대비 우위(블랙 6.4:1 > 화이트 3.3:1). */
 	--onAccent: #240810;
 	--credit: var(--dl-red);
-	/* 신호 팔레트 = tokens.css SSOT 위임. 터미널은 의도적 green-up 컨벤션(한국 --dl-up/down 빨강-up 과
-	 * 별개·문서화된 분기). data-conv='green-up' 프리셋과 동일 색계. 픽셀 동일(signal-up=#34d399 등). */
+	/* 신호 팔레트 = tokens.css SSOT 위임. 어두운 화면은 의도적 green-up 컨벤션(한국 --dl-up/down 빨강-up 과
+	 * 별개·문서화된 분기). data-conv='green-up' 프리셋과 동일 색계. 밝은 화면은 아래 블록에서 빨강 상승·파랑 하락. */
 	--up: var(--dl-signal-up);   /* 상승 = 초록 (#34d399) */
 	--dn: var(--dl-signal-down); /* 하락 = 빨강 (#f0616f) */
 	--good: var(--dl-info);      /* good = 파랑 (#60a5fa) */
@@ -24,14 +24,14 @@
 	--valuation: var(--dl-good);
 	--txt: var(--dl-ink);
 	/* 회색글자 가독성 · 기본 토큰(--dl-ink-mute/-dim)이 너무 어두워 흰색에 가깝게 상향(운영자 요청). */
-	--dim: #c4ccd8;
-	--dimmer: #a7b2c2;
+	--dim: var(--tl-ink2, #c4ccd8);
+	--dimmer: var(--tl-ink3, #a7b2c2);
 	/* 터미널 배경 톤업(운영자 "전체적으로 어둡다") · 근원 토큰(#0f0f10 OLED블랙)보다 한 단 밝은 슬레이트로.
 	   .dlTerm 스코프 override 라 landing 등 다른 surface 무영향. */
-	--bg: #121419;
-	--panel: #1b1e25;
-	--panel2: #262a33;
-	--bd: rgba(255, 255, 255, 0.08);
+	--bg: var(--tl-deep, #121419);
+	--panel: var(--tl-deep, #1b1e25);
+	--panel2: var(--tl-deep, #262a33);
+	--bd: rgba(var(--tl-wash-rgb, 255, 255, 255), 0.08);
 	--bdHi: var(--dl-line-strong);
 	--bdAmber: rgba(var(--amber-rgb), 0.28);
 	--mono: var(--dl-font-mono);
@@ -57,6 +57,56 @@
 	-webkit-font-smoothing: antialiased;
 	overflow: hidden;
 }
+/* 밝은 화면. 사이트(theme.ts)는 터미널을 밝은 화면으로 열고(대표가 어두운 화면을 고르면 저장), 노트북 허브는
+   선호가 밝은 화면일 때 data-theme=light 가 된다. 컴포넌트의 고정 색은 var(--tl-*, 어두운 색) 모양이라
+   어두운 화면(로컬 앱 포함)은 --tl-* 가 없어 원래 색 그대로이고, 여기서만 종이 바탕 값이 들어간다.
+   색은 증감에만 쓴다: 상승 빨강(--dl-up), 하락 파랑(--dl-down). 강조는 보라(--dl-accent) 하나. */
+:root[data-theme='light'] .dlTerm {
+	--tl-ink: #17161d;
+	--tl-ink2: #33313b;
+	--tl-ink3: #4a4853;
+	--tl-mute: #5d5b66;
+	--tl-line: #e6e3dc;
+	--tl-lineHi: #d6d2c8;
+	--tl-deep: #f6f5f1;
+	--tl-up: var(--dl-up);
+	--tl-down: var(--dl-down);
+	--tl-warn: #9a6200;
+	--tl-violet: #5b3fd0;
+	--tl-blue: #5b3fd0;
+	--tl-wash-rgb: 23, 22, 29;
+	--tl-paper-rgb: 255, 255, 255;
+	--tl-slate-rgb: 93, 91, 102;
+	--tl-up-rgb: 212, 47, 51;
+	--tl-down-rgb: 29, 100, 220;
+	--tl-warn-rgb: 154, 98, 0;
+	--tl-violet-rgb: 91, 63, 208;
+	--tl-blue-rgb: 91, 63, 208;
+	--tl-shadow-rgb: 23, 22, 29;
+	--tl-shadow-k: 0.3;
+
+	--onAccent: #ffffff;
+	--up: var(--dl-up);
+	--dn: var(--dl-down);
+	--good: #5b3fd0;
+	--warn: #9a6200;
+	--industry: #5b3fd0;
+	--valuation: #5b3fd0;
+	--txt: #17161d;
+	--dim: #33313b;
+	--dimmer: #5d5b66;
+	--bg: #f6f5f1;
+	--panel: #ffffff;
+	--panel2: #fbfaf7;
+	--bd: #e6e3dc;
+	--bdHi: #d6d2c8;
+	--dl-signal-up: var(--dl-up);
+	--dl-signal-down: var(--dl-down);
+	--dl-good: #5b3fd0;
+	--dl-info: #5b3fd0;
+	--dl-warn: #9a6200;
+	--dl-bad: var(--dl-down);
+}
 .dlTerm *,
 .dlTerm *::before,
 .dlTerm *::after { box-sizing: border-box; }
@@ -69,23 +119,74 @@
 .dlTerm .tWarn { color: var(--warn); }
 .dlTerm .tNeu { color: var(--txt); }
 .dlTerm .tAmber { color: var(--amber); }
+/* 등급 점(helpers.gradeClass) · 증감 색과 분리한 등급 색. 글자는 본문 색, 점 하나가 등급을 보인다. */
+.dlTerm { --gUp: #a78bfa; --gGood: #c4b5fd; --gNeu: #6b7280; --gWarn: #fbbf24; --gDn: #f0616f; }
+:root[data-theme='light'] .dlTerm { --gUp: #5b3fd0; --gGood: #a093e6; --gNeu: #b8b5bd; --gWarn: #e08a00; --gDn: #d6293e; }
+.dlTerm .gDot { color: var(--txt); white-space: nowrap; }
+.dlTerm .gDot::before { content: ''; display: inline-block; flex-shrink: 0; width: 7px; height: 7px; border-radius: 50%; margin-right: 4px; vertical-align: 0.08em; background: var(--gc, var(--gNeu)); }
+.dlTerm .gUp { --gc: var(--gUp); }
+.dlTerm .gGood { --gc: var(--gGood); }
+.dlTerm .gNeu { --gc: var(--gNeu); }
+.dlTerm .gWarn { --gc: var(--gWarn); }
+.dlTerm .gDn { --gc: var(--gDn); }
 .dlTerm .tCredit { color: var(--credit); }
 .dlTerm .tInd { color: var(--industry); }
-.dlTerm { scrollbar-width: thin; scrollbar-color: #2a2c30 transparent; }
+.dlTerm { scrollbar-width: thin; scrollbar-color: var(--tl-line, #2a2c30) transparent; }
 .dlTerm ::-webkit-scrollbar { width: 5px; height: 5px; }
 .dlTerm ::-webkit-scrollbar-track { background: transparent; }
-.dlTerm ::-webkit-scrollbar-thumb { background: #2a2c30; border-radius: 3px; }
-.dlTerm ::-webkit-scrollbar-thumb:hover { background: #3a3d42; }
+.dlTerm ::-webkit-scrollbar-thumb { background: var(--tl-line, #2a2c30); border-radius: 3px; }
+.dlTerm ::-webkit-scrollbar-thumb:hover { background: var(--tl-lineHi, #3a3d42); }
 
-/* TOP BAR
-   배경·글자색은 `--topBar-*` 변수를 거친다. 터미널·카드·리포트는 항상 다크(theme.ts 가 data-theme=dark 강제)라
-   기본값 그대로지만, 라이트가 켜지는 콘텐츠 표면(노트북 허브)에서는 아래 [data-theme='light'] 블록이 덮는다.
-   예전엔 여기 배경이 검정 하드코딩이라 라이트 모드에서 본문만 밝고 헤더는 검정으로 남았다. */
+/* TOP BAR · 한 줄(브랜드 · 회사 검색 · 지금 회사 · 다른 화면 · 더보기 · 밝은/어두운 화면).
+   배경·글자색은 `--topBar-*` 변수를 거친다. 밝은 화면은 아래 [data-theme='light'] 블록이 덮는다. */
 .dlTerm .topBar {
-	display: flex; align-items: center; gap: 14px; height: 36px; flex: 0 0 36px;
-	background: var(--topBar-bg, linear-gradient(180deg, #16171a, #0f0f10));
-	border-bottom: 1px solid var(--bdAmber); padding: 0 12px;
+	display: flex; align-items: center; gap: 12px; height: 44px; flex: 0 0 44px;
+	background: var(--topBar-bg, var(--panel));
+	border-bottom: 1px solid var(--bd); padding: 0 14px;
 }
+.dlTerm .cmdIcon { color: var(--dimmer); flex-shrink: 0; }
+.dlTerm .coChip {
+	display: inline-flex; align-items: baseline; gap: 6px; padding: 5px 11px; border-radius: 7px; white-space: nowrap;
+	background: rgba(var(--amber-rgb), 0.1); color: var(--txt); font-size: 12px; min-width: 0; overflow: hidden; flex-shrink: 1;
+}
+.dlTerm .coChip b { font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+.dlTerm .coChip .mono, .dlTerm .coChip .coMkt { font-size: 11px; color: var(--dim); }
+.dlTerm .navLink {
+	font-size: 12px; font-weight: 600; color: var(--topBar-ink, var(--txt)); text-decoration: none; white-space: nowrap;
+	padding: 5px 8px; border-radius: 6px; transition: color 0.15s, background 0.15s;
+}
+.dlTerm .navLink:hover { color: var(--amber); background: rgba(var(--amber-rgb), 0.08); }
+.dlTerm .moreWrap { position: relative; display: flex; }
+.dlTerm .moreBtn {
+	display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 28px; border-radius: 6px;
+	background: transparent; border: none; color: var(--dim); cursor: pointer;
+}
+.dlTerm .moreBtn:hover, .dlTerm .moreBtn.on { color: var(--txt); background: rgba(var(--tl-wash-rgb, 255, 255, 255), 0.08); }
+.dlTerm .moreMenu {
+	position: absolute; top: calc(100% + 6px); right: 0; z-index: 80; min-width: 210px; padding: 6px;
+	display: flex; flex-direction: column; background: var(--dl-bg-modal); border: 1px solid var(--bdHi); border-radius: 10px;
+	box-shadow: 0 12px 32px rgba(var(--tl-shadow-rgb, 0, 0, 0), calc(0.55 * var(--tl-shadow-k, 1)));
+}
+.dlTerm .moreMenu > a, .dlTerm .moreMenu > button {
+	display: block; text-align: left; font: inherit; font-size: 12px; color: var(--txt); text-decoration: none;
+	background: transparent; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer;
+}
+.dlTerm .moreMenu > a:hover, .dlTerm .moreMenu > button:hover { background: rgba(var(--amber-rgb), 0.08); color: var(--amber); }
+.dlTerm .moreSep { height: 1px; background: var(--bd); margin: 6px 4px; }
+.dlTerm .moreLang { display: flex; gap: 4px; padding: 2px 4px 6px; }
+.dlTerm .moreLang button {
+	flex: 1; font: inherit; font-size: 11.5px; padding: 5px 0; border-radius: 6px; cursor: pointer;
+	background: transparent; color: var(--dim); border: 1px solid var(--bd);
+}
+.dlTerm .moreLang button.on { background: var(--amber); border-color: var(--amber); color: var(--onAccent); font-weight: 700; }
+.dlTerm .moreSns { padding: 2px 4px; }
+.dlTerm .themeSeg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: rgba(var(--tl-wash-rgb, 255, 255, 255), 0.06); }
+.dlTerm .themeSeg button {
+	display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 24px; border-radius: 6px;
+	background: transparent; border: none; color: var(--dimmer); cursor: pointer;
+}
+.dlTerm .themeSeg button.on { background: var(--panel); color: var(--txt); box-shadow: 0 1px 3px rgba(var(--tl-shadow-rgb, 0, 0, 0), calc(0.4 * var(--tl-shadow-k, 1))); }
+:root[data-theme='light'] .dlTerm .themeSeg { background: #efede7; }
 /* brand 마크(.brand/.brandLogo/.brandName/.brandSlash/.brandTag)는 ui/BrandMark.svelte 가 소유한다.
    옛 전역 규칙은 표면마다 마크업 복붙 + `.dlTerm` 스코프 의존을 강요했다(로고 22 vs 24px 로 갈림). */
 /* SNS · Header.svelte 와 동일 거동 */
@@ -94,13 +195,13 @@
    (노트북 툴바에서 별·간격이 어긋난 회귀). 컴포넌트가 자기 모양을 소유하게 회수함. */
 /* 검색 ⌘K + 자동완성 드롭다운 (viewer 식) */
 .dlTerm .cmdKbd {
-	font-family: var(--mono); font-size: 9px; color: #cbd5e1; background: var(--dl-bg-deep);
-	border: 1px solid var(--bd); border-radius: 3px; padding: 1px 4px; line-height: 1.3; flex-shrink: 0;
+	font-family: var(--sans); font-size: 10px; color: var(--dimmer); background: var(--panel);
+	border: 1px solid var(--bd); border-radius: 4px; padding: 1px 5px; line-height: 1.4; flex-shrink: 0;
 }
 .dlTerm .suggest {
 	position: absolute; top: 100%; left: 0; right: 0; margin-top: 4px; z-index: 60;
 	background: var(--dl-bg-modal); border: 1px solid var(--bdHi); border-radius: 4px; overflow: hidden;
-	box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+	box-shadow: 0 8px 28px rgba(var(--tl-shadow-rgb, 0, 0, 0), calc(0.55 * var(--tl-shadow-k, 1)));
 }
 .dlTerm .suggestRow {
 	display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 10px; width: 100%;
@@ -112,12 +213,13 @@
 .dlTerm .sgCode { font-size: 10px; color: var(--amber); }
 .dlTerm .sgInd { font-family: var(--cond); font-size: 9.5px; color: var(--dimmer); white-space: nowrap; }
 .dlTerm .cmdBar {
-	flex: 1; display: flex; align-items: center; gap: 8px; background: var(--dl-bg-deep);
-	border: 1px solid var(--bdHi); border-radius: 3px; padding: 3px 8px; max-width: 560px; position: relative;
+	flex: 0 1 300px; min-width: 180px; display: flex; align-items: center; gap: 8px; background: var(--dl-bg-deep);
+	border: 1px solid var(--bdHi); border-radius: 8px; padding: 5px 10px; position: relative;
 }
+:root[data-theme='light'] .dlTerm .cmdBar { background: #ffffff; }
 .dlTerm .cmdBar:focus-within { border-color: var(--amber); box-shadow: 0 0 0 1px rgba(var(--amber-rgb), 0.25); }
 .dlTerm .cmdPrompt { font-family: var(--mono); font-size: 10px; color: var(--amber); font-weight: 700; }
-.dlTerm .cmdInput { flex: 1; background: transparent; border: none; color: var(--txt); font-family: var(--mono); font-size: 11px; outline: none; }
+.dlTerm .cmdInput { flex: 1; min-width: 0; background: transparent; border: none; color: var(--txt); font-family: var(--sans); font-size: 12px; outline: none; }
 .dlTerm .cmdInput::placeholder { color: var(--dimmer); }
 .dlTerm .cmdGo {
 	background: var(--amber); color: var(--onAccent); font-family: var(--cond); font-weight: 700; font-size: 11px;
@@ -128,7 +230,7 @@
 	position: absolute; right: 54px; font-family: var(--mono); font-size: 9px; color: var(--amber);
 	background: var(--dl-bg-deep); border: 1px solid var(--bdAmber); padding: 1px 6px; border-radius: 2px;
 }
-.dlTerm .topRight { display: flex; align-items: center; gap: 14px; margin-left: auto; }
+.dlTerm .topRight { display: flex; align-items: center; gap: 4px; margin-left: auto; }
 /* 모바일 · topBar 3단(brand·검색·SNS)이 한 줄에 안 들어가 가로 overflow 로 깨지던 것: 줄바꿈 허용 + 검색(cmdBar)을
    전용 줄(full-width)로 내려 윗줄엔 brand+SNS 만. cards·report·terminal 공용(.dlTerm SSOT). 데스크톱(>640) 무변경. */
 @media (max-width: 640px) {
@@ -138,31 +240,31 @@
 }
 .dlTerm .langSwitch { display: flex; border: 1px solid var(--bd); border-radius: 3px; overflow: hidden; }
 .dlTerm .langBtn {
-	background: var(--dl-bg-deep); color: #f1f5f9; font-family: var(--cond); font-weight: 600; font-size: 10.5px;
+	background: var(--dl-bg-deep); color: var(--tl-ink, #f1f5f9); font-family: var(--cond); font-weight: 600; font-size: 10.5px;
 	letter-spacing: 0.5px; border: none; padding: 4px 9px; cursor: pointer; border-right: 1px solid var(--bd);
 }
 .dlTerm .langBtn:last-child { border-right: none; }
 .dlTerm .langBtn.on { background: var(--amber); color: var(--onAccent); }
 .dlTerm .langBtn:hover:not(.on) { color: var(--txt); }
-.dlTerm .clock { font-size: 10px; color: #f1f5f9; letter-spacing: 0.5px; }
-.dlTerm .connDot { display: flex; align-items: center; gap: 5px; font-family: var(--cond); font-size: 10px; color: #f1f5f9; letter-spacing: 0.5px; }
+.dlTerm .clock { font-size: 10px; color: var(--tl-ink, #f1f5f9); letter-spacing: 0.5px; }
+.dlTerm .connDot { display: flex; align-items: center; gap: 5px; font-family: var(--cond); font-size: 10px; color: var(--tl-ink, #f1f5f9); letter-spacing: 0.5px; }
 .dlTerm .connDot .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--good); box-shadow: 0 0 6px var(--good); animation: dlTermPulse 2s infinite; }
 .dlTerm .hdrLinks { display: flex; gap: 4px; }
 .dlTerm .hdrLink { font-family: var(--cond); font-size: 10px; font-weight: 600; color: var(--topBar-ink, #f1f5f9); text-decoration: none; border: 1px solid var(--topBar-line, var(--bd)); border-radius: 3px; padding: 2px 8px; letter-spacing: 0.3px; transition: color 0.15s, border-color 0.15s, background 0.15s; }
 .dlTerm .hdrLink:hover { color: var(--amber); border-color: var(--bdAmber); background: rgba(var(--amber-rgb), 0.08); }
 .dlTerm button.hdrLink { background: transparent; cursor: pointer; line-height: inherit; }
 .dlTerm .hdrLink.on { color: var(--amber); border-color: var(--bdAmber); background: rgba(var(--amber-rgb), 0.1); }
-/* 라이트 테마 top bar. theme.ts 가 라이트로 두는 표면(종이 화면, 선호가 라이트인 노트북)만 data-theme=light 가 되고,
-   도구 표면(터미널·카드·리포트)은 항상 dark 라 여기 값이 적용될 일이 없다(픽셀 무변경).
-   BrandSocial 은 자기 색을 `--brandSocial-*` 로 열어 두었으므로 여기서 라이트 값만 주입한다. */
+/* 밝은 화면 top bar. 흰 바탕에 아래 선 하나. BrandSocial 은 자기 색을 `--brandSocial-*` 로 열어 두었으므로
+   여기서 밝은 값만 주입한다. */
 :root[data-theme='light'] .dlTerm .topBar {
-	--topBar-bg: linear-gradient(180deg, #ffffff, #f4f5f7);
+	--topBar-bg: #ffffff;
 	--topBar-ink: var(--dl-ink);
-	--topBar-line: rgba(0, 0, 0, 0.12);
+	--topBar-line: #e6e3dc;
 	--brandSocial-fg: var(--dl-ink-mute);
 	--brandSocial-fgHover: var(--dl-ink-print);
-	--brandSocial-bgHover: rgba(0, 0, 0, 0.06);
+	--brandSocial-bgHover: rgba(23, 22, 29, 0.06);
 	--brandSocial-count: var(--dl-ink-dim);
+	border-bottom-color: #e6e3dc;
 }
 /* amber 강조 목적지 버튼 SSOT · 보고서·카드뉴스·블로그·공시뷰어(hdrViewer, 터미널 상단) + 터미널(hdrTerm, 카드 페이지 상단).
    형제 콘텐츠·데이터 목적지라 전부 동일 amber. 근-중복 블록을 그룹 셀렉터 한 쌍으로 통합. */
@@ -170,7 +272,7 @@
 .dlTerm .hdrReport:hover, .dlTerm .hdrCards:hover, .dlTerm .hdrBlog:hover, .dlTerm .hdrViewer:hover, .dlTerm .hdrTerm:hover { color: var(--amber); background: rgba(var(--amber-rgb), 0.16); }
 
 /* 종목 토론 드로어 (giscus · GitHub Discussions). mount 유지 + 표시 토글로 iframe 보존. */
-.dlTerm .dscDrawer { position: fixed; top: 0; right: 0; bottom: 0; width: clamp(380px, 28vw, 460px); z-index: 120; display: none; flex-direction: column; background: var(--dl-bg-base); border-left: 1px solid var(--bdHi); box-shadow: -18px 0 42px rgba(0, 0, 0, 0.5); }
+.dlTerm .dscDrawer { position: fixed; top: 0; right: 0; bottom: 0; width: clamp(380px, 28vw, 460px); z-index: 120; display: none; flex-direction: column; background: var(--dl-bg-base); border-left: 1px solid var(--bdHi); box-shadow: -18px 0 42px rgba(var(--tl-shadow-rgb, 0, 0, 0), calc(0.5 * var(--tl-shadow-k, 1))); }
 .dlTerm .dscDrawer.on { display: flex; }
 .dlTerm .dscHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--bd); }
 .dlTerm .dscTitle { font-family: var(--cond); font-size: 10.5px; font-weight: 700; color: var(--txt); text-transform: uppercase; letter-spacing: 0.4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -202,10 +304,10 @@
 
 /* PANEL */
 .dlTerm .panel { background: var(--panel); border: 1px solid var(--bd); border-radius: 2px; display: flex; flex-direction: column; min-height: 0; }
-.dlTerm .panelHead { display: flex; align-items: center; gap: 7px; height: 20px; flex: 0 0 20px; padding: 0 8px; background: linear-gradient(180deg, var(--dl-bg-overlay), var(--dl-bg-raised)); border-bottom: 1px solid var(--bd); overflow: hidden; }
+.dlTerm .panelHead { display: flex; align-items: center; gap: 7px; height: 24px; flex: 0 0 24px; padding: 0 8px; background: var(--panel); border-bottom: 1px solid var(--bd); overflow: hidden; }
 /* 제목 우선 · 절대 짜부되지 않음(좁은 좌측 레일에서 sub·우측버튼이 제목을 0px 로 밀어내 "주가·재무 스크리너" 가
    완전히 사라지던 회귀 가드). 패널명은 짧아 flex-shrink:0 안전. */
-.dlTerm .panelTitle { font-family: var(--cond); font-weight: 700; font-size: 12px; letter-spacing: 1.2px; color: var(--amberDim); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; }
+.dlTerm .panelTitle { font-family: var(--sans, var(--cond)); font-weight: 700; font-size: 12px; color: var(--txt); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; cursor: default; }
 /* sub(메타)가 먼저 양보 · 좁아지면 제목·우측버튼보다 먼저 말줄임 */
 .dlTerm .panelSub { font-family: var(--mono); font-size: var(--fs-note); color: var(--dim); letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex-shrink: 1; }
 .dlTerm .panelRight { margin-left: auto; display: flex; align-items: center; gap: 5px; font-size: 10px; color: var(--dim); flex-shrink: 0; white-space: nowrap; padding-left: 6px; }
@@ -228,8 +330,8 @@
 .dlTerm .quadDesc { font-size: 10px; color: var(--dim); line-height: 1.45; text-wrap: pretty; }
 .dlTerm .quadAssets { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 5px; }
 .dlTerm .assetChip { font-family: var(--mono); font-size: 8px; padding: 1px 4px; border-radius: 2px; border: 1px solid var(--bd); }
-.dlTerm .assetChip.ow { color: var(--up); border-color: rgba(52, 211, 153, 0.3); }
-.dlTerm .assetChip.uw { color: var(--dn); border-color: rgba(240, 97, 111, 0.3); }
+.dlTerm .assetChip.ow { color: var(--up); border-color: rgba(var(--tl-up-rgb, 52, 211, 153), 0.3); }
+.dlTerm .assetChip.uw { color: var(--dn); border-color: rgba(var(--tl-down-rgb, 240, 97, 111), 0.3); }
 .dlTerm .assetChip.nu { color: var(--dim); }
 
 /* LEFT LENS (scan 축소판: 경제/주가/재무) */
@@ -293,7 +395,7 @@
    절대일자는 점 hover title. 두 신호를 '파이프라인 건강' 하나로 묶어 직관화. */
 .dlTerm .srcStat { white-space: nowrap; font-size: 9.5px; line-height: 1.55; }
 .dlTerm .statLine { display: flex; align-items: baseline; gap: 4px; }
-.dlTerm .statLabel { flex: 0 0 22px; color: #8794a5; font-size: 8.5px; }
+.dlTerm .statLabel { flex: 0 0 22px; color: var(--tl-mute, #8794a5); font-size: 8.5px; }
 .dlTerm .syncDot { font-size: 8px; vertical-align: 1px; }
 
 /* 정량재무제표 다이얼로그 터미널 스킨 · viewer FinanceDialog/Pane/Table 의 --fin-* 토큰 오버라이드.
@@ -325,11 +427,11 @@
 .dlTerm .scrName .si { font-family: var(--mono); font-size: 8px; color: var(--dimmer); }
 .dlTerm .scrGrades { display: flex; gap: 2px; }
 .dlTerm .gPill { font-family: var(--cond); font-weight: 700; font-size: 8.5px; padding: 1px 4px; border-radius: 2px; line-height: 1.4; }
-.dlTerm .gPill.tUp { background: rgba(52, 211, 153, 0.14); color: var(--up); }
-.dlTerm .gPill.tGood { background: rgba(96, 165, 250, 0.14); color: var(--good); }
-.dlTerm .gPill.tNeu { background: rgba(148, 163, 184, 0.12); color: var(--dim); }
-.dlTerm .gPill.tWarn { background: rgba(251, 191, 36, 0.14); color: var(--warn); }
-.dlTerm .gPill.tDn { background: rgba(240, 97, 111, 0.14); color: var(--dn); }
+.dlTerm .gPill.tUp { background: rgba(var(--tl-up-rgb, 52, 211, 153), 0.14); color: var(--up); }
+.dlTerm .gPill.tGood { background: rgba(var(--tl-blue-rgb, 96, 165, 250), 0.14); color: var(--good); }
+.dlTerm .gPill.tNeu { background: rgba(var(--tl-slate-rgb, 148, 163, 184), 0.12); color: var(--dim); }
+.dlTerm .gPill.tWarn { background: rgba(var(--tl-warn-rgb, 251, 191, 36), 0.14); color: var(--warn); }
+.dlTerm .gPill.tDn { background: rgba(var(--tl-down-rgb, 240, 97, 111), 0.14); color: var(--dn); }
 .dlTerm .scrRet { font-family: var(--mono); font-size: 9.5px; text-align: right; width: 42px; }
 
 /* SECTOR MAP */
@@ -407,7 +509,7 @@
 .dlTerm .symCodeRow { display: flex; align-items: baseline; gap: 6px; margin-top: 1px; }
 .dlTerm .symCode { font-family: var(--mono); font-weight: 700; font-size: 11.5px; color: var(--dim); letter-spacing: 0.5px; }
 .dlTerm .symBadge { font-family: var(--cond); font-weight: 700; font-size: 9px; letter-spacing: 1px; padding: 1px 5px; border-radius: 2px; }
-.dlTerm .symBadge.kr { background: rgba(96, 165, 250, 0.15); color: var(--dl-info); border: 1px solid rgba(96, 165, 250, 0.3); }
+.dlTerm .symBadge.kr { background: rgba(var(--tl-blue-rgb, 96, 165, 250), 0.15); color: var(--dl-info); border: 1px solid rgba(var(--tl-blue-rgb, 96, 165, 250), 0.3); }
 .dlTerm .symName { font-family: var(--cond); font-weight: 700; font-size: 17px; color: var(--dl-ink-print); letter-spacing: 0.2px; }
 /* 기업분석보고서 CTA · 회사명 옆 작은 pill(amber 브랜드). 새 탭으로 본진 /report 열기. */
 .dlTerm .symReport { align-self: center; font-family: var(--mono); font-size: 9.5px; font-weight: 700; letter-spacing: 0.3px; text-decoration: none; color: var(--amber); border: 1px solid var(--bdAmber); border-radius: 5px; padding: 1.5px 7px; line-height: 1.3; white-space: nowrap; transition: background 0.15s, color 0.15s; }
@@ -420,13 +522,20 @@
 /* 카드뉴스 · 시그니처 accent(SSOT). 회사 네비 중 유일하게 콘텐츠(스토리) 진입이라 강조색으로 구분. */
 .dlTerm .symLinks button.symCards { color: var(--dl-accent-dim); }
 .dlTerm .symLinks button.symCards:hover { color: var(--dl-accent); }
-.dlTerm .symPrice { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; }
-.dlTerm .symLast { font-family: var(--mono); font-weight: 700; font-size: 22px; line-height: 1; }
-.dlTerm .symChg { font-family: var(--mono); font-size: 11px; margin-top: 2px; }
-.dlTerm .symStats { display: grid; grid-template-columns: repeat(6, auto); gap: 2px 16px; }
+.dlTerm .symPrice { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; flex-shrink: 0; }
+.dlTerm .symLast { font-family: var(--mono); font-weight: 700; font-size: 22px; line-height: 1; white-space: nowrap; }
+.dlTerm .symChg { font-family: var(--mono); font-size: 11px; margin-top: 2px; white-space: nowrap; }
+.dlTerm .symStats { display: grid; grid-template-columns: repeat(6, auto); gap: 2px 16px; flex-shrink: 0; }
 .dlTerm .symStat { display: flex; flex-direction: column; }
-.dlTerm .symStat span { font-family: var(--cond); font-size: 8.5px; color: var(--dimmer); letter-spacing: 0.6px; text-transform: uppercase; }
-.dlTerm .symStat b { font-family: var(--mono); font-size: 11px; color: var(--txt); font-weight: 500; }
+.dlTerm .symStat span { font-family: var(--cond); font-size: 8.5px; color: var(--dimmer); letter-spacing: 0.6px; text-transform: uppercase; white-space: nowrap; }
+.dlTerm .symStat b { font-family: var(--mono); font-size: 11px; color: var(--txt); font-weight: 500; white-space: nowrap; }
+/* 핵심 숫자 5개 줄 · 회사 머리 바로 아래. 글자는 본문 색, 증감만 빨강(상승)·파랑(하락). */
+.dlTerm .symKeys { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 18px; padding: 5px 10px; margin-top: -1px; border: 1px solid var(--bd); border-top: 0; background: var(--panel); white-space: nowrap; flex: 0 0 auto; }
+.dlTerm .skPeriod { font-size: 10px; color: var(--dimmer); flex-shrink: 0; }
+.dlTerm .skItem { display: inline-flex; align-items: baseline; gap: 5px; flex-shrink: 0; }
+.dlTerm .skItem i { font-style: normal; font-size: 10.5px; color: var(--dimmer); }
+.dlTerm .skItem b { font-size: 13px; font-weight: 700; color: var(--txt); }
+.dlTerm .skItem em { font-style: normal; font-size: 10.5px; }
 
 /* GRADE STRIP */
 .dlTerm .ecoMeta { display: flex; gap: 14px; padding: 4px 8px; border-bottom: 1px solid var(--bd); flex-wrap: wrap; }
@@ -442,11 +551,11 @@
 /* PROFIT POOL · 공정 단계별 영업이익률·매출 수평 스트립 (우측, 영업이익률 내림차순, 저높이) */
 .dlTerm .poolWrap { display: flex; gap: 1px; background: var(--bd); align-items: stretch; }
 .dlTerm .poolCol { flex: 1; min-width: 0; background: var(--panel); display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 3px; overflow: hidden; }
-.dlTerm .poolCol.poolMax { background: color-mix(in srgb, #34d399 13%, var(--panel)); }
+.dlTerm .poolCol.poolMax { background: color-mix(in srgb, var(--tl-up, #34d399) 13%, var(--panel)); }
 .dlTerm .poolColName { font-family: var(--cond); font-size: 8.5px; color: var(--dimmer); letter-spacing: 0.2px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dlTerm .poolColOpm { font-size: 13px; line-height: 1.15; font-variant-numeric: tabular-nums; }
 .dlTerm .poolColRev { font-size: 8.5px; color: var(--dim); font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 3px; }
-.dlTerm .poolTag { font-family: var(--cond); font-size: 8px; color: #fbbf24; border: 1px solid color-mix(in srgb, #fbbf24 40%, transparent); border-radius: 3px; padding: 0 2px; font-style: normal; }
+.dlTerm .poolTag { font-family: var(--cond); font-size: 8px; color: var(--tl-warn, #fbbf24); border: 1px solid color-mix(in srgb, var(--tl-warn, #fbbf24) 40%, transparent); border-radius: 3px; padding: 0 2px; font-style: normal; }
 .dlTerm .poolNote { padding: 4px 8px; font-family: var(--cond); font-size: 10px; color: var(--dim); border-top: 1px solid var(--bd); line-height: 1.35; }
 .dlTerm .poolNote b { color: var(--txt); font-weight: 700; }
 
@@ -459,7 +568,7 @@
 .dlTerm .verdictBody { padding: 6px 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .dlTerm .vRow { display: flex; flex-direction: column; gap: 3px; font-size: 10px; line-height: 1.3; }
 .dlTerm .vRow .vk { font-family: var(--cond); font-weight: 700; font-size: 8.5px; letter-spacing: 0.4px; padding: 1px 5px; border-radius: 2px; align-self: flex-start; }
-.dlTerm .vRow.s .vk { color: var(--good); background: rgba(52, 211, 153, 0.12); }
+.dlTerm .vRow.s .vk { color: var(--good); background: rgba(var(--tl-up-rgb, 52, 211, 153), 0.12); }
 .dlTerm .vRow.c .vk { color: var(--dn); background: rgba(29, 100, 220, 0.12); }
 .dlTerm .vList { display: flex; flex-direction: column; gap: 2px; color: var(--txt); }
 .dlTerm .vRiskline { display: flex; gap: 10px; padding: 5px 9px; border-top: 1px solid var(--bd); font-size: 9.5px; }
@@ -495,7 +604,7 @@
 .dlTerm .cbtn.cIco { display: inline-flex; align-items: center; justify-content: center; padding: 3px 5px; }
 /* 지표·드로잉 팝오버 */
 .dlTerm .ctWrap { position: relative; }
-.dlTerm .ctMenu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 30; display: flex; flex-direction: column; gap: 4px; padding: 6px; background: var(--dl-bg-modal, #11161f); border: 1px solid var(--bdHi, #2a3142); border-radius: 4px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55); }
+.dlTerm .ctMenu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 30; display: flex; flex-direction: column; gap: 4px; padding: 6px; background: var(--dl-bg-modal, #11161f); border: 1px solid var(--bdHi, #2a3142); border-radius: 4px; box-shadow: 0 12px 32px rgba(var(--tl-shadow-rgb, 0, 0, 0), calc(0.55 * var(--tl-shadow-k, 1))); }
 .dlTerm .ctMenu .ctRow { display: flex; gap: 3px; }
 /* 넓은 그리드 · 칩을 가로로 빽빽하게 채워 드롭다운이 세로로 길어지지 않게(운영자: 세로 열거 금지). 팝오버라 차트 위로 좌측 확장 무해.
    ⚠ width 강제 필수 · absolute 메뉴는 폭이 내용에 맞춰 수축(가장 넓은 버튼)해서, max-width 만으론 1개씩 세로 줄바꿈. width 로 그리드 폭 고정. */
@@ -547,7 +656,7 @@
 @keyframes crNoticeIn { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } }
 
 /* 심볼 점프 팔레트 (전체화면 ⌘K · /) · 차트를 떠나지 않는 종목 전환 */
-.dlTerm .chartJump { position: absolute; top: calc(var(--crH, 70px) + 36px); left: 50%; transform: translateX(-50%); z-index: 40; width: min(420px, 86vw); background: var(--dl-bg-modal, #11161f); border: 1px solid var(--bdHi); border-radius: 4px; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55); overflow: hidden; }
+.dlTerm .chartJump { position: absolute; top: calc(var(--crH, 70px) + 36px); left: 50%; transform: translateX(-50%); z-index: 40; width: min(420px, 86vw); background: var(--dl-bg-modal, #11161f); border: 1px solid var(--bdHi); border-radius: 4px; box-shadow: 0 18px 48px rgba(var(--tl-shadow-rgb, 0, 0, 0), calc(0.55 * var(--tl-shadow-k, 1))); overflow: hidden; }
 .dlTerm .cjInput { width: 100%; box-sizing: border-box; background: var(--dl-bg-deep); border: none; border-bottom: 1px solid var(--bd); color: var(--txt); font-size: 12px; padding: 9px 12px; outline: none; }
 .dlTerm .cjInput::placeholder { color: var(--dimmer); }
 .dlTerm .cjList { display: flex; flex-direction: column; max-height: 280px; overflow-y: auto; }
@@ -559,7 +668,7 @@
 .dlTerm .cjEmpty { padding: 10px 12px; font-family: var(--cond); font-size: 10px; color: var(--dimmer); }
 
 /* 단축키·숨은기능 도움말 (?) · 발견성 오버레이 */
-.dlTerm .chartHelp { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 40; width: min(760px, 92vw); background: var(--dl-bg-modal, #11161f); border: 1px solid var(--bdHi); border-radius: 4px; box-shadow: 0 22px 60px rgba(0, 0, 0, 0.6); padding: 12px 16px 14px; }
+.dlTerm .chartHelp { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 40; width: min(760px, 92vw); background: var(--dl-bg-modal, #11161f); border: 1px solid var(--bdHi); border-radius: 4px; box-shadow: 0 22px 60px rgba(var(--tl-shadow-rgb, 0, 0, 0), calc(0.6 * var(--tl-shadow-k, 1))); padding: 12px 16px 14px; }
 .dlTerm .chHd { display: flex; align-items: center; justify-content: space-between; font-family: var(--cond); font-size: 11px; font-weight: 700; color: var(--amber); letter-spacing: 0.6px; padding-bottom: 8px; border-bottom: 1px solid var(--bd); margin-bottom: 10px; }
 .dlTerm .chCols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 22px; }
 .dlTerm .chLbl { font-family: var(--cond); font-size: 9px; font-weight: 700; color: var(--dimmer); letter-spacing: 0.6px; margin: 8px 0 4px; }
@@ -580,7 +689,7 @@
 .dlTerm .dbBtn.on { background: rgba(var(--amber-rgb), 0.14); color: var(--amber); border-color: var(--amber); }
 .dlTerm .dbBtn:disabled { opacity: 0.35; cursor: default; }
 .dlTerm .dbDiv { height: 1px; background: var(--bd); margin: 2px 3px; }
-.dlTerm .drawTextIn { position: absolute; z-index: 30; width: 180px; background: var(--dl-bg-modal, #11161f); color: var(--amber); font-size: 11px; border: 1px solid var(--amber); border-radius: 3px; padding: 4px 7px; outline: none; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5); }
+.dlTerm .drawTextIn { position: absolute; z-index: 30; width: 180px; background: var(--dl-bg-modal, #11161f); color: var(--amber); font-size: 11px; border: 1px solid var(--amber); border-radius: 3px; padding: 4px 7px; outline: none; box-shadow: 0 6px 18px rgba(var(--tl-shadow-rgb, 0, 0, 0), calc(0.5 * var(--tl-shadow-k, 1))); }
 .dlTerm .drawTextIn::placeholder { color: var(--dimmer); }
 .dlTerm .dbCount { position: absolute; top: -3px; right: -3px; font-style: normal; font-family: var(--mono); font-size: 8px; line-height: 1; color: var(--onAccent); background: var(--amber); border-radius: 2px; padding: 1px 3px; }
 .dlTerm .crLbl { font-family: var(--cond); font-size: 7.5px; color: var(--dimmer); text-transform: uppercase; letter-spacing: 0.4px; flex: none; }
@@ -595,7 +704,7 @@
 .dlTerm .crAdd { background: none; color: var(--dim); font-family: var(--sans); font-size: 10px; line-height: 1.2; border: 1px dashed var(--bd); border-radius: 2px; padding: 3px 7px; cursor: pointer; white-space: nowrap; }
 .dlTerm .crAdd:hover { color: var(--amber); border-color: var(--amber); }
 .dlTerm .crPop { position: relative; }
-.dlTerm .crMenu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 40; display: flex; flex-direction: column; gap: 4px; padding: 6px; background: var(--dl-bg-modal, #11161f); border: 1px solid var(--bdHi, #2a3142); border-radius: 4px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55); min-width: 264px; }
+.dlTerm .crMenu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 40; display: flex; flex-direction: column; gap: 4px; padding: 6px; background: var(--dl-bg-modal, #11161f); border: 1px solid var(--bdHi, #2a3142); border-radius: 4px; box-shadow: 0 12px 32px rgba(var(--tl-shadow-rgb, 0, 0, 0), calc(0.55 * var(--tl-shadow-k, 1))); min-width: 264px; }
 /* 전역 .ctRow(grid 54px/1fr/26px) 차단 · 리본 메뉴 행은 flex (ctMenu 와 동일 규칙, 누락 시 버튼이 격자에 찌그러짐) */
 .dlTerm .crMenu .ctRow { display: flex; gap: 3px; }
 .dlTerm .crMenu .ctRow.ctRowWrap { flex-wrap: wrap; max-width: 300px; }
@@ -620,10 +729,10 @@
 /* 지표 그룹 sub-라벨 (추세/모멘텀/거래량 + ECON 상한 안내, 04 §3-4) · 그룹 구분 강조 표지 */
 .dlTerm .ctMenuLbl.ctMenuGrp { color: var(--amber); opacity: 0.7; margin-top: 5px; }
 /* 동행 상관 배지 · 거시 칩 옆 corr 값(정=초록·역=빨강). 인과 아님(라벨로 명시). */
-.dlTerm .coCorr { font-family: var(--mono); font-size: 9px; margin-left: 3px; color: #34d399; }
-.dlTerm .coCorr.neg { color: #f0616f; }
+.dlTerm .coCorr { font-family: var(--mono); font-size: 9px; margin-left: 3px; color: var(--tl-up, #34d399); }
+.dlTerm .coCorr.neg { color: var(--tl-down, #f0616f); }
 /* 요인군 태그 · 강상관 거시(환율·금리 등) "같은 요인" 오독 차단(정적, 데이터 군집 아님). */
-.dlTerm .coGrp { font-size: 8px; margin-left: 3px; padding: 0 3px; border-radius: 3px; background: rgba(255,255,255,0.06); color: var(--dim); opacity: 0.75; vertical-align: middle; }
+.dlTerm .coGrp { font-size: 8px; margin-left: 3px; padding: 0 3px; border-radius: 3px; background: rgba(var(--tl-wash-rgb, 255, 255, 255), 0.06); color: var(--dim); opacity: 0.75; vertical-align: middle; }
 .dlTerm .ohlcTag { position: absolute; top: 5px; left: 8px; z-index: 5; display: flex; gap: 11px; font-family: var(--mono); font-size: 10px; color: var(--dim); pointer-events: none; }
 .dlTerm .ohlcTag b { color: var(--txt); font-weight: 600; }
 .dlTerm .legendTag { position: absolute; top: 5px; right: 12px; display: flex; gap: 12px; font-family: var(--mono); font-size: 9px; pointer-events: none; }
@@ -656,7 +765,7 @@
 .dlTerm .seg:disabled:hover { color: var(--dim); }
 /* 로딩 상태 · 캔들 실루엣 스켈레톤 (그라디언트 시머) 위에 상태 텍스트. 작은 스피너 금지. */
 .dlTerm .chartLoad { position: relative; z-index: 0; height: 300px; display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 11px; color: var(--dim); padding: 0 12px; text-align: center; overflow: hidden; }
-.dlTerm .chartLoad::before { content: ''; position: absolute; z-index: -1; inset: 12px 16px; background: repeating-linear-gradient(90deg, rgba(60,72,94,0.28) 0 6px, transparent 6px 14px); -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 28%, #000 86%, transparent 100%); mask-image: linear-gradient(180deg, transparent 0%, #000 28%, #000 86%, transparent 100%); animation: dlSkel 1.6s ease-in-out infinite; }
+.dlTerm .chartLoad::before { content: ''; position: absolute; z-index: -1; inset: 12px 16px; background: repeating-linear-gradient(90deg, rgba(var(--tl-slate-rgb, 60, 72, 94), 0.28) 0 6px, transparent 6px 14px); -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 28%, #000 86%, transparent 100%); mask-image: linear-gradient(180deg, transparent 0%, #000 28%, #000 86%, transparent 100%); animation: dlSkel 1.6s ease-in-out infinite; }
 @keyframes dlSkel { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
 
 /* FINANCIAL STATEMENT CHARTS ($chart 래퍼) */
@@ -685,11 +794,11 @@
 /* ! 해석 가이드 · 카드 헤더 토글 버튼 + 오버레이 (cardGuide.ts 큐레이션) */
 .dlTerm .mfcInfo { width: 13px; height: 13px; border-radius: 50%; border: 1px solid var(--bd); background: none; color: var(--dimmer); font-size: 8.5px; font-weight: 700; line-height: 1; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0; flex-shrink: 0; margin-left: 4px; }
 .dlTerm .mfcInfo:hover, .dlTerm .mfcInfo.on { color: var(--amber); border-color: var(--amber); }
-.dlTerm .mfcGuide { position: absolute; top: 18px; left: 4px; right: 4px; z-index: 8; background: rgba(8, 13, 23, 0.97); border: 1px solid var(--bdHi, #2a3142); border-radius: 4px; padding: 7px 8px; display: flex; flex-direction: column; gap: 4px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55); }
+.dlTerm .mfcGuide { position: absolute; top: 18px; left: 4px; right: 4px; z-index: 8; background: rgba(var(--tl-paper-rgb, 8, 13, 23), 0.97); border: 1px solid var(--bdHi, #2a3142); border-radius: 4px; padding: 7px 8px; display: flex; flex-direction: column; gap: 4px; box-shadow: 0 8px 24px rgba(var(--tl-shadow-rgb, 0, 0, 0), calc(0.55 * var(--tl-shadow-k, 1))); }
 .dlTerm .mfcGuideRow { font-size: 10.5px; line-height: 1.55; color: var(--txt); display: flex; gap: 5px; align-items: flex-start; }
 .dlTerm .mfcGuideTag { flex-shrink: 0; font-family: var(--cond); font-size: 8px; letter-spacing: 0.4px; color: var(--dim); border: 1px solid var(--bd); border-radius: 2px; padding: 1px 4px; margin-top: 1px; }
-.dlTerm .mfcGuideTag.gtGood { color: #34d399; border-color: rgba(52, 211, 153, 0.45); }
-.dlTerm .mfcGuideTag.gtBad { color: #f0616f; border-color: rgba(240, 97, 111, 0.45); }
+.dlTerm .mfcGuideTag.gtGood { color: var(--tl-up, #34d399); border-color: rgba(var(--tl-up-rgb, 52, 211, 153), 0.45); }
+.dlTerm .mfcGuideTag.gtBad { color: var(--tl-down, #f0616f); border-color: rgba(var(--tl-down-rgb, 240, 97, 111), 0.45); }
 .dlTerm .mfcGuideFoot { font-size: 9px; color: var(--dimmer); }
 .dlTerm .finFsGrid .mfcGuideRow { font-size: 11px; }
 .dlTerm .finFsGrid .mfcGuideFoot { font-size: 9px; }
@@ -705,8 +814,8 @@
 .dlTerm .mfc svg { width: 100%; height: auto; display: block; cursor: crosshair; }
 .dlTerm .mfcAx { fill: var(--dimmer); font-size: 7px; font-family: var(--mono); }
 .dlTerm .mfcAxR { fill: var(--dim); }
-.dlTerm .mfcHeatV { fill: #dbe2ec; font-size: 7px; }
-.dlTerm .mfcTip { position: absolute; top: 3px; z-index: 6; background: rgba(8, 13, 23, 0.96); border: 1px solid var(--bd); border-radius: 3px; padding: 3px 5px; pointer-events: none; min-width: 76px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); }
+.dlTerm .mfcHeatV { fill: var(--tl-ink, #dbe2ec); font-size: 7px; }
+.dlTerm .mfcTip { position: absolute; top: 3px; z-index: 6; background: rgba(var(--tl-paper-rgb, 8, 13, 23), 0.96); border: 1px solid var(--bd); border-radius: 3px; padding: 3px 5px; pointer-events: none; min-width: 76px; box-shadow: 0 2px 8px rgba(var(--tl-shadow-rgb, 0, 0, 0), calc(0.5 * var(--tl-shadow-k, 1))); }
 .dlTerm .mfcTipP { font-family: var(--mono); font-size: 8.5px; color: var(--amber); font-weight: 700; margin-bottom: 2px; letter-spacing: 0.3px; }
 .dlTerm .mfcTipR { display: flex; align-items: center; gap: 4px; font-size: 9.5px; line-height: 1.4; }
 .dlTerm .mfcTipR i { width: 7px; height: 3px; border-radius: 1px; flex-shrink: 0; }
@@ -758,7 +867,7 @@
 .dlTerm .valCell .vsub { font-family: var(--mono); font-size: 8.5px; color: var(--dim); }
 .dlTerm .fairBand { padding: 5px 9px 6px; }
 .dlTerm .fairTrack { height: 8px; border-radius: 3px; background: linear-gradient(90deg, #22543d, #1e3a8a); position: relative; margin: 12px 0 5px; }
-.dlTerm .fairRange { position: absolute; top: 0; bottom: 0; background: rgba(96, 165, 250, 0.3); border-left: 1px solid var(--good); border-right: 1px solid var(--good); }
+.dlTerm .fairRange { position: absolute; top: 0; bottom: 0; background: rgba(var(--tl-blue-rgb, 96, 165, 250), 0.3); border-left: 1px solid var(--good); border-right: 1px solid var(--good); }
 .dlTerm .fairNow { position: absolute; top: -5px; width: 2px; height: 18px; background: var(--dl-ink-print); }
 .dlTerm .fairLbl { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 9px; color: var(--dim); }
 .dlTerm .valVerdict { padding: 4px 7px; border-top: 1px solid var(--bd); font-size: 10px; text-wrap: pretty; line-height: 1.45; }
@@ -789,8 +898,8 @@
 .dlTerm .filingRow.nonreg .flType { font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* 조건검색 모달 (상용급 스크리너) */
-.scrimWrap { position: fixed; inset: 0; z-index: 10050; background: rgba(4, 7, 13, 0.72); backdrop-filter: blur(2px); display: flex; align-items: center; justify-content: center; padding: 28px; }
-.scrModal { width: min(960px, 96vw); max-height: 88vh; display: flex; flex-direction: column; background: var(--dl-bg-raised, #0e141f); border: 1px solid var(--dl-line-strong, #2a3142); border-radius: 8px; box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6); overflow: hidden; font-family: var(--dl-font-ui); color: var(--dl-ink); }
+.scrimWrap { position: fixed; inset: 0; z-index: 10050; background: rgba(var(--tl-paper-rgb, 4, 7, 13), 0.72); backdrop-filter: blur(2px); display: flex; align-items: center; justify-content: center; padding: 28px; }
+.scrModal { width: min(960px, 96vw); max-height: 88vh; display: flex; flex-direction: column; background: var(--dl-bg-raised, #0e141f); border: 1px solid var(--dl-line-strong, #2a3142); border-radius: 8px; box-shadow: 0 24px 80px rgba(var(--tl-shadow-rgb, 0, 0, 0), calc(0.6 * var(--tl-shadow-k, 1))); overflow: hidden; font-family: var(--dl-font-ui); color: var(--dl-ink); }
 /* ── 주석 대시보드 다이얼로그 (nd*) · 파싱된 찐정보 시각화. 색·바 기존 토큰만, 차트엔진 0 ── */
 .scrModal.ndModal { width: min(720px, 95vw); max-height: 90vh; }
 .dlTerm .ndBody, .ndBody { overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
@@ -807,7 +916,7 @@
 .ndAreaWrap { margin: 2px 0 5px; }
 .ndArea { display: block; width: 100%; height: 124px; border-radius: 3px; background: var(--dl-bg-deep); }
 .ndArea .ndAreaSeg { stroke: var(--dl-bg-deep); stroke-width: 0.5; }
-.ndArea .ndGrid { stroke: rgba(255, 255, 255, 0.1); stroke-width: 0.75; }
+.ndArea .ndGrid { stroke: rgba(var(--tl-wash-rgb, 255, 255, 255), 0.1); stroke-width: 0.75; }
 .ndAxis { position: relative; height: 12px; margin-top: 1px; }
 .ndAxis .ndTick { position: absolute; transform: translateX(-50%); font-family: var(--mono); font-size: 8.5px; color: var(--dimmer); white-space: nowrap; }
 .ndAreaLoad { font-family: var(--cond); font-size: 10px; color: var(--dimmer); padding: 4px 0; }
@@ -830,9 +939,9 @@
 .scrModal .mono { font-family: var(--dl-font-mono); font-variant-numeric: tabular-nums; }
 .scrHead { display: flex; align-items: center; gap: 12px; padding: 7px 12px; border-bottom: 1px solid var(--dl-line, #1b2130); }
 .scrTitle { font-family: var(--dl-font-mono); font-weight: 700; font-size: 12px; letter-spacing: 0.14em; color: var(--amber, var(--amber)); text-transform: uppercase; }
-.scrCount { font-size: 11px; color: #b4bdca; }
+.scrCount { font-size: 11px; color: var(--tl-ink2, #b4bdca); }
 .scrClose { margin-left: auto; background: none; border: none; color: var(--dl-ink-dim, #5b6473); font-size: 14px; cursor: pointer; padding: 2px 6px; border-radius: 3px; }
-.scrClose:hover { color: var(--dl-ink); background: rgba(255, 255, 255, 0.06); }
+.scrClose:hover { color: var(--dl-ink); background: rgba(var(--tl-wash-rgb, 255, 255, 255), 0.06); }
 .scrConds { display: flex; flex-direction: column; gap: 4px; padding: 7px 12px; border-bottom: 1px solid var(--dl-line, #1b2130); max-height: 30vh; overflow-y: auto; }
 .scrCond { display: flex; align-items: center; gap: 6px; }
 .scrSel, .scrNum { background: var(--dl-bg-deep, #080c14); border: 1px solid var(--dl-line-strong, #2a3142); border-radius: 3px; color: var(--dl-ink); font-size: 11px; padding: 2px 5px; outline: none; }
@@ -845,7 +954,7 @@
 .scrOp { font-family: var(--dl-font-mono); color: var(--dl-ink-mute); width: 46px; text-align: center; }
 .scrUnit { font-size: 10px; color: var(--dl-ink-dim); width: 20px; }
 .scrDel { background: none; border: none; color: var(--dl-ink-dim); cursor: pointer; font-size: 11px; padding: 2px 5px; border-radius: 3px; }
-.scrDel:hover { color: var(--dn, #f0616f); background: rgba(240, 97, 111, 0.1); }
+.scrDel:hover { color: var(--dn, #f0616f); background: rgba(var(--tl-down-rgb, 240, 97, 111), 0.1); }
 .scrAdd { align-self: flex-start; margin-top: 2px; background: rgba(var(--amber-rgb), 0.08); border: 1px dashed var(--dl-line-strong, #2a3142); color: var(--amber, var(--amber)); font-family: var(--dl-font-ui); font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 3px; cursor: pointer; }
 .scrAdd:hover { background: rgba(var(--amber-rgb), 0.16); }
 .scrSortRow { display: flex; align-items: center; gap: 8px; padding: 5px 12px; border-bottom: 1px solid var(--dl-line, #1b2130); }
@@ -855,12 +964,12 @@
 .scrShown { margin-left: auto; font-size: 10px; color: var(--dl-ink-dim); }
 .scrResults { flex: 1; overflow-y: auto; }
 .scrTable { width: 100%; border-collapse: collapse; font-size: 11px; line-height: 1.35; }
-.scrTable th { position: sticky; top: 0; background: var(--dl-bg-raised, #0e141f); font-family: var(--dl-font-ui); font-size: 9px; font-weight: 600; color: #97a3b3; text-transform: uppercase; letter-spacing: 0.4px; padding: 4px 8px; border-bottom: 1px solid var(--dl-line-strong, #2a3142); }
+.scrTable th { position: sticky; top: 0; background: var(--dl-bg-raised, #0e141f); font-family: var(--dl-font-ui); font-size: 9px; font-weight: 600; color: var(--tl-ink3, #97a3b3); text-transform: uppercase; letter-spacing: 0.4px; padding: 4px 8px; border-bottom: 1px solid var(--dl-line-strong, #2a3142); }
 .scrTable th.l, .scrTable td.l { text-align: left; }
 .scrTable th.r, .scrTable td.r { text-align: right; }
 .scrTable td { padding: 3px 8px; border-bottom: 1px solid var(--dl-line, #1b2130); }
 .scrTable tbody tr { cursor: pointer; }
-.scrTable tbody tr:hover { background: var(--dl-bg-overlay, rgba(255, 255, 255, 0.04)); }
+.scrTable tbody tr:hover { background: var(--dl-bg-overlay, rgba(var(--tl-wash-rgb, 255, 255, 255), 0.04)); }
 .scrTable td.l b { font-weight: 600; }
 
 /* 데이터 출처 모달 */
@@ -868,13 +977,13 @@
 .srcBody { overflow: auto; }
 .srcTable tbody tr { cursor: default; }
 .srcTable td { vertical-align: top; line-height: 1.45; }
-.srcPath { font-size: 10px; color: #b4bdca; }
-.srcLic { color: #b4bdca; white-space: nowrap; }
+.srcPath { font-size: 10px; color: var(--tl-ink2, #b4bdca); }
+.srcLic { color: var(--tl-ink2, #b4bdca); white-space: nowrap; }
 .srcLatest { font-size: 10px; color: var(--dl-ink, #cfd5e0); white-space: nowrap; }
 /* 재무 유형 라벨 기준 소절은 FinTypeLegendDialog(좌측 레일 TYPE 컬럼 ⓘ)로 이전 · 출처 모달은 데이터 출처만 다룬다. */
 .srcNotes { padding: 8px 12px 12px; display: flex; flex-direction: column; gap: 3px; border-top: 1px solid var(--dl-line, #1b2130); }
-.srcNote { font-size: 10px; color: #b4bdca; }
-.srcNote.dim { color: #93a0b0; }
+.srcNote { font-size: 10px; color: var(--tl-ink2, #b4bdca); }
+.srcNote.dim { color: var(--tl-ink3, #93a0b0); }
 .dlTerm .sbSrcBtn { background: none; border: 1px solid var(--bd); border-radius: 2px; cursor: pointer; color: inherit; font: inherit; padding: 1px 7px; }
 .dlTerm .sbSrcBtn:hover { border-color: var(--amber); color: var(--amber); }
 .scrInd { display: block; font-size: 9px; color: var(--dl-ink-dim, #5b6473); }
@@ -965,8 +1074,8 @@
 .dlTerm .chgFeed { display: flex; flex-direction: column; max-height: 132px; overflow-y: auto; }
 .dlTerm .chgFeedRow { display: grid; grid-template-columns: 34px auto auto 1fr; align-items: baseline; gap: 6px; padding: 2.5px 8px; border-bottom: 1px solid var(--dl-line); font-size: 9.5px; }
 .dlTerm .chgType { font-family: var(--cond); font-weight: 700; font-size: 7.5px; padding: 0 3px; border-radius: 2px; text-align: center; white-space: nowrap; }
-.dlTerm .chgType.st { color: var(--industry); background: rgba(167, 139, 250, 0.14); }
-.dlTerm .chgType.nu { color: var(--good); background: rgba(52, 211, 153, 0.12); }
+.dlTerm .chgType.st { color: var(--industry); background: rgba(var(--tl-violet-rgb, 167, 139, 250), 0.14); }
+.dlTerm .chgType.nu { color: var(--good); background: rgba(var(--tl-up-rgb, 52, 211, 153), 0.12); }
 .dlTerm .chgSec { font-family: var(--cond); font-weight: 600; color: var(--txt); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 120px; }
 .dlTerm .chgPer { font-size: 9px; color: var(--dimmer); white-space: nowrap; }
 .dlTerm .chgPrev { color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -981,7 +1090,7 @@
 .dlTerm .ctRow { display: grid; grid-template-columns: 54px 1fr 26px; align-items: center; gap: 7px; }
 .dlTerm .ctName { font-family: var(--cond); font-weight: 600; font-size: 10px; color: var(--txt); }
 .dlTerm .ctTrack { height: 6px; background: var(--dl-bg-overlay); border-radius: 2px; overflow: hidden; }
-.dlTerm .ctFill { height: 100%; background: linear-gradient(90deg, rgba(96, 165, 250, 0.55), var(--good)); }
+.dlTerm .ctFill { height: 100%; background: linear-gradient(90deg, rgba(var(--tl-blue-rgb, 96, 165, 250), 0.55), var(--good)); }
 .dlTerm .ctVal { font-family: var(--mono); font-size: 10px; text-align: right; color: var(--txt); }
 .dlTerm .creditDiv { font-size: 10px; color: var(--dim); line-height: 1.45; padding: 4px 7px; border-top: 1px solid var(--bd); text-wrap: pretty; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
@@ -1007,7 +1116,7 @@
 .dlTerm .peerName .pc { flex: 0 0 auto; font-family: var(--mono); font-size: 8.5px; color: var(--dimmer); }
 .dlTerm .peerBar { display: grid; grid-template-columns: 64px 50px; align-items: center; gap: 6px; }
 .dlTerm .peerBarTrack { height: 7px; background: var(--dl-bg-overlay); border-radius: 2px; overflow: hidden; }
-.dlTerm .peerBarFill { height: 100%; background: linear-gradient(90deg, var(--industry), #c4b5fd); }
+.dlTerm .peerBarFill { height: 100%; background: linear-gradient(90deg, var(--industry), var(--tl-violet, #c4b5fd)); }
 .dlTerm .peerRev { font-family: var(--mono); font-size: 9px; text-align: right; color: var(--dim); }
 
 /* GOVERNANCE */
@@ -1021,7 +1130,7 @@
 
 /* STORY */
 .dlTerm .storyCard { padding: 5px 8px; }
-.dlTerm .storyTag { display: inline-block; font-family: var(--cond); font-weight: 700; font-size: 8px; letter-spacing: 1px; color: var(--credit); border: 1px solid rgba(234, 70, 71, 0.4); border-radius: 2px; padding: 1px 5px; margin-bottom: 5px; }
+.dlTerm .storyTag { display: inline-block; font-family: var(--cond); font-weight: 700; font-size: 8px; letter-spacing: 1px; color: var(--credit); border: 1px solid rgba(var(--tl-down-rgb, 234, 70, 71), 0.4); border-radius: 2px; padding: 1px 5px; margin-bottom: 5px; }
 .dlTerm .storyTitle { font-size: 11px; line-height: 1.35; color: var(--txt); font-weight: 600; text-wrap: pretty; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .dlTerm .storyMeta { font-family: var(--mono); font-size: 9px; color: var(--dimmer); margin-top: 3px; }
 .dlTerm .storyLink { color: var(--amber); text-decoration: none; }
@@ -1059,7 +1168,7 @@
 .dlTerm .pctName { font-family: var(--cond); font-weight: 600; font-size: 10px; color: var(--txt); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dlTerm .pctTrack { height: 2px; background: var(--dl-bg-overlay); border-radius: 2px; position: relative; overflow: visible; }
 .dlTerm .pctFill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; }
-.dlTerm .pctMark { position: absolute; top: -1px; width: 1px; height: 4px; background: rgba(255, 255, 255, 0.35); }
+.dlTerm .pctMark { position: absolute; top: -1px; width: 1px; height: 4px; background: rgba(var(--tl-wash-rgb, 255, 255, 255), 0.35); }
 .dlTerm .pctVal { font-family: var(--mono); font-size: 9px; white-space: nowrap; flex-shrink: 0; display: inline-flex; align-items: baseline; justify-content: flex-end; gap: 6px; }
 .dlTerm .pctVal b { font-weight: 700; min-width: 46px; text-align: right; }
 .dlTerm .pctVal .dim { min-width: 40px; text-align: right; }
@@ -1068,22 +1177,23 @@
 /* RISK FLAGS */
 .dlTerm .riskWrap { padding: 5px 6px; display: flex; flex-wrap: wrap; gap: 4px; }
 .dlTerm .riskRow { display: flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 3px; border: 1px solid var(--bd); }
-.dlTerm .riskRow.red { background: rgba(239, 68, 68, 0.07); border-color: rgba(239, 68, 68, 0.3); }
-.dlTerm .riskRow.yellow { background: rgba(251, 191, 36, 0.06); border-color: rgba(251, 191, 36, 0.25); }
-.dlTerm .riskRow.green { background: rgba(52, 211, 153, 0.06); border-color: rgba(52, 211, 153, 0.25); flex: 1; }
+/* 경고등 색 = 등급 점 팔레트(위험 --gDn, 주의 --gWarn, 없음 --gUp) · 밝은 화면의 하락 파랑과 섞이지 않게 */
+.dlTerm .riskRow.red { background: color-mix(in srgb, var(--gDn) 7%, transparent); border-color: color-mix(in srgb, var(--gDn) 30%, transparent); }
+.dlTerm .riskRow.yellow { background: color-mix(in srgb, var(--gWarn) 6%, transparent); border-color: color-mix(in srgb, var(--gWarn) 25%, transparent); }
+.dlTerm .riskRow.green { background: color-mix(in srgb, var(--gUp) 6%, transparent); border-color: color-mix(in srgb, var(--gUp) 25%, transparent); flex: 1; }
 .dlTerm .riskDot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
-.dlTerm .riskDot.red { background: var(--dl-bad); box-shadow: 0 0 6px var(--dl-bad); }
-.dlTerm .riskDot.yellow { background: var(--warn); }
-.dlTerm .riskDot.green { background: var(--good); }
+.dlTerm .riskDot.red { background: var(--gDn); box-shadow: 0 0 6px var(--gDn); }
+.dlTerm .riskDot.yellow { background: var(--gWarn); }
+.dlTerm .riskDot.green { background: var(--gUp); }
 .dlTerm .riskName { font-family: var(--cond); font-weight: 600; font-size: 10px; color: var(--txt); }
 .dlTerm .riskDetail { font-family: var(--mono); font-size: var(--fs-label); color: var(--dim); }
 
 /* PROVENANCE TAG */
 .dlTerm .provTag { font-family: var(--mono); font-size: 8px; font-weight: 600; letter-spacing: 0.4px; padding: 1px 4px; border-radius: 2px; line-height: 1.5; flex-shrink: 0; cursor: help; }
 /* 출처 배지 · 기본값(실데이터)은 모든 패널에 깔리므로 조용한 회색(소음 제거), 예외(파생=핑크·재구성=파랑점선)만 유색. 글자=배경 hue 일치. */
-.dlTerm .provTag.pReal { color: var(--dimmer); background: rgba(255, 255, 255, 0.05); }
+.dlTerm .provTag.pReal { color: var(--dimmer); background: rgba(var(--tl-wash-rgb, 255, 255, 255), 0.05); }
 .dlTerm .provTag.pDeriv { color: var(--amber); background: rgba(var(--amber-rgb), 0.12); }
-.dlTerm .provTag.pWire { color: var(--good); background: rgba(96, 165, 250, 0.12); border: 1px dashed rgba(96, 165, 250, 0.4); }
+.dlTerm .provTag.pWire { color: var(--good); background: rgba(var(--tl-blue-rgb, 96, 165, 250), 0.12); border: 1px dashed rgba(var(--tl-blue-rgb, 96, 165, 250), 0.4); }
 
 /* STATUS BAR */
 .dlTerm .statusBar { flex: 0 0 22px; height: 22px; display: flex; align-items: center; gap: 14px; padding: 0 12px; background: linear-gradient(180deg, var(--dl-bg-raised), var(--dl-bg-base)); border-top: 1px solid var(--bdAmber); font-family: var(--cond); font-size: 9.5px; color: var(--dim); letter-spacing: 0.4px; }
@@ -1091,13 +1201,13 @@
 .dlTerm .sbItem b { font-family: var(--mono); font-size: 9px; }
 .dlTerm .sbSpacer { flex: 1; }
 
-/* 섹션 헤더 통일 · 모든 패널 제목은 amber 단색(엔진별 색상 분기 폐지). 높이 20px·12px 는 .panelHead/.panelTitle 단일 정의가 강제. */
+/* 섹션 헤더 통일 · 모든 패널 제목은 본문 글자색 굵은 제목 하나(엔진별 색상 분기 폐지). 높이 24px·12px 는 .panelHead/.panelTitle 단일 정의가 강제. */
 
 /* 공시뷰어 인터미널 오버레이 · ViewerStudio(embedded) 호스트. 스튜디오 스타일은 component-scoped 라 충돌 없음 */
-.dlViewerFs { position: fixed; inset: 0; z-index: 120; background: #050811; display: flex; flex-direction: column; }
+.dlViewerFs { position: fixed; inset: 0; z-index: 120; background: var(--tl-deep, #050811); display: flex; flex-direction: column; }
 .dlViewerFs > main.viewer-page { flex: 1; min-height: 0; }
 .dlViewerLoad { flex: 1; display: flex; align-items: center; justify-content: center; gap: 10px; font-family: var(--mono); font-size: 12px; color: var(--dim); }
-.dlViewerSpin { width: 18px; height: 18px; border: 2px solid #1e2433; border-top-color: var(--amber); border-radius: 50%; animation: dlTermBoot2 0.8s linear infinite; }
+.dlViewerSpin { width: 18px; height: 18px; border: 2px solid var(--tl-line, #1e2433); border-top-color: var(--amber); border-radius: 50%; animation: dlTermBoot2 0.8s linear infinite; }
 @keyframes dlTermBoot2 { to { transform: rotate(360deg); } }
 
 /* BOOT */
@@ -1111,6 +1221,13 @@
 
 @media (max-width: 1520px) {
 	.dlTerm main.board { grid-template-columns: 284px minmax(0, 1fr) 452px; }
+	/* 가운데 칸이 좁아지면 수익률·시총 6칸을 2줄(3칸)로 · 주가가 두 줄로 깨지지 않게 */
+	.dlTerm .symStats { grid-template-columns: repeat(3, auto); gap: 2px 12px; }
+	/* 가운데 칸 약 690px 에서 핵심 숫자 5개가 한 줄에 들어가게 글자와 간격을 줄인다. 넘치면 두 줄로 내린다. */
+	.dlTerm .symKeys { gap: 2px 9px; padding: 5px 8px; }
+	.dlTerm .skItem { gap: 4px; }
+	.dlTerm .skItem i, .dlTerm .skItem em { font-size: 10px; }
+	.dlTerm .skItem b { font-size: 12px; }
 }
 @media (max-width: 1320px) {
 	.dlTerm main.board { grid-template-columns: 270px minmax(0, 1fr) 410px; }
@@ -1125,7 +1242,7 @@
 .dlTerm .kpiItem { display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; }
 .dlTerm .kpiSpark { width: 36px; height: 12px; opacity: 0.9; flex-shrink: 0; }
 /* 지표명 · dimmer 는 다크 배경에서 식별 불가 (운영자 지적). 본문 한 단계 아래 명도로. */
-.dlTerm .kpiItem i { font-family: var(--cond); font-style: normal; color: #aab2c0; text-transform: uppercase; letter-spacing: 0.5px; font-size: 10px; }
+.dlTerm .kpiItem i { font-family: var(--cond); font-style: normal; color: var(--tl-ink3, #aab2c0); text-transform: uppercase; letter-spacing: 0.5px; font-size: 10px; }
 .dlTerm .kpiItem b { font-family: var(--mono); font-weight: 600; }
 /* 클릭 가능 KPI (id 보유 경제지표) · 마퀴 클릭→차트 econ 오버레이(04 §5). 버튼 기본스킨 리셋 + hover/활성/비활성. */
 .dlTerm button.kpiBtn { border: none; background: transparent; padding: 1px 4px; margin: -1px 0; border-radius: 2px; cursor: pointer; transition: background 0.12s, box-shadow 0.12s; }
@@ -1149,6 +1266,12 @@
 /* 재무제표 분석 전체화면 */
 .dlTerm .finFullBtn { background: var(--dl-bg-deep); color: var(--dim); border: 1px solid var(--bd); border-radius: 2px; font-size: 11px; line-height: 1; padding: 2px 6px; cursor: pointer; margin-left: 6px; }
 .dlTerm .finFullBtn:hover { color: var(--amber); border-color: var(--amber); }
+/* 패널 머리의 상세보기는 오른쪽 화살표 하나 · 설명은 title(마우스 올림)로. 글자는 화면 낭독기용으로 남기고 크기 0. */
+.dlTerm .panelHead .finFullBtn { font-size: 0; background: none; border: none; padding: 0 2px; margin-left: 4px; width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; border-radius: 3px; }
+.dlTerm .panelHead .finFullBtn::after { content: '›'; font-size: 17px; line-height: 1; color: var(--dim); font-family: var(--sans); }
+.dlTerm .panelHead .finFullBtn:hover { background: var(--dl-bg-deep); }
+.dlTerm .panelHead .finFullBtn:hover::after { color: var(--txt); }
+.dlTerm .panelHead .finFullBtn:disabled { opacity: 0.4; cursor: default; }
 /* 버틀러식 탭 전체화면 (FinFullscreen.svelte) */
 .dlTerm .finFs { position: fixed; inset: 0; z-index: 90; background: var(--dl-bg-base); display: flex; flex-direction: column; }
 .dlTerm .finFsBar { display: flex; align-items: center; gap: 10px; padding: 7px 14px; border-bottom: 1px solid var(--bd); background: var(--dl-bg-deep); flex-shrink: 0; }
@@ -1157,7 +1280,7 @@
 .dlTerm .finFsTabs { display: flex; gap: 2px; flex: 1; min-width: 0; overflow-x: auto; }
 .dlTerm .finFsTab { background: none; border: 1px solid transparent; border-radius: 2px; color: var(--dim); font-family: var(--cond); font-size: 12px; font-weight: 600; letter-spacing: 0.3px; padding: 4px 12px; cursor: pointer; white-space: nowrap; }
 .dlTerm .finFsTab:hover { color: var(--txt); }
-.dlTerm .finFsTab.on { color: var(--amber); border-color: var(--amber); background: rgba(245, 158, 11, 0.08); }
+.dlTerm .finFsTab.on { color: var(--amber); border-color: var(--amber); background: rgba(var(--tl-warn-rgb, 245, 158, 11), 0.08); }
 .dlTerm .finFsClose { background: var(--dl-bg-deep); color: var(--dim); border: 1px solid var(--bd); border-radius: 2px; font-size: 12px; line-height: 1; padding: 4px 8px; cursor: pointer; }
 .dlTerm .finFsClose:hover { color: var(--amber); border-color: var(--amber); }
 .dlTerm .finFsBody { flex: 1; overflow-y: auto; padding: 12px; }
@@ -1177,8 +1300,8 @@
 .dlTerm .twRibbon { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 2px 1px; border-top: 1px solid var(--bd); margin-top: 5px; }
 .dlTerm .twHd { font-family: var(--cond); font-size: 8px; letter-spacing: 0.6px; text-transform: uppercase; }
 .dlTerm .twChip { font-family: var(--sans); font-size: 9.5px; padding: 1px 6px; border-radius: 2px; border: 1px solid var(--bd); background: var(--dl-bg-deep); color: var(--dim); cursor: pointer; }
-.dlTerm .twChip.up { border-color: rgba(52, 211, 153, 0.3); color: var(--up); }
-.dlTerm .twChip.dn { border-color: rgba(240, 97, 111, 0.3); color: var(--dn); }
+.dlTerm .twChip.up { border-color: rgba(var(--tl-up-rgb, 52, 211, 153), 0.3); color: var(--up); }
+.dlTerm .twChip.dn { border-color: rgba(var(--tl-down-rgb, 240, 97, 111), 0.3); color: var(--dn); }
 .dlTerm .twChip.on { outline: 1px solid var(--amber); outline-offset: -1px; }
 .dlTerm .twChip:hover { border-color: var(--amber); }
 
@@ -1198,17 +1321,17 @@
 .dlTerm .audStripTitle { font-family: var(--cond); font-size: 10px; letter-spacing: 0.6px; color: var(--dim); text-transform: uppercase; }
 .dlTerm .audStripMeta { font-size: 9.5px; color: var(--dimmer); }
 .dlTerm .audStripMeta i { font-style: normal; }
-.dlTerm .audStripMeta .audWarn { color: #f0616f; font-weight: 600; }
+.dlTerm .audStripMeta .audWarn { color: var(--tl-down, #f0616f); font-weight: 600; }
 .dlTerm .audRuns { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: flex-end; }
 .dlTerm .audRun { display: flex; flex-direction: column; gap: 3px; border-left: 2px solid var(--runC, #5b9bf0); padding-left: 6px; }
 .dlTerm .audRunName { font-size: 10px; color: var(--runC, #5b9bf0); font-weight: 600; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dlTerm .audSegs { display: flex; gap: 2px; }
 .dlTerm .audSeg { position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 34px; padding: 3px 4px 2px; background: var(--panel); border: 1px solid var(--bd); border-radius: 2px; }
-.dlTerm .audSeg.bad { border-color: #f0616f; background: rgba(240, 97, 111, 0.08); }
+.dlTerm .audSeg.bad { border-color: var(--tl-down, #f0616f); background: rgba(var(--tl-down-rgb, 240, 97, 111), 0.08); }
 .dlTerm .audYear { font-size: 8.5px; color: var(--dimmer); }
 .dlTerm .audOp { font-size: 9px; color: var(--dim); }
-.dlTerm .audOp.bad { color: #f0616f; font-weight: 700; }
-.dlTerm .audDot { position: absolute; top: 2px; right: 2px; width: 5px; height: 5px; border-radius: 50%; background: #fbbf24; }
+.dlTerm .audOp.bad { color: var(--tl-down, #f0616f); font-weight: 700; }
+.dlTerm .audDot { position: absolute; top: 2px; right: 2px; width: 5px; height: 5px; border-radius: 50%; background: var(--tl-warn, #fbbf24); }
 .dlTerm .execTopCell { display: flex; flex-direction: column; gap: 4px; }
 .dlTerm .execTopTbl { width: 100%; border-collapse: collapse; font-size: 11px; }
 .dlTerm .execTopTbl th { font-family: var(--cond); font-size: 9px; letter-spacing: 0.5px; text-transform: uppercase; color: var(--dimmer); text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--bd); }
@@ -1252,7 +1375,7 @@
 .dlTerm .mrTab { font-family: var(--cond); font-size: 10px; font-weight: 700; letter-spacing: 0.6px; padding: 3px 11px; background: var(--dl-bg-deep); border: 1px solid var(--bd); color: var(--dim); cursor: pointer; text-transform: uppercase; }
 .dlTerm .mrTab:first-child { border-radius: 3px 0 0 3px; }
 .dlTerm .mrTab:last-child { border-radius: 0 3px 3px 0; border-left: none; }
-.dlTerm .mrTab.on { background: var(--amber); color: #0b1018; border-color: var(--amber); }
+.dlTerm .mrTab.on { background: var(--amber); color: var(--tl-deep, #0b1018); border-color: var(--amber); }
 .dlTerm .mrBody { padding: 12px 14px 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
 .dlTerm .mrTop { display: grid; gap: 12px; }
 .dlTerm .mrTop.two { grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr); align-items: stretch; }
@@ -1318,4 +1441,4 @@
 .dlTerm .mrSimNote { font-family: var(--cond); font-size: 9px; color: var(--dimmer); margin-top: 7px; padding-top: 5px; border-top: 1px dashed var(--bd); }
 /* 시나리오 조건부 · 프리셋 칩(기준|긴축|완화) + '조건부 가정' 배지(별색=조건부 overlay 라인 톤) */
 .dlTerm .mrScenTabs { margin: 0 0 8px; }
-.dlTerm .mrScenBadge { font-family: var(--cond); font-size: 9px; font-weight: 700; letter-spacing: 0.4px; color: #f0a93b; border: 1px solid rgba(240, 169, 59, 0.4); border-radius: 3px; padding: 1px 6px; white-space: nowrap; }
+.dlTerm .mrScenBadge { font-family: var(--cond); font-size: 9px; font-weight: 700; letter-spacing: 0.4px; color: var(--tl-warn, #f0a93b); border: 1px solid rgba(var(--tl-warn-rgb, 240, 169, 59), 0.4); border-radius: 3px; padding: 1px 6px; white-space: nowrap; }

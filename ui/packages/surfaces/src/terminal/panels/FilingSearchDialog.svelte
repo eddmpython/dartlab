@@ -255,18 +255,18 @@
 
 <style>
 	.fsModal { width: min(960px, 96vw); max-height: 88vh; }
-	.fsSub { font-size: 10px; color: #c2cad6; font-style: italic; }
-	.fsKbd { margin-left: auto; font-size: 10px; color: #c2cad6; border: 1px solid var(--dl-line, #2a3142); border-radius: 3px; padding: 1px 6px; }
+	.fsSub { font-size: 10px; color: var(--tl-ink2, #c2cad6); font-style: italic; }
+	.fsKbd { margin-left: auto; font-size: 10px; color: var(--tl-ink2, #c2cad6); border: 1px solid var(--dl-line, #2a3142); border-radius: 3px; padding: 1px 6px; }
 	.fsSearchRow { display: flex; align-items: center; gap: 7px; padding: 10px 14px 6px; }
 	.fsIcon { display: inline-flex; align-items: center; color: var(--dim, #c2cad6); opacity: 0.85; }
-	.fsInput { flex: 1 1 auto; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--dl-line, #2a3142); border-radius: 4px; color: var(--dl-ink, #c8cfdb); font-size: 13px; font-family: inherit; padding: 6px 10px; outline: none; }
+	.fsInput { flex: 1 1 auto; background: rgba(var(--tl-wash-rgb, 255, 255, 255), 0.04); border: 1px solid var(--dl-line, #2a3142); border-radius: 4px; color: var(--dl-ink, #c8cfdb); font-size: 13px; font-family: inherit; padding: 6px 10px; outline: none; }
 	.fsInput:focus { border-color: var(--amber, var(--amber)); }
 	.fsRecent { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 0 14px 8px; }
-	.fsRecentLbl { font-size: 9px; color: #c2cad6; text-transform: uppercase; }
-	.fsChip { font-size: 10px; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--dl-line, #2a3142); background: rgba(255, 255, 255, 0.03); color: #c2cad6; cursor: pointer; }
+	.fsRecentLbl { font-size: 9px; color: var(--tl-ink2, #c2cad6); text-transform: uppercase; }
+	.fsChip { font-size: 10px; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--dl-line, #2a3142); background: rgba(var(--tl-wash-rgb, 255, 255, 255), 0.03); color: var(--tl-ink2, #c2cad6); cursor: pointer; }
 	.fsChip:hover { color: var(--dl-ink, #c8cfdb); border-color: var(--amber, var(--amber)); }
 	.fsBody { flex: 1 1 auto; min-height: 0; overflow-y: auto; border-top: 1px solid var(--dl-line, #1b2130); }
-	.fsState { padding: 22px 14px; font-size: 12px; color: #c2cad6; text-align: center; }
+	.fsState { padding: 22px 14px; font-size: 12px; color: var(--tl-ink2, #c2cad6); text-align: center; }
 	.fsErr { color: var(--dn, #f85149); }
 	.fsSpin { display: inline-block; margin-right: 6px; animation: fsspin 0.9s linear infinite; }
 	@keyframes fsspin { to { transform: rotate(360deg); } }
@@ -285,17 +285,17 @@
 	.fsRow.noJump { cursor: default; opacity: 0.82; }
 	.fsCorp { grid-area: corp; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	.fsCorp b { color: var(--dl-ink, #c8cfdb); font-weight: 600; }
-	.fsCode { font-style: normal; font-size: 10px; color: #c2cad6; margin-left: 5px; font-variant-numeric: tabular-nums; }
-	.fsReport { grid-area: report; font-size: 11px; color: #aab2bf; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-	.fsDate { grid-area: date; font-size: 10px; color: #c2cad6; text-align: right; font-variant-numeric: tabular-nums; }
+	.fsCode { font-style: normal; font-size: 10px; color: var(--tl-ink2, #c2cad6); margin-left: 5px; font-variant-numeric: tabular-nums; }
+	.fsReport { grid-area: report; font-size: 11px; color: var(--tl-ink3, #aab2bf); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.fsDate { grid-area: date; font-size: 10px; color: var(--tl-ink2, #c2cad6); text-align: right; font-variant-numeric: tabular-nums; }
 	.fsBadge { grid-area: badge; font-size: 8.5px; font-weight: 700; text-align: center; border-radius: 3px; padding: 1px 0; }
-	.bDart { color: #6cb6ff; background: rgba(108, 182, 255, 0.12); }
-	.bEdgar { color: #d2a8ff; background: rgba(210, 168, 255, 0.12); }
-	.bNews { color: #d29922; background: rgba(210, 153, 34, 0.12); }
-	.fsSnippet { grid-area: snip; font-size: 10px; color: #8b93a0; line-height: 1.4; max-height: 2.8em; overflow: hidden; }
+	.bDart { color: var(--tl-blue, #6cb6ff); background: rgba(var(--tl-blue-rgb, 108, 182, 255), 0.12); }
+	.bEdgar { color: var(--tl-violet, #d2a8ff); background: rgba(var(--tl-violet-rgb, 210, 168, 255), 0.12); }
+	.bNews { color: var(--tl-warn, #d29922); background: rgba(var(--tl-warn-rgb, 210, 153, 34), 0.12); }
+	.fsSnippet { grid-area: snip; font-size: 10px; color: var(--tl-mute, #8b93a0); line-height: 1.4; max-height: 2.8em; overflow: hidden; }
 	.fsExt { grid-area: ext; font-size: 9.5px; color: var(--amber, var(--amber)); text-decoration: none; text-align: right; white-space: nowrap; }
 	.fsExt:hover { text-decoration: underline; }
-	.fsFoot { display: flex; gap: 14px; align-items: center; padding: 6px 14px; border-top: 1px solid var(--dl-line, #1b2130); font-size: 10px; color: #c2cad6; }
+	.fsFoot { display: flex; gap: 14px; align-items: center; padding: 6px 14px; border-top: 1px solid var(--dl-line, #1b2130); font-size: 10px; color: var(--tl-ink2, #c2cad6); }
 	.fsFoot .tAmber { color: var(--amber, var(--amber)); }
 	.fsCount { margin-left: auto; font-variant-numeric: tabular-nums; }
 </style>

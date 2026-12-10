@@ -231,7 +231,7 @@
 		border: 1px solid transparent;
 		border-radius: 3px;
 		background: transparent;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		line-height: 1;
 		cursor: pointer;
 		padding: 0;
@@ -249,12 +249,12 @@
 		width: 236px;
 		box-sizing: border-box;
 		padding: 10px;
-		background: #0f172a;
-		border: 1px solid #334155;
+		background: var(--dl-tool-bg-2);
+		border: 1px solid var(--dl-tool-line-3);
 		border-radius: 6px;
-		box-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.8);
+		box-shadow: 0 18px 40px -16px var(--dl-tool-shadow);
 		z-index: 120;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 		font-size: 11px;
 		text-align: left;
 	}
@@ -263,13 +263,13 @@
 		align-items: center;
 		justify-content: space-between;
 		margin-bottom: 9px;
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 		font-weight: 700;
 	}
 	.x-btn {
 		border: none;
 		background: transparent;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		cursor: pointer;
 		padding: 0;
 		font-size: 14px;
@@ -282,10 +282,10 @@
 	.unit-hint {
 		margin-bottom: 8px;
 		padding: 5px 7px;
-		border: 1px solid rgba(30, 36, 51, 0.9);
+		border: 1px solid rgba(var(--dl-tool-tint-rgb), 0.9);
 		border-radius: 4px;
-		background: rgba(5, 8, 17, 0.55);
-		color: #94a3b8;
+		background: rgba(var(--dl-tool-bg-rgb), 0.55);
+		color: var(--dl-tool-ink-mute);
 		font-size: 10px;
 		line-height: 1.35;
 	}
@@ -294,16 +294,16 @@
 		flex-direction: column;
 		gap: 4px;
 		min-width: 0;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 	}
 	input {
 		width: 100%;
 		box-sizing: border-box;
 		height: 26px;
-		border: 1px solid #1e2433;
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 4px;
-		background: #050811;
-		color: #e2e8f0;
+		background: var(--dl-tool-bg);
+		color: var(--dl-tool-ink);
 		padding: 0 7px;
 		font: inherit;
 		outline: none;
@@ -320,7 +320,7 @@
 		align-items: center;
 		gap: 7px;
 		margin-top: 8px;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 	}
 	.check-row input {
 		width: 13px;
@@ -334,7 +334,7 @@
 		padding-right: 2px;
 	}
 	.empty {
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		padding: 8px 0;
 	}
 	.actions {
@@ -343,7 +343,7 @@
 		gap: 6px;
 		margin-top: 10px;
 		padding-top: 8px;
-		border-top: 1px solid #1e2433;
+		border-top: 1px solid var(--dl-tool-line);
 	}
 	.actions button {
 		height: 24px;
@@ -354,9 +354,9 @@
 		cursor: pointer;
 	}
 	.clear {
-		border: 1px solid #334155;
+		border: 1px solid var(--dl-tool-line-3);
 		background: transparent;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 	}
 	.clear:disabled {
 		opacity: 0.45;

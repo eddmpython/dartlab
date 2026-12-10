@@ -33,9 +33,11 @@
 	const cellW = $derived(heat.cols.length ? (W - heatL - heatR) / heat.cols.length : 0);
 	const cellH = $derived(heat.rows.length ? plotH / heat.rows.length : 0);
 	const heatFill = (g: Num): string => {
-		if (g == null) return 'rgba(100,116,139,0.10)';
+		if (g == null) return 'rgba(var(--tl-slate-rgb, 100, 116, 139), 0.10)';
 		const t = Math.min(Math.abs(g), 40) / 40;
-		return g >= 0 ? `rgba(52,211,153,${(0.12 + 0.5 * t).toFixed(3)})` : `rgba(240,97,111,${(0.12 + 0.5 * t).toFixed(3)})`;
+		// 증감 색은 터미널 토큰(--tl-up/down-rgb) · 밝은 화면은 상승 빨강·하락 파랑, 어두운 화면은 원래 색.
+		const a = (0.12 + 0.5 * t).toFixed(3);
+		return g >= 0 ? `rgba(var(--tl-up-rgb, 52, 211, 153), ${a})` : `rgba(var(--tl-down-rgb, 240, 97, 111), ${a})`;
 	};
 	let hoverR = $state(-1);
 	let hoverC = $state(-1);
@@ -150,7 +152,7 @@
 	const groupW = $derived(Math.min(slotW * 0.72, (card.stacked || barSeries.length <= 1 ? 1 : barSeries.length) * 22));
 	const barW = $derived(card.stacked || barSeries.length <= 1 ? groupW : groupW / barSeries.length);
 	const wfBarW = $derived(Math.min(slotW * 0.62, 26));
-	const wfColor = (b: { value: number; total: boolean }) => (b.total ? '#5b9bf0' : b.value >= 0 ? '#34d399' : '#f0616f');
+	const wfColor = (b: { value: number; total: boolean }) => (b.total ? 'var(--tl-blue, #5b9bf0)' : b.value >= 0 ? 'var(--tl-up, #34d399)' : 'var(--tl-down, #f0616f)');
 
 	// Y 눈금 (상·중·하)
 	function ticks([lo, hi]: [number, number]): number[] {
@@ -274,13 +276,13 @@
 	{/if}
 	<div class="mfcLegend">
 		{#if isWf}
-			<span class="mfcLg"><i style="background:#34d399"></i>증가</span>
-			<span class="mfcLg"><i style="background:#f0616f"></i>감소</span>
-			<span class="mfcLg"><i style="background:#5b9bf0"></i>소계</span>
+			<span class="mfcLg"><i style="background:var(--tl-up, #34d399)"></i>증가</span>
+			<span class="mfcLg"><i style="background:var(--tl-down, #f0616f)"></i>감소</span>
+			<span class="mfcLg"><i style="background:var(--tl-blue, #5b9bf0)"></i>소계</span>
 		{:else if isHeat}
-			<span class="mfcLg"><i style="background:#34d399"></i>전년동기↑</span>
-			<span class="mfcLg"><i style="background:#f0616f"></i>전년동기↓</span>
-			<span class="mfcLg"><i style="background:#64748b"></i>비교불가</span>
+			<span class="mfcLg"><i style="background:var(--tl-up, #34d399)"></i>전년동기↑</span>
+			<span class="mfcLg"><i style="background:var(--tl-down, #f0616f)"></i>전년동기↓</span>
+			<span class="mfcLg"><i style="background:var(--tl-mute, #64748b)"></i>비교불가</span>
 		{:else}
 			{#each card.series as s (s.name)}
 				<span class="mfcLg"><i style={`background:${s.color}`}></i>{s.name}{s.axis === 'r' ? '↗' : ''}</span>
@@ -292,7 +294,7 @@
 			{#if !isHeat}
 				<!-- Y grid + 좌 눈금 숫자 -->
 				{#each leftTicks as t (t)}
-					<line x1={M.l} x2={W - M.r} y1={yL(t)} y2={yL(t)} stroke="#222a3a" stroke-width="0.6" />
+					<line x1={M.l} x2={W - M.r} y1={yL(t)} y2={yL(t)} stroke="var(--tl-line, #222a3a)" stroke-width="0.6" />
 					<text x={M.l - 3} y={yL(t) + 2.5} text-anchor="end" class="mfcAx">{fmtTick(t * unitScale.k)}</text>
 				{/each}
 				<!-- 우 눈금 숫자 -->
@@ -301,10 +303,10 @@
 				{/each}
 				<!-- refLines -->
 				{#each card.refLines ?? [] as rl (rl)}
-					{#if rl >= leftExt[0] && rl <= leftExt[1]}<line x1={M.l} x2={W - M.r} y1={yL(rl)} y2={yL(rl)} stroke="#5b6b86" stroke-width="0.7" stroke-dasharray="3 2" />{/if}
+					{#if rl >= leftExt[0] && rl <= leftExt[1]}<line x1={M.l} x2={W - M.r} y1={yL(rl)} y2={yL(rl)} stroke="var(--tl-mute, #5b6b86)" stroke-width="0.7" stroke-dasharray="3 2" />{/if}
 				{/each}
-				{#if zeroY != null}<line x1={M.l} x2={W - M.r} y1={zeroY} y2={zeroY} stroke="#3a4660" stroke-width="0.8" />{/if}
-				{#if hoverI >= 0}<line x1={isWf ? xw(hoverI) : x(hoverI)} x2={isWf ? xw(hoverI) : x(hoverI)} y1={M.t} y2={M.t + plotH} stroke="#94a3b8" stroke-width="0.8" stroke-dasharray="2 2" />{/if}
+				{#if zeroY != null}<line x1={M.l} x2={W - M.r} y1={zeroY} y2={zeroY} stroke="var(--tl-lineHi, #3a4660)" stroke-width="0.8" />{/if}
+				{#if hoverI >= 0}<line x1={isWf ? xw(hoverI) : x(hoverI)} x2={isWf ? xw(hoverI) : x(hoverI)} y1={M.t} y2={M.t + plotH} stroke="var(--tl-mute, #94a3b8)" stroke-width="0.8" stroke-dasharray="2 2" />{/if}
 			{/if}
 			{#if isHeat}
 				<!-- 히트맵 · 연도행(최신 위) × 분기열, 셀 텍스트 = 값, 색 = 전년동기比 -->
@@ -313,8 +315,8 @@
 					{#each heat.cols as cl, c (cl)}
 						{@const v = heat.vals[r][c]}
 						<rect x={heatL + c * cellW + 0.7} y={M.t + r * cellH + 0.7} width={Math.max(1, cellW - 1.4)} height={Math.max(1, cellH - 1.4)} rx="1"
-							fill={fin(v) ? heatFill(heat.yoy[r][c]) : 'rgba(100,116,139,0.05)'}
-							stroke={hoverR === r && hoverC === c ? '#94a3b8' : 'none'} stroke-width="0.8" />
+							fill={fin(v) ? heatFill(heat.yoy[r][c]) : 'rgba(var(--tl-slate-rgb, 100, 116, 139), 0.05)'}
+							stroke={hoverR === r && hoverC === c ? 'var(--tl-mute, #94a3b8)' : 'none'} stroke-width="0.8" />
 						{#if fin(v) && cellH >= 9}
 							<text x={heatL + c * cellW + cellW / 2} y={M.t + r * cellH + cellH / 2 + 2.6} text-anchor="middle" class="mfcHeatV mono">{fmtVal(v)}</text>
 						{/if}
@@ -328,7 +330,7 @@
 				{#each wfBars as b, i (i)}
 					<rect x={xw(i) - wfBarW / 2} y={Math.min(yL(b.from), yL(b.to))} width={wfBarW} height={Math.max(0.8, Math.abs(yL(b.to) - yL(b.from)))} fill={wfColor(b)} fill-opacity={hoverI < 0 || hoverI === i ? 0.9 : 0.45} />
 					{#if i < wfBars.length - 1}
-						<line x1={xw(i) + wfBarW / 2} x2={xw(i + 1) - wfBarW / 2} y1={yL(b.to)} y2={yL(b.to)} stroke="#5b6b86" stroke-width="0.7" stroke-dasharray="2 2" />
+						<line x1={xw(i) + wfBarW / 2} x2={xw(i + 1) - wfBarW / 2} y1={yL(b.to)} y2={yL(b.to)} stroke="var(--tl-mute, #5b6b86)" stroke-width="0.7" stroke-dasharray="2 2" />
 					{/if}
 					<text x={xw(i)} y={H - 4} text-anchor="middle" class="mfcAx">{b.name}</text>
 				{/each}
@@ -368,7 +370,7 @@
 				{#if hoverI >= 0}
 					{#each card.series as s (s.name)}
 						{@const v = s.data[hoverI]}
-						{#if fin(v) && Number.isFinite((s.axis === 'r' ? yR : yL)(v))}<circle cx={x(hoverI)} cy={(s.axis === 'r' ? yR : yL)(v)} r="2.4" fill={s.color} stroke="#0b1220" stroke-width="0.7" />{/if}
+						{#if fin(v) && Number.isFinite((s.axis === 'r' ? yR : yL)(v))}<circle cx={x(hoverI)} cy={(s.axis === 'r' ? yR : yL)(v)} r="2.4" fill={s.color} stroke="var(--tl-deep, #0b1220)" stroke-width="0.7" />{/if}
 					{/each}
 				{/if}
 				<!-- X 라벨 -->
@@ -380,8 +382,8 @@
 			{@const hg = heat.yoy[hoverR][hoverC]}
 			<div class="mfcTip" style={hoverC >= 2 ? 'left:3px' : 'right:3px'}>
 				<div class="mfcTipP mono">{heat.rows[hoverR]} {heat.cols[hoverC]}</div>
-				<div class="mfcTipR"><i style={`background:${fin(hv) ? heatFill(hg) : '#64748b'}`}></i><span class="mfcTipN">매출</span><b class="mono">{fin(hv) ? fmtTip(hv) + unitScale.unit : '·'}</b></div>
-				<div class="mfcTipR"><i style={`background:${hg == null ? '#64748b' : hg >= 0 ? '#34d399' : '#f0616f'}`}></i><span class="mfcTipN">YoY</span><b class="mono">{hg == null ? '·' : (hg > 0 ? '+' : '') + hg.toFixed(1) + '%'}</b></div>
+				<div class="mfcTipR"><i style={`background:${fin(hv) ? heatFill(hg) : 'var(--tl-mute, #64748b)'}`}></i><span class="mfcTipN">매출</span><b class="mono">{fin(hv) ? fmtTip(hv) + unitScale.unit : '·'}</b></div>
+				<div class="mfcTipR"><i style={`background:${hg == null ? 'var(--tl-mute, #64748b)' : hg >= 0 ? 'var(--tl-up, #34d399)' : 'var(--tl-down, #f0616f)'}`}></i><span class="mfcTipN">YoY</span><b class="mono">{hg == null ? '·' : (hg > 0 ? '+' : '') + hg.toFixed(1) + '%'}</b></div>
 			</div>
 		{/if}
 		{#if hoverI >= 0}
@@ -391,7 +393,7 @@
 					{#if b}
 						<div class="mfcTipP mono">{b.name}</div>
 						<div class="mfcTipR"><i style={`background:${wfColor(b)}`}></i><span class="mfcTipN">{b.total ? '소계' : '증감'}</span><b class="mono">{fmtTip(b.value)}{unitScale.unit}</b></div>
-						{#if !b.total}<div class="mfcTipR"><i style="background:#5b6b86"></i><span class="mfcTipN">누계</span><b class="mono">{fmtTip(b.to)}{unitScale.unit}</b></div>{/if}
+						{#if !b.total}<div class="mfcTipR"><i style="background:var(--tl-mute, #5b6b86)"></i><span class="mfcTipN">누계</span><b class="mono">{fmtTip(b.to)}{unitScale.unit}</b></div>{/if}
 					{/if}
 				{:else}
 					<div class="mfcTipP mono">{periods[hoverI]}</div>

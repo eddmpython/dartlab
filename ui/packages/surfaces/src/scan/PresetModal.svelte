@@ -162,7 +162,7 @@
 	.backdrop {
 		position: fixed;
 		inset: 0;
-		background: rgba(0, 0, 0, 0.6);
+		background: var(--dl-tool-scrim);
 		backdrop-filter: blur(4px);
 		display: flex;
 		align-items: flex-start;
@@ -175,10 +175,10 @@
 		max-height: 70vh;
 		display: flex;
 		flex-direction: column;
-		background: #0f172a;
-		border: 1px solid #334155;
+		background: var(--dl-tool-bg-2);
+		border: 1px solid var(--dl-tool-line-3);
 		border-radius: 8px;
-		box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.7);
+		box-shadow: 0 24px 48px -12px var(--dl-tool-shadow);
 		overflow: hidden;
 	}
 	.search {
@@ -186,14 +186,14 @@
 		align-items: center;
 		gap: 10px;
 		padding: 14px 16px;
-		border-bottom: 1px solid #1e2433;
-		color: #94a3b8;
+		border-bottom: 1px solid var(--dl-tool-line);
+		color: var(--dl-tool-ink-mute);
 	}
 	.search-input {
 		flex: 1;
 		background: transparent;
 		border: none;
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 		font-size: 14px;
 		font-family: inherit;
 		outline: none;
@@ -202,9 +202,9 @@
 		font-size: 10px;
 		font-family: monospace;
 		padding: 2px 6px;
-		background: #1e2433;
+		background: var(--dl-tool-line);
 		border-radius: 3px;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 	}
 
 	.results {
@@ -216,7 +216,7 @@
 		padding: 8px 16px 4px;
 		font-size: 10px;
 		font-weight: 600;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		text-transform: uppercase;
 		letter-spacing: 0.06em;
 	}
@@ -251,19 +251,19 @@
 	.item-title {
 		font-size: 13px;
 		font-weight: 600;
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 	}
 	.item.active .item-title {
 		color: var(--amber);
 	}
 	.item-sub {
 		font-size: 10px;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 		font-family: monospace;
 	}
 	.item-desc {
 		font-size: 11px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		line-height: 1.5;
 		margin-top: 3px;
 	}
@@ -271,7 +271,7 @@
 	.empty {
 		padding: 24px 16px;
 		text-align: center;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		font-size: 12px;
 	}
 
@@ -279,17 +279,17 @@
 		display: flex;
 		gap: 16px;
 		padding: 8px 16px;
-		border-top: 1px solid #1e2433;
-		background: #0a0e18;
+		border-top: 1px solid var(--dl-tool-line);
+		background: var(--dl-tool-bg-2);
 		font-size: 11px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 	}
 	.footer kbd {
 		font-family: monospace;
 		padding: 1px 5px;
-		background: #1e2433;
+		background: var(--dl-tool-line);
 		border-radius: 3px;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 		font-size: 10px;
 	}
 </style>

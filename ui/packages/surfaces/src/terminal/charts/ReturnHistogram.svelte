@@ -60,7 +60,7 @@
 		<svg width="100%" height={H} role="img" aria-label={T('수익률 분포', 'return distribution')}>
 			<!-- y 도수 그리드 -->
 			{#each cyt as c (c)}
-				<line x1={AX.l} y1={AX.t + plotH - yCount(c)} x2={AX.l + plotW} y2={AX.t + plotH - yCount(c)} stroke="rgba(139,145,158,0.09)" stroke-width="1" />
+				<line x1={AX.l} y1={AX.t + plotH - yCount(c)} x2={AX.l + plotW} y2={AX.t + plotH - yCount(c)} stroke="rgba(var(--tl-slate-rgb, 139, 145, 158), 0.09)" stroke-width="1" />
 				<text class="rhAx" x={AX.l - 4} y={AX.t + plotH - yCount(c) + 3} text-anchor="end">{c}</text>
 			{/each}
 			<!-- 막대 · 빈 중심 부호로 색 -->
@@ -83,7 +83,7 @@
 			{/each}
 			<!-- 손익분기 0 세로선 -->
 			{#if bins.start < 0 && bins.start + bins.step * bins.k > 0}
-				<line x1={xAt(0)} y1={AX.t} x2={xAt(0)} y2={AX.t + plotH} stroke="rgba(139,145,158,0.4)" stroke-width="1" />
+				<line x1={xAt(0)} y1={AX.t} x2={xAt(0)} y2={AX.t + plotH} stroke="rgba(var(--tl-slate-rgb, 139, 145, 158), 0.4)" stroke-width="1" />
 			{/if}
 			<!-- 평균 점선 -->
 			<line x1={xAt(mean)} y1={AX.t} x2={xAt(mean)} y2={AX.t + plotH} stroke="var(--amber, var(--amber))" stroke-width="1" stroke-dasharray="3 3" />
@@ -109,7 +109,7 @@
 	.rhWrap {
 		position: relative;
 		width: 100%;
-		background: rgba(8, 11, 18, 0.55);
+		background: rgba(var(--tl-paper-rgb, 8, 11, 18), 0.55);
 		border: 1px solid var(--dl-line, #1b2130);
 		border-radius: 5px;
 		padding: 2px 0 4px;
@@ -144,7 +144,7 @@
 		font-family: var(--dl-font-mono, monospace);
 		font-variant-numeric: tabular-nums;
 		font-size: 11px;
-		color: #aeb6c2;
+		color: var(--tl-ink3, #aeb6c2);
 		z-index: 3;
 	}
 	.rhTip b {

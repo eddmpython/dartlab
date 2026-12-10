@@ -174,12 +174,12 @@
 	/* 호스트(라이트/다크) 테마와 무관하게 모달은 자기 다크 팔레트로 고정 · 랜딩 라이트모드가 --dl-bg-raised·
 	   --dl-ink 만 라이트로 덮고 --dl-bg(칩·후원박스)는 다크 폴백이라 흰배경+검은박스로 깨지던 것 차단. 값은
 	   terminal.css 다크와 동일(터미널 안에선 재선언=무해). amber=accent(브랜드색 추종). */
-	.scrimWrap { position: fixed; inset: 0; z-index: 200; background: rgba(4, 7, 13, 0.72); backdrop-filter: blur(2px); display: flex; align-items: center; justify-content: center; padding: 28px; --dl-bg: #0a0e16; --dl-bg-raised: #0e141f; --dl-ink: #e2e8f0; --dl-ink-mute: #8a93a3; --dl-ink-dim: #5b6473; --dl-line: #1b2130; --dl-line-strong: #2a3142; --amber: var(--dl-accent); }
-	.scrModal { width: min(960px, 96vw); max-height: 88vh; display: flex; flex-direction: column; background: var(--dl-bg-raised, #0e141f); border: 1px solid var(--dl-line-strong, #2a3142); border-radius: 8px; box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6); overflow: hidden; font-family: var(--dl-font-ui, 'Pretendard Variable', 'Inter', ui-sans-serif, system-ui, sans-serif); color: var(--dl-ink, #e2e8f0); }
+	.scrimWrap { position: fixed; inset: 0; z-index: 200; background: rgba(var(--tl-paper-rgb, 4, 7, 13), 0.72); backdrop-filter: blur(2px); display: flex; align-items: center; justify-content: center; padding: 28px; --dl-bg: var(--tl-deep, #0a0e16); --dl-bg-raised: var(--tl-deep, #0e141f); --dl-ink: var(--tl-ink, #e2e8f0); --dl-ink-mute: var(--tl-mute, #8a93a3); --dl-ink-dim: var(--tl-mute, #5b6473); --dl-line: var(--tl-line, #1b2130); --dl-line-strong: var(--tl-line, #2a3142); --amber: var(--dl-accent); }
+	.scrModal { width: min(960px, 96vw); max-height: 88vh; display: flex; flex-direction: column; background: var(--dl-bg-raised, #0e141f); border: 1px solid var(--dl-line-strong, #2a3142); border-radius: 8px; box-shadow: 0 24px 80px rgba(var(--tl-shadow-rgb, 0, 0, 0), calc(0.6 * var(--tl-shadow-k, 1))); overflow: hidden; font-family: var(--dl-font-ui, 'Pretendard Variable', 'Inter', ui-sans-serif, system-ui, sans-serif); color: var(--dl-ink, #e2e8f0); }
 	.scrHead { display: flex; align-items: center; gap: 12px; padding: 7px 12px; border-bottom: 1px solid var(--dl-line, #1b2130); }
 	.scrTitle { font-family: var(--dl-font-mono, 'JetBrains Mono', ui-monospace, monospace); font-weight: 700; font-size: 12px; letter-spacing: 0.14em; color: var(--amber, var(--amber)); text-transform: uppercase; }
 	.scrClose { margin-left: auto; background: none; border: none; color: var(--dl-ink-dim, #5b6473); font-size: 14px; line-height: 1; cursor: pointer; padding: 2px 6px; border-radius: 3px; }
-	.scrClose:hover { color: var(--dl-ink, #e2e8f0); background: rgba(255, 255, 255, 0.06); }
+	.scrClose:hover { color: var(--dl-ink, #e2e8f0); background: rgba(var(--tl-wash-rgb, 255, 255, 255), 0.06); }
 
 	/* 좁은 편지형 · 폭만 560 으로 좁힘(.scrModal 뒤 선언 → 우선) */
 	.supModal { width: min(560px, 94vw); }
@@ -200,14 +200,14 @@
 
 	.supChips { display: flex; flex-wrap: wrap; gap: 7px; }
 	.supPerson { display: inline-flex; align-items: center; gap: 8px; padding: 4px 10px 4px 4px; border: 1px solid var(--dl-line, #1b2130); border-radius: 999px; background: var(--dl-bg, #0a0e16); color: var(--dl-ink, #e2e8f0); text-decoration: none; transition: border-color 0.15s, background 0.15s; }
-	.supPerson:hover { border-color: var(--dl-line-strong, #2a3142); background: rgba(255, 255, 255, 0.04); }
+	.supPerson:hover { border-color: var(--dl-line-strong, #2a3142); background: rgba(var(--tl-wash-rgb, 255, 255, 255), 0.04); }
 	.supAv { width: 30px; height: 30px; border-radius: 50%; flex: 0 0 auto; object-fit: cover; }
-	.supMono { display: flex; align-items: center; justify-content: center; font-family: var(--dl-font-mono, 'JetBrains Mono', ui-monospace, monospace); font-size: 13px; font-weight: 700; color: #0a0e16; background: linear-gradient(135deg, var(--dl-accent-light), #fb7185); }
+	.supMono { display: flex; align-items: center; justify-content: center; font-family: var(--dl-font-mono, 'JetBrains Mono', ui-monospace, monospace); font-size: 13px; font-weight: 700; color: var(--tl-deep, #0a0e16); background: linear-gradient(135deg, var(--dl-accent-light), #fb7185); }
 	.supHandle { font-size: 12.5px; display: inline-flex; align-items: center; gap: 4px; }
 	.supRole { font-size: 11px; line-height: 1; }
 	.supRoleInsp { color: var(--amber, var(--amber)); }
 	.supRoleSupport { color: #fb7185; }
-	.supRoleContrib { color: #4ade80; }
+	.supRoleContrib { color: var(--tl-up, #4ade80); }
 	.supPostLink { display: inline-flex; align-items: center; gap: 3px; align-self: flex-start; font-size: 11px; color: var(--amber, var(--amber)); text-decoration: none; opacity: 0.9; }
 	.supPostLink:hover { text-decoration: underline; }
 
@@ -216,11 +216,11 @@
 
 	.supActs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
 	.supAct { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 8px; border: 1px solid var(--dl-line, #1b2130); border-radius: 6px; font-size: 12px; color: var(--dl-ink, #e2e8f0); text-decoration: none; transition: border-color 0.15s, background 0.15s; }
-	.supAct:hover { border-color: var(--dl-line-strong, #2a3142); background: rgba(255, 255, 255, 0.04); }
+	.supAct:hover { border-color: var(--dl-line-strong, #2a3142); background: rgba(var(--tl-wash-rgb, 255, 255, 255), 0.04); }
 
 	.supDonate { display: flex; flex-direction: column; gap: 7px; margin-top: 2px; }
 	.supPay { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--dl-line, #1b2130); border-radius: 7px; background: var(--dl-bg, #0a0e16); color: var(--dl-ink, #e2e8f0); text-decoration: none; font-size: 12.5px; transition: border-color 0.15s, background 0.15s; }
-	.supPay:hover { border-color: var(--dl-line-strong, #2a3142); background: rgba(255, 255, 255, 0.04); }
+	.supPay:hover { border-color: var(--dl-line-strong, #2a3142); background: rgba(var(--tl-wash-rgb, 255, 255, 255), 0.04); }
 	.supPayName { font-weight: 600; }
 	.supPayArr { margin-left: auto; color: var(--dl-ink-dim, #5b6473); display: inline-flex; }
 	.supCoffee :global(svg:first-child) { color: #ffdd00; }
