@@ -303,10 +303,10 @@
 		return { kr: '균형형', en: 'balanced', tone: 'neutral' };
 	});
 	const dupontFactors = $derived([
-		{ k: 'nm', label: lang === 'en' ? 'Net mgn' : '순이익률', disp: dp.netMargin != null ? dp.netMargin.toFixed(1) + '%' : '·', arr: fz.netMargin, col: '#34d399', op: '×' },
-		{ k: 'at', label: lang === 'en' ? 'Asset turn' : '자산회전', disp: dp.assetTurn != null ? dp.assetTurn.toFixed(2) + '회' : '·', arr: fz.assetTurn, col: '#60a5fa', op: '×' },
-		{ k: 'em', label: lang === 'en' ? 'Leverage' : '레버리지', disp: dp.equityMult != null ? dp.equityMult.toFixed(2) + '배' : '·', arr: fz.equityMult, col: (dp.equityMult ?? 0) >= 2.5 ? '#f0616f' : (dp.equityMult ?? 0) >= 2 ? '#fbbf24' : '#a78bfa', op: '=' },
-		{ k: 'roe', label: 'ROE', disp: dp.roe != null ? dp.roe.toFixed(1) + '%' : '·', arr: fz.roe, col: '#34d399', op: '' }
+		{ k: 'nm', label: lang === 'en' ? 'Net mgn' : '순이익률', disp: dp.netMargin != null ? dp.netMargin.toFixed(1) + '%' : '·', arr: fz.netMargin, col: 'var(--dp-nm, #34d399)', op: '×' },
+		{ k: 'at', label: lang === 'en' ? 'Asset turn' : '자산회전', disp: dp.assetTurn != null ? dp.assetTurn.toFixed(2) + '회' : '·', arr: fz.assetTurn, col: 'var(--dp-at, #60a5fa)', op: '×' },
+		{ k: 'em', label: lang === 'en' ? 'Leverage' : '레버리지', disp: dp.equityMult != null ? dp.equityMult.toFixed(2) + '배' : '·', arr: fz.equityMult, col: (dp.equityMult ?? 0) >= 2.5 ? 'var(--gDn)' : (dp.equityMult ?? 0) >= 2 ? 'var(--gWarn)' : 'var(--gUp)', op: '=' },
+		{ k: 'roe', label: 'ROE', disp: dp.roe != null ? dp.roe.toFixed(1) + '%' : '·', arr: fz.roe, col: 'var(--dp-roe, #34d399)', op: '' }
 	]);
 	// 미니 스파크라인 path
 	function spark(arr: Num[], w = 46, h = 13): string {

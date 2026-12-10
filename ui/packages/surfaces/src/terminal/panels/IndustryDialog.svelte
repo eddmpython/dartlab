@@ -265,7 +265,7 @@
 	/* 드릴 회사 순위표(보조) · 산포와 동일 데이터, 열 클릭=정렬, 행 클릭=종목 점프 */
 	.indMem { display: flex; flex-direction: column; margin-bottom: 6px; max-height: 56vh; overflow-y: auto; }
 	.indMemHd, .indMemRow { display: grid; grid-template-columns: 22px 1fr 54px 54px 62px 42px; align-items: center; gap: 6px; padding: 2px 4px; text-align: left; }
-	.indMemHd { position: sticky; top: 0; background: var(--dl-bg, #0d1117); border-bottom: 1px solid var(--dl-line, #2a3142); z-index: 1; }
+	.indMemHd { position: sticky; top: 0; background: var(--dl-bg-raised, #0d1117); border-bottom: 1px solid var(--dl-line, #2a3142); z-index: 1; }
 	.indMemHd > span { font-size: 9px; color: var(--tl-ink2, #c2cad6); }
 	.indMemSort { background: none; border: 0; color: var(--tl-ink2, #c2cad6); cursor: pointer; font-size: 9px; text-align: right; padding: 0; font-family: inherit; }
 	.indMemSort:hover { color: var(--dl-ink, #c8cfdb); }

@@ -3,6 +3,8 @@
 //   draw 는 구름 fill + 미래 구간 연장만 그리고 return false → 기본 5선이 구름 "위에" 렌더(klinecharts 는
 //   draw 를 figures 보다 먼저 실행). 미래 x 좌표는 dataIndexToCoordinate 가 길이 클램프 없는 순수 산술이라 외삽 가능.
 // styles.lines 는 deep-merge 안 됨 · color/size/style/smooth/dashedValue 완전 지정(누락 = 내부 draw 크래시).
+// 등록 styles 는 로컬 앱 색이다. PriceChart 가 생성·화면 변경 때 extraLineStyles 로 화면 색을 덮는다.
+import { chartPalette, markColors, readTheme, type UiTheme } from './chartPalette';
 type Num = number | null;
 
 const hhll = (highs: number[], lows: number[], i: number, p: number): [number, number] | null => {
@@ -17,6 +19,21 @@ const hhll = (highs: number[], lows: number[], i: number, p: number): [number, n
 };
 
 const line = (color: string, dashed = false) => ({ color, size: 1, style: dashed ? 'dashed' : 'solid', smooth: false, dashedValue: [4, 4] });
+
+// 일목 선 색(전환·기준·후행·선행A·선행B). 선행A·B 는 양운·음운 구름 색과 같은 계열.
+const ICHI_LINES: Record<UiTheme, string[]> = {
+	'': ['#f0616f', '#5b9bf0', '#8b919e', '#34d399', '#c084fc'],
+	light: ['#5b3fd0', '#e08a00', '#8f8c96', '#d42f33', '#1d64dc'],
+	dark: ['#8f7bff', '#f0a93b', '#a9a6b6', '#ff5b5f', '#4f8dff']
+};
+const ENV_LINES: Record<UiTheme, string[]> = { '': ['#fbbf24', '#8b919e'], light: ['#e08a00', '#8f8c96'], dark: ['#f0a93b', '#a9a6b6'] };
+
+/** 화면별 선 색 · 해당 없는 지표는 null(전역 styles 를 따름). */
+export function extraLineStyles(name: string, theme: UiTheme): { lines: ReturnType<typeof line>[] } | null {
+	if (name === 'ICHI') { const c = ICHI_LINES[theme]; return { lines: [line(c[0]), line(c[1]), line(c[2], true), line(c[3]), line(c[4])] }; }
+	if (name === 'ENV') { const c = ENV_LINES[theme]; return { lines: [line(c[0]), line(c[1], true), line(c[0])] }; }
+	return null;
+}
 
 interface IchiDatum {
 	conv?: number;
@@ -46,7 +63,7 @@ export function registerExtraIndicators(kc: { registerIndicator: (t: unknown) =>
 			{ key: 'spanA', title: '선행A ', type: 'line' },
 			{ key: 'spanB', title: '선행B ', type: 'line' }
 		],
-		styles: { lines: [line('#f0616f'), line('#5b9bf0'), line('#8b919e', true), line('#34d399'), line('#c084fc')] },
+		styles: { lines: [line(ICHI_LINES[''][0]), line(ICHI_LINES[''][1]), line(ICHI_LINES[''][2], true), line(ICHI_LINES[''][3]), line(ICHI_LINES[''][4])] },
 		calc: (dataList: { high: number; low: number; close: number }[], indicator: { calcParams: number[] }): IchiDatum[] => {
 			const [p1, p2, p3] = indicator.calcParams;
 			const highs = dataList.map((d) => d.high);
@@ -82,6 +99,9 @@ export function registerExtraIndicators(kc: { registerIndicator: (t: unknown) =>
 			const n = result.length;
 			if (!n) return false;
 			const p2 = indicator.calcParams[1] ?? 26;
+			const theme = readTheme();
+			const mc = markColors(theme);
+			const lc = ICHI_LINES[theme];
 			// 구름 좌표 수집: 이력(i<n: spanA/spanB) + 미래(i>=n: result[i-p2]._a/_b · calc 산출 재사용, 즉석 재계산 0)
 			const from = Math.max(0, visibleRange.from);
 			const to = Math.min(n + p2, visibleRange.realTo ?? visibleRange.to + p2);
@@ -101,7 +121,7 @@ export function registerExtraIndicators(kc: { registerIndicator: (t: unknown) =>
 				for (let i = 1; i < seg.length; i++) ctx.lineTo(seg[i].x, seg[i].a);
 				for (let i = seg.length - 1; i >= 0; i--) ctx.lineTo(seg[i].x, seg[i].b);
 				ctx.closePath();
-				ctx.fillStyle = seg[0].a <= seg[0].b ? 'rgba(52,211,153,0.10)' : 'rgba(240,97,111,0.10)';
+				ctx.fillStyle = seg[0].a <= seg[0].b ? `rgba(${mc.upRgb},0.10)` : `rgba(${mc.dnRgb},0.10)`;
 				ctx.fill();
 				seg = [];
 			};
@@ -118,11 +138,11 @@ export function registerExtraIndicators(kc: { registerIndicator: (t: unknown) =>
 			if (future.length >= 2) {
 				ctx.lineWidth = 1;
 				ctx.setLineDash([]);
-				ctx.strokeStyle = '#34d399';
+				ctx.strokeStyle = lc[3];
 				ctx.beginPath();
 				future.forEach((p, i) => (i ? ctx.lineTo(p.x, p.a) : ctx.moveTo(p.x, p.a)));
 				ctx.stroke();
-				ctx.strokeStyle = '#c084fc';
+				ctx.strokeStyle = lc[4];
 				ctx.beginPath();
 				future.forEach((p, i) => (i ? ctx.lineTo(p.x, p.b) : ctx.moveTo(p.x, p.b)));
 				ctx.stroke();
@@ -147,7 +167,10 @@ export function registerExtraIndicators(kc: { registerIndicator: (t: unknown) =>
 				baseValue: 0,
 				styles: (data: { current?: { kLineData?: { close: number; open: number } } }) => {
 					const k = data.current?.kLineData;
-					return { color: !k || k.close === k.open ? '#8b919e' : k.close > k.open ? '#34d399' : '#f0616f' };
+					const theme = readTheme();
+					if (!theme) return { color: !k || k.close === k.open ? '#8b919e' : k.close > k.open ? '#34d399' : '#f0616f' };
+					const p = chartPalette(theme);
+					return { color: !k || k.close === k.open ? p.flat : `rgba(${k.close > k.open ? p.upRgb : p.dnRgb},0.55)` };
 				}
 			}
 		],
@@ -165,7 +188,7 @@ export function registerExtraIndicators(kc: { registerIndicator: (t: unknown) =>
 			{ key: 'mid', title: '중심 ', type: 'line' },
 			{ key: 'lo', title: '하단 ', type: 'line' }
 		],
-		styles: { lines: [line('#fbbf24'), line('#8b919e', true), line('#fbbf24')] },
+		styles: { lines: [line(ENV_LINES[''][0]), line(ENV_LINES[''][1], true), line(ENV_LINES[''][0])] },
 		calc: (dataList: { close: number }[], indicator: { calcParams: number[] }) => {
 			const [p, pct] = indicator.calcParams;
 			let sum = 0;

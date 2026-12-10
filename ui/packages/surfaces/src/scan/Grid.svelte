@@ -887,4 +887,10 @@
 	.sort-hint {
 		color: var(--dl-tool-ink-dim);
 	}
+	/* 종이 화면 · 시장 칩은 시장마다 색을 쓰지 않고 이름 글자로 구분한다 */
+	:global(:root[data-theme='light']) .market-tag {
+		color: var(--dl-tool-ink-2);
+		border-color: var(--dl-tool-line);
+		background: transparent;
+	}
 </style>

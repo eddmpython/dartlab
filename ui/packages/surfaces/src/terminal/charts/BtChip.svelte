@@ -4,6 +4,8 @@
 	// 클릭 = [백테스팅 상세] 다이얼로그. B&H 열위 시 dim(초록 축포 금지). 전체 정직 푸터는 도크가 담당(여긴 1줄+글리프).
 	import type { PortfolioBtResult, StrategySlot, BtWarning } from '../lib/backtest';
 	import type { Lang } from '../lib/types';
+	import { LEGACY_BH, LEGACY_COMBO, stratColor } from './chartPalette';
+	import { uiTheme } from './uiTheme.svelte';
 
 	interface Props {
 		pf: PortfolioBtResult;
@@ -35,7 +37,7 @@
 	});
 	const clsT = (v: number) => (weakTier ? 'tNeu' : cls(v));
 	const headLabel = $derived(pf.combo ? T('조합', 'combo') : focusMeta?.label ?? '');
-	const dotColor = $derived(pf.combo ? '#e879f9' : focusMeta?.color ?? '#8b919e');
+	const dotColor = $derived(stratColor(pf.combo ? LEGACY_COMBO : focusMeta?.color ?? LEGACY_BH, uiTheme()));
 
 	// 가장 심각한 active 경고 1개 · 우선순위 splitSuspect > shortRange > fewTrades > costsOff.
 	const WARN_TOKEN: Record<BtWarning['kind'], { kr: string; en: string }> = {

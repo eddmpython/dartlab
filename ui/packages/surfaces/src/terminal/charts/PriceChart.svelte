@@ -14,8 +14,9 @@
 	import { rankCoMovers, type CoMover } from '../lib/coMovement';
 	import { loadMarketIndexSeries, MARKET_INDEX_REFS, marketIndexDef } from '../lib/marketIndex';
 	import { registerBtIndicators, buildBtExtend, applyBt, clearBt } from './btLayer';
+	import { chartPalette, type ChartPalette, type UiTheme } from './chartPalette';
 	import { registerEconIndicator, ECON_INDICATOR, type EconExtend } from './econOverlay';
-	import { registerExtraIndicators } from './extraIndicators';
+	import { registerExtraIndicators, extraLineStyles } from './extraIndicators';
 	import { type ChartCtl, PERIOD_N, TF_DIV, type CandleStyle, type IndexControl, type OverlayKey, type SubKey, type TfKey } from './chartState.svelte';
 	import { loadDraws, saveDraws, type SavedDraw } from './drawStore';
 	import { publishView } from './seriesBus';
@@ -286,7 +287,7 @@
 	// 밝은 화면 감지 · 캔버스는 CSS 변수를 읽지 못해 <html data-theme> 를 보고 색 묶음을 고른다.
 	// 사이트(theme.ts)가 data-theme 를 변경하면 아래 effect 가 setStyles 로 다시 칠한다(인스턴스 유지).
 	// 'light' | 'dark' 는 사이트가 정한 화면, '' 는 data-theme 이 없는 로컬 앱(기존 어두운 색 그대로).
-	let uiTheme = $state('');
+	let uiTheme = $state<UiTheme>('');
 	$effect(() => {
 		if (!browser) return;
 		const root = document.documentElement;
@@ -296,19 +297,7 @@
 		mo.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
 		return () => mo.disconnect();
 	});
-	// 차트 색 묶음 · 사이트의 밝은 화면과 어두운 화면은 같은 규칙(상승 빨강, 하락 파랑, 강조 보라, 보조 지표 선은
-	// 보라·주황·회색 계열)에 바탕 값만 다르다. 로컬 앱은 기존 색 그대로다.
-	// 보조선(rgb 문자열): band 적정주가 밴드, refHi·refLo·refPrev 52주 고가·저가·전일종가, evDisc·evReport 공시·실적 마커.
-	type ChartPalette = { up: string; dn: string; upWick: string; dnWick: string; flat: string; upRgb: string; dnRgb: string; area: string; gridH: string; gridV: string; axis: string; tick: string; tipText: string; tipBg: string; lastText: string; cross: string; crossBg: string; accentRgb: string; band: string; refHi: string; refLo: string; refPrev: string; evDisc: string; evReport: string; lines: string[] | null };
-	function chartPalette(theme: string): ChartPalette {
-		if (theme === 'light') {
-			return { up: '#d42f33', dn: '#1d64dc', upWick: '#d42f33', dnWick: '#1d64dc', flat: '#8f8c96', upRgb: '212,47,51', dnRgb: '29,100,220', area: '91,63,208', gridH: 'rgba(23,22,29,0.07)', gridV: 'rgba(23,22,29,0.04)', axis: '#e6e3dc', tick: '#5d5b66', tipText: '#17161d', tipBg: 'rgba(255,255,255,0.94)', lastText: '#ffffff', cross: 'rgba(23,22,29,0.45)', crossBg: '#5b3fd0', accentRgb: '91,63,208', band: '91,63,208', refHi: '212,47,51', refLo: '29,100,220', refPrev: '143,140,150', evDisc: '91,63,208', evReport: '224,138,0', lines: ['#5b3fd0', '#e08a00', '#8f8c96', '#2b2160', '#a093e6'] };
-		}
-		if (theme === 'dark') {
-			return { up: '#ff5b5f', dn: '#4f8dff', upWick: '#ff5b5f', dnWick: '#4f8dff', flat: '#8c8999', upRgb: '255,91,95', dnRgb: '79,141,255', area: '143,123,255', gridH: 'rgba(236,235,242,0.06)', gridV: 'rgba(236,235,242,0.03)', axis: '#2c2a36', tick: '#a9a6b6', tipText: '#ecebf2', tipBg: 'rgba(27,26,35,0.94)', lastText: '#ffffff', cross: 'rgba(236,235,242,0.5)', crossBg: '#8f7bff', accentRgb: '143,123,255', band: '143,123,255', refHi: '255,91,95', refLo: '79,141,255', refPrev: '140,137,153', evDisc: '143,123,255', evReport: '240,169,59', lines: ['#8f7bff', '#f0a93b', '#a9a6b6', '#c9bfff', '#6b5bd6'] };
-		}
-		return { up: '#34d399', dn: '#f0616f', upWick: '#5eead4', dnWick: '#fb7185', flat: '#8b919e', upRgb: '52,211,153', dnRgb: '240,97,111', area: '91,155,240', gridH: 'rgba(48,58,78,0.55)', gridV: 'rgba(38,46,62,0.3)', axis: '#222b3a', tick: '#8b919e', tipText: '#cfd3dc', tipBg: 'rgba(14,17,23,0.85)', lastText: '#0b0e14', cross: 'rgba(255,255,255,0.6)', crossBg: '#ff3f6f', accentRgb: '255,63,111', band: '96,165,250', refHi: '240,97,111', refLo: '96,165,250', refPrev: '139,145,158', evDisc: '34,211,238', evReport: '255,63,111', lines: null };
-	}
+	// 차트 색 묶음(chartPalette.ts) · 사이트의 밝은 화면과 어두운 화면은 같은 규칙에 바탕 값만 다르고 로컬 앱은 기존 색 그대로다.
 	// 보조 지표(거래량 막대, MACD 막대, 이동평균 선) 색. 지정하지 않으면 klinecharts 기본(초록·빨강 막대, 주황·보라·파랑·분홍·청록 선)이 나온다.
 	function indicatorStyles(p: ChartPalette) {
 		const tooltip = { text: { color: p.tick, size: 10, family: CHART_FONT } };
@@ -341,7 +330,14 @@
 		void uiTheme;
 		const c = chart;
 		if (!c) return;
-		untrack(() => { try { c.setStyles(themeStyles()); } catch { /* */ } });
+		untrack(() => {
+			try { c.setStyles(themeStyles()); } catch { /* */ }
+			// 등록 styles 가 있는 지표(일목·엔벨로프)는 전역 styles 를 따르지 않아 인스턴스마다 덮는다.
+			for (const k of mainOn) {
+				const st = extraLineStyles(k, uiTheme);
+				if (st) { try { c.overrideIndicator({ name: k, styles: st }, 'candle_pane'); } catch { /* */ } }
+			}
+		});
 	});
 
 	// 보조 페인 높이 · 컨테이너 비례(16%) 적응. 전체화면 진입 시 78px 고정 납작 페인 방지.
@@ -742,7 +738,8 @@
 			if (mainOn.has(k)) return;
 			// 커스텀 없으면 IND_DEFS 기본 명시 전달 · RSI 14 등 전문가 표준 교정값 적용
 			const cp = ctl.indParams[k] ?? (IND_DEFS[k]?.defaults.length ? IND_DEFS[k].defaults : undefined);
-			if (c.createIndicator(cp ? { name: k, calcParams: cp } : k, true, { id: 'candle_pane' })) {
+			const st = extraLineStyles(k, untrack(() => uiTheme));
+			if (c.createIndicator(cp || st ? { name: k, ...(cp ? { calcParams: cp } : {}), ...(st ? { styles: st } : {}) } : k, true, { id: 'candle_pane' })) {
 				mainOn.add(k);
 				if (cp) appliedParams[k] = cp;
 			}
@@ -1078,7 +1075,7 @@
 			);
 			if (token !== econToken || chart !== c) return; // 선택 변경·인스턴스 교체 → 폐기
 			const series = resolved.filter((s): s is NonNullable<typeof s> => !!s && s.points.length > 0);
-			const extendData: EconExtend = { lang: lg, series }; // 항상 새 참조 → setExtendData 재계산 보장
+			const extendData: EconExtend = { lang: lg, series, ids: [...ids] }; // 항상 새 참조 → setExtendData 재계산 보장
 			if (econOn) c.overrideIndicator({ name: ECON_INDICATOR, extendData }, 'candle_pane');
 			else econOn = !!c.createIndicator({ name: ECON_INDICATOR, extendData }, true, { id: 'candle_pane' });
 		})();

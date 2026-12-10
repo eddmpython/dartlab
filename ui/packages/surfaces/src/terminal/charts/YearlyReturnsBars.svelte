@@ -4,6 +4,8 @@
 	// EquityChart 와 동일 실측 px 좌표계 · niceTicks y 그리드. 첫 해는 구간 시작부터의 부분 연도(라벨 *).
 	import type { Lang } from '../lib/types';
 	import { niceTicks, monthlyReturns } from './chartFrame';
+	import { markColors } from './chartPalette';
+	import { uiTheme } from './uiTheme.svelte';
 
 	interface Props {
 		eq: number[]; // 전략 계좌가치(시작≈100), 평가창 non-null 슬라이스
@@ -12,6 +14,7 @@
 		lang: Lang;
 	}
 	let { eq, bhq, ts, lang }: Props = $props();
+	const mc = $derived(markColors(uiTheme())); // 이익 상승 색·손실 하락 색(사이트 빨강·파랑, 로컬 앱 초록·빨강)
 	const T = (kr: string, en: string) => (lang === 'en' ? en : kr);
 
 	const rows = $derived.by(() => {
@@ -72,7 +75,7 @@
 						y={Math.min(yAt(r.strat), zeroY)}
 						width={barW}
 						height={Math.max(1, Math.abs(yAt(r.strat) - zeroY))}
-						fill={r.strat >= 0 ? 'rgba(52,211,153,0.85)' : 'rgba(240,97,111,0.85)'}
+						fill={`rgba(${r.strat >= 0 ? mc.upRgb : mc.dnRgb},0.85)`}
 						opacity={hover == null || hover === i ? 1 : 0.45}
 						onmouseenter={() => (hover = i)}
 						onmouseleave={() => (hover = null)}

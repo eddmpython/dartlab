@@ -4,7 +4,8 @@
 	import type { Lang } from '../lib/types';
 	import { type ChartCtl, type IndexControl, OVERLAY_ALL, SUB_GROUPS, ECON_MAX, PERIODS, TFS, YMODES, CANDLES, DRAW_TOOLS, SUB_HINT, OVERLAY_HINT } from './chartState.svelte';
 	import { MACRO_SERIES } from '@dartlab/ui-contracts';
-	import { ECON_COLORS } from './econOverlay';
+	import { econColor } from './econOverlay';
+	import { uiTheme } from './uiTheme.svelte';
 	import { MARKET_INDEX_COLORS } from '../lib/marketIndex';
 	import { EVENT_CATS } from '../lib/eventRail';
 	import { IND_DEFS, paramSummary } from './indicatorParams';
@@ -117,7 +118,7 @@
 						{@const on = ctl.econ.includes(e.s.id)}
 						{@const blocked = !on && ctl.econ.length >= ECON_MAX}
 						<button class={on ? 'mItem on' : 'mItem'} disabled={blocked}
-							style={on ? `background:transparent;color:${ECON_COLORS[e.s.id]};border-color:${ECON_COLORS[e.s.id]};font-weight:600` : ''}
+							style={on ? `background:transparent;color:${econColor(e.s.id, ctl.econ, uiTheme())};border-color:${econColor(e.s.id, ctl.econ, uiTheme())};font-weight:600` : ''}
 							title={blocked ? T('경제지표는 동시 3개까지', 'up to 3 economy series') : e.cm ? T(`최근 ${e.cm.n}개월 상관 ${e.cm.corr}`, `${e.cm.n}mo corr ${e.cm.corr}`) : ''}
 							onclick={() => ctl.toggleEcon(e.s.id)}>{T(e.s.kr, e.s.en)}{#if e.cm && Math.abs(e.cm.corr) >= 0.2} <span class="coCorr" class:neg={e.cm.corr < 0}>{e.cm.corr > 0 ? '+' : ''}{e.cm.corr.toFixed(2)}</span>{#if e.s.group} <span class="coGrp">{e.s.group}</span>{/if}{/if}</button>
 					{/each}

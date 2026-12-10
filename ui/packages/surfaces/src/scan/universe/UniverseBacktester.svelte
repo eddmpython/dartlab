@@ -3,6 +3,7 @@
 	// "분위가 단조롭게 벌어지나"가 한 자에 + 폐지 양극단 밴드로 불확실성까지 정직. 단일종목 랩과 별도 객체.
 	// 정직 가드 상존(U-G1~G8): 이중밴드·시도카운터·OOS 강제·이중벤치·근사라벨·추천아님.
 	import { ensureDuckDb } from '../duckSql';
+	import { uiTheme } from '../../terminal/charts/uiTheme.svelte';
 	import { loadUniversePanel, loadUniverseYmRange } from './load';
 	import { runUniverse } from './engine';
 	import { RANK_SIGNAL_LABEL } from './types';
@@ -95,7 +96,13 @@
 		}
 		return d;
 	}
-	const BUCKET_COLOR = ['#34d399', '#a3e635', '#fbbf24', '#ec4899', '#f0616f']; // 상위(녹)→하위(적), 중립
+	const BUCKET_COLOR_LOCAL = ['#34d399', '#a3e635', '#fbbf24', '#ec4899', '#f0616f']; // 상위(녹)→하위(적), 중립
+	// 사이트 종이 화면: 빨강·파랑은 증감에만 쓰므로 상위 분위는 진한 보라, 하위 분위는 주황으로 이어 간다
+	const BUCKET_COLOR_PAPER = {
+		light: ['#2b2160', '#5b3fd0', '#a093e6', '#f3c27a', '#e08a00'],
+		dark: ['#c9bfff', '#8f7bff', '#6b5bd6', '#c98a2e', '#f0a93b']
+	};
+	const BUCKET_COLOR = $derived(uiTheme() ? BUCKET_COLOR_PAPER[uiTheme() as 'light' | 'dark'] : BUCKET_COLOR_LOCAL);
 	const fmt = (v: number) => (v >= 0 ? '+' : '') + v.toFixed(0);
 	const pct = (v: number) => (v >= 0 ? '+' : '') + v.toFixed(1) + '%';
 </script>
@@ -152,7 +159,7 @@
 					<text x={W - PAD.r + 3} y={PAD.t + (1 - ((nav.at(-1) ?? 100) - bounds.lo) / (bounds.hi - bounds.lo || 1)) * (H - PAD.t - PAD.b)} class="ubLab">Q{b} {fmt((nav.at(-1) ?? 100) - 100)}</text>
 				{/if}
 			{/each}
-			<path d={path(ew)} fill="none" stroke="#8b94a3" stroke-width="1.2" stroke-dasharray="3 2" />
+			<path d={path(ew)} fill="none" class="ubEw" stroke="#8b94a3" stroke-width="1.2" stroke-dasharray="3 2" />
 			<text x={W - PAD.r + 3} y={PAD.t + (1 - ((ew.at(-1) ?? 100) - bounds.lo) / (bounds.hi - bounds.lo || 1)) * (H - PAD.t - PAD.b)} class="ubLab ew">EW {fmt((ew.at(-1) ?? 100) - 100)}</text>
 		</svg>
 
@@ -207,4 +214,21 @@
 	.ubChip { font-size: 11px; color: #aeb6c2; border: 1px solid var(--dl-line, #1b2130); border-radius: 10px; padding: 1px 8px; }
 	.ubHonesty { margin-top: 8px; font-size: 11px; color: #8b94a3; line-height: 1.55; }
 	.ubFoot { color: var(--dimmer, #6b7280); margin-top: 2px; }
+	/* 사이트 종이 화면(밝은·어두운). 로컬 앱은 data-theme 이 없어 위 기본값 그대로다 */
+	:global(:root[data-theme='light']) .ubSvg { background: #fbfaf7; }
+	:global(:root[data-theme='light']) .ubAxis { stroke: #d6d2c8; }
+	:global(:root[data-theme='light']) .ubLab { fill: #33313b; }
+	:global(:root[data-theme='light']) .ubLab.ew, :global(:root[data-theme='light']) .ubSub, :global(:root[data-theme='light']) .ubApprox, :global(:root[data-theme='light']) .ubX, :global(:root[data-theme='light']) .ubSeg button, :global(:root[data-theme='light']) .ubLiq, :global(:root[data-theme='light']) .ubAttempts, :global(:root[data-theme='light']) .ubMsg, :global(:root[data-theme='light']) .ubBandSm, :global(:root[data-theme='light']) .ubHonesty { color: #5d5b66; fill: #5d5b66; }
+	:global(:root[data-theme='light']) .ubChip { color: #33313b; }
+	:global(:root[data-theme='light']) .ubSeg button.on { background: var(--dl-accent-soft); color: var(--dl-accent); }
+	:global(:root[data-theme='light']) .ubEw { stroke: #8f8c96; }
+	:global(:root[data-theme='dark']) .ubSvg { background: #121118; }
+	:global(:root[data-theme='dark']) .ubAxis { stroke: #2c2a36; }
+	:global(:root[data-theme='dark']) .ubLab { fill: #c9c6d4; }
+	:global(:root[data-theme='dark']) .ubLab.ew, :global(:root[data-theme='dark']) .ubSub, :global(:root[data-theme='dark']) .ubApprox, :global(:root[data-theme='dark']) .ubX, :global(:root[data-theme='dark']) .ubSeg button, :global(:root[data-theme='dark']) .ubLiq, :global(:root[data-theme='dark']) .ubAttempts, :global(:root[data-theme='dark']) .ubMsg, :global(:root[data-theme='dark']) .ubBandSm, :global(:root[data-theme='dark']) .ubHonesty { color: #a9a6b6; fill: #a9a6b6; }
+	:global(:root[data-theme='dark']) .ubChip { color: #c9c6d4; }
+	:global(:root[data-theme='dark']) .ubSeg button.on { background: var(--dl-accent-soft); color: var(--dl-accent); }
+	:global(:root[data-theme='dark']) .ubEw { stroke: #67646f; }
+	:global(:root[data-theme]) .ubMsg.err { color: var(--dn, #f0616f); }
+	:global(:root[data-theme]) .ubX:hover { color: var(--dl-ink, #c8cfdb); }
 </style>

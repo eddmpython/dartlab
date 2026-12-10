@@ -5,6 +5,7 @@
 	// 모달은 고정폭이라 ResizeObserver 불필요 · bind:clientWidth 만으로 충분. 조합 곡선은 .bdCombo 배너 담당(여기 미표시).
 	import type { Lang } from '../lib/types';
 	import { niceTicks, yearTicks, nearestIdx } from './chartFrame';
+	import { LEGACY_STRAT } from './chartPalette';
 
 	interface Props {
 		eq: number[]; // 전략 계좌가치(시작≈100), 평가창 non-null 슬라이스
@@ -17,7 +18,7 @@
 		stratColor?: string; // 포커스 전략 색(STRAT_COLORS) · strip·캔버스 레전드와 색 일치
 		lang: Lang;
 	}
-	let { eq, bhq, dd, ts, splitFrac, eqRange, ddMin, stratColor = '#fbbf24', lang }: Props = $props();
+	let { eq, bhq, dd, ts, splitFrac, eqRange, ddMin, stratColor = LEGACY_STRAT[0], lang }: Props = $props();
 	const T = (kr: string, en: string) => (lang === 'en' ? en : kr);
 
 	let cw = $state(0);

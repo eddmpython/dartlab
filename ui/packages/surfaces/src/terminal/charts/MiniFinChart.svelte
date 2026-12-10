@@ -4,6 +4,8 @@
 	import type { FinCard, Num } from '@dartlab/ui-contracts';
 	import { pickKrwUnit } from '@dartlab/ui-format/krw';
 	import { CARD_GUIDE } from '../lib/cardGuide';
+	import { paperSeriesColors } from './chartPalette';
+	import { uiTheme } from './uiTheme.svelte';
 
 	interface Props {
 		card: FinCard;
@@ -58,8 +60,13 @@
 
 	const n = $derived(isWf ? wfSteps.length : periods.length);
 
-	const leftSeries = $derived(card.series.filter((s) => s.axis !== 'r'));
-	const rightSeries = $derived(card.series.filter((s) => s.axis === 'r'));
+	// 사이트 화면은 계열 색을 화면 기준 색으로 대응시킨다(로컬 앱은 카드에 정한 색 그대로)
+	const series = $derived.by(() => {
+		const cols = paperSeriesColors(card.series.map((s) => s.color), uiTheme());
+		return card.series.map((s, i) => (cols[i] === s.color ? s : { ...s, color: cols[i] }));
+	});
+	const leftSeries = $derived(series.filter((s) => s.axis !== 'r'));
+	const rightSeries = $derived(series.filter((s) => s.axis === 'r'));
 	const barSeries = $derived(leftSeries.filter((s) => s.type === 'bar'));
 	const leftLineSeries = $derived(leftSeries.filter((s) => s.type === 'line'));
 	// 좌축 로그 눈금 · 지수(=100) 다중 시계열 등 자릿수 차 큰 시리즈 비교용. 양수만 표시(≤0 은 pen-up).
@@ -194,7 +201,7 @@
 		return d.trim();
 	}
 
-	const primary = $derived(card.series[0]);
+	const primary = $derived(series[0]);
 	const latestI = $derived.by(() => { if (isWf) return wfBars.length - 1; const d = primary?.data ?? []; for (let i = d.length - 1; i >= 0; i--) if (fin(d[i])) return i; return -1; });
 	const fmtVal = (v0: number) => {
 		const v = v0 * unitScale.k;
@@ -284,7 +291,7 @@
 			<span class="mfcLg"><i style="background:var(--tl-down, #f0616f)"></i>전년동기↓</span>
 			<span class="mfcLg"><i style="background:var(--tl-mute, #64748b)"></i>비교불가</span>
 		{:else}
-			{#each card.series as s (s.name)}
+			{#each series as s (s.name)}
 				<span class="mfcLg"><i style={`background:${s.color}`}></i>{s.name}{s.axis === 'r' ? '↗' : ''}</span>
 			{/each}
 		{/if}
@@ -368,7 +375,7 @@
 				{#each rightSeries as r (r.name)}<path d={linePath(r.data, yR)} fill="none" stroke={r.color} stroke-width="1.7" />{/each}
 				<!-- 호버 점 -->
 				{#if hoverI >= 0}
-					{#each card.series as s (s.name)}
+					{#each series as s (s.name)}
 						{@const v = s.data[hoverI]}
 						{#if fin(v) && Number.isFinite((s.axis === 'r' ? yR : yL)(v))}<circle cx={x(hoverI)} cy={(s.axis === 'r' ? yR : yL)(v)} r="2.4" fill={s.color} stroke="var(--tl-deep, #0b1220)" stroke-width="0.7" />{/if}
 					{/each}
@@ -397,7 +404,7 @@
 					{/if}
 				{:else}
 					<div class="mfcTipP mono">{periods[hoverI]}</div>
-					{#each card.series as s (s.name)}
+					{#each series as s (s.name)}
 						{@const v = s.data[hoverI]}
 						<div class="mfcTipR"><i style={`background:${s.color}`}></i><span class="mfcTipN">{s.name}</span><b class="mono">{fin(v) ? fmtTip(v as number, s.axis !== 'r') : '·'}</b></div>
 					{/each}

@@ -4,6 +4,8 @@
 	// argmax 강조 없음(사실 분포만) · 실측 px 좌표 · niceTicks. 빈 도수 0 막대 유지(거짓 연속 금지).
 	import type { Lang } from '../lib/types';
 	import { niceTicks } from './chartFrame';
+	import { markColors } from './chartPalette';
+	import { uiTheme } from './uiTheme.svelte';
 
 	interface Props {
 		rets: number[]; // 거래별 실현 수익률 % (또는 월별 수익률)
@@ -11,6 +13,7 @@
 		unitLabel?: string; // x축 의미(기본: 거래 수익률)
 	}
 	let { rets, lang, unitLabel }: Props = $props();
+	const mc = $derived(markColors(uiTheme())); // 이익 상승 색·손실 하락 색(사이트 빨강·파랑, 로컬 앱 초록·빨강)
 	const T = (kr: string, en: string) => (lang === 'en' ? en : kr);
 
 	const mean = $derived(rets.length ? rets.reduce((s, v) => s + v, 0) / rets.length : 0);
@@ -74,7 +77,7 @@
 					y={AX.t + plotH - yCount(c)}
 					width={Math.max(0.5, x1 - x0 - 1)}
 					height={yCount(c)}
-					fill={mid >= 0 ? 'rgba(52,211,153,0.7)' : 'rgba(240,97,111,0.7)'}
+					fill={`rgba(${mid >= 0 ? mc.upRgb : mc.dnRgb},0.7)`}
 					opacity={hover == null || hover === i ? 1 : 0.5}
 					onmouseenter={() => (hover = i)}
 					onmouseleave={() => (hover = null)}

@@ -198,6 +198,9 @@
 .dlTerm { --gUp: #a78bfa; --gGood: #c4b5fd; --gNeu: #6b7280; --gWarn: #fbbf24; --gDn: #f0616f; }
 :root[data-theme='light'] .dlTerm { --gUp: #5b3fd0; --gGood: #a093e6; --gNeu: #b8b5bd; --gWarn: #e08a00; --gDn: #d6293e; }
 :root[data-theme='dark'] .dlTerm { --gUp: #8f7bff; --gGood: #b3a6ff; --gNeu: #67646f; --gWarn: #f0a93b; --gDn: #ff5b5f; }
+/* 계열 색(지분 관계도의 주주 유형, 듀퐁 분해의 요인) · 로컬 앱은 각 컴포넌트의 기본값, 사이트 화면은 증감 색을 피한 보라·주황·회색 계열 */
+:root[data-theme='light'] .dlTerm { --hd-inst: #5b3fd0; --hd-corp: #e08a00; --hd-gov: #2b2160; --hd-treasury: #8f8c96; --hd-person: #b8b5bd; --dp-nm: #5b3fd0; --dp-at: #e08a00; --dp-roe: #2b2160; }
+:root[data-theme='dark'] .dlTerm { --hd-inst: #8f7bff; --hd-corp: #f0a93b; --hd-gov: #c9bfff; --hd-treasury: #67646f; --hd-person: #a9a6b6; --dp-nm: #8f7bff; --dp-at: #f0a93b; --dp-roe: #c9bfff; }
 .dlTerm .gDot { color: var(--txt); white-space: nowrap; }
 .dlTerm .gDot::before { content: ''; display: inline-block; flex-shrink: 0; width: 7px; height: 7px; border-radius: 50%; margin-right: 4px; vertical-align: 0.08em; background: var(--gc, var(--gNeu)); }
 .dlTerm .gUp { --gc: var(--gUp); }

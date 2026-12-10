@@ -311,4 +311,8 @@
 		max-height: 400px;
 		display: flex;
 	}
+	:global(:root[data-theme='light']) .cell-badge {
+		background: var(--dl-accent-soft);
+		border-color: color-mix(in srgb, var(--dl-accent) 30%, transparent);
+	}
 </style>

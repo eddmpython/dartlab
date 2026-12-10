@@ -3,6 +3,7 @@
 // 측정룰러(MEASURE)도 본 파일 · 2점 구간 Δ가격·%·봉수·일수 즉석 표기, 영속 제외(선택 해제 시 제거).
 // 포지션 R:R 도구(positionTool)도 본 파일 · 3점(진입→손절→목표) 리스크/리워드 박스 (TV Long/Short Position).
 import { viewCandles, viewIndexOf } from './seriesBus';
+import { markColors, readTheme } from './chartPalette';
 
 export const AVWAP_NAME = 'anchoredVWAP';
 export const MEASURE_NAME = 'MEASURE';
@@ -43,9 +44,10 @@ export function registerWorkOverlays(kc: { registerOverlay: (t: unknown) => void
 			}
 			if (coords.length < 2) return [];
 			const end = coords[coords.length - 1];
+			const m = markColors(readTheme());
 			return [
-				{ type: 'line', attrs: { coordinates: coords }, styles: { color: '#fbbf24', size: 1.5 } },
-				{ type: 'text', attrs: { x: end.x, y: end.y - 4, text: `AVWAP ${Math.round(last).toLocaleString()}`, align: 'right', baseline: 'bottom' }, ignoreEvent: true, styles: { color: '#0b0e14', backgroundColor: '#fbbf24' } }
+				{ type: 'line', attrs: { coordinates: coords }, styles: { color: m.avwap, size: 1.5 } },
+				{ type: 'text', attrs: { x: end.x, y: end.y - 4, text: `AVWAP ${Math.round(last).toLocaleString()}`, align: 'right', baseline: 'bottom' }, ignoreEvent: true, styles: { color: m.onAvwap, backgroundColor: m.avwap } }
 			];
 		}
 	});
@@ -66,15 +68,16 @@ export function registerWorkOverlays(kc: { registerOverlay: (t: unknown) => void
 			const i1 = pb?.timestamp != null ? viewIndexOf(pb.timestamp) : undefined;
 			const bars = i0 != null && i1 != null ? Math.abs(i1 - i0) : null;
 			const days = pa?.timestamp != null && pb?.timestamp != null ? Math.round(Math.abs(pb.timestamp - pa.timestamp) / 86400000) : null;
-			const col = up ? '#34d399' : '#f0616f';
+			const m = markColors(readTheme());
+			const col = up ? m.up : m.dn;
 			const label = `${up ? '+' : ''}${(v1 - v0).toLocaleString(undefined, { maximumFractionDigits: 0 })} (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)${bars != null ? ` · ${bars}봉` : ''}${days != null ? ` · ${days}d` : ''}`;
 			return [
 				{
 					type: 'rect',
 					attrs: { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(b.x - a.x), height: Math.abs(b.y - a.y) },
-					styles: { style: 'stroke_fill', color: up ? 'rgba(52,211,153,0.08)' : 'rgba(240,97,111,0.08)', borderColor: col, borderSize: 1, borderStyle: 'dashed', borderDashedValue: [3, 3] }
+					styles: { style: 'stroke_fill', color: `rgba(${up ? m.upRgb : m.dnRgb},0.08)`, borderColor: col, borderSize: 1, borderStyle: 'dashed', borderDashedValue: [3, 3] }
 				},
-				{ type: 'text', attrs: { x: (a.x + b.x) / 2, y: Math.min(a.y, b.y) - 5, text: label, align: 'center', baseline: 'bottom' }, ignoreEvent: true, styles: { color: '#0b0e14', backgroundColor: col } }
+				{ type: 'text', attrs: { x: (a.x + b.x) / 2, y: Math.min(a.y, b.y) - 5, text: label, align: 'center', baseline: 'bottom' }, ignoreEvent: true, styles: { color: m.onMark, backgroundColor: col } }
 			];
 		}
 	});
@@ -88,19 +91,20 @@ export function registerWorkOverlays(kc: { registerOverlay: (t: unknown) => void
 			const c0 = coordinates?.[0];
 			if (!c0) return [];
 			const t = typeof overlay.extendData === 'string' && overlay.extendData ? overlay.extendData : '…';
+			const m = markColors(readTheme());
 			return [{
 				type: 'text',
 				attrs: { x: c0.x, y: c0.y - 6, text: t, align: 'center', baseline: 'bottom' },
 				styles: {
-					color: '#fbbf24', size: 12, family: 'var(--mono, monospace)', weight: 600,
-					backgroundColor: 'rgba(11,14,20,0.88)', borderColor: 'rgba(251,191,36,0.5)', borderSize: 1, borderRadius: 3,
+					color: m.note, size: 12, family: 'var(--mono, monospace)', weight: 600,
+					backgroundColor: m.noteBg, borderColor: m.noteBorder, borderSize: 1, borderRadius: 3,
 					paddingLeft: 6, paddingRight: 6, paddingTop: 3, paddingBottom: 3
 				}
 			}];
 		}
 	});
 
-	// 롱/숏 포지션 R:R · 진입~손절 = 위험(빨강 반투명), 진입~목표 = 보상(초록 반투명).
+	// 롱/숏 포지션 R:R · 진입~손절 = 위험(하락 색 반투명), 진입~목표 = 보상(상승 색 반투명). 로컬 앱은 빨강·초록, 사이트는 파랑·빨강.
 	// 라벨 = 롱/숏 + R:R 1:x + 진입/손절/목표 가격. 3점 영속(drawStore 자동 탑승)·드래그 편집 추종.
 	kc.registerOverlay({
 		name: POSITION_NAME,
@@ -119,15 +123,16 @@ export function registerWorkOverlays(kc: { registerOverlay: (t: unknown) => void
 			const yE = coordinates[0].y;
 			const yS = coordinates[1].y;
 			const fmt = (v: number) => Math.round(v).toLocaleString();
+			const m = markColors(readTheme());
 			const box = (yA: number, yB: number, fill: string, border: string) => ({
 				type: 'rect',
 				attrs: { x: x0, y: Math.min(yA, yB), width: w, height: Math.max(Math.abs(yB - yA), 1) },
 				styles: { style: 'stroke_fill', color: fill, borderColor: border, borderSize: 1 }
 			});
-			const figs: unknown[] = [box(yE, yS, 'rgba(240,97,111,0.12)', 'rgba(240,97,111,0.65)')];
+			const figs: unknown[] = [box(yE, yS, `rgba(${m.dnRgb},0.12)`, `rgba(${m.dnRgb},0.65)`)];
 			if (target != null && coordinates.length >= 3) {
 				const yT = coordinates[2].y;
-				figs.push(box(yE, yT, 'rgba(52,211,153,0.12)', 'rgba(52,211,153,0.65)'));
+				figs.push(box(yE, yT, `rgba(${m.upRgb},0.12)`, `rgba(${m.upRgb},0.65)`));
 				const risk = Math.abs(entry - stop);
 				const rr = risk > 0 ? Math.abs(target - entry) / risk : null;
 				const long = target >= entry;
@@ -141,14 +146,14 @@ export function registerWorkOverlays(kc: { registerOverlay: (t: unknown) => void
 						baseline: 'bottom'
 					},
 					ignoreEvent: true,
-					styles: { color: '#0b0e14', backgroundColor: long ? '#34d399' : '#f0616f' }
+					styles: { color: m.onMark, backgroundColor: long ? m.up : m.dn }
 				});
 			} else {
 				figs.push({
 					type: 'text',
 					attrs: { x: x0 + w / 2, y: Math.min(yE, yS) - 5, text: `진입 ${fmt(entry)} · 손절 ${fmt(stop)} → 목표?`, align: 'center', baseline: 'bottom' },
 					ignoreEvent: true,
-					styles: { color: '#0b0e14', backgroundColor: '#f0616f' }
+					styles: { color: m.onMark, backgroundColor: m.dn }
 				});
 			}
 			return figs;

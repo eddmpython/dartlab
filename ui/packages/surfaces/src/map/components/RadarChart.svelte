@@ -92,6 +92,7 @@
 	<!-- Company area -->
 	<path
 		d={companyPath}
+		class="radar-area"
 		fill="rgba(234,70,71,0.2)"
 		stroke="var(--dl-accent)"
 		stroke-width="1.5"
@@ -121,6 +122,11 @@
 	.radar {
 		display: block;
 		overflow: visible; /* 스포크 라벨이 viewBox 밖으로 나가도 클립되지 않게(겹침 완화 anchor-flip 보완) */
+	}
+	/* 사이트 화면은 빨강을 증감에만 쓰므로 회사 영역은 선과 같은 강조색으로 채운다. 로컬 앱은 위 기본값 그대로다 */
+	:global(:root[data-theme='light']) .radar-area,
+	:global(:root[data-theme='dark']) .radar-area {
+		fill: color-mix(in srgb, var(--dl-accent) 18%, transparent);
 	}
 	.radar-label {
 		fill: var(--dl-tool-ink-mute);

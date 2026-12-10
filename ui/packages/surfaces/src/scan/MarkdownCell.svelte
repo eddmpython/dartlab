@@ -269,4 +269,7 @@
 		font-style: italic;
 		color: var(--dl-tool-ink-2);
 	}
+	:global(:root[data-theme='light']) .md-rendered :global(a) {
+		color: var(--dl-accent);
+	}
 </style>

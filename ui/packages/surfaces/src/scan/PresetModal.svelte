@@ -6,7 +6,8 @@
 	 * 위→아래 list 단일 흐름 · 카테고리 색칩 + 한국어 자연어.
 	 */
 	import { onMount } from 'svelte';
-	import { PRESETS, PRESET_CATEGORIES } from './presets';
+	import { PRESETS, PRESET_CATEGORIES, PRESET_CATEGORY_PAPER } from './presets';
+	import { uiTheme } from '../terminal/charts/uiTheme.svelte';
 	import type { Preset } from './presets';
 	import type { ScanNode } from './types';
 
@@ -87,6 +88,9 @@
 	});
 
 	function categoryColor(cat: Preset['category']): string {
+		const theme = uiTheme();
+		const paper = theme ? PRESET_CATEGORY_PAPER[cat as string] : undefined;
+		if (paper) return theme === 'dark' ? paper.dark : paper.light;
 		return PRESET_CATEGORIES.find((c) => c.key === cat)?.color || '#94a3b8';
 	}
 </script>

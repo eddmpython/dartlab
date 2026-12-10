@@ -11,6 +11,8 @@
 	import TradeScatter from './TradeScatter.svelte';
 	import YearlyReturnsBars from './YearlyReturnsBars.svelte';
 	import ReturnHistogram from './ReturnHistogram.svelte';
+	import { markColors, stratColor } from './chartPalette';
+	import { uiTheme } from './uiTheme.svelte';
 
 	interface Props {
 		pf: PortfolioBtResult;
@@ -35,7 +37,7 @@
 
 	const focusId = $derived(slots[focus]?.id ?? slots[0]?.id);
 	const result = $derived(pf.slots.find((s) => s.id === focusId)?.result ?? pf.slots[0].result);
-	const stratColor = $derived(slots.find((s) => s.id === focusId)?.color ?? '#fbbf24');
+	const focusColor = $derived(stratColor(slots.find((s) => s.id === focusId)?.color ?? markColors('').strat[0], uiTheme()));
 	const combo = $derived(pf.combo);
 	const multi = $derived(pf.slots.length >= 2);
 	const metaOf = (id: string) => slots.find((s) => s.id === id);
@@ -187,7 +189,7 @@
 			{#each pf.slots as s (s.id)}
 				{@const meta = metaOf(s.id)}
 				<button class="brTab" class:on={s.id === focusId} onclick={() => onFocus(idxOf(s.id))}>
-					<i class="brSw" style={`background:${meta?.color ?? '#8b919e'}`}></i>{meta?.label ?? s.id}
+					<i class="brSw" style={`background:${stratColor(meta?.color, uiTheme())}`}></i>{meta?.label ?? s.id}
 					<em class={cls(s.result.metrics.retPct)}>{sgn(s.result.metrics.retPct)}%</em>
 				</button>
 			{/each}
@@ -296,7 +298,7 @@
 	<!-- 자산곡선 (verdict 시각) + OOS -->
 	<section class="brSec">
 		<div class="brSecHd">{T('자산 곡선 · 계좌가치 (시작 = 100)', 'equity curve (start = 100)')}</div>
-		<EquityChart {eq} {bhq} {dd} ts={tsWin} {splitFrac} {eqRange} {ddMin} {stratColor} {lang} />
+		<EquityChart {eq} {bhq} {dd} ts={tsWin} {splitFrac} {eqRange} {ddMin} stratColor={focusColor} {lang} />
 		{#if oos}
 			<div class="brOosLine">{T('학습 → 검증(OOS)', 'train → test (OOS)')} · {T('수익률', 'ret')} <b class={cls(oos.train.retPct)}>{sgn(oos.train.retPct)}%</b> → <b class={cls(oos.test.retPct)}>{sgn(oos.test.retPct)}%</b>{#if oosDecay != null} · <b class={'brDecay ' + (oosDecay < -2 ? 'tDn' : oosDecay > 2 ? 'tUp' : 'tNeu')}>Sharpe {oosDecay >= 0 ? '+' : ''}{oosDecay.toFixed(0)}%</b>{/if} <i>{T('고정 파라미터 · walk-forward 아님', 'fixed params · not walk-forward')}</i></div>
 		{/if}

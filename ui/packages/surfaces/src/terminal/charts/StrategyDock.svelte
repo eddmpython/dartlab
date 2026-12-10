@@ -9,6 +9,8 @@
 	import { BT_PRESETS, BT_COSTS, RULE_PRESETS, SERIES_CATALOG, OP_LABEL, FAMILY_LABEL, FAMILY_ORDER } from '../lib/backtest';
 	import type { Op, SeriesKey, StrategyRule, BtPresetDef, RulePreset } from '../lib/backtest';
 	import HonestyFooter from './HonestyFooter.svelte';
+	import { stratColor } from './chartPalette';
+	import { uiTheme } from './uiTheme.svelte';
 
 	interface Props {
 		ctl: ChartCtl;
@@ -203,7 +205,7 @@
 				{#each ctl.btStrategies as s, i (s.id)}
 					<div class="btSlot" class:on={i === ctl.btFocus}>
 						<div class="btSlotHd">
-							<button class="btSwBtn" onclick={() => ctl.setBtFocus(i)} title={T('포커스', 'focus')} aria-label="focus"><i class="btSw" style={`background:${s.color}`}></i></button>
+							<button class="btSwBtn" onclick={() => ctl.setBtFocus(i)} title={T('포커스', 'focus')} aria-label="focus"><i class="btSw" style={`background:${stratColor(s.color, uiTheme())}`}></i></button>
 							<span class="btSlotLbl">{s.label}{#if s.rule}<em class="btRuleTag">{T('규칙', 'rule')}</em>{/if}</span>
 							<button class="btDel" onclick={() => ctl.removeStrategy(i)} title={T('삭제', 'remove')} aria-label="remove">✕</button>
 						</div>
@@ -425,7 +427,7 @@
 	.sdWinBtn { flex: 1 1 0; font-size: 11px; background: var(--dl-bg-raised, #0e141f); color: var(--tl-ink3, #aeb6c2); border: none; border-left: 1px solid var(--dl-line, #1b2130); padding: 3px 0; cursor: pointer; font-family: inherit; font-variant-numeric: tabular-nums; }
 	.sdWinBtn:first-child { border-left: none; }
 	.sdWinBtn:hover { color: var(--dl-ink, #c8cfdb); background: rgba(var(--tl-wash-rgb, 255, 255, 255), 0.04); }
-	.sdWinBtn.on { background: var(--amber, var(--amber)); color: #1a1206; font-weight: 700; }
+	.sdWinBtn.on { background: var(--amber, var(--amber)); color: var(--onAccent); font-weight: 700; }
 	.sdWinBtn:disabled { opacity: 0.4; cursor: default; }
 	/* 검증 구간 · 시작/종료 날짜창(상시) + 국면 프리셋 + 체리피킹 정직 노트 + 데이터 범위 캡션. */
 	.sdCustRow { display: flex; align-items: center; gap: 5px; margin-top: 1px; }
@@ -452,7 +454,7 @@
 	.ctRowWrap { flex-wrap: wrap; }
 	.mItem { font-size: 11px; background: var(--dl-bg-raised, #0e141f); color: var(--tl-ink3, #aeb6c2); border: 1px solid var(--dl-line, #1b2130); border-radius: 3px; padding: 2px 8px; cursor: pointer; font-family: inherit; }
 	.mItem:hover { color: var(--dl-ink, #c8cfdb); border-color: var(--tl-lineHi, #3a4456); }
-	.mItem.on { background: var(--amber, var(--amber)); color: #1a1206; border-color: var(--amber, var(--amber)); font-weight: 600; }
+	.mItem.on { background: var(--amber, var(--amber)); color: var(--onAccent); border-color: var(--amber, var(--amber)); font-weight: 600; }
 	.btSlot { border: 1px solid var(--dl-line, #1b2130); border-radius: 5px; padding: 5px 6px; margin-bottom: 4px; }
 	.btSlot.on { border-color: var(--tl-line, #2a3142); background: rgba(var(--tl-wash-rgb, 255, 255, 255), 0.02); }
 	.btSlotHd { display: flex; align-items: center; gap: 5px; }
@@ -497,7 +499,7 @@
 	.condAdd:hover { color: var(--dl-ink, #c8cfdb); }
 		.sdScope { display: flex; gap: 3px; margin-bottom: 4px; }
 	.sdScopeBtn { flex: 1 1 0; font-size: 11px; background: var(--dl-bg-raised, #0e141f); color: var(--tl-ink3, #aeb6c2); border: 1px solid var(--dl-line, #1b2130); border-radius: 4px; padding: 4px 0; cursor: pointer; font-family: inherit; }
-	.sdScopeBtn.on { background: var(--amber, var(--amber)); color: #1a1206; border-color: var(--amber, var(--amber)); font-weight: 700; }
+	.sdScopeBtn.on { background: var(--amber, var(--amber)); color: var(--onAccent); border-color: var(--amber, var(--amber)); font-weight: 700; }
 	.sdScopeNote { font-size: 10.5px; color: var(--dim, #8b94a3); line-height: 1.5; margin-bottom: 5px; }
 	.sdScopeNote.callout { color: var(--tl-ink2, #d7c4a8); background: rgba(var(--amber-rgb), 0.07); border: 1px solid rgba(var(--amber-rgb), 0.3); border-radius: 4px; padding: 5px 7px; }
 	/* 프리셋 picker · 4패밀리 카테고리 + 작은 칩(라벨+설명) + 스크롤 + 검색. '약하다'=발견성 0 해소(깎기). */

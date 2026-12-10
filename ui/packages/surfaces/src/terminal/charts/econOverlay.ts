@@ -6,6 +6,7 @@
 // 날짜 정렬: 캔들 날짜축에 two-pointer forward-fill (첫 관측 전 = 결측, look-ahead 방지).
 import type { MacroPoint, MacroSeriesDef } from '@dartlab/ui-contracts';
 import type { Lang } from '../lib/types';
+import { readTheme, type UiTheme } from './chartPalette';
 
 export const ECON_INDICATOR = 'ECON';
 // 캔들 상승 #34d399 / 하락 #f0616f / 마커 amber #ec4899 와 충돌하지 않는 고정 팔레트.
@@ -60,9 +61,21 @@ export const ECON_COLORS: Record<string, string> = {
 	'idx:KOSDAQ/코스닥': '#fb923c'
 };
 
+// 사이트 화면은 동시 3개(ECON_MAX)를 선택 순서대로 기준 색에 대응시킨다(캔들 빨강·파랑과 구분). 로컬 앱은 위 고정 팔레트.
+const ECON_THEME: Record<'light' | 'dark', string[]> = { light: ['#e08a00', '#2b2160', '#a093e6'], dark: ['#f0a93b', '#c9bfff', '#6b5bd6'] };
+
+/** 지표 선 색 · order 는 선택 순서(ctl.econ). */
+export function econColor(id: string, order: readonly string[], theme: UiTheme): string {
+	if (!theme) return ECON_COLORS[id] ?? '#8b919e';
+	const pal = ECON_THEME[theme];
+	const i = order.indexOf(id);
+	return pal[(i < 0 ? 0 : i) % pal.length];
+}
+
 export interface EconExtend {
 	lang: Lang;
 	series: { def: MacroSeriesDef; points: MacroPoint[] }[];
+	ids?: string[]; // 선택 순서 · 화면 색 대응용(데이터가 비어 빠진 지표가 있어도 색 순서 유지)
 }
 type EconDatum = Record<string, number>; // seriesId → forward-fill 값. 결측 = 키 없음.
 
@@ -109,6 +122,8 @@ export function registerEconIndicator(kc: { registerIndicator: (t: unknown) => v
 			ctx.save();
 			ctx.font = '10px ui-sans-serif, system-ui, sans-serif';
 			ctx.textBaseline = 'middle';
+			const theme = readTheme();
+			const order = ext.ids ?? ext.series.map((x) => x.def.id);
 			for (const { def } of ext.series) {
 				// 관측 정점만 수집 · 월간 forward-fill 의 계단(square wave) 제거. 값이 바뀌는 지점 + 마지막 가시 인덱스를
 				// 경사로 연결해 추세선으로 (저빈도 시리즈를 일봉 축에 얹을 때의 표준 표현). 일봉 시리즈는 매 봉 달라 동일 동작.
@@ -128,7 +143,7 @@ export function registerEconIndicator(kc: { registerIndicator: (t: unknown) => v
 				for (const p of verts) { if (p.v < lo) lo = p.v; if (p.v > hi) hi = p.v; }
 				const span = hi - lo;
 				const yOf = (v: number): number => (span === 0 ? top + h / 2 : top + ((hi - v) / span) * h);
-				const color = ECON_COLORS[def.id] ?? '#8b919e';
+				const color = econColor(def.id, order, theme);
 				ctx.strokeStyle = color;
 				ctx.lineWidth = 1.4;
 				ctx.setLineDash([]);
@@ -148,10 +163,12 @@ export function registerEconIndicator(kc: { registerIndicator: (t: unknown) => v
 			const ext = indicator.extendData as EconExtend | null;
 			const result = indicator.result as EconDatum[];
 			const i = crosshair?.dataIndex ?? result.length - 1;
+			const theme = readTheme();
+			const order = ext?.ids ?? (ext?.series ?? []).map((x) => x.def.id);
 			const values = (ext?.series ?? []).flatMap(({ def }) => {
 				const v = result[i]?.[def.id];
 				if (v == null) return [];
-				const color = ECON_COLORS[def.id] ?? '#8b919e';
+				const color = econColor(def.id, order, theme);
 				return [{ title: { text: `${ext!.lang === 'en' ? def.en : def.kr} `, color }, value: { text: fmt(v, def), color } }];
 			});
 			return { name: 'ECON', calcParamsText: '', values, icons: [] };

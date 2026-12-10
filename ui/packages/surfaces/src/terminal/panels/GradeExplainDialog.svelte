@@ -253,6 +253,23 @@
 	.geTag.dn {
 		border-color: rgba(var(--tl-down-rgb, 234, 70, 71), 0.35);
 	}
+	/* 사이트 화면은 등급 막대와 같은 색으로 강점은 보라, 우려는 주황이다(빨강은 위험 등급과 증감에만 쓴다). 로컬 앱은 위 기본값 그대로다 */
+	:global(:root[data-theme='light']) .geGl.tUp,
+	:global(:root[data-theme='dark']) .geGl.tUp {
+		color: var(--gUp);
+	}
+	:global(:root[data-theme='light']) .geGl.tDn,
+	:global(:root[data-theme='dark']) .geGl.tDn {
+		color: var(--gWarn);
+	}
+	:global(:root[data-theme='light']) .geTag.up,
+	:global(:root[data-theme='dark']) .geTag.up {
+		border-color: color-mix(in srgb, var(--gUp) 45%, transparent);
+	}
+	:global(:root[data-theme='light']) .geTag.dn,
+	:global(:root[data-theme='dark']) .geTag.dn {
+		border-color: color-mix(in srgb, var(--gWarn) 45%, transparent);
+	}
 	.geCriteria {
 		border-top: 1px solid var(--dl-line, #1b2130);
 		padding: 10px 14px 14px;
@@ -301,6 +318,15 @@
 		color: var(--dl-bg-raised, #0e141f);
 		background: var(--color-dl-primary, #ea4647);
 		font-weight: 700;
+	}
+	/* 사이트 화면은 빨강을 증감에만 쓰므로 지금 등급 표시는 보라다. 로컬 앱은 위 기본값 그대로다 */
+	:global(:root[data-theme='light']) .geStep.on {
+		color: #ffffff;
+		background: #5b3fd0;
+	}
+	:global(:root[data-theme='dark']) .geStep.on {
+		color: #121118;
+		background: #8f7bff;
 	}
 	.geNote {
 		font-size: 9.5px;

@@ -4,10 +4,11 @@
 //   가시 첫 봉 종가이므로 본주 캔들과 같은 % 자를 공유하고, 팬/줌마다 자동 재기준(구독 불필요).
 // 피어 캔들은 호출측이 수정주가 보정을 마친 시계열을 넣는다 · 피어 분할이 상대수익률을 왜곡하지 않게.
 import type { Candle } from '@dartlab/ui-contracts';
+import { markColors, readTheme } from './chartPalette';
 
 export const CMP_INDICATOR = 'CMP';
-// 캔들 상승/하락·ECON 팔레트와 충돌하지 않는 고정 3색 (compares 상한 3)
-export const CMP_COLORS = ['#38bdf8', '#f472b6', '#a3e635'];
+// 캔들 상승/하락·ECON 팔레트와 충돌하지 않는 고정 3색 (compares 상한 3). 화면별 색은 markColors().cmp.
+export const CMP_COLORS = markColors('').cmp;
 
 export interface CmpExtend {
 	peers: { code: string; name: string; candles: Candle[] }[];
@@ -49,6 +50,7 @@ export function registerCmpIndicator(kc: { registerIndicator: (t: unknown) => vo
 			if (!ext?.peers?.length || !result?.length) return true;
 			const from = Math.max(0, visibleRange.from);
 			const to = Math.min(result.length, visibleRange.to);
+			const cmp = markColors(readTheme()).cmp;
 			ext.peers.forEach((peer, pi) => {
 				// 기준점 = 가시 구간에서 본주·피어 모두 값이 있는 첫 봉
 				let a = -1;
@@ -59,7 +61,7 @@ export function registerCmpIndicator(kc: { registerIndicator: (t: unknown) => vo
 				const v0 = result[a][peer.code];
 				const base = kLineDataList[a].close;
 				if (!v0 || !base) return;
-				ctx.strokeStyle = CMP_COLORS[pi] ?? '#8b919e';
+				ctx.strokeStyle = cmp[pi] ?? cmp[0];
 				ctx.lineWidth = 1.5;
 				ctx.setLineDash([]);
 				ctx.beginPath();
@@ -80,10 +82,11 @@ export function registerCmpIndicator(kc: { registerIndicator: (t: unknown) => vo
 			const ext = indicator.extendData as CmpExtend | null;
 			const result = indicator.result as CmpDatum[];
 			const i = crosshair?.dataIndex ?? result.length - 1;
+			const cmp = markColors(readTheme()).cmp;
 			const values = (ext?.peers ?? []).flatMap((peer, pi) => {
 				const v = result[i]?.[peer.code];
 				if (v == null) return [];
-				const color = CMP_COLORS[pi] ?? '#8b919e';
+				const color = cmp[pi] ?? cmp[0];
 				return [{ title: { text: `${peer.name} `, color }, value: { text: v.toLocaleString(), color } }];
 			});
 			return { name: 'VS', calcParamsText: '', values, icons: [] };

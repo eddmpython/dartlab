@@ -543,4 +543,11 @@
 			grid-template-columns: 1fr;
 		}
 	}
+	/* 종이 화면 · 시장 색 점은 쓰지 않는다(다른 목록과 같은 규칙) */
+	:global(:root[data-theme='light']) .dot {
+		display: none;
+	}
+	:global(:root[data-theme='light']) .preview-row {
+		grid-template-columns: minmax(120px, 1fr) 70px minmax(90px, 0.8fr);
+	}
 </style>

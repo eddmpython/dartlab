@@ -6,6 +6,8 @@
 	import type { PortfolioBtResult, StrategySlot, BtWarning } from '../lib/backtest';
 	import { GOV_ATTRIBUTION } from '@dartlab/ui-contracts';
 	import type { Lang } from '../lib/types';
+	import { stratColor } from './chartPalette';
+	import { uiTheme } from './uiTheme.svelte';
 
 	interface Props {
 		pf: PortfolioBtResult;
@@ -60,7 +62,7 @@
 		{#each pf.slots as s (s.id)}
 			{@const meta = metaOf(s.id)}
 			<button class="btChip" class:on={s.id === focusId} onclick={() => onFocus(idxOf(s.id))} title={T('이 전략에 포커스 (마커·상세)', 'focus this strategy')}>
-				<i class="btSw" style={`background:${meta?.color ?? '#8b919e'}`}></i>
+				<i class="btSw" style={`background:${stratColor(meta?.color, uiTheme())}`}></i>
 				<span class="btChipLbl">{meta?.label ?? s.id}</span>
 				<b class={'mono ' + cls(s.result.metrics.retPct)}>{sgn(s.result.metrics.retPct)}%</b>
 			</button>

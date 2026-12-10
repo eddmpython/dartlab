@@ -1,6 +1,7 @@
 // 매물대 (Volume Profile) · 가시 구간 거래대금(폴백 거래량) 가중 가격대 분포 + POC 수평선.
 // registerIndicator figures:[] + draw 전용 (econOverlay 패턴 · 캔들 y축 무왜곡, 줌·스크롤마다
 // draw 재호출 = 자동 재계산, 구독 0). 로그축은 convertFrom/ToPixel 이 변환을 흡수한다.
+import { markColors, readTheme } from './chartPalette';
 export const VP_INDICATOR = 'VPVR';
 
 const BINS = 24;
@@ -47,6 +48,7 @@ export function registerVolumeProfile(kc: { registerIndicator: (t: unknown) => v
 			}
 			if (!maxW) return false;
 			const maxPx = bounding.width * MAX_WIDTH_RATIO;
+			const mc = markColors(readTheme());
 			for (let i = 0; i < BINS; i++) {
 				if (!bins[i]) continue;
 				const yLo = yAxis.convertToPixel(lo + (i / BINS) * (hi - lo));
@@ -56,13 +58,13 @@ export function registerVolumeProfile(kc: { registerIndicator: (t: unknown) => v
 				const w = (bins[i] / maxW) * maxPx;
 				const upW = w * (upBins[i] / bins[i]);
 				const x0 = bounding.width - w;
-				ctx.fillStyle = 'rgba(52,211,153,0.18)';
+				ctx.fillStyle = `rgba(${mc.upRgb},0.18)`;
 				ctx.fillRect(x0, y, upW, h);
-				ctx.fillStyle = 'rgba(240,97,111,0.18)';
+				ctx.fillStyle = `rgba(${mc.dnRgb},0.18)`;
 				ctx.fillRect(x0 + upW, y, w - upW, h);
 			}
 			const pocY = yAxis.convertToPixel(lo + ((pocI + 0.5) / BINS) * (hi - lo));
-			ctx.strokeStyle = 'rgba(236, 72, 153,0.85)';
+			ctx.strokeStyle = mc.poc;
 			ctx.lineWidth = 1;
 			ctx.setLineDash([2, 2]);
 			ctx.beginPath();

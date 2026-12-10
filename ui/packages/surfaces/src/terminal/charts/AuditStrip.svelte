@@ -2,6 +2,8 @@
 	// 감사 리스크 스트립 · 연도 가로 세그먼트: 감사인(교체 경계 색 전환) + 의견 뱃지 + 특기사항 도트.
 	// 데이터 규칙은 ReportPort.auditTrail 구현이 보장 (사업보고서 당기 행 · 사업연도 = 접수연도−1).
 	import type { AuditYear } from '@dartlab/ui-contracts';
+	import { uiTheme } from './uiTheme.svelte';
+	import type { UiTheme } from './chartPalette';
 
 	interface Props {
 		trail: AuditYear[]; // 연도 오름차순
@@ -18,8 +20,13 @@
 		}
 		return out;
 	});
-	const RUN_COLORS = ['#5b9bf0', '#a78bfa', '#22d3ee', '#fbbf24', '#34d399', '#fb923c'];
-	const runColor = (ri: number) => RUN_COLORS[ri % RUN_COLORS.length];
+	// 감사인 구분 색 · 사이트 화면은 증감 색(빨강·파랑)을 피한 보라·주황·회색 계열.
+	const RUN_COLORS: Record<UiTheme, string[]> = {
+		'': ['#5b9bf0', '#a78bfa', '#22d3ee', '#fbbf24', '#34d399', '#fb923c'],
+		light: ['#5b3fd0', '#e08a00', '#2b2160', '#a093e6', '#8f8c96', '#b06a00'],
+		dark: ['#8f7bff', '#f0a93b', '#c9bfff', '#6b5bd6', '#a9a6b6', '#ffcb7a']
+	};
+	const runColor = (ri: number) => { const c = RUN_COLORS[uiTheme()]; return c[ri % c.length]; };
 	const isBad = (a: AuditYear) => a.opinion != null && a.opinion !== '적정';
 	const opLabel = (a: AuditYear) => a.opinion ?? '·';
 	const segTitle = (a: AuditYear) =>

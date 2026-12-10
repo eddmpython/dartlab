@@ -167,4 +167,13 @@
 			transform: translateY(0);
 		}
 	}
+	/* 종이 화면 · 좋은 방향은 보라, 나쁜 방향은 주황(빨강·파랑은 증감에만 쓴다) */
+	:global(:root[data-theme='light']) .tone-good {
+		background: var(--dl-accent-soft);
+		color: var(--dl-accent);
+	}
+	:global(:root[data-theme='light']) .tone-bad {
+		background: rgba(224, 138, 0, 0.12);
+		color: #9a6200;
+	}
 </style>

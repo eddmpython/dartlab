@@ -212,4 +212,7 @@
 		color: var(--dl-ink-dim, var(--dl-tool-ink-dim));
 		font-variant-numeric: tabular-nums;
 	}
+	:global(:root[data-theme='light']) .chip.relax:hover {
+		background: rgba(224, 138, 0, 0.08);
+	}
 </style>

@@ -4,6 +4,8 @@
 	// ⛔ argmax 화살표·best 라벨·정렬 금지(04 §G4 정신) · '꾸준함 vs 한 방'을 보일 뿐, 특정 셀 강조 안 함.
 	import type { Lang } from '../lib/types';
 	import { monthlyReturns } from './chartFrame';
+	import { markColors } from './chartPalette';
+	import { uiTheme } from './uiTheme.svelte';
 
 	interface Props {
 		eq: number[]; // 평가창 non-null 전략 계좌가치(시작≈100)
@@ -11,6 +13,7 @@
 		lang: Lang;
 	}
 	let { eq, ts, lang }: Props = $props();
+	const mc = $derived(markColors(uiTheme())); // 이익 상승 색·손실 하락 색(사이트 빨강·파랑, 로컬 앱 초록·빨강)
 	const T = (kr: string, en: string) => (lang === 'en' ? en : kr);
 	const MONTHS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'];
 
@@ -19,7 +22,7 @@
 	function bg(ret: number | null): string {
 		if (ret == null) return 'transparent';
 		const a = (Math.min(Math.abs(ret) / 8, 1) * 0.5).toFixed(3);
-		return ret >= 0 ? `rgba(52,211,153,${a})` : `rgba(240,97,111,${a})`;
+		return `rgba(${ret >= 0 ? mc.upRgb : mc.dnRgb},${a})`;
 	}
 	const fmt = (r: number | null) => (r == null ? '' : (r >= 0 ? '+' : '') + r.toFixed(1));
 	const tip = (y: number, m: number, r: number | null) => `${y}-${String(m).padStart(2, '0')} ${r == null ? T('자료 없음', 'no data') : fmt(r) + '%'}`;

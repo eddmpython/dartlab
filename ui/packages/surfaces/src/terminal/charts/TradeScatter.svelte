@@ -5,6 +5,8 @@
 	// EquityChart 와 동일 실측 px 좌표계(preserveAspectRatio 왜곡 박멸) · niceTicks 그리드.
 	import type { Lang } from '../lib/types';
 	import { niceTicks } from './chartFrame';
+	import { markColors } from './chartPalette';
+	import { uiTheme } from './uiTheme.svelte';
 
 	interface TradePt {
 		entryT: string;
@@ -18,6 +20,7 @@
 		onPick?: (t: string) => void;
 	}
 	let { trades, lang, onPick }: Props = $props();
+	const mc = $derived(markColors(uiTheme())); // 이익 상승 색·손실 하락 색(사이트 빨강·파랑, 로컬 앱 초록·빨강)
 	const T = (kr: string, en: string) => (lang === 'en' ? en : kr);
 
 	// MAE 가 있는 거래만(엔진이 산출). 없으면 빈 상태.
@@ -89,8 +92,8 @@
 					cx={xAt(p.maePct)}
 					cy={yAt(p.retPct)}
 					r={hover === i ? 5 : 3.2}
-					fill={p.retPct >= 0 ? 'rgba(52,211,153,0.78)' : 'rgba(240,97,111,0.78)'}
-					stroke={hover === i ? '#c8cfdb' : 'none'}
+					fill={`rgba(${p.retPct >= 0 ? mc.upRgb : mc.dnRgb},0.78)`}
+					stroke={hover === i ? mc.hoverInk : 'none'}
 					stroke-width="1"
 					role="button"
 					tabindex="-1"

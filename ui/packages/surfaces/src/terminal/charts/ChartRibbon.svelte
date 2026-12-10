@@ -5,10 +5,11 @@
 	import type { Lang } from '../lib/types';
 	import { type ChartCtl, type OverlayKey, type SubKey, OVERLAY_ALL, SUB_GROUPS, PERIODS, TFS, YMODES, CANDLES, SUB_HINT, OVERLAY_HINT } from './chartState.svelte';
 	import { MACRO_SERIES } from '@dartlab/ui-contracts';
-	import { ECON_COLORS } from './econOverlay';
+	import { econColor } from './econOverlay';
+	import { uiTheme } from './uiTheme.svelte';
+	import { markColors } from './chartPalette';
 	import { MARKET_INDEX_REFS, MARKET_INDEX_COLORS } from '../lib/marketIndex';
 	import { EVENT_CATS } from '../lib/eventRail';
-	import { CMP_COLORS } from './compareOverlay';
 	import { paramSummary, IND_DEFS } from './indicatorParams';
 	import { loadTemplates, saveTemplate, deleteTemplate, applyTemplate } from './templateStore';
 	import IndParamEditor from './IndParamEditor.svelte';
@@ -35,6 +36,7 @@
 		indexLine?: boolean; // US 지수(종가전용) = candleStyle 'area' 고정(세그먼트 disabled, 01 §3.6)
 	}
 	let { ctl, lang, hasBand, name, code, info, notice = null, peers = [], cmpRows = [], railCatCounts = {}, canJump = false, onSnapshot, onCsv, onReplay, onJump, onHelp, subject = 'price', indexLine = false }: Props = $props();
+	const cmpColors = $derived(markColors(uiTheme()).cmp); // 종목비교 선과 같은 색(compareOverlay)
 	const T = (kr: string, en: string) => (lang === 'en' ? en : kr);
 	const styleShown = $derived(indexLine ? 'area' : ctl.candleStyle); // US 지수면 'area'(라인) 강조 · disabled 세그먼트 정합
 	const fmtN = (v: number) => v.toLocaleString('en-US', { maximumFractionDigits: 0 });
@@ -97,7 +99,7 @@
 							{#each peers as p (p.code)}
 								{@const ci = ctl.compares.findIndex((x) => x.code === p.code)}
 								<button class={ci >= 0 ? 'mItem on' : 'mItem'}
-									style={ci >= 0 ? `background:transparent;color:${CMP_COLORS[ci]};border-color:${CMP_COLORS[ci]};font-weight:600` : ''}
+									style={ci >= 0 ? `background:transparent;color:${cmpColors[ci]};border-color:${cmpColors[ci]};font-weight:600` : ''}
 									onclick={() => ctl.toggleCompare(p)}>{p.name}</button>
 							{/each}
 						{:else}
@@ -112,7 +114,7 @@
 							<tbody>
 								{#each cmpRows as row, ri (row.code)}
 									<tr>
-										<td class="cmpRetNm" style={ri > 0 ? `color:${CMP_COLORS[ri - 1]}` : ''}>{row.name}</td>
+										<td class="cmpRetNm" style={ri > 0 ? `color:${cmpColors[ri - 1]}` : ''}>{row.name}</td>
 										{#each row.r as v, i (i)}<td class={v == null ? 'dim' : v >= 0 ? 'tUp' : 'tDn'}>{v == null ? '·' : (v >= 0 ? '+' : '') + v.toFixed(1) + '%'}</td>{/each}
 									</tr>
 								{/each}
@@ -138,7 +140,7 @@
 					<div class="ctRow ctRowWrap">
 						{#each MACRO_SERIES as s (s.id)}
 							<button class={ctl.econ.includes(s.id) ? 'mItem on' : 'mItem'}
-								style={ctl.econ.includes(s.id) ? `background:transparent;color:${ECON_COLORS[s.id]};border-color:${ECON_COLORS[s.id]};font-weight:600` : ''}
+								style={ctl.econ.includes(s.id) ? `background:transparent;color:${econColor(s.id, ctl.econ, uiTheme())};border-color:${econColor(s.id, ctl.econ, uiTheme())};font-weight:600` : ''}
 								onclick={() => ctl.toggleEcon(s.id)}>{T(s.kr, s.en)}</button>
 						{/each}
 					</div>

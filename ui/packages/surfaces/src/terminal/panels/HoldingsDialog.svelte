@@ -94,11 +94,11 @@
 	};
 	// 주주 유형 색 · reverse 노드(상장/이익기여 무관, 유형으로 구분).
 	const HOLDER_COLOR: Record<ShareholderKind, string> = {
-		institution: '#8b5cf6',
-		corp: '#5b9bf0',
-		gov: '#10b981',
-		treasury: '#6b7280',
-		person: '#9ca3af'
+		institution: 'var(--hd-inst, #8b5cf6)',
+		corp: 'var(--hd-corp, #5b9bf0)',
+		gov: 'var(--hd-gov, #10b981)',
+		treasury: 'var(--hd-treasury, #6b7280)',
+		person: 'var(--hd-person, #9ca3af)'
 	};
 	const krw = (v: number | null) => (v == null ? '·' : fmtKRW(v));
 	// 표 금액 컬럼 · 억원 고정 단위(컬럼 내 단위 통일 → 행 간 비교 가능). 10억 미만 1자리·이상 정수+콤마, 부호 보존. (fmtKRW 의 조/억/원 적응 표기는 컬럼에서 섞여 비교 불가)
@@ -272,7 +272,7 @@
 							{/each}
 							<!-- 엣지 (주주→본체 위, 본체→자회사 아래) -->
 							{#each layout.edges as e (e.key)}
-								<line x1={e.x1} y1={e.y1} x2={e.x2} y2={e.y2} stroke={(hoverName && layout.nodes.some((n) => (n.h?.name === hoverName || n.sh?.name === hoverName) && (n.x === e.x2 || n.x === e.x1))) ? 'var(--amber)' : e.up ? '#8b5cf6' : 'var(--dim)'} stroke-width={e.w} stroke-opacity={hoverName ? 0.12 : e.up ? 0.4 : 0.28} stroke-dasharray={e.dashed ? '2 2' : 'none'} />
+								<line x1={e.x1} y1={e.y1} x2={e.x2} y2={e.y2} stroke={(hoverName && layout.nodes.some((n) => (n.h?.name === hoverName || n.sh?.name === hoverName) && (n.x === e.x2 || n.x === e.x1))) ? 'var(--amber)' : e.up ? HOLDER_COLOR.institution : 'var(--dim)'} stroke-width={e.w} stroke-opacity={hoverName ? 0.12 : e.up ? 0.4 : 0.28} stroke-dasharray={e.dashed ? '2 2' : 'none'} />
 							{/each}
 							<!-- 상호출자 닫힌 고리 · 위(주주) 인스턴스 ↔ 아래(피출자) 인스턴스 곡선 연결 -->
 							{#each mutualLinks as ml (ml.code)}
@@ -367,8 +367,8 @@
 				<div class="hdLegend dim">
 					<span><i class="lg" style:background="var(--up)"></i>{T('흑자', 'profit')}</span>
 					<span><i class="lg" style:background="var(--dn)"></i>{T('적자', 'loss')}</span>
-					<span><i class="lg sq" style:background="#8b5cf6"></i>{T('기관', 'inst')}</span>
-					<span><i class="lg sq" style:background="#5b9bf0"></i>{T('법인', 'corp')}</span>
+					<span><i class="lg sq" style:background={HOLDER_COLOR.institution}></i>{T('기관', 'inst')}</span>
+					<span><i class="lg sq" style:background={HOLDER_COLOR.corp}></i>{T('법인', 'corp')}</span>
 					<span><i class="lg dia"></i>{T('개인(익명)', 'person')}</span>
 					<span>{T('★=경영참여 · 굵은 테두리=시가/장부 괴리', '★=intent · thick border=mkt/book gap')}</span>
 					{#if mutual.size}<span><i class="lg" style:background="var(--amber)"></i>{T('↔ 상호출자(상장 상호보유)', '↔ cross-holding (listed)')}</span>{/if}

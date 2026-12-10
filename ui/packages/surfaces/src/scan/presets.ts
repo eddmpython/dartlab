@@ -189,3 +189,11 @@ export const PRESET_CATEGORIES: { key: Preset['category']; label: string; color:
 	{ key: 'leader', label: '리더', color: '#ec4899' },
 	{ key: 'risk', label: '위험', color: '#a78bfa' }
 ];
+
+/** 사이트 종이 화면(data-theme 이 있을 때)의 분류 색. 빨강·파랑은 증감에만 쓰므로 보라·주황·회색 계열이다. */
+export const PRESET_CATEGORY_PAPER: Record<string, { light: string; dark: string }> = {
+	theme: { light: '#5b3fd0', dark: '#8f7bff' },
+	safety: { light: '#2b2160', dark: '#c9bfff' },
+	leader: { light: '#a093e6', dark: '#6b5bd6' },
+	risk: { light: '#e08a00', dark: '#f0a93b' }
+};
