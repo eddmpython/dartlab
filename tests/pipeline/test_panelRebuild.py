@@ -151,6 +151,19 @@ def test_compareOld_skips_broken_old_chapter_names_but_counts_real_ones(tmp_path
     assert rec["lostNamedChapterReports"] == 2
 
 
+def _hfError(message: str, status: int) -> Exception:
+    """HF 가 돌려주는 HTTP 오류를 만든다.
+
+    huggingface_hub 0.x 는 requests 응답을, 1.x 와 2.x 는 httpx 계열 응답을 쓰고 2.x 는 response 를
+    필수 키워드 인자로 받는다. 오류 생성자는 응답의 headers 와 request 만 읽고 커밋 코드는
+    status_code 만 읽으므로, 그 세 속성만 가진 응답으로 모든 버전에서 같은 오류를 만든다.
+    """
+    from huggingface_hub.utils import HfHubHTTPError
+
+    response = SimpleNamespace(status_code=status, headers={}, request=None)
+    return HfHubHTTPError(message, response=response)
+
+
 class _FakeApi:
     """HEAD 와 회사 파일 sha 만 가진 HF api. 첫 커밋은 다른 커밋과 겹치게 할 수 있다."""
 
@@ -180,24 +193,18 @@ class _FakeApi:
         self.preuploaded += len(additions)
 
     def create_commit(self, *, repo_id: str, repo_type: str, operations: list, commit_message: str, parent_commit: str):
-        from huggingface_hub.utils import HfHubHTTPError
-
         codes = [Path(op.path_in_repo).stem for op in operations]
         self.commits.append((parent_commit, codes))
         if self.busy:
             # 다른 커밋이 아직 진행 중이라 HEAD 는 그대로다.
-            import requests
-
             self.busy -= 1
-            response = requests.Response()
-            response.status_code = self.busyStatus
-            raise HfHubHTTPError(f"{self.busyStatus} Client Error", response=response)
+            raise _hfError(f"{self.busyStatus} Client Error", self.busyStatus)
         if self.conflictOnce is not None:
             # 그사이 다른 작업이 커밋해 HEAD 가 움직이고 그 작업이 바꾼 회사 파일도 있다.
             self.files.update(self.conflictOnce)
             self.conflictOnce = None
             self.head = "h2"
-            raise HfHubHTTPError("412 Precondition Failed: A commit has happened since")
+            raise _hfError("412 Precondition Failed: A commit has happened since", 412)
         for op in operations:
             self.files[Path(op.path_in_repo).stem] = mod._fileSha(Path(op.path_or_fileobj))
         self.head = "h3"

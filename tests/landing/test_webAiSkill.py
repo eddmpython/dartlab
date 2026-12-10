@@ -62,7 +62,10 @@ def testOpenApiOnlyNamesServerReadRoutes() -> None:
     from dartlab.server import app
 
     spec = json.loads(OPENAPI.read_text(encoding="utf-8"))
-    served = {(route.path, method.lower()) for route in app.routes for method in getattr(route, "methods", ()) or ()}
+    # app.routes 를 직접 펼치지 않는다. FastAPI 0.137 부터 include_router 는 라우트를
+    # _IncludedRouter 로 감싸 두어 path 와 methods 가 비어 보인다. 서버가 스스로 만드는
+    # OpenAPI 문서는 두 구조 모두에서 실제 경로와 메서드를 담는다.
+    served = {(path, method) for path, ops in app.openapi()["paths"].items() for method in ops}
 
     assert [server["url"] for server in spec["servers"]] == [SPACE_URL]
     for path, operations in spec["paths"].items():
