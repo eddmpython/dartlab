@@ -3,6 +3,7 @@
 	// 기업이야기, 카드뉴스, 글 찾기.
 	// 공시만 브라우저에서 받고 나머지 자료는 +page.server.ts 가 빌드할 때 골라 넣는다.
 	import { onMount } from 'svelte';
+	import { base } from '$app/paths';
 	import { brand } from '$lib/brand';
 	import Header from '$lib/components/sections/Header.svelte';
 	import Footer from '$lib/components/sections/Footer.svelte';
@@ -16,7 +17,7 @@
 	import CardRow from '$lib/components/home/CardRow.svelte';
 	import PostFinder from '$lib/components/home/PostFinder.svelte';
 	import { loadTodayFilings } from '$lib/components/home/todayFilings';
-	import { latestReels } from '$lib/reels';
+	import { latestReels, latestCardNews, PUBLISHED_CARD_NEWS } from '$lib/instagram';
 	import type { HomeFilings } from '$lib/components/home/homeTypes';
 	import { buildOrganizationJsonLd, buildSoftwareApplicationJsonLd, buildSourceCodeJsonLd, buildWebsiteJsonLd } from '$lib/seo';
 	import type { PageData } from './$types';
@@ -32,6 +33,13 @@
 
 	const codeSet = $derived(new Set(data.companyCodes));
 	const reels = latestReels();
+	// 카드뉴스 줄은 인스타그램에 게시한 새 카드뉴스를 맨 앞에 두고 지난 카드뉴스로 12편을 채운다.
+	const cardCovers = $derived(
+		[
+			...latestCardNews(12).map((item) => ({ slug: item.slug, name: item.corpName, date: item.date, line: item.title, image: `${base}${item.images[0]}` })),
+			...data.cards
+		].slice(0, 12)
+	);
 	let filings = $state<HomeFilings | null>(null);
 	let filingStatus = $state<'loading' | 'ready' | 'failed'>('loading');
 
@@ -83,7 +91,7 @@
 	<MapBand industryCount={data.industryCount ?? 0} />
 	<div class="home-wrap">
 		<StoryRow stories={data.stories} count={data.storyCount} />
-		<CardRow cards={data.cards} count={data.cardCount} />
+		<CardRow cards={cardCovers} count={data.cardCount + PUBLISHED_CARD_NEWS.length} />
 		<PostFinder shelves={data.shelves} />
 	</div>
 	<div class="home-end"></div>

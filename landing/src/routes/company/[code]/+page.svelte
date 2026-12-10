@@ -15,10 +15,11 @@
 	import SubjectHub from '$lib/subjects/SubjectHub.svelte';
 	import CoverThumb from '$lib/cards/CoverThumb.svelte';
 	import PostModal from '$lib/cards/PostModal.svelte';
+	import ImagePostModal from '$lib/cards/ImagePostModal.svelte';
 	import { heroUrl, loadMediaIndex } from '$lib/cards/media';
 	import type { MediaIndex } from '$lib/cards/model';
 	import { getPublicRuntime } from '$lib/runtime/publicRuntime';
-	import { reelsOf } from '$lib/reels';
+	import { cardNewsOf, reelsOf, type PublishedCardNews } from '$lib/instagram';
 	import { buildReport } from '$lib/report/build';
 	import { isSkipped, type ReportModel } from '$lib/report/model';
 	import { clean } from '$lib/report/render';
@@ -49,9 +50,13 @@
 
 	const sym = $derived(encodeURIComponent(data.code));
 
-	// 맨 위 오른쪽은 가장 최근 카드뉴스 표지 한 장, 나머지 카드뉴스는 아래 콘텐츠 칸에 둔다.
-	const leadCard = $derived(data.cards[0] ?? null);
-	const moreCards = $derived(data.cards.slice(1));
+	// 맨 위 오른쪽은 가장 최근 카드뉴스 표지 한 장, 나머지 카드뉴스는 아래 콘텐츠 칸에 둔다. 인스타그램에 게시한
+	// 새 카드뉴스(다 그린 장 그림)가 있으면 그 편이 맨 위에 오고 지난 카드뉴스는 모두 콘텐츠 칸으로 간다.
+	const fresh = $derived(cardNewsOf(data.code));
+	const freshLead = $derived(fresh[0] ?? null);
+	const leadCard = $derived(freshLead ? null : (data.cards[0] ?? null));
+	const moreFresh = $derived(fresh.slice(1));
+	const moreCards = $derived(freshLead ? data.cards : data.cards.slice(1));
 
 	// 글 제목 앞의 '회사 (코드)'와 그 다음 구분 기호는 회사 이름이 이미 위에 있어 지운다. 이야기 글 제목은 구분 기호로
 	// 긴 줄표를 쓰므로 그 문자를 코드 값으로 넣는다(저장소 글에 줄표 문자를 쓰지 않는다).
@@ -72,13 +77,16 @@
 					headline: storyHeadline(data.story.title),
 					desc: data.story.description ?? ''
 				}
-			: leadCard
-				? { kicker: `카드뉴스 · ${formatDate(leadCard.date)}`, headline: leadCard.title, desc: '' }
-				: null
+			: freshLead
+				? { kicker: `카드뉴스 · ${formatDate(freshLead.date)}`, headline: freshLead.title, desc: '' }
+				: leadCard
+					? { kicker: `카드뉴스 · ${formatDate(leadCard.date)}`, headline: leadCard.title, desc: '' }
+					: null
 	);
 
 	let media = $state<MediaIndex | null>(null);
 	let post = $state<{ code: string; slug: string; corpName: string } | null>(null);
+	let imagePost = $state<PublishedCardNews | null>(null);
 	let report = $state<ReportModel | null>(null);
 	let reportState = $state<'loading' | 'ready' | 'none'>('loading');
 
@@ -137,7 +145,7 @@
 	// 맨 위에 둔 이야기 글은 콘텐츠 칸에 다시 싣지 않는다.
 	const morePosts = $derived(data.story ? data.posts.filter((item) => item.slug !== data.story?.slug) : data.posts);
 	const reels = $derived(reelsOf(data.code));
-	const hasContents = $derived(morePosts.length > 0 || moreCards.length > 0 || reels.length > 0);
+	const hasContents = $derived(morePosts.length > 0 || moreCards.length > 0 || moreFresh.length > 0 || reels.length > 0);
 </script>
 
 <svelte:head>
@@ -159,7 +167,7 @@
 <main class="company">
 	<div class="wrap">
 		{#if hero}
-			<section class="hero" class:solo={!leadCard}>
+			<section class="hero" class:solo={!leadCard && !freshLead}>
 				<div class="heroText">
 					<p class="kicker">{hero.kicker}</p>
 					<h1>{data.corpName}</h1>
@@ -169,17 +177,24 @@
 						{#if data.story}
 							<a class="btn primary" href="{base}/blog/{data.story.slug}">기업이야기 읽기</a>
 						{/if}
-						{#if leadCard}
+						{#if freshLead}
+							<button type="button" class="btn" onclick={() => (imagePost = freshLead)}>카드뉴스 보기</button>
+						{:else if leadCard}
 							<button type="button" class="btn" onclick={() => (post = { code: leadCard.code, slug: leadCard.slug, corpName: data.corpName })}>카드뉴스 보기</button>
 						{/if}
 					</div>
 				</div>
-				{#if leadCard}
+				{#if freshLead}
+					<div class="heroCard">
+						<button type="button" class="cover freshCover" onclick={() => (imagePost = freshLead)} aria-label="{data.corpName} 카드뉴스 보기">
+							<img src="{base}{freshLead.images[0]}" alt="" decoding="async" />
+						</button>
+					</div>
+				{:else if leadCard}
 					<div class="heroCard">
 						<div class="cover">
 							<CoverThumb {rt} code={leadCard.code} slug={leadCard.slug} corpName={data.corpName} {base} {media} onOpen={() => (post = { code: leadCard.code, slug: leadCard.slug, corpName: data.corpName })} />
 						</div>
-						<p class="coverNote">카드뉴스 · {formatDate(leadCard.date)}</p>
 					</div>
 				{/if}
 			</section>
@@ -293,7 +308,7 @@
 			<section class="block" aria-labelledby="contents-title">
 				<div class="blockHead">
 					<h2 id="contents-title">{data.corpName} 콘텐츠</h2>
-					{#if data.cards.length}
+					{#if data.cards.length || fresh.length}
 						<a class="more" href="{base}/cards?sym={sym}">카드뉴스 피드로 보기 <ChevronRight size={15} /></a>
 					{/if}
 				</div>
@@ -306,6 +321,15 @@
 								<span class="tileTitle">{reel.title}</span>
 							</span>
 						</a>
+					{/each}
+					{#each moreFresh as item (item.slug)}
+						<button type="button" class="cardTile" onclick={() => (imagePost = item)}>
+							<span class="tileImg freshImg" style="background-image:url('{base}{item.images[0]}')"></span>
+							<span class="tileBody">
+								<span class="tileKicker">카드뉴스 · {formatDate(item.date)}</span>
+								<span class="tileTitle">{item.title}</span>
+							</span>
+						</button>
 					{/each}
 					{#each morePosts as item (item.slug)}
 						<PostCard post={item} />
@@ -347,7 +371,10 @@
 </main>
 
 {#if post}
-	<PostModal {rt} code={post.code} slug={post.slug} corpName={post.corpName} {media} {base} onClose={() => (post = null)} />
+	<PostModal {rt} code={post.code} slug={post.slug} corpName={post.corpName} {media} {base} tone="light" companyLink={false} onClose={() => (post = null)} />
+{/if}
+{#if imagePost}
+	<ImagePostModal post={imagePost} {base} companyLink={false} onClose={() => (imagePost = null)} />
 {/if}
 
 <style>
@@ -444,7 +471,7 @@
 		border-color: var(--dl-red-deep);
 	}
 	.heroCard {
-		padding: 22px 22px 14px;
+		padding: 22px;
 		border-radius: 18px;
 		border: 1px solid var(--dl-mkt-border);
 		background-color: #fff;
@@ -455,12 +482,26 @@
 		max-width: 300px;
 		margin: 0 auto;
 	}
-	.coverNote {
-		margin: 12px 0 0;
-		text-align: center;
-		font-size: 13px;
-		font-weight: 600;
-		color: var(--dl-ink-dim);
+	.freshCover {
+		display: block;
+		width: 100%;
+		padding: 0;
+		border: 0;
+		border-radius: 14px;
+		overflow: hidden;
+		aspect-ratio: 4 / 5;
+		background: var(--dl-bg-deep);
+		box-shadow: 0 0 0 1px var(--dl-line);
+		cursor: pointer;
+	}
+	.freshCover img {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+	.freshImg {
+		background-position: center top;
 	}
 
 	/* 핵심 숫자 4개 */

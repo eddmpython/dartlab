@@ -73,7 +73,7 @@
 		border-radius: 16px;
 		overflow: hidden;
 		background: #050811;
-		border: 1px solid #1e2433;
+		box-shadow: 0 0 0 1px var(--dl-line);
 		transition:
 			transform 0.18s ease,
 			box-shadow 0.18s ease;
@@ -81,7 +81,9 @@
 	.thumb:hover .frame,
 	.thumb:focus-visible .frame {
 		transform: translateY(-3px);
-		box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5);
+		box-shadow:
+			0 0 0 1px var(--dl-line),
+			0 14px 32px rgba(23, 22, 29, 0.2);
 	}
 	/* 표지 본문 하단에 dartlab 서명 띠(44px) 확보 · 헤드라인/설명이 좌하단 브랜드와 겹치지 않게(서명은 본문 아래로). */
 	.frame :global(.content) {

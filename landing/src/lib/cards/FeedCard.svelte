@@ -144,7 +144,7 @@
 		display: flex;
 		flex-direction: column;
 		padding-bottom: 20px;
-		border-bottom: 1px solid rgba(255, 255, 255, 0.07); /* 다음 카드뉴스와의 명확한 구분선(모바일 피드) */
+		border-bottom: 1px solid var(--dl-line); /* 다음 카드뉴스와의 명확한 구분선(모바일 피드) */
 	}
 	.fcDeck {
 		width: 100%;
@@ -163,7 +163,7 @@
 	.fcName {
 		font-size: 14px;
 		font-weight: 800;
-		color: #f1f5f9;
+		color: var(--dl-ink);
 		letter-spacing: -0.01em;
 		white-space: nowrap;
 		overflow: hidden;
@@ -203,9 +203,9 @@
 		flex: 0 0 auto;
 		padding: 5px 11px;
 		border-radius: 999px;
-		border: 1px solid #243244;
-		background: rgba(255, 255, 255, 0.03);
-		color: #cbd5e1;
+		border: 1px solid var(--dl-line-strong);
+		background: var(--dl-bg-raised);
+		color: var(--dl-ink-mute);
 		font-size: 12px;
 		font-weight: 700;
 		cursor: pointer;
@@ -227,9 +227,9 @@
 		font-weight: 700;
 		padding: 3px 9px;
 		border-radius: 999px;
-		background: rgba(255, 255, 255, 0.05);
-		color: #aab8c8;
-		border: 1px solid #1e2433;
+		background: var(--dl-bg-overlay);
+		color: var(--dl-ink-mute);
+		border: 1px solid var(--dl-line);
 		word-break: keep-all;
 	}
 	.fcTagHold {
@@ -246,7 +246,7 @@
 		font-size: 14.5px;
 		font-weight: 700;
 		line-height: 1.45;
-		color: #e8eef6;
+		color: var(--dl-ink);
 		word-break: keep-all;
 	}
 	.fcCapTitle.clamp {
@@ -260,7 +260,7 @@
 		margin: 9px 0 0;
 		font-size: 14px;
 		line-height: 1.62;
-		color: #cdd9e6;
+		color: var(--dl-ink-mute);
 		white-space: pre-line;
 		word-break: keep-all;
 	}
@@ -276,7 +276,7 @@
 		margin: 12px 0 0;
 		font-size: 12px;
 		line-height: 1.5;
-		color: #7c8aa0;
+		color: var(--dl-ink-dim);
 		white-space: pre-line;
 		word-break: keep-all;
 	}
@@ -286,7 +286,7 @@
 		padding: 2px 0;
 		border: none;
 		background: none;
-		color: #64748b;
+		color: var(--dl-ink-dim);
 		font-weight: 700;
 		font-size: 13.5px;
 		cursor: pointer;

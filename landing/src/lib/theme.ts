@@ -1,5 +1,5 @@
 // 테마(다크/라이트) SSOT · 색은 tokens.css(--dl-*) 가 제어하고, 여기선 *어느 화면에 어떤 테마를 쓸지*만 정한다.
-// 종이 화면(첫 화면·기업 페이지·블로그·about·skills·developers)은 늘 라이트(종이색)다. 읽는 화면이라 한 가지로 고정한다.
+// 종이 화면(첫 화면·기업 페이지·카드뉴스·블로그·about·skills·developers)은 늘 라이트(종이색)다. 읽는 화면이라 한 가지로 고정한다.
 // 노트북은 코드 화면이라 노트북 도구 줄의 테마 전환을 따른다. 나머지 도구 화면(터미널·scan·map·viewer)은 늘 다크다.
 // app.html 의 첫 페인트 스크립트가 같은 규칙을 한 번 더 적는다(깜빡임 방지) · 규칙을 바꾸면 둘을 같이 수정한다.
 import { writable } from 'svelte/store';
@@ -35,7 +35,7 @@ export function toggleTheme(): void {
 }
 
 // base(GH Pages /dartlab) 접두 제거 후 판정한다. /viewer/company/... 는 도구 화면이라 앞에서부터 맞춘다.
-const PAPER_RE = /^\/(?:(?:company|about|skills|blog|developers)(?:\/|$)|$)/;
+const PAPER_RE = /^\/(?:(?:company|about|skills|blog|developers|cards)(?:\/|$)|$)/;
 const PREF_RE = /^\/notebooks(?:\/|$)/;
 
 function strip(pathname: string, base: string): string {

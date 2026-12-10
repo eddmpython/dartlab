@@ -6,7 +6,7 @@
 	import ScrollRow from './ScrollRow.svelte';
 	import SectionHead from './SectionHead.svelte';
 	import { assetUrl, shortDate } from './homeTypes';
-	import type { PublishedReel } from '$lib/reels';
+	import type { PublishedReel } from '$lib/instagram';
 
 	let { reels, companyCodes }: { reels: PublishedReel[]; companyCodes: Set<string> } = $props();
 </script>

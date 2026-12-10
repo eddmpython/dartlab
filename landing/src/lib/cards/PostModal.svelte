@@ -20,6 +20,8 @@
 		corpName,
 		media = null,
 		base = '',
+		tone = 'dark',
+		companyLink = true,
 		onClose
 	}: {
 		rt: DartLabRuntime;
@@ -28,8 +30,19 @@
 		corpName: string;
 		media?: MediaIndex | null;
 		base?: string;
+		/** 종이 화면(카드뉴스 화면, 기업 페이지)은 light, 터미널은 dark. */
+		tone?: 'dark' | 'light';
+		/** 기업 페이지 안에서 열 때는 같은 페이지로 가는 링크라 숨긴다. */
+		companyLink?: boolean;
 		onClose: () => void;
 	} = $props();
+
+	// 발행일 · 계약의 date(YYYY-MM-DD)를 '2026년 12월 11일'로 쓴다.
+	function longDate(iso?: string): string {
+		return iso && /^\d{4}-\d{2}-\d{2}/.test(iso)
+			? new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' })
+			: '';
+	}
 
 	let contract = $state<CarouselContract | null>(null);
 	// slug 가 바뀌면(다이얼로그 재사용) 재로딩 · 레이스 가드로 늦게 온 응답 무시.
@@ -103,7 +116,7 @@
 <svelte:window onkeydown={onKey} />
 
 <!-- 좌 캐러셀(스와이프) + 우 캡션. 배경 클릭/Esc 닫기. -->
-<div class="post" role="dialog" aria-modal="true" aria-label="{corpName} 포스트" onclick={onClose}>
+<div class="post" class:light={tone === 'light'} role="dialog" aria-modal="true" aria-label="{corpName} 포스트" onclick={onClose}>
 	<div class="postInner" role="document" onclick={(e) => e.stopPropagation()}>
 		<div class="postLeft">
 			<Deck bind:this={deckRef} {rt} sym={code} {slug} {corpName} heroUrls={heroUrls(media, code)} leadCards={contract ? contractToCards(contract) : []} onSections={(a) => (anchors = a)} />
@@ -126,7 +139,7 @@
 				</nav>
 			{/if}
 			<div class="prScroll">
-				<p class="prMeta">{contract?.name ?? corpName}{code ? ` · ${code}` : ''}</p>
+				<p class="prMeta">{contract?.name ?? corpName}{code ? ` · ${code}` : ''}{longDate(contract?.date) ? ` · ${longDate(contract?.date)}` : ''}</p>
 				{#if badges && (badges.product || badges.isHolding)}
 					<div class="prBadges">
 						{#if badges.isHolding}<span class="prTag prTagHold">지주회사</span>{/if}
@@ -168,6 +181,13 @@
 							<span class="prBlogTxt"><small>블로그에서 이어 읽기</small><b>{contract.title ?? contract.name}</b></span>
 							<span class="prBlogArr" aria-hidden="true">↗</span>
 						</a>
+						{#if companyLink && code}
+							<a class="prBlog" href="{base}/company/{encodeURIComponent(code)}">
+								<span class="prBlogIco" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18" /><path d="M7 15l4-4 3 3 5-6" /></svg></span>
+								<span class="prBlogTxt"><small>기업 페이지</small><b>{contract.name ?? corpName} 핵심 숫자와 공시</b></span>
+								<span class="prBlogArr" aria-hidden="true">→</span>
+							</a>
+						{/if}
 					{/if}
 					<!-- 관련 팟캐스트 · youtubeId 있으면 유튜브 플레이어 임베드, 없으면 R2 오디오 CTA. 매칭 없으면 미표시. -->
 					{#if podcast?.youtubeId}
@@ -195,7 +215,27 @@
 <style>
 	/* 인스타 포스트 모달 · 좌 캐러셀(4:5) + 우 캡션 패널. z-index 는 터미널 오버레이(scrimWrap 10050)
 	   위로 떠야 하므로 높게(10060). /cards 에선 경쟁 오버레이가 없어 무해. */
+	/* 색은 아래 변수 한 벌로 정한다. 기본은 어두운 화면(터미널)이고, 종이 화면(카드뉴스 화면, 기업 페이지)은 tone="light" 로 연다. */
 	.post {
+		--pm-scrim: rgba(2, 4, 8, 0.92);
+		--pm-panel: #0b0e14;
+		--pm-left: #050811;
+		--pm-phone-bg: #050811;
+		--pm-line: #1e2433;
+		--pm-line-soft: #161b26;
+		--pm-chip-line: #243244;
+		--pm-chip-bg: rgba(255, 255, 255, 0.03);
+		--pm-tag-bg: rgba(255, 255, 255, 0.05);
+		--pm-strong: #f6f8fb;
+		--pm-head: #e8f0fb;
+		--pm-text: #d8e2f0;
+		--pm-text2: #cbd5e1;
+		--pm-tag: #aab8c8;
+		--pm-desc: #9fb0c4;
+		--pm-dim: #94a3b8;
+		--pm-mute: #64748b;
+		--pm-close-bg: rgba(8, 12, 18, 0.8);
+		--pm-on-accent: #0b0e14;
 		position: fixed;
 		inset: 0;
 		z-index: 10060;
@@ -203,15 +243,36 @@
 		align-items: center;
 		justify-content: center;
 		padding: 3vh 3vw;
-		background: rgba(2, 4, 8, 0.92);
+		background: var(--pm-scrim);
 		backdrop-filter: blur(6px);
+	}
+	.post.light {
+		--pm-scrim: rgba(23, 22, 29, 0.72);
+		--pm-panel: #fffdf7;
+		--pm-left: #ece9e1;
+		--pm-phone-bg: #fffdf7;
+		--pm-line: #e6e3dc;
+		--pm-line-soft: #eeebe4;
+		--pm-chip-line: #d6d2c8;
+		--pm-chip-bg: #fff;
+		--pm-tag-bg: #f1eee7;
+		--pm-strong: #17161d;
+		--pm-head: #17161d;
+		--pm-text: #33313b;
+		--pm-text2: #4a4853;
+		--pm-tag: #5d5b66;
+		--pm-desc: #5d5b66;
+		--pm-dim: #726f79;
+		--pm-mute: #a5a2aa;
+		--pm-close-bg: #fffdf7;
+		--pm-on-accent: #fff;
 	}
 	.postInner {
 		display: flex;
 		height: min(90vh, 880px);
 		max-width: 96vw;
-		background: #0b0e14;
-		border: 1px solid #1e2433;
+		background: var(--pm-panel);
+		border: 1px solid var(--pm-line);
 		border-radius: 14px;
 		overflow: hidden;
 	}
@@ -219,7 +280,7 @@
 		height: 100%;
 		aspect-ratio: 1080 / 1350;
 		flex: 0 0 auto;
-		background: #050811;
+		background: var(--pm-left);
 	}
 	.postRight {
 		width: 360px;
@@ -227,14 +288,14 @@
 		height: 100%;
 		display: flex;
 		flex-direction: column;
-		border-left: 1px solid #1e2433;
+		border-left: 1px solid var(--pm-line);
 	}
 	.prHead {
 		display: flex;
 		align-items: center;
 		gap: 10px;
 		padding: 16px 18px;
-		border-bottom: 1px solid #161b26;
+		border-bottom: 1px solid var(--pm-line-soft);
 		flex: 0 0 auto;
 	}
 	.prHead img {
@@ -248,12 +309,12 @@
 	.prWho b {
 		font-size: 14px;
 		font-weight: 800;
-		color: #f6f8fb;
+		color: var(--pm-strong);
 	}
 	.prWho small {
 		font-size: 8px;
 		letter-spacing: 0.14em;
-		color: #94a3b8;
+		color: var(--pm-dim);
 		text-transform: uppercase;
 	}
 	/* 공유 버튼 · 헤더 우측. 링크 복사 시 '복사됨 ✓'. 테마색 보더. */
@@ -297,7 +358,7 @@
 		display: flex;
 		gap: 6px;
 		padding: 9px 18px;
-		border-bottom: 1px solid #161b26;
+		border-bottom: 1px solid var(--pm-line-soft);
 		overflow-x: auto;
 		scrollbar-width: none;
 		flex: 0 0 auto;
@@ -309,9 +370,9 @@
 		flex: 0 0 auto;
 		padding: 5px 11px;
 		border-radius: 999px;
-		border: 1px solid #243244;
-		background: rgba(255, 255, 255, 0.03);
-		color: #cbd5e1;
+		border: 1px solid var(--pm-chip-line);
+		background: var(--pm-chip-bg);
+		color: var(--pm-text2);
 		font-size: 12px;
 		font-weight: 700;
 		cursor: pointer;
@@ -336,9 +397,9 @@
 		font-weight: 700;
 		padding: 3px 9px;
 		border-radius: 999px;
-		background: rgba(255, 255, 255, 0.05);
-		color: #aab8c8;
-		border: 1px solid #1e2433;
+		background: var(--pm-tag-bg);
+		color: var(--pm-tag);
+		border: 1px solid var(--pm-line);
 		word-break: keep-all;
 	}
 	.prTagHold {
@@ -351,41 +412,41 @@
 		font-size: 19px;
 		font-weight: 800;
 		line-height: 1.3;
-		color: #f6f8fb;
+		color: var(--pm-strong);
 		word-break: keep-all;
 	}
 	.prPara {
 		margin: 0 0 13px;
 		font-size: 14.5px;
 		line-height: 1.62;
-		color: #d8e2f0;
+		color: var(--pm-text);
 		white-space: pre-line;
 		word-break: keep-all;
 	}
 	.prPinned {
 		margin: 16px 0 0;
 		padding-top: 14px;
-		border-top: 1px solid #1e2433;
+		border-top: 1px solid var(--pm-line);
 		font-size: 12.5px;
 		line-height: 1.55;
-		color: #94a3b8;
+		color: var(--pm-dim);
 		white-space: pre-line;
 		word-break: keep-all;
 	}
 	.prMuted {
-		color: #64748b;
+		color: var(--pm-mute);
 	}
 	.prInfoBlock {
 		margin: 18px 0 0;
 		padding-top: 15px;
-		border-top: 1px solid #1e2433;
+		border-top: 1px solid var(--pm-line);
 	}
 	.prInfoBlock h3 {
 		margin: 0 0 9px;
 		font-size: 11px;
 		letter-spacing: 0.12em;
 		text-transform: uppercase;
-		color: #94a3b8;
+		color: var(--pm-dim);
 		font-weight: 800;
 	}
 	.prExplainers,
@@ -401,11 +462,11 @@
 		gap: 10px;
 		font-size: 13px;
 		line-height: 1.55;
-		color: #cbd5e1;
+		color: var(--pm-text2);
 		word-break: keep-all;
 	}
 	.prExplainer b {
-		color: #f6f8fb;
+		color: var(--pm-strong);
 		font-weight: 800;
 	}
 	.prExplainer span {
@@ -416,7 +477,7 @@
 		flex-direction: column;
 		gap: 3px;
 		padding: 9px 0 10px;
-		border-bottom: 1px solid #161b26;
+		border-bottom: 1px solid var(--pm-line-soft);
 		color: inherit;
 		text-decoration: none;
 	}
@@ -427,18 +488,18 @@
 		font-size: 13.5px;
 		line-height: 1.42;
 		font-weight: 800;
-		color: #e8f0fb;
+		color: var(--pm-head);
 		word-break: keep-all;
 	}
 	.prNews small {
 		font-size: 10.5px;
 		line-height: 1.35;
-		color: #94a3b8;
+		color: var(--pm-dim);
 	}
 	.prNewsDesc {
 		font-size: 12px;
 		line-height: 1.45;
-		color: #9fb0c4;
+		color: var(--pm-desc);
 		word-break: keep-all;
 		display: -webkit-box;
 		-webkit-line-clamp: 2;
@@ -461,6 +522,9 @@
 			border-color 0.15s,
 			background 0.15s,
 			transform 0.12s;
+	}
+	.prBlog + .prBlog {
+		margin-top: 9px;
 	}
 	.prBlog:hover {
 		border-color: rgba(var(--dl-accent-rgb), 0.7);
@@ -495,7 +559,7 @@
 		font-size: 13px;
 		font-weight: 700;
 		line-height: 1.35;
-		color: #e8f0fb;
+		color: var(--pm-head);
 		word-break: keep-all;
 		display: -webkit-box;
 		-webkit-line-clamp: 2;
@@ -540,7 +604,7 @@
 		height: 32px;
 		border-radius: 8px;
 		background: var(--dl-accent);
-		color: #0b0e14;
+		color: var(--pm-on-accent);
 	}
 	.prPodTxt {
 		display: flex;
@@ -559,7 +623,7 @@
 		font-size: 13px;
 		font-weight: 700;
 		line-height: 1.35;
-		color: #e8f0fb;
+		color: var(--pm-head);
 		word-break: keep-all;
 		display: -webkit-box;
 		-webkit-line-clamp: 2;
@@ -598,9 +662,9 @@
 		width: 40px;
 		height: 40px;
 		border-radius: 50%;
-		border: 1px solid #243244;
-		background: rgba(8, 12, 18, 0.8);
-		color: #cbd5e1;
+		border: 1px solid var(--pm-chip-line);
+		background: var(--pm-close-bg);
+		color: var(--pm-text2);
 		font-size: 18px;
 		cursor: pointer;
 		z-index: 2;
@@ -622,7 +686,7 @@
 			width: 100%;
 			max-width: none;
 			border-left: none;
-			border-top: 1px solid #1e2433;
+			border-top: 1px solid var(--pm-line);
 		}
 		/* 모바일: 캡션 내부 스크롤 제거. postInner 하나만 스크롤해 이중 스크롤(카드+캡션 한 흐름)을 막는다. */
 		.prScroll {
@@ -635,7 +699,7 @@
 	@media (max-width: 640px) {
 		.post {
 			padding: 0;
-			background: #050811;
+			background: var(--pm-phone-bg);
 			backdrop-filter: none;
 		}
 		.postInner {

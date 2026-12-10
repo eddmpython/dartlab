@@ -4,6 +4,7 @@ import { error } from '@sveltejs/kit';
 import { isKrStockCode } from '@dartlab/ui-contracts';
 import { getCompanyPosts } from '$lib/blog/posts';
 import { companyAnnual, companyCards, companyFinance, companyMarket, companyPageCodes, industryPlace } from '$lib/server/companyData';
+import { PUBLISHED_CARD_NEWS, PUBLISHED_REELS } from '$lib/instagram';
 import type { Currency } from '$lib/report/format';
 import type { CompanyAnnualFinance, CompanyQuarterlyFinance } from '@dartlab/ui-runtime/data/finance/annual';
 import type { EntryGenerator, PageServerLoad } from './$types';
@@ -123,10 +124,12 @@ export const load: PageServerLoad = async ({ params, fetch }) => {
 	const code = params.code;
 	const posts = getCompanyPosts(code);
 	const cards = (await companyCards()).filter((card) => card.code === code);
-	if (posts.length === 0 && cards.length === 0) throw error(404, `기업 페이지가 없는 회사입니다: ${code}`);
+	// 인스타그램에 릴스나 카드뉴스만 게시한 회사도 기업 페이지를 만든다(게시물이 이 페이지로 연결된다).
+	const published = [...PUBLISHED_CARD_NEWS, ...PUBLISHED_REELS].find((item) => item.code === code);
+	if (posts.length === 0 && cards.length === 0 && !published) throw error(404, `기업 페이지가 없는 회사입니다: ${code}`);
 
 	const story = posts.find((post) => post.category === 'company-reports') ?? posts[0] ?? null;
-	const corpName = story?.corpName || cards[0]?.name || code;
+	const corpName = story?.corpName || cards[0]?.name || published?.corpName || code;
 	const kr = isKrStockCode(code);
 	const { annual: finance, currency } = await companyAnnual(code);
 	const numbers = headlineNumbers(finance, currency);

@@ -7,6 +7,7 @@ import { loadJson, type FetchLike } from '@dartlab/ui-runtime/data/dartlabData';
 import { readParquetWholeFile } from '@dartlab/ui-runtime/data/parquet/hfRange';
 import { originUrl } from '@dartlab/ui-runtime/data/origins/registry';
 import { getCompanyCodes } from '$lib/blog/posts';
+import { PUBLISHED_CARD_NEWS, PUBLISHED_REELS } from '$lib/instagram';
 import { contractToCards, resolveSlideImage } from '$lib/cards/contract';
 import type { CarouselCard, CarouselContract, ContractIndex } from '$lib/cards/model';
 import type { Currency } from '$lib/report/format';
@@ -117,10 +118,14 @@ export function companyCards(): Promise<CompanyCard[]> {
 	return cards;
 }
 
-/** 기업 페이지가 있는 회사 = 글이 있는 회사와 카드뉴스가 있는 회사를 합친 것. 미리 만들기와 첫 화면 검색이 같이 쓴다. */
+/**
+ * 기업 페이지가 있는 회사 = 글이 있는 회사, 카드뉴스가 있는 회사, 인스타그램에 릴스나 카드뉴스를 게시한 회사를 합친 것.
+ * 미리 만들기와 첫 화면 검색이 같이 쓴다. 게시물 설명 글과 카드뉴스 창이 이 기업 페이지로 연결된다.
+ */
 export async function companyPageCodes(): Promise<string[]> {
 	const codes = new Set(getCompanyCodes());
 	for (const card of await companyCards()) codes.add(card.code);
+	for (const item of [...PUBLISHED_CARD_NEWS, ...PUBLISHED_REELS]) codes.add(item.code);
 	return [...codes];
 }
 
