@@ -99,7 +99,7 @@ testUniverse:
 
 - 1. 핵심 원칙: 4 개로 간다 기준을 확인한다.
 - 2. 3-Tier CI 구조 기준을 확인한다.
-- Tier 1: `ci-fast.yml` (PR + master push, 목표 ≤ 3 분) 기준을 확인한다.
+- Tier 1: `ci-fast.yml` (PR + master push + 검사용 브랜치 `check/**` push, 목표 ≤ 3 분) 기준을 확인한다.
 - Tier 2: `ci-full.yml` (master push only, 목표 ≤ 10 분) 기준을 확인한다.
 - Tier 3: `ci-nightly.yml` (cron 15:00 UTC = KST 00:00, 목표 ≤ 45 분) 기준을 확인한다.
 - **module scope 권장**: 파일 단위 로드·해제.
@@ -136,6 +136,20 @@ python -X utf8 tests/audit/dartlabGuard.py strict --scope l0-l15 --providers dar
 python -X utf8 tests/audit/dartlabGuard.py full --baseline tests/audit/_baselines/dartlabGuard.json
 python -X utf8 tests/audit/dartlabGuard.py strict --scope l0-l15 --providers dart,edgar --json
 ```
+
+### push 전 검사와 test-fast 분할
+
+로컬은 전체 test-fast를 실행하지 않는다. 검사용 브랜치 push 전 pre-push는
+`tests/run.py push-check`만 실행한다. 기준(`origin/master`와의 merge-base)부터 바뀐 `.py`의
+ruff format·check와, Guard Index가 고른 영향 테스트 가운데 test-fast marker에 해당하는 것만
+실행한다. 영향 테스트가 없거나, 공용 계약이 바뀌어 전수가 필요하면 로컬 pytest를 건너뛴다.
+전체 검사는 GitHub CI Fast가 맡는다.
+
+CI Fast의 `test-fast`는 `GATES["test-fast"].shards`(8) 묶음으로 나눠 동시에 실행한다.
+`tests/shard.py`가 수집한 테스트를 파일 단위로 묶고 파일마다 테스트 수를 무게로 LPT 배정해
+묶음마다 비슷한 양을 받게 한다. 같은 수집 결과에서는 어느 runner에서든 같은 배정이 나온다.
+로컬 재현은 `tests/run.py gate test-fast --shard 3/8`이다. matrix의 shard 항목 수와
+`shards` 값이 다르면 `audit-self`와 `test_runEntrypoint`가 막는다.
 
 ### Push 영향 테스트와 nightly 전수
 

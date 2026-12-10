@@ -113,8 +113,9 @@ testUniverse:
 
 ## 커밋 규칙
 
-- 저장소 기본 작업 브랜치는 `master`다. 별도 브랜치와 worktree를 만들지 않는다. 외부 기여자는 fork의
-  `master`에서 작업하고 PR로 제출한다.
+- 저장소 기본 작업 브랜치는 `master`다. 별도 로컬 브랜치와 worktree를 만들지 않는다. 원격의 검사용
+  브랜치 `check/<sha12>`는 push 흐름(아래 Push 판단 규칙)이 만들고 지우는 것이며 작업 브랜치가 아니다.
+  외부 기여자는 fork의 `master`에서 작업하고 PR로 제출한다.
 - 커밋은 한 논리 단위로 나눈다. 기능 변경과 생성 산출물 동기화가 분리 가능한 경우 별도 커밋으로 둔다.
 - 변경 작업의 기본 완료 범위는 검토, 검증, 커밋, 일반 push까지다. 별도 커밋·push 요청을 기다리지 않는다.
 - staging은 명시 경로만 사용한다. 예: `git add README.md src/dartlab/skills/specs/operation/contributionWorkflow.md`.
@@ -139,8 +140,25 @@ testUniverse:
    검수를 통과한 UI 변경도 별도 승인 없이 일반 push한다.
 5. 관련 없는 미커밋 변경은 보존하고 staging에서 제외한다. 그런 파일이 있다는 이유만으로 검증한
    본인 커밋의 push를 보류하지 않는다. 본인 커밋이 그 미커밋 변경에 의존하면 먼저 의존성을 해소한다.
-6. 일반 push를 실행하고 원격 반영을 확인한 뒤 커밋 ID와 검증 결과를 보고한다. 인증·권한 문제,
+6. `bash tests/push.sh`로 올리고 원격 반영을 확인한 뒤 커밋 ID와 검증 결과를 보고한다. 인증·권한 문제,
    원격 충돌, 실제 검증 실패 등으로 진행할 수 없으면 구체적인 원인을 보고한다.
+
+### push 흐름
+
+`master`에 직접 올리지 않고 검사용 브랜치를 거친다. 전체 검사는 로컬이 아니라 GitHub CI Fast가 한다.
+
+1. `bash tests/push.sh`는 HEAD를 원격 `check/<sha12>`로 올린다. 이때 pre-push는 버전 정책과
+   `tests/run.py push-check`(바뀐 `.py`의 ruff format·check와 영향 받는 test-fast 테스트)만 실행한다.
+2. `check/**` push가 CI Fast 전체(test-fast는 8묶음 분할)를 실행한다. 모든 필수 게이트가 통과하면
+   `advance` job(`.github/scripts/ops/advanceMaster.py`)이 `master`를 그 커밋으로 fast-forward하고,
+   GITHUB_TOKEN push가 깨우지 못하는 master push 워크플로(CI Full, CodeQL, 발행 알림, 랜딩 배포)를
+   `workflow_dispatch`로 실행한 다음 검사용 브랜치를 지운다. 하나라도 실패하면 `master`는 그대로다.
+3. `.github/workflows`를 바꾼 커밋은 GITHUB_TOKEN이 `master`로 올리지 못한다. `advance`는 경고만 남기고,
+   `bash tests/push.sh --wait`가 CI 통과를 확인한 다음 로컬 자격증명으로 `master`에 push한다.
+4. `master`로 직접 push하면 pre-push가 그 커밋의 성공한 CI Fast run을 확인한다. 확인되면
+   preflight를 생략하고, 확인되지 않으면 `tests/run.py preflight` 전체를 실행한다.
+5. `--wait`는 CI 결과와 `master` 이동까지 기다린다. 기다리지 않으면 출력된 CI Fast 링크로 결과를 확인한다.
+   실패하면 수정 커밋을 다시 `bash tests/push.sh`로 올린다.
 
 일반 push는 현재 커밋뿐 아니라 모든 미푸시 조상 커밋을 함께 올린다. 소유권이나 검증이 불명확한
 변경을 섞지 않고, 해결할 수 있는 문제는 작업 안에서 해결한 뒤 push까지 이어간다.
@@ -160,7 +178,8 @@ SemVer의 일반 원칙은 minor(가운데) 또는 major(첫 번째)를 올릴 �
   배포 태그를 각각 읽는다. PyPI 발행 버전을 확인할 수 없으면 성공으로 추정하지 않는다.
 - Git hook 정본은 `.githooks` 한 곳이다. `bash tests/installHooks.sh`로 설치하고
   `git config --get core.hooksPath`가 `.githooks`인지 확인한다. 이전 `tests/hooks` 경로는 사용하지 않는다.
-- pre-commit은 버전과 공개 산출물, pre-push는 버전과 `tests/run.py preflight` 전체를 검사한다.
+- pre-commit은 버전과 공개 산출물을 검사한다. pre-push는 버전을 검사하고, 검사용 브랜치 push에는
+  `tests/run.py push-check`를, `master` push에는 CI 통과 확인 또는 `tests/run.py preflight` 전체를 실행한다.
   skip 환경변수, `--no-verify`, 종료코드 손실로 검증을 우회하지 않는다.
 - 배포는 버전 검사, CI Full, CI Nightly의 전체 실데이터 shard, wheel 설치·번들·런타임 검증이
   끝나야 진행된다. 발행 후에는 PyPI 새 환경 설치, 실제 공개 호출, GitHub 첨부를 확인한다.

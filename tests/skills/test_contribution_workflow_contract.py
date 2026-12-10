@@ -37,6 +37,18 @@ def testPushPreservesHoldAndValidationWithoutExtraUiApproval() -> None:
     assert "본인 커밋의 push를 보류하지 않는다" in text
 
 
+def testPushFlowGoesThroughCheckBranch() -> None:
+    """기본 push 는 검사용 브랜치를 거치고, 정본이 그 흐름과 실제 스크립트를 함께 가리킨다."""
+    text = _WORKFLOW.read_text(encoding="utf-8")
+
+    assert "bash tests/push.sh" in text
+    assert "check/<sha12>" in text
+    assert "tests/run.py push-check" in text
+    assert "advanceMaster.py" in text
+    for rel in ("tests/push.sh", ".github/scripts/ops/advanceMaster.py"):
+        assert (_ROOT / rel).is_file(), rel
+
+
 def test_claude_routes_git_rules_without_duplicating_them() -> None:
     """루트 진입 문서는 기여 정본을 가리키고 세부 push 규칙을 복제하지 않는다."""
     text = (_ROOT / "CLAUDE.md").read_text(encoding="utf-8")
