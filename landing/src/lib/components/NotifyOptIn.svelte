@@ -1,3 +1,12 @@
+<script module lang="ts">
+	import { writable } from 'svelte/store';
+
+	// 이 기기에서 알림을 받을 수 있으면 true · 머리글의 종 단추가 이 값을 보고 보인다.
+	export const notifyReady = writable(false);
+	// 머리글 종 단추가 보내는 이벤트 이름 · 받으면 닫아 둔 안내를 다시 띄운다.
+	export const OPEN_NOTIFY_EVENT = 'open-notify-optin';
+</script>
+
 <script lang="ts">
 	// 알림 켜기 · 2단 게이트(소프트 프롬프트 → 클릭 시에만 OS 권한). 콜드 자동 팝업 금지(1회 거부=영구 차단).
 	// iOS 16.4+ 는 홈화면 설치(standalone) 안에서만 푸시 가능 → 미설치 Safari 는 숨김(InstallPrompt 가 설치유도).
@@ -86,6 +95,11 @@
 		if (typeof Notification === 'undefined' || !('serviceWorker' in navigator) || !('PushManager' in window)) return; // ① 미지원
 		if (!VAPID_PUBLIC_KEY) return; // ② 키 미주입 = 기능 off(graceful)
 		if (!isStandalone() && isIosSafari()) return; // ③ iOS 미설치 = InstallPrompt 가 설치유도(중복 안내 0)
+		notifyReady.set(true);
+		// 종 단추를 누르면 닫아 둔 안내를 다시 띄운다(사용자 제스처라 콜드 팝업이 아니다).
+		window.addEventListener(OPEN_NOTIFY_EVENT, () => {
+			if (phase === 'hidden') phase = Notification.permission === 'denied' ? 'blocked' : 'soft';
+		});
 		if (dismissed()) return; // ④ 이미 닫음
 		const perm = Notification.permission;
 		if (perm === 'denied') {

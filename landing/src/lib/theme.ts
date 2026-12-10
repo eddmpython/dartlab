@@ -1,6 +1,7 @@
-// 테마(다크/라이트) SSOT · 색은 tokens.css(--dl-*) 가 제어하고, 여기선 *어느 표면에 라이트를 켤지*만 관리.
-// 라이트는 비용 낮은 콘텐츠 표면(랜딩 마케팅·about·skills)만. 도구 표면(터미널·scan·map·viewer·블로그 등)은
-// 항상 다크(정체성 + 미토큰화 회귀 방지) · 콘텐츠 표면이 늘면 CONTENT_RE 에 추가해 점진 확장한다.
+// 테마(다크/라이트) SSOT · 색은 tokens.css(--dl-*) 가 제어하고, 여기선 *어느 화면에 어떤 테마를 쓸지*만 정한다.
+// 종이 화면(첫 화면·기업 페이지·블로그·about·skills·developers)은 늘 라이트(종이색)다. 읽는 화면이라 한 가지로 고정한다.
+// 노트북은 코드 화면이라 노트북 도구 줄의 테마 전환을 따른다. 나머지 도구 화면(터미널·scan·map·viewer)은 늘 다크다.
+// app.html 의 첫 페인트 스크립트가 같은 규칙을 한 번 더 적는다(깜빡임 방지) · 규칙을 바꾸면 둘을 같이 수정한다.
 import { writable } from 'svelte/store';
 import { browser } from '$app/environment';
 
@@ -16,7 +17,7 @@ function initialPref(): ThemePref {
 	}
 }
 
-// 사용자 선호(헤더 토글) · 다크 기본. 도구 표면에서도 선호는 보존되지만 적용은 콘텐츠 표면에서만.
+// 노트북 도구 줄의 테마 전환 선호 · 다크 기본.
 export const themePref = writable<ThemePref>(initialPref());
 
 if (browser) {
@@ -33,21 +34,25 @@ export function toggleTheme(): void {
 	themePref.update((v) => (v === 'light' ? 'dark' : 'light'));
 }
 
-// 라이트 적용 콘텐츠 표면 · 루트(/)·about·skills·blog(전 트리: index·article·category·series).
-// base(GH Pages /dartlab) 접두 제거 후 판정. 도구 표면(터미널·scan·map·viewer 등)은 항상 다크.
-const CONTENT_RE = /(^\/?$)|(\/(about|skills|blog|notebooks|developers)(\/|$))/;
+// base(GH Pages /dartlab) 접두 제거 후 판정한다. /viewer/company/... 는 도구 화면이라 앞에서부터 맞춘다.
+const PAPER_RE = /^\/(?:(?:company|about|skills|blog|developers)(?:\/|$)|$)/;
+const PREF_RE = /^\/notebooks(?:\/|$)/;
 
-export function isContentPath(pathname: string, base = ''): boolean {
+function strip(pathname: string, base: string): string {
 	let p = pathname;
 	if (base && p.startsWith(base)) p = p.slice(base.length);
-	if (p === '') p = '/';
-	return CONTENT_RE.test(p);
+	return p === '' ? '/' : p;
 }
 
-// <html data-theme> + color-scheme 적용. 콘텐츠 표면이면 선호, 아니면 강제 다크.
+export function isPaperPath(pathname: string, base = ''): boolean {
+	return PAPER_RE.test(strip(pathname, base));
+}
+
+// <html data-theme> + color-scheme 적용. 종이 화면은 라이트, 노트북은 선호, 나머지는 다크.
 export function applyTheme(pref: ThemePref, pathname: string, base = ''): void {
 	if (!browser) return;
-	const eff: ThemePref = isContentPath(pathname, base) ? pref : 'dark';
+	const p = strip(pathname, base);
+	const eff: ThemePref = PAPER_RE.test(p) ? 'light' : PREF_RE.test(p) ? pref : 'dark';
 	document.documentElement.dataset.theme = eff;
 	document.documentElement.style.colorScheme = eff;
 }

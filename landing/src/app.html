@@ -4,9 +4,15 @@
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<script>
-			/* 테마 초기화 · paint 전 data-theme 선세팅(FOUC 방지). 선호 dark 기본. 라우트별 적용은 +layout 이 보정. */
+			/* 테마 초기화 · paint 전 data-theme 선세팅(FOUC 방지). 규칙은 src/lib/theme.ts 와 같다:
+			   종이 화면은 라이트, 노트북은 선호, 나머지는 다크. 배포 접두(/dartlab)는 지우고 판정한다. */
 			try {
-				var t = localStorage.getItem('dl-theme') === 'light' ? 'light' : 'dark';
+				var p = location.pathname.replace(/^\/dartlab(?=\/|$)/, '') || '/';
+				var t = /^\/(?:(?:company|about|skills|blog|developers)(?:\/|$)|$)/.test(p)
+					? 'light'
+					: /^\/notebooks(?:\/|$)/.test(p) && localStorage.getItem('dl-theme') === 'light'
+						? 'light'
+						: 'dark';
 				document.documentElement.dataset.theme = t;
 				document.documentElement.style.colorScheme = t;
 			} catch (e) {}

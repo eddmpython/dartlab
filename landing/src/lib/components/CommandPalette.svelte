@@ -1,17 +1,24 @@
 <script lang="ts">
+	// 머리글 검색 창(Ctrl K). 회사를 먼저 찾고 글·스킬·바로가기를 함께 보인다.
+	// 회사는 기업 페이지가 있으면 그 페이지로, 없으면 터미널로 간다.
+	// 회사 줄의 '+ 비교'가 { compareWith, compareName } 을 실어 열면 한국 회사만 찾고, 고른 회사와 비교 화면으로 간다.
 	import { base } from '$app/paths';
 	import { goto } from '$app/navigation';
-	import { Search, FileText, ArrowRight, Wrench } from 'lucide-svelte';
+	import { Search, FileText, ArrowRight, Wrench, Building2 } from 'lucide-svelte';
+	import { loadJson, setStaticBase } from '@dartlab/ui-runtime/data/dartlabData';
+	import type { IndexRow } from '@dartlab/ui-contracts';
 
 	let open = $state(false);
 	let query = $state('');
 	let selectedIndex = $state(0);
 	let inputEl = $state<HTMLInputElement | null>(null);
+	let compare = $state<{ code: string; name: string } | null>(null);
 
+	type Category = '회사' | '글' | '스킬' | '바로가기';
 	interface SearchItem {
 		title: string;
 		href: string;
-		category: 'Blog' | 'Quick Links' | 'Skills';
+		category: Category;
 		subtitle?: string;
 	}
 
@@ -24,52 +31,108 @@
 	}
 
 	const quickLinks: SearchItem[] = [
-		{ title: 'Installation', href: `${base}/skills/start.installUv`, category: 'Quick Links' },
-		{ title: 'Quick Start', href: `${base}/skills/start.quickStart`, category: 'Quick Links' },
-		{ title: 'Skills Catalog', href: `${base}/skills`, category: 'Quick Links' },
-		{ title: 'About', href: `${base}/about`, category: 'Quick Links' }
+		{ title: '기업이야기', href: `${base}/blog/category/company-story`, category: '바로가기' },
+		{ title: '카드뉴스', href: `${base}/cards`, category: '바로가기' },
+		{ title: '공시뷰어', href: `${base}/viewer`, category: '바로가기' },
+		{ title: '산업지도', href: `${base}/map`, category: '바로가기' },
+		{ title: '설치하기', href: `${base}/skills/start.installUv`, category: '바로가기' },
+		{ title: 'Skills', href: `${base}/skills`, category: '바로가기' }
 	];
 
-	// 글 목록과 스킬 카탈로그는 창을 처음 열 때 받는다. 루트 레이아웃이 이 창을 품고 있어서
-	// 맨 위에서 import 하면 모든 페이지가 첫 화면에 두 목록을 함께 받는다.
-	let allItems = $state<SearchItem[]>(quickLinks);
+	type CompanyRow = IndexRow & { market: '한국' | '미국' };
+
+	// 목록은 창을 처음 열 때 받는다. 루트 레이아웃이 이 창을 품고 있어서
+	// 맨 위에서 import 하면 모든 페이지가 첫 화면에 목록을 함께 받는다.
+	let docItems = $state<SearchItem[]>(quickLinks);
+	let companies = $state<CompanyRow[]>([]);
+	let companyPages = $state<Set<string>>(new Set());
 	let itemsLoading: Promise<void> | null = null;
+	// 목록을 다 받기 전에는 '찾는 결과가 없습니다' 대신 받는 중이라고 보인다.
+	let listReady = $state(false);
 
 	function loadItems() {
-		itemsLoading ??= Promise.all([import('$lib/blog/posts'), import('$skills/catalog.json')])
-			.then(([{ posts }, catalog]) => {
+		setStaticBase(base);
+		itemsLoading ??= Promise.all([
+			import('$lib/blog/posts'),
+			import('$skills/catalog.json'),
+			loadJson<IndexRow[]>('map/search-index.json', { fetchFn: fetch }).catch(() => null),
+			loadJson<IndexRow[]>('map/search-index-us.json', { fetchFn: fetch }).catch(() => null),
+			fetch(`${base}/company/codes.json`)
+				.then((r) => (r.ok ? (r.json() as Promise<string[]>) : []))
+				.catch(() => [] as string[])
+		])
+			.then(([{ posts }, catalog, kr, us, codes]) => {
 				const skillIndex = (catalog.default ?? catalog) as { skills?: SkillIndexEntry[] };
 				const skillItems: SearchItem[] = (skillIndex.skills ?? [])
 					.filter((skill) => skill.category !== 'capability')
 					.map((skill) => ({
 						title: skill.title,
 						href: `${base}/skills/${skill.id}`,
-						category: 'Skills' as const,
+						category: '스킬' as const,
 						subtitle: skill.id
 					}));
 				const blogItems: SearchItem[] = posts.map((post) => ({
 					title: post.title,
 					href: `${base}/blog/${post.slug}`,
-					category: 'Blog' as const
+					category: '글' as const
 				}));
-				allItems = [...quickLinks, ...skillItems, ...blogItems];
+				docItems = [...quickLinks, ...blogItems, ...skillItems];
+				companies = [
+					...(kr ?? []).map((row): CompanyRow => ({ ...row, market: '한국' })),
+					...(us ?? []).map((row): CompanyRow => ({ ...row, market: '미국' }))
+				];
+				companyPages = new Set(codes);
+				listReady = true;
 			})
 			.catch(() => {
 				itemsLoading = null;
+				listReady = true;
 			});
 		return itemsLoading;
 	}
 
+	/** 이름 끝 글자에 받침이 있으면 '과', 없으면 '와'. 한글이 아니면 '와'. */
+	function withJosa(name: string): string {
+		const last = name.charCodeAt(name.length - 1) - 0xac00;
+		return last >= 0 && last < 11172 && last % 28 !== 0 ? '과' : '와';
+	}
+
+	function companyHref(code: string) {
+		return companyPages.has(code)
+			? `${base}/company/${encodeURIComponent(code)}`
+			: `${base}/terminal?sym=${encodeURIComponent(code)}`;
+	}
+
+	function companyHits(q: string): SearchItem[] {
+		const starts: CompanyRow[] = [];
+		const contains: CompanyRow[] = [];
+		for (const row of companies) {
+			// 비교 화면은 산업지도 자료로 그리므로 한국 회사만 고른다. 기준 회사는 다시 보이지 않는다.
+			if (compare && (row.market !== '한국' || row.stockCode === compare.code)) continue;
+			const name = row.corpName?.toLowerCase() ?? '';
+			const code = row.stockCode?.toLowerCase() ?? '';
+			if (name.startsWith(q) || code.startsWith(q)) starts.push(row);
+			else if (name.includes(q)) contains.push(row);
+			if (starts.length >= 6) break;
+		}
+		return [...starts, ...contains].slice(0, 6).map((row) => ({
+			title: row.corpName,
+			href: compare
+				? `${base}/compare?codes=${encodeURIComponent(compare.code)},${encodeURIComponent(row.stockCode)}`
+				: companyHref(row.stockCode),
+			category: '회사' as const,
+			subtitle: `${row.stockCode} · ${row.market}${companyPages.has(row.stockCode) ? ' · 기업 페이지' : ''}`
+		}));
+	}
+
 	let filtered = $derived.by(() => {
-		if (!query.trim()) return allItems.slice(0, 8);
-		const q = query.toLowerCase();
-		return allItems
-			.filter(
-				(item) =>
-					item.title.toLowerCase().includes(q) ||
-					(item.subtitle?.toLowerCase().includes(q) ?? false)
-			)
-			.slice(0, 12);
+		const q = query.trim().toLowerCase();
+		if (compare) return q ? companyHits(q) : [];
+		if (!q) return quickLinks;
+		const docs = docItems
+			.filter((item) => item.title.toLowerCase().includes(q) || (item.subtitle?.toLowerCase().includes(q) ?? false))
+			.slice(0, 8);
+		return [...companyHits(q), ...docs];
 	});
 
 	$effect(() => {
@@ -78,8 +141,9 @@
 		}
 	});
 
-	function handleOpen() {
+	function handleOpen(target: { code: string; name: string } | null = null) {
 		void loadItems();
+		compare = target;
 		open = true;
 		query = '';
 		selectedIndex = 0;
@@ -97,10 +161,10 @@
 
 	function handleKeydown(e: KeyboardEvent) {
 		if (!open) return;
-		if (e.key === 'ArrowDown') {
+		if (e.key === 'ArrowDown' && filtered.length) {
 			e.preventDefault();
 			selectedIndex = (selectedIndex + 1) % filtered.length;
-		} else if (e.key === 'ArrowUp') {
+		} else if (e.key === 'ArrowUp' && filtered.length) {
 			e.preventDefault();
 			selectedIndex = (selectedIndex - 1 + filtered.length) % filtered.length;
 		} else if (e.key === 'Enter') {
@@ -122,14 +186,18 @@
 	}
 
 	$effect(() => {
-		const handler = () => handleOpen();
+		const handler = (e: Event) => {
+			const detail = (e as CustomEvent<{ compareWith?: string; compareName?: string } | null>).detail;
+			handleOpen(detail?.compareWith ? { code: detail.compareWith, name: detail.compareName || detail.compareWith } : null);
+		};
 		window.addEventListener('open-command-palette', handler);
 		return () => window.removeEventListener('open-command-palette', handler);
 	});
 
-	function getCategoryIcon(category: string) {
-		if (category === 'Blog') return FileText;
-		if (category === 'Skills') return Wrench;
+	function getCategoryIcon(category: Category) {
+		if (category === '회사') return Building2;
+		if (category === '글') return FileText;
+		if (category === '스킬') return Wrench;
 		return ArrowRight;
 	}
 </script>
@@ -137,13 +205,13 @@
 <svelte:window onkeydown={handleGlobalKeydown} />
 
 {#if open}
-	<div class="fixed inset-0 z-[100] flex items-start justify-center pt-[20vh]">
-		<div class="fixed inset-0 bg-black/60 backdrop-blur-sm" onclick={handleClose} role="presentation"></div>
+	<div class="fixed inset-0 z-[100] flex items-start justify-center pt-[16vh]">
+		<div class="fixed inset-0 bg-black/40 backdrop-blur-sm" onclick={handleClose} role="presentation"></div>
 		<div
-			class="relative w-full max-w-lg mx-4 rounded-lg border border-dl-border bg-dl-bg-darker shadow-2xl shadow-black/50 overflow-hidden"
+			class="relative w-full max-w-lg mx-4 rounded-xl border border-dl-border bg-dl-bg-card shadow-2xl shadow-black/30 overflow-hidden"
 			onkeydown={handleKeydown}
 			role="dialog"
-			aria-label="Search"
+			aria-label="검색"
 			tabindex="-1"
 		>
 			<div class="flex items-center gap-3 px-4 py-3 border-b border-dl-border">
@@ -152,26 +220,33 @@
 					bind:this={inputEl}
 					bind:value={query}
 					type="text"
-					placeholder="Search skills, docs, blog..."
-					class="flex-1 bg-transparent text-sm text-dl-text placeholder:text-dl-text-dim outline-none"
+					placeholder={compare ? `${compare.name}${withJosa(compare.name)} 비교할 회사` : '회사 이름이나 종목코드, 글 제목'}
+					class="flex-1 bg-transparent text-[15px] text-dl-text placeholder:text-dl-text-dim outline-none"
 				/>
-				<kbd class="px-1.5 py-0.5 rounded bg-dl-bg-card border border-dl-border text-[10px] font-mono text-dl-text-dim leading-none">ESC</kbd>
+				<kbd class="px-1.5 py-0.5 rounded bg-dl-bg-dark border border-dl-border text-[10px] text-dl-text-dim leading-none">ESC</kbd>
 			</div>
 
-			<div class="max-h-[320px] overflow-y-auto py-2">
-				{#if filtered.length === 0}
-					<div class="px-4 py-6 text-center text-sm text-dl-text-dim">No results found.</div>
+			<div class="max-h-[360px] overflow-y-auto py-2">
+				{#if filtered.length === 0 && compare && !query.trim()}
+					<!-- 비교할 회사는 입력해야 보인다. 빈 칸에는 안내 글을 두지 않는다(입력창 글이 안내한다). -->
+				{:else if filtered.length === 0}
+					<div class="px-4 py-6 text-center text-sm text-dl-text-dim">
+						{listReady ? '찾는 결과가 없습니다.' : '목록을 받는 중...'}
+					</div>
 				{:else}
-					{#each filtered as item, i}
+					{#each filtered as item, i (item.href + item.category)}
 						{@const Icon = getCategoryIcon(item.category)}
 						<button
-							class="w-full flex items-center gap-3 px-4 py-2 text-left text-sm cursor-pointer transition-colors {i === selectedIndex ? 'bg-dl-bg-card text-dl-text' : 'text-dl-text-muted hover:bg-dl-bg-card/50'}"
+							class="w-full flex items-center gap-3 px-4 py-2 text-left text-sm cursor-pointer transition-colors {i === selectedIndex ? 'bg-dl-bg-card-hover text-dl-text' : 'text-dl-text-muted hover:bg-dl-bg-card-hover'}"
 							onclick={() => navigate(item.href)}
-							onmouseenter={() => selectedIndex = i}
+							onmouseenter={() => (selectedIndex = i)}
 						>
 							<Icon class="w-3.5 h-3.5 shrink-0 text-dl-text-dim" />
-							<span class="flex-1 truncate">{item.title}</span>
-							<span class="text-[10px] text-dl-text-dim font-mono">{item.category}</span>
+							<span class="flex-1 truncate">
+								<span class={item.category === '회사' ? 'font-bold text-dl-text' : ''}>{item.title}</span>
+								{#if item.category === '회사' && item.subtitle}<span class="ml-2 text-xs text-dl-text-dim">{item.subtitle}</span>{/if}
+							</span>
+							<span class="text-[11px] text-dl-text-dim">{item.category}</span>
 						</button>
 					{/each}
 				{/if}

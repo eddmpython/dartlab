@@ -1,12 +1,23 @@
 <script lang="ts">
-	// 첫 화면: 소개 한 섹션, 왼쪽으로 흐르는 기업이야기 표지 줄, 12편씩 나눠 받는 최신 글 목록.
-	// 라이브러리 소개 섹션들은 /developers 로 옮겼다. 자료는 +page.server.ts 가 빌드할 때 골라 넣는다.
+	// 첫 화면: 회사 검색, 빠른 이동, 오늘의 주요 공시, 숫자가 크게 변한 회사, 릴스(게시한 것이 있을 때), 산업지도,
+	// 기업이야기, 카드뉴스, 글 찾기.
+	// 공시만 브라우저에서 받고 나머지 자료는 +page.server.ts 가 빌드할 때 골라 넣는다.
+	import { onMount } from 'svelte';
 	import { brand } from '$lib/brand';
 	import Header from '$lib/components/sections/Header.svelte';
 	import Footer from '$lib/components/sections/Footer.svelte';
-	import HomeIntro from '$lib/components/home/HomeIntro.svelte';
-	import StoryStrip from '$lib/components/home/StoryStrip.svelte';
-	import PostFeed from '$lib/components/home/PostFeed.svelte';
+	import HomeHero from '$lib/components/home/HomeHero.svelte';
+	import QuickLinks from '$lib/components/home/QuickLinks.svelte';
+	import TodayFilings from '$lib/components/home/TodayFilings.svelte';
+	import MoversBoard from '$lib/components/home/MoversBoard.svelte';
+	import ReelRow from '$lib/components/home/ReelRow.svelte';
+	import MapBand from '$lib/components/home/MapBand.svelte';
+	import StoryRow from '$lib/components/home/StoryRow.svelte';
+	import CardRow from '$lib/components/home/CardRow.svelte';
+	import PostFinder from '$lib/components/home/PostFinder.svelte';
+	import { loadTodayFilings } from '$lib/components/home/todayFilings';
+	import { latestReels } from '$lib/reels';
+	import type { HomeFilings } from '$lib/components/home/homeTypes';
 	import { buildOrganizationJsonLd, buildSoftwareApplicationJsonLd, buildSourceCodeJsonLd, buildWebsiteJsonLd } from '$lib/seo';
 	import type { PageData } from './$types';
 
@@ -18,6 +29,22 @@
 		buildSoftwareApplicationJsonLd(),
 		buildSourceCodeJsonLd()
 	]);
+
+	const codeSet = $derived(new Set(data.companyCodes));
+	const reels = latestReels();
+	let filings = $state<HomeFilings | null>(null);
+	let filingStatus = $state<'loading' | 'ready' | 'failed'>('loading');
+
+	onMount(() => {
+		loadTodayFilings(10)
+			.then((result) => {
+				filings = result;
+				filingStatus = result ? 'ready' : 'failed';
+			})
+			.catch(() => {
+				filingStatus = 'failed';
+			});
+	});
 </script>
 
 <svelte:head>
@@ -45,9 +72,49 @@
 </svelte:head>
 
 <Header />
-<main class="overflow-x-hidden">
-	<HomeIntro companyCodes={data.companyCodes} />
-	<StoryStrip items={data.strip} />
-	<PostFeed initial={data.feed} pages={data.feedPages} />
+<main class="home">
+	<HomeHero companyCodes={data.companyCodes} storyCompanies={data.storyCompanies} asOf={filings?.date ?? data.moversAsOf} />
+	<QuickLinks {filings} industryCount={data.industryCount ?? 0} />
+	<div class="home-wrap">
+		<TodayFilings {filings} status={filingStatus} companyCodes={codeSet} />
+		<MoversBoard tabs={data.moverTabs} asOf={data.moversAsOf} companyCodes={codeSet} />
+		<ReelRow reels={reels} companyCodes={codeSet} />
+	</div>
+	<MapBand industryCount={data.industryCount ?? 0} />
+	<div class="home-wrap">
+		<StoryRow stories={data.stories} count={data.storyCount} />
+		<CardRow cards={data.cards} count={data.cardCount} />
+		<PostFinder shelves={data.shelves} />
+	</div>
+	<div class="home-end"></div>
 	<Footer />
 </main>
+
+<style>
+	.home {
+		overflow-x: hidden;
+		background: var(--dl-bg-base);
+	}
+	.home-wrap {
+		max-width: 1200px;
+		margin: 0 auto;
+		padding: 0 24px;
+	}
+	.home-wrap :global(.home-sec) {
+		padding-top: 60px;
+	}
+	.home-end {
+		height: 72px;
+	}
+	@media (max-width: 760px) {
+		.home-wrap {
+			padding: 0 16px;
+		}
+		.home-wrap :global(.home-sec) {
+			padding-top: 44px;
+		}
+		.home-end {
+			height: 48px;
+		}
+	}
+</style>

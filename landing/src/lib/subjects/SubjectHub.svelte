@@ -50,13 +50,16 @@
 {/if}
 
 <style>
+	/* 기업 페이지와 글 페이지는 늘 밝은 종이 화면이라 종이 색 토큰으로 그린다. */
 	.subject-hub {
 		margin: 2.5rem 0;
 		padding-top: 1.25rem;
-		border-top: 1px solid var(--border, #1e2433);
+		border-top: 1px solid var(--dl-mkt-border, #e4dfd3);
 	}
 	.subject-hub h2 {
-		font-size: 1.05rem;
+		font-size: 1.15rem;
+		font-weight: 800;
+		color: var(--dl-ink, #1a1a2e);
 		margin: 0 0 0.9rem;
 	}
 	.subject-hub ul {
@@ -67,8 +70,8 @@
 		gap: 1rem;
 	}
 	.ep {
-		background: var(--dl-bg-card, #0f1219);
-		border: 1px solid var(--border, #1e2433);
+		background: #fff;
+		border: 1px solid var(--dl-mkt-border, #e4dfd3);
 		border-radius: 10px;
 		padding: 0.9rem 1rem;
 	}
@@ -85,16 +88,17 @@
 		letter-spacing: 0.02em;
 	}
 	.ep-title {
-		font-weight: 600;
+		font-weight: 700;
+		color: var(--dl-ink, #1a1a2e);
 	}
 	.ep-dur {
-		color: var(--text-muted, #9aa3ad);
+		color: var(--dl-ink-dim, #8a8578);
 		font-size: 0.8rem;
 		margin-left: auto;
 		font-variant-numeric: tabular-nums;
 	}
 	.ep-sum {
-		color: var(--text-muted, #9aa3ad);
+		color: var(--dl-ink-mute, #5a5648);
 		font-size: 0.88rem;
 		margin: 0.5rem 0 0.7rem;
 		line-height: 1.5;

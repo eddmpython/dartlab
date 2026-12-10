@@ -56,7 +56,7 @@
 		--sidebar-width: 220px;
 		--page-gutter: 1.5rem;
 		--rail-gap: 2rem;
-		padding-top: 48px;
+		padding-top: 56px;
 	}
 
 	.dl-blog-body {
@@ -76,7 +76,7 @@
 
 	.dl-blog-sidebar-inner {
 		position: sticky;
-		top: 64px;
+		top: 72px;
 		display: flex;
 		flex-direction: column;
 		gap: 0.5rem;
@@ -121,7 +121,7 @@
 		color: var(--dl-ink-print);
 		font-weight: 600;
 		border-left-color: var(--dl-red);
-		background: rgba(234, 70, 71, 0.05);
+		background: rgba(var(--dl-red-rgb), 0.06);
 	}
 
 	.dl-blog-main {

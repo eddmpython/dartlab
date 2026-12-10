@@ -1,21 +1,24 @@
 <script lang="ts">
-	// 기업 페이지 · 한 회사의 이야기 글, 카드뉴스, 핵심 숫자, 짧은 보고서, 업종 위치, 그 회사를 연 채로 가는
-	// 공시뷰어·터미널·보고서 링크를 한 페이지에 모은다. 숫자·글·카드뉴스 목록은 빌드할 때 HTML 에 들어가고,
-	// 짧은 보고서와 카드뉴스 넘겨 보기만 화면을 연 뒤 브라우저가 만든다.
+	// 기업 페이지 · 회사 줄(탭) 아래에 이야기와 카드뉴스 표지, 핵심 숫자 4개, 5년 숫자와 최근 분기, 산업지도 공급사,
+	// 그 회사 콘텐츠, 그 회사를 연 채로 가는 화면을 한 페이지에 둔다. 숫자·글·카드뉴스 목록은 빌드할 때 HTML 에 들어가고,
+	// 카드뉴스 표지와 넘겨 보기, 분기 자료가 없는 회사의 짧은 보고서만 화면을 연 뒤 브라우저가 만든다.
 	import { base } from '$app/paths';
 	import { onMount } from 'svelte';
-	import { ArrowRight, BookOpen, FileText, LayoutGrid, Map as MapIcon, Terminal, Images } from 'lucide-svelte';
+	import { ChevronRight, FileText, LayoutGrid, Terminal, Factory } from 'lucide-svelte';
 	import { setStaticBase } from '@dartlab/ui-runtime/data/dartlabData';
 	import Header from '$lib/components/sections/Header.svelte';
 	import Footer from '$lib/components/sections/Footer.svelte';
+	import CompanyBar from '$lib/components/company/CompanyBar.svelte';
+	import YearBars from '$lib/components/company/YearBars.svelte';
+	import SupplierMap from '$lib/components/company/SupplierMap.svelte';
 	import PostCard from '$lib/components/home/PostCard.svelte';
-	import ComboChart from '$lib/components/blog/ComboChart.svelte';
 	import SubjectHub from '$lib/subjects/SubjectHub.svelte';
-	import FeedCard from '$lib/cards/FeedCard.svelte';
+	import CoverThumb from '$lib/cards/CoverThumb.svelte';
 	import PostModal from '$lib/cards/PostModal.svelte';
-	import { loadMediaIndex } from '$lib/cards/media';
+	import { heroUrl, loadMediaIndex } from '$lib/cards/media';
 	import type { MediaIndex } from '$lib/cards/model';
 	import { getPublicRuntime } from '$lib/runtime/publicRuntime';
+	import { reelsOf } from '$lib/reels';
 	import { buildReport } from '$lib/report/build';
 	import { isSkipped, type ReportModel } from '$lib/report/model';
 	import { clean } from '$lib/report/render';
@@ -44,23 +47,45 @@
 		])
 	);
 
-	// 맨 위에는 가장 최근 카드뉴스 한 편, 나머지는 아래 카드뉴스 목록에 둔다.
+	const sym = $derived(encodeURIComponent(data.code));
+
+	// 맨 위 오른쪽은 가장 최근 카드뉴스 표지 한 장, 나머지 카드뉴스는 아래 콘텐츠 칸에 둔다.
 	const leadCard = $derived(data.cards[0] ?? null);
 	const moreCards = $derived(data.cards.slice(1));
+
+	// 글 제목 앞의 '회사 (코드)'와 그 다음 구분 기호는 회사 이름이 이미 위에 있어 지운다. 이야기 글 제목은 구분 기호로
+	// 긴 줄표를 쓰므로 그 문자를 코드 값으로 넣는다(저장소 글에 줄표 문자를 쓰지 않는다).
+	const DASHES = String.fromCharCode(0x2014, 0x2013);
+	const TITLE_HEAD = new RegExp(`^[^(]{0,40}\\(\\s*[\\w.]+\\s*\\)\\s*(?:[${DASHES}\\-:|·]\\s*)?`);
+	function storyHeadline(text: string): string {
+		return text.replace(TITLE_HEAD, '').trim() || text;
+	}
+
+	function formatDate(iso: string): string {
+		return iso ? new Date(iso).toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' }) : '';
+	}
+
+	const hero = $derived(
+		data.story
+			? {
+					kicker: `${data.story.category === 'company-reports' ? '기업이야기' : data.story.categoryLabel} · ${formatDate(data.story.date)}`,
+					headline: storyHeadline(data.story.title),
+					desc: data.story.description ?? ''
+				}
+			: leadCard
+				? { kicker: `카드뉴스 · ${formatDate(leadCard.date)}`, headline: leadCard.title, desc: '' }
+				: null
+	);
 
 	let media = $state<MediaIndex | null>(null);
 	let post = $state<{ code: string; slug: string; corpName: string } | null>(null);
 	let report = $state<ReportModel | null>(null);
 	let reportState = $state<'loading' | 'ready' | 'none'>('loading');
 
-	let chartBox = $state<HTMLDivElement | null>(null);
-
 	onMount(() => {
-		// 휴대폰에서 그래프가 옆으로 넘칠 때 처음에는 최근 연도(오른쪽 끝)를 보인다.
-		const wrap = chartBox?.querySelector<HTMLElement>('.chart-wrap');
-		if (wrap) wrap.scrollLeft = wrap.scrollWidth;
 		loadMediaIndex().then((m) => (media = m));
-		// 보고서는 한국 회사(DART)와 미국 회사(EDGAR) 재무 모두로 만든다. 미국 회사 금액은 '억 달러'로 나온다.
+		// 분기 자료가 없는 회사(미국 회사 포함)만 오른쪽 칸에 짧은 보고서를 만든다. 미국 회사 금액은 '억 달러'로 나온다.
+		if (data.quarter) return;
 		buildReport(rt, data.code, 'earningsPower', data.corpName)
 			.then((r) => {
 				if (r && !isSkipped(r) && !r.pending && r.conclusion) {
@@ -71,28 +96,48 @@
 			.catch(() => (reportState = 'none'));
 	});
 
-	// 짧은 보고서는 결론의 첫 문장과 핵심 발견 3줄이다. 첫 문장이 이미 말한 '실적' 줄과, 아래 '업종 지도 위치'가
-	// 업종 지도 기준으로 따로 말하는 '업종비교' 줄은 뺀다.
+	// 짧은 보고서는 결론의 첫 문장과 핵심 발견 3줄이다. 첫 문장이 이미 말한 '실적' 줄과, 아래 산업지도 칸이
+	// 따로 말하는 '업종비교' 줄은 뺀다.
 	const REPORT_SKIP = new Set(['실적', '업종비교']);
 	function firstSentence(text: string): string {
 		return text.match(/^.+?[다요]\.(?=\s|$)/)?.[0] ?? text;
 	}
 	const reportPoints = $derived((report?.keyFindings ?? []).filter((finding) => !REPORT_SKIP.has(finding.key)).slice(0, 3));
 
-	function formatDate(iso: string): string {
-		return iso ? new Date(iso).toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' }) : '';
-	}
+	const ARROW = { up: '▲', down: '▼', flat: '' } as const;
+
+	/** 최근 분기 요약 문장 · 매출과 전년 같은 분기 대비 변화. */
+	const quarterLine = $derived.by(() => {
+		const q = data.quarter;
+		if (!q) return '';
+		if (!q.change) return `${q.label} 매출은 ${q.revenue}입니다.`;
+		if (q.change.dir === 'flat') return `${q.label} 매출은 ${q.revenue}${q.revenueRo} 전년 같은 분기와 비슷합니다.`;
+		const verb = q.change.dir === 'up' ? '늘었습니다' : '줄었습니다';
+		return `${q.label} 매출은 ${q.revenue}${q.revenueRo} 전년 같은 분기보다 ${q.change.text} ${verb}.`;
+	});
+
+	const basis = $derived(
+		data.numbers
+			? data.kr
+				? `${data.numbers.year}년 사업보고서 ${data.numbers.scope} 기준${data.quarter ? ` · 최근 분기 ${data.quarter.label}` : ''}`
+				: `${data.numbers.year}년 연간 공시 기준`
+			: ''
+	);
 
 	const deepLinks = $derived(
 		[
-			// 공시뷰어는 한국(DART)과 미국(EDGAR) 원문을 모두 연다. 기업 페이지 173곳 모두 원문 자료가 있다(11-28 확인).
-			{ href: `${base}/viewer/company/${data.code}`, icon: FileText, name: '공시뷰어', desc: data.kr ? '사업보고서 원문을 장별로 읽기' : '미국 공시 원문을 장별로 읽기' },
-			{ href: `${base}/terminal?sym=${encodeURIComponent(data.code)}`, icon: Terminal, name: '터미널', desc: '재무, 주가, 공시를 한 화면에서 보기' },
-			{ href: `${base}/report?sym=${encodeURIComponent(data.code)}`, icon: LayoutGrid, name: '보고서', desc: '수익성, 재무안정성, 주주환원을 관점별로 보기' },
-			data.cards.length > 0 && { href: `${base}/cards?sym=${encodeURIComponent(data.code)}`, icon: Images, name: '카드뉴스', desc: '이 회사 카드뉴스를 피드로 보기' },
-			data.place && { href: `${base}/map?focus=${data.code}`, icon: MapIcon, name: '업종 지도', desc: '거래처와 같은 업종 회사 보기' }
+			// 공시뷰어는 한국(DART)과 미국(EDGAR) 원문을 모두 연다.
+			{ href: `${base}/viewer/company/${sym}`, icon: FileText, name: '공시뷰어', desc: data.kr ? '사업보고서 원문을 장별로 읽기' : '미국 공시 원문을 장별로 읽기' },
+			{ href: `${base}/terminal?sym=${sym}`, icon: Terminal, name: '터미널', desc: '재무, 주가, 공시를 한 화면에서 보기' },
+			{ href: `${base}/report?sym=${sym}`, icon: LayoutGrid, name: '보고서', desc: '수익성, 재무안정성, 주주환원을 관점별로 보기' },
+			data.place && { href: `${base}/industry/${data.place.id}`, icon: Factory, name: data.place.name, desc: '같은 업종 회사와 숫자 비교' }
 		].filter((link): link is { href: string; icon: typeof FileText; name: string; desc: string } => !!link)
 	);
+
+	// 맨 위에 둔 이야기 글은 콘텐츠 칸에 다시 싣지 않는다.
+	const morePosts = $derived(data.story ? data.posts.filter((item) => item.slug !== data.story?.slug) : data.posts);
+	const reels = $derived(reelsOf(data.code));
+	const hasContents = $derived(morePosts.length > 0 || moreCards.length > 0 || reels.length > 0);
 </script>
 
 <svelte:head>
@@ -109,143 +154,195 @@
 </svelte:head>
 
 <Header />
+<CompanyBar code={data.code} name={data.corpName} market={data.market} hasMap={!!data.place} />
+
 <main class="company">
-	<section class="hero" class:solo={!leadCard}>
-		<div class="hero-text">
-			<p class="crumb"><a href="{base}/">DartLab</a> <span>/</span> 기업 페이지</p>
-			<h1>{data.corpName}</h1>
-			<p class="hero-meta">
-				<span>{data.code}</span>
-				<span>{data.kr ? '한국' : '미국'}</span>
-				{#if data.place}<a href="{base}/industry/{data.place.id}">{data.place.name}</a>{/if}
-			</p>
-			{#if data.story}
-				<a class="hero-story" href="{base}/blog/{data.story.slug}">
-					<span class="hero-kicker"><BookOpen size={13} /> 기업이야기 · {formatDate(data.story.date)}</span>
-					<strong>{data.story.title}</strong>
-					{#if data.story.description}<span class="hero-desc">{data.story.description}</span>{/if}
-					<span class="hero-go">이야기 읽기 <ArrowRight size={14} /></span>
-				</a>
-			{/if}
-		</div>
-		{#if leadCard}
-			<div class="hero-card">
-				<FeedCard {rt} code={leadCard.code} slug={leadCard.slug} corpName={data.corpName} title={leadCard.title} caption={leadCard.caption} pinnedComment={leadCard.pinnedComment} leadCards={leadCard.leadCards} {base} {media} onOpen={() => (post = { code: leadCard.code, slug: leadCard.slug, corpName: data.corpName })} />
-			</div>
-		{/if}
-	</section>
-
-	{#if data.numbers}
-		<section class="block" aria-labelledby="numbers-title">
-			<div class="block-head">
-				<h2 id="numbers-title">핵심 숫자</h2>
-				<span class="block-note">{data.numbers.year}년 · {data.numbers.scope} 기준</span>
-			</div>
-			<div class="numbers">
-				{#each data.numbers.items as item (item.label)}
-					<div class="number">
-						<span class="number-label">{item.label}</span>
-						<b class="number-value">{item.value}</b>
-						{#if item.change}<span class="number-change" class:down={item.change.includes('-') || item.change === '적자 전환'}>{item.change}</span>{/if}
+	<div class="wrap">
+		{#if hero}
+			<section class="hero" class:solo={!leadCard}>
+				<div class="heroText">
+					<p class="kicker">{hero.kicker}</p>
+					<h1>{data.corpName}</h1>
+					<h2 class="headline">{hero.headline}</h2>
+					{#if hero.desc}<p class="desc">{hero.desc}</p>{/if}
+					<div class="actions">
+						{#if data.story}
+							<a class="btn primary" href="{base}/blog/{data.story.slug}">기업이야기 읽기</a>
+						{/if}
+						{#if leadCard}
+							<button type="button" class="btn" onclick={() => (post = { code: leadCard.code, slug: leadCard.slug, corpName: data.corpName })}>카드뉴스 보기</button>
+						{/if}
 					</div>
-				{/each}
-			</div>
-		</section>
-	{/if}
+				</div>
+				{#if leadCard}
+					<div class="heroCard">
+						<div class="cover">
+							<CoverThumb {rt} code={leadCard.code} slug={leadCard.slug} corpName={data.corpName} {base} {media} onOpen={() => (post = { code: leadCard.code, slug: leadCard.slug, corpName: data.corpName })} />
+						</div>
+						<p class="coverNote">카드뉴스 · {formatDate(leadCard.date)}</p>
+					</div>
+				{/if}
+			</section>
+		{/if}
 
-	<section class="block" aria-labelledby="report-title">
-		<div class="block-head">
-			<h2 id="report-title">짧은 보고서</h2>
-			<a class="block-more" href="{base}/report?sym={encodeURIComponent(data.code)}">보고서 전체 보기 <ArrowRight size={14} /></a>
-		</div>
-		{#if reportState === 'ready' && report}
-			<p class="report-lead">{firstSentence(clean(report.conclusion))}</p>
-			{#if reportPoints.length}
-				<ul class="report-points">
-					{#each reportPoints as finding (finding.key)}
-						<li><b>{finding.key}</b> {clean(finding.finding)}</li>
+		{#if data.numbers}
+			<section class="numbersBlock" aria-label="핵심 숫자">
+				<div class="numbers">
+					{#each data.numbers.items as item (item.label)}
+						<div class="number">
+							<span class="numLabel">{item.label}</span>
+							<b class="numValue">{item.value}</b>
+							{#if item.change}
+								<span class="numChange {item.change.dir}">{ARROW[item.change.dir]} {item.change.text} <em>전년 대비</em></span>
+							{/if}
+						</div>
 					{/each}
-				</ul>
-			{/if}
-		{:else if reportState === 'loading'}
-			<p class="report-wait">공시 재무로 보고서를 만드는 중입니다...</p>
-		{:else}
-			<p class="report-wait">이 회사는 아직 보고서를 만들 재무 자료가 없습니다.</p>
+				</div>
+				<p class="basis">{basis}</p>
+			</section>
 		{/if}
-		{#if data.chart && data.chart.length > 1}
-			<!-- 제목은 그래프 상자 밖에 둔다. 휴대폰에서 그래프를 최근 연도 쪽으로 밀어 보여도 제목이 같이 밀려 나가지 않는다. -->
-			<h3 class="chart-title">연간 매출과 이익 <span>{data.amountUnit}</span></h3>
-			<div class="chart" bind:this={chartBox}>
-				<ComboChart data={data.chart} lineKeys={['매출액']} barKeys={['영업이익', '당기순이익']} lineColors={['#22c55e']} barColors={['#3b82f6', '#f59e0b']} unit={data.amountUnit} />
-			</div>
+
+		{#if (data.chart && data.chart.length > 1) || data.quarter || !data.kr}
+			<section class="split">
+				{#if data.chart && data.chart.length > 1}
+					<div class="panel">
+						<div class="panelHead">
+							<h2>5년 숫자</h2>
+							<a class="more" href="{base}/terminal?sym={sym}">터미널에서 보기 <ChevronRight size={15} /></a>
+						</div>
+						<YearBars data={data.chart.slice(-5)} unit={data.amountUnit} />
+					</div>
+				{/if}
+				<div class="panel">
+					{#if data.quarter}
+						<div class="panelHead">
+							<h2>최근 분기 요약</h2>
+							<a class="more" href="{base}/report?sym={sym}">보고서 <ChevronRight size={15} /></a>
+						</div>
+						<p class="lead">
+							{quarterLine}
+							{#if data.quarter.opMargin != null}영업이익률은 {data.quarter.opMargin.toFixed(1)}%입니다.{/if}
+						</p>
+						<table class="qTable">
+							<thead>
+								<tr><th>분기</th><th>매출</th><th>영업이익</th><th>이익률</th></tr>
+							</thead>
+							<tbody>
+								{#each data.quarter.rows as row (row.label)}
+									<tr>
+										<td>{row.label}</td>
+										<td>{row.revenue}</td>
+										<td class:neg={row.op.startsWith('-')}>{row.op}</td>
+										<td>{row.opMargin == null ? '-' : `${row.opMargin.toFixed(1)}%`}</td>
+									</tr>
+								{/each}
+							</tbody>
+						</table>
+						<a class="sub" href="{base}/viewer/company/{sym}">공시뷰어에서 원문 보기 <ChevronRight size={14} /></a>
+					{:else}
+						<div class="panelHead">
+							<h2>짧은 보고서</h2>
+							<a class="more" href="{base}/report?sym={sym}">보고서 <ChevronRight size={15} /></a>
+						</div>
+						{#if reportState === 'ready' && report}
+							<p class="lead">{firstSentence(clean(report.conclusion))}</p>
+							{#if reportPoints.length}
+								<ul class="points">
+									{#each reportPoints as finding (finding.key)}
+										<li><b>{finding.key}</b> {clean(finding.finding)}</li>
+									{/each}
+								</ul>
+							{/if}
+						{:else if reportState === 'loading'}
+							<p class="wait">공시 재무로 보고서를 만드는 중입니다...</p>
+						{:else}
+							<p class="wait">이 회사는 아직 보고서를 만들 재무 자료가 없습니다.</p>
+						{/if}
+						<a class="sub" href="{base}/viewer/company/{sym}">공시뷰어에서 원문 보기 <ChevronRight size={14} /></a>
+					{/if}
+				</div>
+			</section>
 		{/if}
-	</section>
 
-	{#if data.place}
-		<section class="block" aria-labelledby="place-title">
-			<div class="block-head">
-				<h2 id="place-title">업종 지도 위치</h2>
-				<a class="block-more" href="{base}/map?focus={data.code}">업종 지도에서 보기 <ArrowRight size={14} /></a>
+		{#if data.place}
+			<section class="mapBlock" class:noFigure={!data.place.suppliers.length}>
+				{#if data.place.suppliers.length}
+					<div class="mapFigure">
+						<SupplierMap code={data.code} name={data.corpName} suppliers={data.place.suppliers} />
+					</div>
+				{/if}
+				<div class="mapText">
+					<h2>산업지도에서 본 {data.corpName}</h2>
+					{#if data.place.supplierCount}
+						<p>{data.corpName}의 공급사 {data.place.supplierCount.toLocaleString('ko-KR')}곳이 산업지도에 연결되어 있습니다.</p>
+					{/if}
+					<p>
+						<a href="{base}/industry/{data.place.id}">{data.place.name}</a> 업종 {data.place.count.toLocaleString('ko-KR')}곳 가운데
+						{#if data.place.opMargin}
+							영업이익률 {data.place.opMargin.value.toFixed(1)}%는 가운데 값 {data.place.opMargin.median.toFixed(1)}%와 비교하면 <b>{data.place.opMargin.band}</b>입니다.
+						{:else}
+							한 곳입니다.
+						{/if}
+					</p>
+					<a class="btn primary" href="{base}/map?focus={sym}">산업지도에서 보기</a>
+				</div>
+			</section>
+		{/if}
+
+		{#if hasContents}
+			<section class="block" aria-labelledby="contents-title">
+				<div class="blockHead">
+					<h2 id="contents-title">{data.corpName} 콘텐츠</h2>
+					{#if data.cards.length}
+						<a class="more" href="{base}/cards?sym={sym}">카드뉴스 피드로 보기 <ChevronRight size={15} /></a>
+					{/if}
+				</div>
+				<div class="contentGrid">
+					{#each reels as reel (reel.url)}
+						<a class="cardTile" href={reel.url} target="_blank" rel="noopener">
+							<span class="tileImg" style="background-image:url('{base}{reel.cover}')"></span>
+							<span class="tileBody">
+								<span class="tileKicker">릴스 · {formatDate(reel.date)}</span>
+								<span class="tileTitle">{reel.title}</span>
+							</span>
+						</a>
+					{/each}
+					{#each morePosts as item (item.slug)}
+						<PostCard post={item} />
+					{/each}
+					{#each moreCards as card (card.slug)}
+						{@const bg = card.leadCards[0]?.bg ?? heroUrl(media, card.code)}
+						<button type="button" class="cardTile" onclick={() => (post = { code: card.code, slug: card.slug, corpName: data.corpName })}>
+							<span class="tileImg" style={bg ? `background-image:url('${bg}')` : undefined}></span>
+							<span class="tileBody">
+								<span class="tileKicker">카드뉴스 · {formatDate(card.date)}</span>
+								<span class="tileTitle">{card.title}</span>
+							</span>
+						</button>
+					{/each}
+				</div>
+			</section>
+		{/if}
+
+		<section class="block" aria-labelledby="deep-title">
+			<div class="blockHead">
+				<h2 id="deep-title">더 깊이 보기</h2>
 			</div>
-			<p class="place-line">
-				업종 지도에서 이 회사는 <a href="{base}/industry/{data.place.id}">{data.place.name}</a> 업종 {data.place.count.toLocaleString('ko-KR')}곳에 들어 있습니다.
-			</p>
-			{#if data.place.opMargin}
-				<p class="place-line">
-					영업이익률 {data.place.opMargin.value.toFixed(1)}%는 이 업종 {data.place.opMargin.compared.toLocaleString('ko-KR')}곳의 가운데 값 {data.place.opMargin.median.toFixed(1)}%와 비교하면
-					<b>{data.place.opMargin.band}</b>입니다.
-				</p>
-			{/if}
-		</section>
-	{/if}
-
-	<div class="block podcast"><SubjectHub stockCode={data.code} /></div>
-
-	{#if data.posts.length}
-		<section class="block" aria-labelledby="posts-title">
-			<div class="block-head">
-				<h2 id="posts-title">{data.corpName} 글</h2>
-				<span class="block-note">{data.posts.length}편</span>
-			</div>
-			<div class="post-grid">
-				{#each data.posts as item (item.slug)}
-					<PostCard post={item} />
+			<div class="deepGrid" style="--n:{deepLinks.length}">
+				{#each deepLinks as link (link.href)}
+					<a class="deep" href={link.href}>
+						<span class="deepIcon"><link.icon size={18} /></span>
+						<span class="deepName">{link.name}</span>
+						<span class="deepDesc">{link.desc}</span>
+					</a>
 				{/each}
 			</div>
 		</section>
-	{/if}
 
-	{#if moreCards.length}
-		<section class="block" aria-labelledby="cards-title">
-			<div class="block-head">
-				<h2 id="cards-title">카드뉴스</h2>
-				<span class="block-note">{data.cards.length}편</span>
-			</div>
-			<div class="card-grid">
-				{#each moreCards as card (card.slug)}
-					<FeedCard {rt} code={card.code} slug={card.slug} corpName={data.corpName} title={card.title} caption={card.caption} pinnedComment={card.pinnedComment} leadCards={card.leadCards} {base} {media} onOpen={() => (post = { code: card.code, slug: card.slug, corpName: data.corpName })} />
-				{/each}
-			</div>
-		</section>
-	{/if}
+		<div class="podcast"><SubjectHub stockCode={data.code} /></div>
 
-	<section class="block" aria-labelledby="deep-title">
-		<div class="block-head">
-			<h2 id="deep-title">더 깊이 보기</h2>
-			<span class="block-note">이 회사를 고른 채로 열립니다</span>
-		</div>
-		<div class="deep-grid">
-			{#each deepLinks as link (link.name)}
-				<a class="deep-link" href={link.href}>
-					<link.icon size={18} />
-					<span class="deep-name">{link.name}</span>
-					<span class="deep-desc">{link.desc}</span>
-				</a>
-			{/each}
-		</div>
-	</section>
-
-	<p class="notice">이 페이지는 특정 종목의 매수·매도를 권유하지 않습니다.</p>
+		<p class="notice">공시 숫자를 정리한 화면이며 매수·매도를 권유하지 않습니다.</p>
+	</div>
 	<Footer />
 </main>
 
@@ -257,319 +354,496 @@
 	.company {
 		overflow-x: hidden;
 		color: var(--dl-ink);
+		background: var(--dl-paper);
 	}
-	.hero,
-	.block,
-	.notice {
-		max-width: 72rem;
+	.wrap {
+		max-width: 1248px;
 		margin: 0 auto;
-		padding-left: 1.5rem;
-		padding-right: 1.5rem;
+		padding: 0 24px;
 	}
+
+	/* 맨 위 · 이야기와 카드뉴스 표지 */
 	.hero {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) minmax(0, 24rem);
-		gap: 2.5rem;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 380px);
+		gap: 48px;
 		align-items: center;
-		padding-top: 6.5rem;
-		padding-bottom: 2rem;
+		padding: 40px 0 32px;
 	}
 	.hero.solo {
 		grid-template-columns: minmax(0, 1fr);
 	}
-	.crumb {
-		margin: 0 0 0.6rem;
-		font-size: 0.8rem;
-		color: var(--dl-ink-dim);
-	}
-	.crumb a {
-		color: var(--dl-ink-mute);
-		text-decoration: none;
-	}
-	.crumb span {
-		margin: 0 0.3rem;
+	.kicker {
+		margin: 0 0 10px;
+		font-size: 13px;
+		font-weight: 700;
+		color: var(--dl-accent);
 	}
 	h1 {
 		margin: 0;
-		font-size: clamp(2rem, 4.5vw, 3.2rem);
+		font-size: clamp(34px, 4.6vw, 52px);
 		font-weight: 800;
-		line-height: 1.1;
+		line-height: 1.08;
+		letter-spacing: -0.02em;
 		color: var(--dl-ink);
 	}
-	.hero-meta {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.4rem;
-		margin: 0.8rem 0 1.5rem;
-	}
-	.hero-meta > * {
-		padding: 0.15rem 0.6rem;
-		border-radius: 999px;
-		border: 1px solid var(--dl-mkt-border);
-		font-size: 0.78rem;
-		font-weight: 600;
-		color: var(--dl-ink-mute);
-		text-decoration: none;
-	}
-	.hero-meta a:hover {
-		color: var(--dl-red);
-		border-color: var(--dl-red);
-	}
-	.hero-story {
-		display: flex;
-		flex-direction: column;
-		gap: 0.5rem;
-		padding: 1.2rem 1.3rem;
-		border-radius: 14px;
-		border: 1px solid var(--dl-mkt-border);
-		background: var(--dl-mkt-card);
-		color: inherit;
-		text-decoration: none;
-		transition: border-color 0.15s ease;
-	}
-	.hero-story:hover {
-		border-color: var(--dl-red);
-	}
-	.hero-kicker {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.35rem;
-		font-size: 0.75rem;
+	.headline {
+		margin: 14px 0 0;
+		font-size: clamp(19px, 2vw, 24px);
 		font-weight: 700;
-		color: var(--dl-red);
-	}
-	.hero-story strong {
-		font-size: 1.15rem;
 		line-height: 1.45;
 		color: var(--dl-ink);
 	}
-	.hero-desc {
-		font-size: 0.9rem;
-		line-height: 1.6;
+	.desc {
+		margin: 12px 0 0;
+		max-width: 620px;
+		font-size: 15.5px;
+		line-height: 1.7;
 		color: var(--dl-ink-mute);
+		display: -webkit-box;
+		-webkit-line-clamp: 3;
+		line-clamp: 3;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
 	}
-	.hero-go {
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 10px;
+		margin-top: 24px;
+	}
+	.btn {
 		display: inline-flex;
 		align-items: center;
-		gap: 0.3rem;
-		margin-top: 0.2rem;
-		font-size: 0.85rem;
+		justify-content: center;
+		height: 44px;
+		padding: 0 20px;
+		border-radius: 10px;
+		border: 1.5px solid var(--dl-ink);
+		background: #fff;
+		font: inherit;
+		font-size: 15px;
 		font-weight: 700;
 		color: var(--dl-ink);
+		text-decoration: none;
+		cursor: pointer;
+		transition:
+			background 0.15s ease,
+			border-color 0.15s ease;
 	}
-	.block {
-		padding-top: 1.75rem;
-		padding-bottom: 1.75rem;
-		border-top: 1px solid var(--dl-mkt-border);
+	.btn:hover {
+		background: var(--dl-accent-soft);
 	}
-	.block.podcast {
-		border-top: none;
-		padding-top: 0;
-		padding-bottom: 0;
+	.btn.primary {
+		background: var(--dl-accent);
+		border-color: var(--dl-accent);
+		color: #fff;
 	}
-	.block-head {
-		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-		flex-wrap: wrap;
-		gap: 0.5rem 1rem;
-		margin-bottom: 1rem;
+	.btn.primary:hover {
+		background: var(--dl-red-deep);
+		border-color: var(--dl-red-deep);
 	}
-	h2 {
-		margin: 0;
-		font-size: 1.25rem;
-		font-weight: 800;
-		color: var(--dl-ink);
+	.heroCard {
+		padding: 22px 22px 14px;
+		border-radius: 18px;
+		border: 1px solid var(--dl-mkt-border);
+		background-color: #fff;
+		background-image: radial-gradient(var(--dl-grid-dot) 1px, transparent 1px);
+		background-size: 14px 14px;
 	}
-	.block-note {
-		font-size: 0.8rem;
+	.cover {
+		max-width: 300px;
+		margin: 0 auto;
+	}
+	.coverNote {
+		margin: 12px 0 0;
+		text-align: center;
+		font-size: 13px;
+		font-weight: 600;
 		color: var(--dl-ink-dim);
 	}
-	.block-more {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.25rem;
-		font-size: 0.85rem;
-		font-weight: 600;
-		color: var(--dl-ink-mute);
-		text-decoration: none;
-	}
-	.block-more:hover {
-		color: var(--dl-red);
+
+	/* 핵심 숫자 4개 */
+	.numbersBlock {
+		padding: 8px 0 28px;
 	}
 	.numbers {
 		display: grid;
 		grid-template-columns: repeat(4, minmax(0, 1fr));
-		gap: 0.8rem;
+		border: 1px solid var(--dl-mkt-border);
+		border-radius: 16px;
+		background: #fff;
+		overflow: hidden;
 	}
 	.number {
 		display: flex;
 		flex-direction: column;
-		gap: 0.3rem;
-		padding: 1rem 1.1rem;
-		border-radius: 12px;
-		border: 1px solid var(--dl-mkt-border);
-		background: var(--dl-mkt-card);
+		gap: 6px;
+		padding: 20px 22px;
 	}
-	.number-label {
-		font-size: 0.8rem;
-		color: var(--dl-ink-dim);
+	.number + .number {
+		border-left: 1px solid var(--dl-mkt-border);
 	}
-	.number-value {
-		font-size: 1.35rem;
+	.numLabel {
+		font-size: 13.5px;
+		font-weight: 600;
+		color: var(--dl-ink-mute);
+	}
+	.numValue {
+		font-size: 26px;
 		font-weight: 800;
+		letter-spacing: -0.01em;
 		color: var(--dl-ink);
 		font-variant-numeric: tabular-nums;
 	}
-	.number-change {
-		font-size: 0.8rem;
-		font-weight: 600;
-		color: #22c55e;
-	}
-	.number-change.down {
-		color: var(--dl-red);
-	}
-	.report-lead {
-		margin: 0 0 0.8rem;
-		font-size: 1rem;
-		line-height: 1.75;
-		color: var(--dl-ink);
-	}
-	.report-points {
-		margin: 0;
-		padding-left: 1.1rem;
-		display: flex;
-		flex-direction: column;
-		gap: 0.4rem;
-		font-size: 0.9rem;
-		line-height: 1.65;
-		color: var(--dl-ink-mute);
-	}
-	.report-points b {
-		color: var(--dl-ink);
-		margin-right: 0.3rem;
-	}
-	.report-wait {
-		margin: 0;
-		font-size: 0.9rem;
-		color: var(--dl-ink-dim);
-	}
-	.chart-title {
-		margin: 1.5rem 0 0;
-		font-size: 0.95rem;
+	.numChange {
+		font-size: 13.5px;
 		font-weight: 700;
-		color: var(--dl-ink);
+		color: var(--dl-ink-dim);
+		font-variant-numeric: tabular-nums;
 	}
-	.chart-title span {
-		margin-left: 0.3rem;
-		font-size: 0.78rem;
+	.numChange.up {
+		color: var(--dl-up);
+	}
+	.numChange.down {
+		color: var(--dl-down);
+	}
+	.numChange em {
+		margin-left: 2px;
+		font-style: normal;
 		font-weight: 500;
 		color: var(--dl-ink-dim);
 	}
-	.chart :global(.chart-wrap) {
-		margin-top: 0.6rem;
+	.basis {
+		margin: 10px 2px 0;
+		font-size: 12.5px;
+		color: var(--dl-ink-dim);
 	}
-	.chart :global(svg) {
-		display: block;
-		margin-inline: auto;
-	}
-	.place-line {
-		margin: 0 0 0.5rem;
-		font-size: 0.95rem;
-		line-height: 1.7;
-		color: var(--dl-ink-mute);
-	}
-	.place-line a {
-		color: var(--dl-ink);
-		font-weight: 700;
-	}
-	.place-line b {
-		color: var(--dl-ink);
-	}
-	.post-grid {
+
+	/* 5년 숫자와 최근 분기 */
+	.split {
 		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 1.5rem 1.25rem;
+		grid-template-columns: 7fr 5fr;
+		gap: 20px;
+		padding-bottom: 28px;
 	}
-	.card-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-		gap: 1.5rem;
-		align-items: start;
+	.split:has(> .panel:only-child) {
+		grid-template-columns: minmax(0, 1fr);
 	}
-	.deep-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
-		gap: 0.8rem;
-	}
-	.deep-link {
-		display: grid;
-		grid-template-columns: auto 1fr;
-		align-items: center;
-		gap: 0.2rem 0.6rem;
-		padding: 0.9rem 1rem;
-		border-radius: 12px;
+	.panel {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		padding: 22px 24px;
 		border: 1px solid var(--dl-mkt-border);
-		background: var(--dl-mkt-card);
-		color: var(--dl-ink-mute);
-		text-decoration: none;
-		transition: border-color 0.15s ease;
+		border-radius: 16px;
+		background: #fff;
 	}
-	.deep-link:hover {
-		border-color: var(--dl-red);
+	.panelHead,
+	.blockHead {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 8px 16px;
+		flex-wrap: wrap;
+		margin-bottom: 14px;
 	}
-	.deep-name {
+	h2 {
+		margin: 0;
+		font-size: 19px;
 		font-weight: 800;
 		color: var(--dl-ink);
 	}
-	.deep-desc {
-		grid-column: 1 / -1;
-		font-size: 0.8rem;
-		line-height: 1.5;
+	.more {
+		display: inline-flex;
+		align-items: center;
+		gap: 2px;
+		font-size: 14px;
+		font-weight: 700;
+		color: var(--dl-accent);
+		text-decoration: none;
 	}
-	.notice {
-		margin-top: 0.5rem;
-		margin-bottom: 2.5rem;
-		font-size: 0.78rem;
+	.more:hover {
+		color: var(--dl-red-deep);
+	}
+	.lead {
+		margin: 0 0 14px;
+		font-size: 15.5px;
+		line-height: 1.7;
+		color: var(--dl-ink);
+	}
+	.qTable {
+		width: 100%;
+		border-collapse: collapse;
+		font-size: 14px;
+		font-variant-numeric: tabular-nums;
+	}
+	.qTable th {
+		padding: 0 0 8px;
+		text-align: right;
+		font-size: 12.5px;
+		font-weight: 600;
+		color: var(--dl-ink-dim);
+		border-bottom: 1px solid var(--dl-mkt-border);
+	}
+	.qTable td {
+		padding: 10px 0;
+		text-align: right;
+		color: var(--dl-ink);
+		border-bottom: 1px solid var(--dl-mkt-border);
+	}
+	.qTable th:first-child,
+	.qTable td:first-child {
+		text-align: left;
+		color: var(--dl-ink-mute);
+	}
+	.qTable tbody tr:first-child td {
+		font-weight: 700;
+	}
+	.qTable td.neg {
+		color: var(--dl-down);
+	}
+	.points {
+		margin: 0;
+		padding-left: 18px;
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		font-size: 14.5px;
+		line-height: 1.65;
+		color: var(--dl-ink-mute);
+	}
+	.points b {
+		margin-right: 4px;
+		color: var(--dl-ink);
+	}
+	.wait {
+		margin: 0;
+		font-size: 14.5px;
 		color: var(--dl-ink-dim);
 	}
-	@media (max-width: 960px) {
+	.sub {
+		display: inline-flex;
+		align-items: center;
+		gap: 2px;
+		margin-top: auto;
+		padding-top: 14px;
+		font-size: 13.5px;
+		font-weight: 600;
+		color: var(--dl-ink-mute);
+		text-decoration: none;
+	}
+	.sub:hover {
+		color: var(--dl-accent);
+	}
+
+	/* 산업지도 칸 */
+	.mapBlock {
+		display: grid;
+		grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+		gap: 28px;
+		align-items: center;
+		margin-bottom: 36px;
+		padding: 24px 28px;
+		border: 1px solid var(--dl-mkt-border);
+		border-radius: 16px;
+		background-color: #fff;
+		background-image: radial-gradient(var(--dl-grid-dot) 1px, transparent 1px);
+		background-size: 14px 14px;
+	}
+	.mapBlock.noFigure {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.mapText h2 {
+		margin-bottom: 10px;
+	}
+	.mapText p {
+		margin: 0 0 8px;
+		font-size: 15px;
+		line-height: 1.7;
+		color: var(--dl-ink-mute);
+	}
+	.mapText p a {
+		font-weight: 700;
+		color: var(--dl-ink);
+	}
+	.mapText p b {
+		color: var(--dl-accent);
+	}
+	.mapText .btn {
+		margin-top: 10px;
+	}
+
+	/* 콘텐츠와 더 깊이 보기 */
+	.block {
+		padding: 28px 0;
+		border-top: 1px solid var(--dl-mkt-border);
+	}
+	.contentGrid {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 24px 20px;
+		align-items: start;
+	}
+	.cardTile {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		padding: 0;
+		border: none;
+		background: none;
+		font: inherit;
+		text-align: left;
+		text-decoration: none;
+		cursor: pointer;
+	}
+	.tileImg {
+		display: block;
+		width: 100%;
+		aspect-ratio: 1200 / 630;
+		border-radius: 12px;
+		border: 1px solid var(--dl-mkt-border);
+		background-color: var(--dl-red-deep);
+		background-size: cover;
+		background-position: center;
+		transition: transform 0.15s ease;
+	}
+	.cardTile:hover .tileImg {
+		transform: translateY(-2px);
+	}
+	.tileBody {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+	}
+	.tileKicker {
+		font-size: 12.5px;
+		font-weight: 700;
+		color: var(--dl-accent);
+	}
+	.tileTitle {
+		font-size: 16px;
+		font-weight: 700;
+		line-height: 1.45;
+		color: var(--dl-ink);
+	}
+	.deepGrid {
+		display: grid;
+		grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr));
+		gap: 14px;
+	}
+	.deep {
+		display: grid;
+		grid-template-columns: auto 1fr;
+		align-items: center;
+		gap: 6px 12px;
+		padding: 16px 18px;
+		border: 1px solid var(--dl-mkt-border);
+		border-radius: 14px;
+		background: #fff;
+		text-decoration: none;
+		transition: border-color 0.15s ease;
+	}
+	.deep:hover {
+		border-color: var(--dl-accent);
+	}
+	.deepIcon {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 36px;
+		height: 36px;
+		border-radius: 10px;
+		background: var(--dl-accent-soft);
+		color: var(--dl-accent);
+	}
+	.deepName {
+		font-size: 16px;
+		font-weight: 800;
+		color: var(--dl-ink);
+	}
+	.deepDesc {
+		grid-column: 1 / -1;
+		font-size: 13.5px;
+		line-height: 1.5;
+		color: var(--dl-ink-mute);
+	}
+	.podcast {
+		margin-top: 8px;
+	}
+	.notice {
+		margin: 20px 0 40px;
+		font-size: 12.5px;
+		color: var(--dl-ink-dim);
+	}
+
+	@media (max-width: 1024px) {
 		.hero {
-			grid-template-columns: minmax(0, 1fr);
-			gap: 1.5rem;
-		}
-		.hero-card {
-			max-width: 26rem;
+			grid-template-columns: minmax(0, 1fr) minmax(0, 300px);
+			gap: 32px;
 		}
 		.numbers {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
-		.post-grid {
+		.number:nth-child(3) {
+			border-left: none;
+		}
+		.number:nth-child(n + 3) {
+			border-top: 1px solid var(--dl-mkt-border);
+		}
+		.split,
+		.mapBlock {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.contentGrid {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+		.deepGrid {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 	}
-	@media (max-width: 640px) {
-		.hero,
-		.block,
-		.notice {
-			padding-left: 1rem;
-			padding-right: 1rem;
+	@media (max-width: 760px) {
+		.wrap {
+			padding: 0 16px;
 		}
 		.hero {
-			padding-top: 5.5rem;
+			grid-template-columns: minmax(0, 1fr);
+			gap: 24px;
+			padding-top: 24px;
 		}
-		.hero-card {
-			max-width: none;
+		.heroCard {
+			padding: 18px 18px 12px;
 		}
-		.post-grid {
+		.cover {
+			max-width: 260px;
+		}
+		.btn {
+			flex: 1 1 0;
+		}
+		.number {
+			padding: 16px;
+		}
+		.numValue {
+			font-size: 21px;
+		}
+		.numChange em {
+			display: none;
+		}
+		.panel {
+			padding: 18px 16px;
+		}
+		.mapBlock {
+			padding: 18px 16px;
+			gap: 16px;
+		}
+		.mapText .btn {
+			width: 100%;
+		}
+		.contentGrid {
 			grid-template-columns: minmax(0, 1fr);
 		}
-		.number-value {
-			font-size: 1.15rem;
-		}
-		/* 휴대폰 폭에서는 그래프 글자가 읽히게 넓게 그리고 옆으로 밀어 본다(그래프 상자가 가로 넘김을 맡고, 처음에는 최근 연도 쪽을 보인다). */
-		.chart :global(svg) {
-			min-width: 600px;
+		.deepGrid {
+			grid-template-columns: minmax(0, 1fr);
 		}
 	}
 </style>

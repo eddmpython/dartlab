@@ -5,7 +5,7 @@
  * ── 계층 구조 (단일 원천 · 다른 곳에서 색 재정의 금지) ──
  *  Tier 0  Primitive 팔레트 (--p-*)   raw 색 원자. theme 무관. **컴포넌트 직접 사용 금지**.
  *  Tier 1  Semantic 토큰 (--dl-*)     의미색. primitive 참조. ★색을 바꾸는 유일한 지점.
- *          :root = dark 기본 / :root[data-theme=light] = surface·ink·line 만 재매핑.
+ *          :root = dark 기본 / :root[data-theme=light] = 종이 화면(surface·ink·line·강조 보라).
  *  Tier 2  Surface-local alias        terminal .dlTerm{--amber…} · v2-tokens{--grad-heat…} 가 Tier1 위임.
  *
  *  브랜드 색 한 곳(Tier0 --p-*)을 바꾸면 랜딩·터미널·scan·map·viewer 전체에 즉시 반영된다.
@@ -208,33 +208,55 @@
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   Tier 1 · Light theme · surface·ink·line 만 재매핑 (brand/signal/한국금융 = 상속)
-   콘텐츠 표면(landing·viewer·blog) 전용. data-theme 미설정 시 dormant(=dark).
-   ⚠ P4 에서 값 확정 + 콘텐츠 표면 적용 + 터미널/scan/map 은 primitive 로 re-pin(다크 고정).
+   Tier 1 · Light theme · 종이 화면 (첫 화면·기업 페이지·블로그·about·skills·developers)
+   바탕은 따뜻한 종이색, 강조는 보라 하나. 도구 화면(터미널·scan·map·viewer)은 data-theme 이 dark 라
+   이 블록이 닿지 않는다. 오른 숫자 빨강·내린 숫자 파랑(한국 금융 컨벤션)은 종이 위 대비에 맞춰 다시 지정.
    ═══════════════════════════════════════════════════════════════════════ */
 :root[data-theme='light'] {
-	--dl-bg-base: var(--p-white);
-	--dl-bg-raised: #f6f7f9;
-	--dl-bg-overlay: #eef0f3;
+	--dl-bg-base: #f6f5f1;
+	--dl-bg-raised: var(--p-white);
+	--dl-bg-overlay: #efede7;
 	--dl-bg-modal: var(--p-white);
-	--dl-bg-deep: #e9ebef;
+	--dl-bg-deep: #ebe8e1;
 
-	--dl-line: rgba(0, 0, 0, 0.08);
-	--dl-line-strong: rgba(0, 0, 0, 0.16);
+	--dl-line: #e6e3dc;
+	--dl-line-strong: #d6d2c8;
 
-	--dl-ink: #1a1d24;
-	--dl-ink-mute: #51596a;
-	--dl-ink-dim: #6b7280;
-	--dl-ink-faint: #9aa1ad;
-	--dl-ink-print: #0d0f14;
+	--dl-ink: #17161d;
+	--dl-ink-mute: #5d5b66;
+	--dl-ink-dim: #726f79;
+	--dl-ink-faint: #a5a2aa;
+	--dl-ink-print: #0e0d13;
 
-	/* 랜딩 마케팅 surface · 네이비→화이트(클린 에디토리얼) */
-	--dl-mkt-bg-0: #eef1f5;
-	--dl-mkt-bg: var(--p-white);
-	--dl-mkt-bg-2: #f7f8fa;
+	/* 강조 · 보라 한 색. 빨강 계열 이름(--dl-red*)도 종이 화면에서는 이 보라를 가리킨다. */
+	--dl-red: #5b3fd0;
+	--dl-red-deep: #2b2160;
+	--dl-red-rgb: 91, 63, 208;
+	--dl-accent: #5b3fd0;
+	--dl-accent-rgb: 91, 63, 208;
+	--dl-accent-dim: #7a62e0;
+	--dl-accent-light: #9c88ec;
+	--dl-accent-soft: #efebfc;
+	--dl-line-accent: rgba(91, 63, 208, 0.28);
+	--dl-grad-heat: linear-gradient(135deg, #5b3fd0 0%, #2b2160 100%);
+	--dl-grad-bleed: none;
+
+	--dl-up: #d42f33;
+	--dl-up-soft: rgba(212, 47, 51, 0.08);
+	--dl-down: #1d64dc;
+	--dl-down-soft: rgba(29, 100, 220, 0.08);
+
+	/* 종이 화면 전용 · 카드뉴스 종이와 모눈 점 */
+	--dl-paper: #fffdf7;
+	--dl-grid-dot: #d3cdc0;
+
+	/* 랜딩 마케팅 surface · 종이색 */
+	--dl-mkt-bg-0: #efede7;
+	--dl-mkt-bg: #f6f5f1;
+	--dl-mkt-bg-2: #efede7;
 	--dl-mkt-card: var(--p-white);
-	--dl-mkt-card-2: #f2f4f7;
-	--dl-mkt-border: rgba(15, 23, 42, 0.1);
+	--dl-mkt-card-2: #f3f1ec;
+	--dl-mkt-border: #e6e3dc;
 }
 
 /* ═══════════════════════════════════════════════════════════════════════

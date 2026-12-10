@@ -152,7 +152,7 @@
 .dlTerm .hdrLink:hover { color: var(--amber); border-color: var(--bdAmber); background: rgba(var(--amber-rgb), 0.08); }
 .dlTerm button.hdrLink { background: transparent; cursor: pointer; line-height: inherit; }
 .dlTerm .hdrLink.on { color: var(--amber); border-color: var(--bdAmber); background: rgba(var(--amber-rgb), 0.1); }
-/* 라이트 테마 top bar. theme.ts CONTENT_RE 에 든 표면(노트북 허브 등)만 data-theme=light 가 되고,
+/* 라이트 테마 top bar. theme.ts 가 라이트로 두는 표면(종이 화면, 선호가 라이트인 노트북)만 data-theme=light 가 되고,
    도구 표면(터미널·카드·리포트)은 항상 dark 라 여기 값이 적용될 일이 없다(픽셀 무변경).
    BrandSocial 은 자기 색을 `--brandSocial-*` 로 열어 두었으므로 여기서 라이트 값만 주입한다. */
 :root[data-theme='light'] .dlTerm .topBar {

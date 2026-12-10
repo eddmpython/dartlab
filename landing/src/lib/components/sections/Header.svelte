@@ -1,14 +1,10 @@
 <script lang="ts">
+	// 사이트 머리글. 읽는 메뉴(기업이야기·카드뉴스·블로그)와 분석 도구(공시뷰어·터미널·스캔·산업지도)를 선으로 나누고,
+	// 회사 검색(Ctrl K)과 알림 종을 오른쪽에 둔다. 라이브러리 안내(Developers·Skills·Notebooks)와 SNS 는 바닥글에 있다.
 	import { base } from '$app/paths';
-	import { Search, Menu, X, Construction, Sun, Moon } from 'lucide-svelte';
-	import { themePref, toggleTheme, isContentPath } from '$lib/theme';
-	// SNS·후원·브랜드테마 = dartlab 공통 SSOT(surfaces). BrandSwitch 는 터미널·카드·Header 가 동일 컨트롤 공유.
-	import { SupportDialog, DARTLAB_BRAND_LINKS, BrandSwitch, BrandSocial, fetchGithubStars } from '@dartlab/ui-surfaces/terminal';
 	import { page } from '$app/state';
-
-	// GitHub 스타 라이브 배지 · 터미널·카드·리포트 우상단 SNS 와 동일(전 라우트 공통). null=미조회/실패(배지 숨김).
-	let ghStars = $state<number | null>(null);
-	fetchGithubStars(DARTLAB_BRAND_LINKS.repo).then((n) => (ghStars = n));
+	import { Search, Menu, X, Bell, Construction } from 'lucide-svelte';
+	import { notifyReady, OPEN_NOTIFY_EVENT } from '$lib/components/NotifyOptIn.svelte';
 
 	interface Props {
 		context?: 'landing' | 'default' | 'blog' | 'skills';
@@ -17,144 +13,316 @@
 	let { context = 'landing' }: Props = $props();
 	let scrolled = $state(false);
 	let mobileOpen = $state(false);
-	let supportOpen = $state(false); // 후원·기여 센터
 
 	function handleScroll() {
-		scrolled = window.scrollY > 20;
+		scrolled = window.scrollY > 8;
 	}
 
 	function openSearch() {
 		window.dispatchEvent(new CustomEvent('open-command-palette'));
 	}
 
-	const navLinks = [
-		// 라이브러리 소개(설치, 엔진, 데모)는 첫 화면에서 빼서 이 한 페이지에 모았다.
-		{ label: 'Developers', href: `${base}/developers` },
-		{ label: 'Skills', href: `${base}/skills` },
-		{ label: 'Blog', href: `${base}/blog` },
-		// 글에서 배우고 노트북에서 실습한다. 배우는 문 옆에 실습하는 문을 둔다.
-		{ label: 'Notebooks', href: `${base}/notebooks` },
-		{ label: 'Cards', href: `${base}/cards` },
-		{ label: 'Scan', href: `${base}/scan` },
-		{ label: 'Viewer', href: `${base}/viewer` },
-		{ label: 'Map', href: `${base}/map` },
-		{ label: 'Terminal', href: `${base}/terminal` }
+	function openNotify() {
+		window.dispatchEvent(new CustomEvent(OPEN_NOTIFY_EVENT));
+	}
+
+	interface NavLink {
+		label: string;
+		href: string;
+		match: RegExp;
+	}
+
+	const readLinks: NavLink[] = [
+		{ label: '기업이야기', href: `${base}/blog/category/company-story`, match: /^\/(company\/|blog\/category\/company-story)/ },
+		{ label: '카드뉴스', href: `${base}/cards`, match: /^\/cards(\/|$)/ },
+		{ label: '블로그', href: `${base}/blog`, match: /^\/blog(\/|$)/ }
+	];
+	const toolLinks: NavLink[] = [
+		{ label: '공시뷰어', href: `${base}/viewer`, match: /^\/viewer(\/|$)/ },
+		{ label: '터미널', href: `${base}/terminal`, match: /^\/terminal(\/|$)/ },
+		{ label: '스캔', href: `${base}/scan`, match: /^\/scan(\/|$)/ },
+		{ label: '산업지도', href: `${base}/map`, match: /^\/(map|industry)(\/|$)/ }
 	];
 
-	// '/company' 는 기업 페이지(콘텐츠)라 개발중 표시를 붙이지 않는다.
-	const DASHBOARD_PATHS = ['/dashboard'];
-
-	let isDashboard = $derived.by(() => {
-		const path = page.url.pathname;
-		const stripped = base && path.startsWith(base) ? path.slice(base.length) : path;
-		return DASHBOARD_PATHS.some((p) => stripped === p || stripped.startsWith(`${p}/`));
+	const path = $derived.by(() => {
+		const p = page.url.pathname;
+		const stripped = base && p.startsWith(base) ? p.slice(base.length) : p;
+		return stripped || '/';
 	});
 
-	// 라이트 토글은 라이트가 실제 적용되는 콘텐츠 표면에서만 노출(도구 표면은 항상 다크 → inert 버튼 숨김).
-	let themeAvailable = $derived(isContentPath(page.url.pathname, base));
+	// 한 화면에서 메뉴 하나만 켠다. 기업이야기 범주는 블로그 안이지만 기업이야기를 켠다.
+	const activeLabel = $derived.by(() => {
+		for (const link of [...readLinks, ...toolLinks]) if (link.match.test(path)) return link.label;
+		return context === 'blog' ? '블로그' : '';
+	});
+
+	const isDashboard = $derived(path === '/dashboard' || path.startsWith('/dashboard/'));
 </script>
 
 <svelte:window onscroll={handleScroll} />
 
-<header class="fixed top-0 left-0 right-0 z-50 transition-all duration-200 border-b {scrolled ? 'bg-dl-bg-darker/95 backdrop-blur-xl border-dl-border/60' : 'bg-transparent border-transparent'}">
-	<nav class="max-w-6xl mx-auto flex items-center justify-between px-4 h-12">
-		<div class="flex items-center gap-2 min-w-0">
-			<a href="{base}/" class="flex shrink-0 items-center gap-1.5 no-underline group whitespace-nowrap">
-				<picture>
-					<source srcset="{base}/avatar.webp" type="image/webp" />
-					<img src="{base}/avatar.png" alt="DartLab" width="24" height="24" class="rounded-full" />
-				</picture>
-				<span class="text-sm font-semibold text-dl-text tracking-tight">DartLab</span>
-			</a>
-			{#if context !== 'landing'}
-				<span class="text-dl-border text-sm font-light shrink-0">/</span>
-				<span class="text-sm text-dl-text-muted font-medium whitespace-nowrap shrink-0">{context === 'skills' ? 'Skills' : context === 'blog' ? 'Blog' : ''}</span>
-			{/if}
-			{#if isDashboard}
-				<span
-					class="hidden sm:inline-flex items-center gap-1.5 ml-2 px-3 h-6 rounded-md text-[11px] font-semibold tracking-tight whitespace-nowrap"
-					style="background: rgba(var(--dl-accent-rgb), .12); color: var(--dl-accent); border: 1px solid rgba(var(--dl-accent-rgb), .4);"
-					title="이 페이지는 개발 중 · 데이터·기능 검증 중, 정확성 보장 안 함"
-				>
-					<Construction class="w-3 h-3" />
-					<span>개발중 · 데이터 검증 중, 정확성 보장 안 함</span>
-				</span>
-			{/if}
-		</div>
+<header class="siteHeader" class:scrolled>
+	<nav class="inner">
+		<a href="{base}/" class="logo">
+			<picture>
+				<source srcset="{base}/avatar.webp" type="image/webp" />
+				<img src="{base}/avatar.png" alt="" width="30" height="30" />
+			</picture>
+			<span>DartLab</span>
+		</a>
+		{#if isDashboard}
+			<span class="devBadge" title="이 페이지는 개발 중 · 데이터·기능 검증 중, 정확성 보장 안 함">
+				<Construction size={12} /> 개발 중
+			</span>
+		{/if}
 
-		<!-- 메뉴 9개와 검색·아이콘 줄이 한 줄에 다 들어가는 폭(1024)부터 펼치고, 그보다 좁으면 메뉴 단추로 연다.
-		     768에서 펼치면 메뉴 글자가 한 글자씩 꺾인다. 1024~1279는 '/ Blog' 같은 왼쪽 표시와 닿지 않게 링크 여백을 줄인다. -->
-		<div class="hidden lg:flex items-center gap-0.5">
-			{#each navLinks as link}
-				<a href={link.href}
-					class="px-2 xl:px-3 py-1.5 text-[13px] whitespace-nowrap text-dl-text-muted hover:text-dl-text transition-colors no-underline rounded-md hover:bg-white/5">
-					{link.label}
-				</a>
+		<div class="menu">
+			{#each readLinks as link (link.label)}
+				<a href={link.href} class:on={activeLabel === link.label}>{link.label}</a>
+			{/each}
+			<span class="sep" aria-hidden="true"></span>
+			{#each toolLinks as link (link.label)}
+				<a href={link.href} class:on={activeLabel === link.label}>{link.label}</a>
 			{/each}
 		</div>
 
-		<div class="flex items-center gap-0.5">
-			<button
-				onclick={openSearch}
-				class="hidden lg:inline-flex items-center gap-2 px-3 py-1 mr-1 rounded-md border border-dl-border bg-dl-bg-card/50 text-dl-text-dim text-xs hover:text-dl-text-muted hover:border-dl-border transition-colors cursor-pointer h-7"
-			>
-				<Search class="w-3 h-3" />
-				<span>검색...</span>
-				<kbd class="ml-1 px-1 py-0.5 rounded bg-dl-bg-darker border border-dl-border text-[10px] font-mono leading-none">⌘K</kbd>
+		<div class="right">
+			<button type="button" class="searchBox" onclick={openSearch}>
+				<Search size={16} />
+				<span>회사 이름 또는 종목코드</span>
+				<kbd>Ctrl K</kbd>
 			</button>
-			{#if themeAvailable}
-				<button onclick={toggleTheme}
-					class="w-7 h-7 rounded-md flex items-center justify-center text-dl-text-dim hover:text-dl-text hover:bg-dl-bg-card transition-colors cursor-pointer"
-					title={$themePref === 'light' ? '다크 모드로' : '라이트 모드로'} aria-label="테마 전환">
-					{#if $themePref === 'light'}<Moon class="w-[15px] h-[15px]" />{:else}<Sun class="w-[15px] h-[15px]" />{/if}
+			{#if $notifyReady}
+				<button type="button" class="iconBtn deskOnly" onclick={openNotify} title="알림 받기" aria-label="알림 받기">
+					<Bell size={18} />
 				</button>
 			{/if}
-			<!-- SNS 행 = 전 표면 SSOT 컴포넌트(터미널·카드·노트북·리포트와 동일 마크업·간격·별 배지).
-			     색만 랜딩 테마 토큰으로 덮는다(라이트/다크). 변종 컴포넌트를 만들지 않는다. -->
-			<div class="snsTheme">
-				<BrandSocial links={DARTLAB_BRAND_LINKS} {ghStars} onSupport={() => (supportOpen = true)}>
-					{#snippet leading()}<BrandSwitch />{/snippet}
-				</BrandSocial>
-			</div>
+			<button type="button" class="iconBtn mobileOnly" onclick={openSearch} title="회사 검색" aria-label="회사 검색">
+				<Search size={18} />
+			</button>
 			<button
-				class="lg:hidden w-8 h-8 rounded-md flex items-center justify-center text-dl-text-muted hover:text-dl-text hover:bg-white/5 transition-colors cursor-pointer ml-1"
-				onclick={() => mobileOpen = !mobileOpen}
+				type="button"
+				class="iconBtn mobileOnly"
+				onclick={() => (mobileOpen = !mobileOpen)}
+				title="메뉴"
+				aria-label="메뉴"
+				aria-expanded={mobileOpen}
 			>
-				{#if mobileOpen}<X class="w-4 h-4" />{:else}<Menu class="w-4 h-4" />{/if}
+				{#if mobileOpen}<X size={18} />{:else}<Menu size={18} />{/if}
 			</button>
 		</div>
 	</nav>
 
 	{#if mobileOpen}
-		<div class="lg:hidden border-t border-dl-border bg-dl-bg-darker/95 backdrop-blur-xl">
-			<div class="flex flex-col px-4 py-2">
-				{#each navLinks as link}
-					<a href={link.href}
-						class="py-2 text-sm text-dl-text-muted hover:text-dl-text transition-colors no-underline"
-						onclick={() => mobileOpen = false}>
-						{link.label}
-					</a>
-				{/each}
+		<div class="sheet">
+			{#each readLinks as link (link.label)}
+				<a href={link.href} class:on={activeLabel === link.label} onclick={() => (mobileOpen = false)}>{link.label}</a>
+			{/each}
+			<span class="sheetSep" aria-hidden="true"></span>
+			{#each toolLinks as link (link.label)}
+				<a href={link.href} class:on={activeLabel === link.label} onclick={() => (mobileOpen = false)}>{link.label}</a>
+			{/each}
+			{#if $notifyReady}
 				<button
-					onclick={() => { mobileOpen = false; openSearch(); }}
-					class="py-2 text-sm text-dl-text-muted hover:text-dl-text transition-colors text-left cursor-pointer flex items-center gap-2"
+					type="button"
+					onclick={() => {
+						mobileOpen = false;
+						openNotify();
+					}}><Bell size={15} /> 알림 받기</button
 				>
-					<Search class="w-3.5 h-3.5" />
-					검색
-				</button>
-			</div>
+			{/if}
 		</div>
 	{/if}
-
-	<SupportDialog lang="kr" links={DARTLAB_BRAND_LINKS} {base} open={supportOpen} onClose={() => (supportOpen = false)} />
 </header>
 
 <style>
-	/* BrandSocial 은 다크 서피스 기본색을 갖는다. 랜딩 헤더는 라이트/다크 토글이 있어 색만 토큰으로 덮는다. */
-	.snsTheme {
-		display: contents;
-		--brandSocial-fg: var(--dl-ink-dim);
-		--brandSocial-fgHover: var(--dl-ink);
-		--brandSocial-count: var(--dl-ink-dim);
+	.siteHeader {
+		position: fixed;
+		top: 0;
+		left: 0;
+		right: 0;
+		z-index: 50;
+		background: color-mix(in srgb, var(--dl-mkt-bg) 94%, transparent);
+		backdrop-filter: blur(12px);
+		border-bottom: 1px solid transparent;
+		transition: border-color 0.2s ease;
+	}
+	.siteHeader.scrolled {
+		border-bottom-color: var(--dl-mkt-border);
+	}
+	.inner {
+		max-width: 1248px;
+		margin: 0 auto;
+		padding: 0 24px;
+		height: 56px;
+		display: flex;
+		align-items: center;
+		gap: 24px;
+	}
+	.logo {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		flex-shrink: 0;
+		font-size: 18px;
+		font-weight: 800;
+		letter-spacing: -0.02em;
+		color: var(--dl-ink);
+		text-decoration: none;
+	}
+	:global(:root[data-theme='light']) .logo {
+		color: var(--dl-red-deep);
+	}
+	.logo img {
+		width: 30px;
+		height: 30px;
+		border-radius: 50%;
+	}
+	.devBadge {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		height: 22px;
+		padding: 0 8px;
+		border-radius: 6px;
+		font-size: 11px;
+		font-weight: 700;
+		color: var(--dl-accent);
+		background: rgba(var(--dl-accent-rgb), 0.12);
+		white-space: nowrap;
+	}
+	.menu {
+		display: flex;
+		align-items: center;
+		gap: 18px;
+		font-size: 15px;
+		font-weight: 600;
+	}
+	.menu a {
+		color: var(--dl-ink-mute);
+		text-decoration: none;
+		white-space: nowrap;
+		transition: color 0.15s ease;
+	}
+	.menu a:hover,
+	.menu a.on {
+		color: var(--dl-ink);
+	}
+	.menu a.on {
+		text-decoration: underline;
+		text-decoration-color: var(--dl-accent);
+		text-decoration-thickness: 2px;
+		text-underline-offset: 19px;
+	}
+	.sep {
+		width: 1px;
+		height: 16px;
+		background: var(--dl-line-strong);
+	}
+	.right {
+		margin-left: auto;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+	}
+	.searchBox {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		width: 248px;
+		height: 38px;
+		padding: 0 8px 0 12px;
+		border-radius: 10px;
+		border: 1px solid var(--dl-mkt-border);
+		background: var(--dl-mkt-card);
+		color: var(--dl-ink-dim);
+		font-size: 14px;
+		cursor: pointer;
+		transition: border-color 0.15s ease;
+	}
+	.searchBox:hover {
+		border-color: var(--dl-accent);
+	}
+	.searchBox span {
+		flex: 1;
+		text-align: left;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	kbd {
+		font-family: inherit;
+		font-size: 11px;
+		color: var(--dl-ink-dim);
+		border: 1px solid var(--dl-mkt-border);
+		border-radius: 5px;
+		padding: 1px 5px;
+		background: var(--dl-mkt-bg);
+		white-space: nowrap;
+	}
+	.iconBtn {
+		width: 38px;
+		height: 38px;
+		border-radius: 10px;
+		display: inline-grid;
+		place-items: center;
+		color: var(--dl-ink-mute);
+		background: none;
+		border: 0;
+		cursor: pointer;
+	}
+	.iconBtn:hover {
+		background: var(--dl-mkt-card-2);
+		color: var(--dl-ink);
+	}
+	.mobileOnly {
+		display: none;
+	}
+	.sheet {
+		display: none;
+	}
+	/* 메뉴 7개와 검색 칸이 한 줄에 들어가는 폭(1100)보다 좁으면 메뉴 단추로 연다. */
+	@media (max-width: 1099px) {
+		.menu,
+		.searchBox,
+		.deskOnly {
+			display: none;
+		}
+		.mobileOnly {
+			display: inline-grid;
+		}
+		.inner {
+			padding: 0 12px 0 16px;
+		}
+		.sheet {
+			display: flex;
+			flex-direction: column;
+			padding: 6px 16px 12px;
+			border-top: 1px solid var(--dl-mkt-border);
+			background: var(--dl-mkt-bg);
+		}
+		.sheet a,
+		.sheet button {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			padding: 10px 0;
+			font-size: 15px;
+			font-weight: 600;
+			color: var(--dl-ink-mute);
+			text-decoration: none;
+			background: none;
+			border: 0;
+			cursor: pointer;
+			text-align: left;
+		}
+		.sheet a.on {
+			color: var(--dl-accent);
+		}
+		.sheetSep {
+			height: 1px;
+			margin: 4px 0;
+			background: var(--dl-mkt-border);
+		}
 	}
 </style>

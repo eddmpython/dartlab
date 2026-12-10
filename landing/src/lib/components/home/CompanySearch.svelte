@@ -5,7 +5,7 @@
 	import { goto } from '$app/navigation';
 	import { loadJson, setStaticBase } from '@dartlab/ui-runtime/data/dartlabData';
 	import type { IndexRow } from '@dartlab/ui-contracts';
-	import { Search, Building2 } from 'lucide-svelte';
+	import { Search } from 'lucide-svelte';
 
 	let { companyCodes = [] }: { companyCodes?: string[] } = $props();
 	const companyPages = $derived(new Set(companyCodes));
@@ -16,6 +16,7 @@
 	let query = $state('');
 	let open = $state(false);
 	let active = $state(0);
+	let input = $state<HTMLInputElement | null>(null);
 	let requested: Promise<void> | null = null;
 
 	function ensureRows() {
@@ -67,6 +68,17 @@
 		goto(rowHref(row.stockCode));
 	}
 
+	// 엔터와 검색 단추: 목록을 아직 받지 않았으면 받은 다음 첫 결과로 간다. 결과가 없으면 목록에 '없습니다'가 보인다.
+	async function submit() {
+		if (!query.trim()) {
+			input?.focus();
+			return;
+		}
+		open = true;
+		await ensureRows();
+		choose(hits[active] ?? hits[0]);
+	}
+
 	function onKeydown(event: KeyboardEvent) {
 		if (event.key === 'ArrowDown' && hits.length) {
 			event.preventDefault();
@@ -76,7 +88,7 @@
 			active = (active - 1 + hits.length) % hits.length;
 		} else if (event.key === 'Enter') {
 			event.preventDefault();
-			choose(hits[active]);
+			void submit();
 		} else if (event.key === 'Escape') {
 			open = false;
 		}
@@ -84,11 +96,12 @@
 </script>
 
 <div class="company-search" role="search">
-	<label class="search-box">
-		<Search size={18} class="search-icon" />
+	<div class="search-box">
+		<Search size={20} class="search-icon" />
 		<input
+			bind:this={input}
 			type="search"
-			placeholder="회사 이름이나 종목코드 (예: 삼성전자, 005930, AAPL)"
+			placeholder="회사 이름 또는 종목코드"
 			autocomplete="off"
 			spellcheck="false"
 			aria-label="회사 검색"
@@ -101,7 +114,8 @@
 			onblur={() => setTimeout(() => (open = false), 150)}
 			onkeydown={onKeydown}
 		/>
-	</label>
+		<button type="button" class="search-go" onclick={() => void submit()}>검색</button>
+	</div>
 
 	{#if open && query.trim()}
 		<ul class="search-results" role="listbox">
@@ -123,13 +137,9 @@
 						>
 							<span class="result-name">{row.corpName}</span>
 							<span class="result-code">{row.stockCode}</span>
+							{#if companyPages.has(row.stockCode)}<span class="result-story">기업 페이지</span>{/if}
 							<span class="result-market">{row.market}</span>
 						</a>
-						{#if companyPages.has(row.stockCode)}
-							<a class="result-story" href={rowHref(row.stockCode)} title="이 회사 기업 페이지 열기">
-								<Building2 size={13} /> 기업 페이지
-							</a>
-						{/if}
 					</li>
 				{/each}
 			{/if}
@@ -141,21 +151,22 @@
 	.company-search {
 		position: relative;
 		width: 100%;
-		max-width: 40rem;
+		max-width: 620px;
 	}
 	.search-box {
 		display: flex;
 		align-items: center;
-		gap: 0.65rem;
-		padding: 0.85rem 1.1rem;
-		border-radius: 14px;
-		border: 1px solid var(--dl-mkt-border);
-		background: var(--dl-mkt-card);
-		box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+		gap: 12px;
+		height: 62px;
+		padding: 0 9px 0 22px;
+		border-radius: 16px;
+		border: 1.5px solid var(--dl-line);
+		background: var(--dl-bg-raised);
+		box-shadow: 0 12px 32px rgba(43, 33, 96, 0.08);
 		cursor: text;
 	}
 	.search-box:focus-within {
-		border-color: var(--dl-red);
+		border-color: var(--dl-accent);
 	}
 	.search-box :global(.search-icon) {
 		color: var(--dl-ink-dim);
@@ -167,79 +178,108 @@
 		background: transparent;
 		border: 0;
 		outline: none;
-		font-size: 1rem;
+		font: inherit;
+		font-size: 18px;
 		color: var(--dl-ink);
 	}
 	.search-box input::placeholder {
 		color: var(--dl-ink-dim);
 	}
+	.search-box input::-webkit-search-cancel-button {
+		display: none;
+	}
+	.search-go {
+		flex: none;
+		height: 44px;
+		padding: 0 24px;
+		border: 0;
+		border-radius: 11px;
+		background: var(--dl-accent);
+		color: #fff;
+		font: inherit;
+		font-size: 16px;
+		font-weight: 700;
+		cursor: pointer;
+	}
+	.search-go:hover {
+		background: var(--dl-red-deep);
+	}
 	.search-results {
 		position: absolute;
 		z-index: 30;
-		top: calc(100% + 0.4rem);
+		top: calc(100% + 6px);
 		left: 0;
 		right: 0;
 		margin: 0;
-		padding: 0.35rem;
+		padding: 6px;
 		list-style: none;
-		border-radius: 12px;
-		border: 1px solid var(--dl-mkt-border);
-		background: var(--dl-mkt-bg-0);
-		box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+		border-radius: 14px;
+		border: 1px solid var(--dl-line);
+		background: var(--dl-bg-raised);
+		box-shadow: 0 18px 40px rgba(23, 22, 29, 0.14);
 	}
 	.search-results li {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		border-radius: 8px;
+		border-radius: 9px;
 	}
 	.search-results li.active {
-		background: var(--dl-mkt-card);
+		background: var(--dl-accent-soft);
 	}
 	.result-main {
-		flex: 1;
-		min-width: 0;
 		display: flex;
 		align-items: baseline;
-		gap: 0.6rem;
-		padding: 0.55rem 0.7rem;
+		gap: 10px;
+		padding: 10px 12px;
 		color: var(--dl-ink);
 		text-decoration: none;
 	}
 	.result-name {
+		min-width: 0;
 		font-weight: 700;
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
 	.result-code {
-		font-family: var(--font-mono, monospace);
-		font-size: 0.78rem;
+		font-family: var(--dl-font-mono);
+		font-size: 12.5px;
 		color: var(--dl-ink-dim);
+	}
+	.result-story {
+		flex: none;
+		padding: 1px 8px;
+		border-radius: 999px;
+		font-size: 12px;
+		font-weight: 700;
+		color: var(--dl-accent);
+		background: var(--dl-accent-soft);
+	}
+	li.active .result-story {
+		background: var(--dl-bg-raised);
 	}
 	.result-market {
 		margin-left: auto;
-		font-size: 0.75rem;
+		font-size: 12.5px;
 		color: var(--dl-ink-mute);
 		white-space: nowrap;
 	}
-	.result-story {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.25rem;
-		flex-shrink: 0;
-		margin-right: 0.4rem;
-		padding: 0.25rem 0.55rem;
-		border-radius: 999px;
-		font-size: 0.72rem;
-		font-weight: 700;
-		color: var(--dl-red);
-		border: 1px solid color-mix(in srgb, var(--dl-red) 40%, transparent);
-		text-decoration: none;
-	}
 	.search-empty {
-		padding: 0.7rem 0.8rem;
-		font-size: 0.85rem;
+		padding: 11px 12px;
+		font-size: 14px;
 		color: var(--dl-ink-dim);
+	}
+	@media (max-width: 760px) {
+		.search-box {
+			height: 54px;
+			padding-left: 16px;
+			gap: 10px;
+		}
+		.search-box input {
+			font-size: 16px;
+		}
+		.search-go {
+			height: 40px;
+			padding: 0 14px;
+			font-size: 15px;
+		}
 	}
 </style>
