@@ -26,6 +26,8 @@
 	let sel = $state(0);
 	let expand = $state(true);
 	let inputEl = $state<HTMLInputElement | null>(null);
+	// 단축키 표시 · 맥은 ⌘K, 그 밖은 Ctrl K(사이트 머리글 검색 창과 같은 표기). SSR 은 Ctrl K.
+	let keyHint = $state('Ctrl K');
 
 	type Mode = 'body' | 'section';
 	const mode = $derived<Mode>(query.startsWith('>') ? 'section' : 'body');
@@ -99,6 +101,7 @@
 	}
 
 	onMount(() => {
+		if (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) keyHint = '⌘K';
 		// ⌘K 를 capture 단계에서 선점 + stopImmediatePropagation · 뷰어 페이지에선 전역 사이트 팔레트
 		// (components/CommandPalette.svelte, svelte:window 버블 리스너)보다 우선. 뷰어 떠나면 언마운트로 전역 복귀.
 		const onGlobal = (e: KeyboardEvent) => {
@@ -117,10 +120,10 @@
 	}
 </script>
 
-<button class="kbd-hint" type="button" onclick={openPalette} title="화면내검색 · 이 공시 본문에서 찾기 (⌘K)">
+<button class="kbd-hint" type="button" onclick={openPalette} title="이 공시 본문에서 찾기 ({keyHint})">
 	<Search size={13} />
-	<span>화면내검색</span>
-	<kbd>⌘K</kbd>
+	<span>화면 내 검색</span>
+	<kbd>{keyHint}</kbd>
 </button>
 
 {#if open}
@@ -186,10 +189,10 @@
 		gap: 6px;
 		height: 30px;
 		padding: 0 10px;
-		border: 1px solid #1e2433;
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 5px;
-		background: #050811;
-		color: #cbd5e1;
+		background: var(--dl-tool-bg);
+		color: var(--dl-tool-ink-2);
 		font: inherit;
 		font-size: 12px;
 		cursor: pointer;
@@ -201,10 +204,16 @@
 	.kbd-hint kbd {
 		font-family: monospace;
 		font-size: 10px;
-		color: #94a3b8;
-		border: 1px solid #263145;
+		color: var(--dl-tool-ink-mute);
+		border: 1px solid var(--dl-tool-line-strong);
 		border-radius: 3px;
 		padding: 1px 4px;
+	}
+	/* 터치 화면은 단축키가 없어 표시하지 않는다. */
+	@media (hover: none) {
+		.kbd-hint kbd {
+			display: none;
+		}
 	}
 
 	.backdrop {
@@ -223,10 +232,10 @@
 		max-height: 70vh;
 		display: flex;
 		flex-direction: column;
-		background: #0a0e18;
-		border: 1px solid #263145;
+		background: var(--dl-tool-bg-2);
+		border: 1px solid var(--dl-tool-line-strong);
 		border-radius: 10px;
-		box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+		box-shadow: 0 20px 60px var(--dl-tool-shadow);
 		overflow: hidden;
 	}
 	.input-row {
@@ -234,28 +243,28 @@
 		align-items: center;
 		gap: 8px;
 		padding: 12px 14px;
-		border-bottom: 1px solid #1e2433;
-		color: #94a3b8;
+		border-bottom: 1px solid var(--dl-tool-line);
+		color: var(--dl-tool-ink-mute);
 	}
 	.palette-input {
 		flex: 1;
 		background: transparent;
 		border: none;
 		outline: none;
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 		font: inherit;
 		font-size: 14px;
 	}
 	.palette-input::placeholder {
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 	}
 	.exp-toggle {
 		flex-shrink: 0;
 		padding: 3px 8px;
-		border: 1px solid #1e2433;
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 5px;
 		background: transparent;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 		font: inherit;
 		font-size: 11px;
 		cursor: pointer;
@@ -270,11 +279,11 @@
 		flex-wrap: wrap;
 		gap: 5px;
 		padding: 8px 14px;
-		border-bottom: 1px solid #1e2433;
+		border-bottom: 1px solid var(--dl-tool-line);
 	}
 	.chip {
 		font-size: 11px;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 		background: rgba(148, 163, 184, 0.1);
 		border-radius: 4px;
 		padding: 2px 7px;
@@ -287,11 +296,11 @@
 		padding: 18px 12px;
 		text-align: center;
 		font-size: 12px;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 	}
 	.hint b {
 		font-family: monospace;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 	}
 	.row {
 		display: block;
@@ -301,7 +310,7 @@
 		border: none;
 		border-radius: 6px;
 		background: transparent;
-		color: #e2e8f0;
+		color: var(--dl-tool-ink);
 		font: inherit;
 		cursor: pointer;
 	}
@@ -316,7 +325,7 @@
 	}
 	.row-label {
 		font-size: 13px;
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -329,12 +338,12 @@
 		flex-shrink: 0;
 		font-family: monospace;
 		font-size: 11px;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 	}
 	.row-snippet {
 		margin-top: 3px;
 		font-size: 11px;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;

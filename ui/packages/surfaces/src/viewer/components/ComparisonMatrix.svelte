@@ -88,7 +88,7 @@
 		padding: 24px;
 		text-align: center;
 		font-size: 12px;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 	}
 	.matrix-scroll {
 		height: 100%;
@@ -99,8 +99,8 @@
 		align-items: stretch;
 	}
 	.cell {
-		border-bottom: 1px solid #1e2433;
-		border-right: 1px solid #141a26;
+		border-bottom: 1px solid var(--dl-tool-line);
+		border-right: 1px solid var(--dl-tool-line-soft);
 		padding: 8px 10px;
 		min-width: 0;
 	}
@@ -108,8 +108,8 @@
 		position: sticky;
 		top: 0;
 		z-index: 20;
-		background: #0a0e18;
-		border-bottom: 1px solid #263145;
+		background: var(--dl-tool-bg-2);
+		border-bottom: 1px solid var(--dl-tool-line-strong);
 	}
 	.company-head {
 		display: flex;
@@ -119,7 +119,7 @@
 	.corp {
 		font-size: 14px;
 		font-weight: 800;
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -127,7 +127,7 @@
 	.code {
 		font-family: monospace;
 		font-size: 10px;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 	}
 	.head-actions {
 		margin-left: auto;
@@ -138,7 +138,7 @@
 	}
 	.src-link {
 		font-size: 10px;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 		text-decoration: none;
 		white-space: nowrap;
 	}
@@ -152,11 +152,11 @@
 		background: none;
 		border: none;
 		border-radius: 3px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		cursor: pointer;
 	}
 	.rm-btn:hover {
-		color: #f87171;
+		color: var(--dl-tool-bad);
 		background: rgba(248, 113, 113, 0.12);
 	}
 	.rm-btn:disabled {
@@ -167,7 +167,7 @@
 		width: 11px;
 		height: 11px;
 		border: 2px solid rgba(248, 113, 113, 0.3);
-		border-top-color: #f87171;
+		border-top-color: var(--dl-tool-bad);
 		border-radius: 50%;
 		animation: rm-spin 0.6s linear infinite;
 	}
@@ -177,7 +177,7 @@
 		}
 	}
 	.body-cell {
-		color: #e2e8f0;
+		color: var(--dl-tool-ink);
 		max-height: 520px;
 		overflow: auto;
 	}
@@ -186,7 +186,7 @@
 	}
 	.gap-mark {
 		font-size: 11px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		font-style: italic;
 	}
 </style>

@@ -69,7 +69,7 @@
 		font-weight: 700;
 		text-transform: uppercase;
 		letter-spacing: 0.05em;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 	}
 	.sections {
 		display: flex;
@@ -86,7 +86,7 @@
 		border: 1px solid transparent;
 		border-radius: 5px;
 		background: transparent;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 		font: inherit;
 		font-size: 12px;
 		cursor: pointer;
@@ -94,16 +94,16 @@
 	}
 	.section:hover {
 		background: rgba(var(--amber-rgb), 0.06);
-		color: #e2e8f0;
+		color: var(--dl-tool-ink);
 	}
 	.section.active {
 		background: rgba(var(--amber-rgb), 0.1);
 		border-color: rgba(var(--amber-rgb), 0.5);
-		color: #f8fafc;
+		color: var(--dl-tool-ink-strong);
 		font-weight: 600;
 	}
 	.section.open:not(.active) {
-		color: #e2e8f0;
+		color: var(--dl-tool-ink);
 	}
 	.section-name {
 		flex: 1 1 auto;
@@ -117,7 +117,7 @@
 		padding: 0 5px;
 		border-radius: 9px;
 		background: rgba(148, 163, 184, 0.12);
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 		font-size: 10px;
 		font-weight: 600;
 		text-align: center;
@@ -129,7 +129,7 @@
 		gap: 1px;
 		margin: 1px 0 3px 8px;
 		padding-left: 8px;
-		border-left: 1px solid #1e2433;
+		border-left: 1px solid var(--dl-tool-line);
 	}
 	.block {
 		display: block;
@@ -139,7 +139,7 @@
 		border: 1px solid transparent;
 		border-radius: 5px;
 		background: transparent;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 		font: inherit;
 		font-size: 11.5px;
 		cursor: pointer;
@@ -147,12 +147,12 @@
 	}
 	.block:hover {
 		background: rgba(var(--amber-rgb), 0.06);
-		color: #e2e8f0;
+		color: var(--dl-tool-ink);
 	}
 	.block.active {
 		background: rgba(var(--amber-rgb), 0.12);
 		border-color: rgba(var(--amber-rgb), 0.45);
-		color: #f8fafc;
+		color: var(--dl-tool-ink-strong);
 		font-weight: 600;
 	}
 	.block-name {
@@ -160,5 +160,19 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+	/* 종이 화면 · 선택한 목차는 옅은 보라 바탕(테두리 없음). 어두운 화면은 위 규칙 그대로. */
+	:global(:root[data-theme='light']) .section.active,
+	:global(:root[data-theme='light']) .block.active {
+		background: var(--dl-accent-soft);
+		border-color: transparent;
+		color: var(--dl-red-deep);
+	}
+	:global(:root[data-theme='light']) .section:hover:not(.active),
+	:global(:root[data-theme='light']) .block:hover:not(.active) {
+		background: var(--dl-bg-overlay);
+	}
+	:global(:root[data-theme='light']) .count {
+		background: var(--dl-bg-overlay);
 	}
 </style>

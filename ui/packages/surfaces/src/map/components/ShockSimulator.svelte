@@ -138,7 +138,7 @@
 		<span class="dot" style="background:#ef4444"></span> 중심
 		<span class="dot" style="background:var(--amber)"></span> 1홉
 		<span class="dot" style="background:#fbbf24"></span> 2홉
-		<span class="dot" style="background:var(--color-dl-text-dim)"></span> 무관
+		<span class="dot" style="background:var(--dl-tool-ink-dim)"></span> 무관
 	</div>
 
 	<div class="shock-list">
@@ -157,8 +157,8 @@
 
 <style>
 	.shock-panel {
-		background: var(--color-dl-bg-card);
-		border: 1px solid var(--color-dl-border);
+		background: var(--dl-tool-bg);
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 10px;
 		overflow: hidden;
 		font-size: 12px;
@@ -169,23 +169,23 @@
 		align-items: flex-start;
 		padding: 12px 14px;
 		background: linear-gradient(180deg, rgba(239, 68, 68, 0.08), transparent);
-		border-bottom: 1px solid var(--color-dl-border);
+		border-bottom: 1px solid var(--dl-tool-line);
 	}
 	.shock-head h3 {
 		margin: 0;
 		font-size: 14px;
 		font-weight: 700;
-		color: var(--color-dl-primary-light);
+		color: var(--dl-accent);
 	}
 	.shock-target {
 		margin: 2px 0 0;
 		font-size: 11px;
-		color: var(--color-dl-text-muted);
+		color: var(--dl-tool-ink-mute);
 	}
 	.shock-close {
 		background: none;
 		border: none;
-		color: var(--color-dl-text-dim);
+		color: var(--dl-tool-ink-dim);
 		cursor: pointer;
 		font-size: 14px;
 		padding: 4px;
@@ -196,7 +196,7 @@
 		grid-template-columns: repeat(4, 1fr);
 		gap: 1px;
 		padding: 8px 14px;
-		border-bottom: 1px solid var(--color-dl-border);
+		border-bottom: 1px solid var(--dl-tool-line);
 	}
 	.stat {
 		text-align: center;
@@ -206,18 +206,18 @@
 		font-size: 16px;
 		font-weight: 700;
 		font-family: var(--font-mono);
-		color: var(--color-dl-text);
+		color: var(--dl-tool-ink);
 	}
 	.stat-k {
 		font-size: 9px;
-		color: var(--color-dl-text-dim);
+		color: var(--dl-tool-ink-dim);
 	}
 	@keyframes center-glow {
 		0%, 100% { text-shadow: 0 0 4px rgba(239,68,68,0.5); }
 		50% { text-shadow: 0 0 12px rgba(239,68,68,0.9); }
 	}
 	.center-pulse {
-		color: var(--color-dl-danger);
+		color: var(--dl-tool-bad);
 		animation: center-glow 2s ease-in-out infinite;
 	}
 
@@ -227,8 +227,8 @@
 		align-items: center;
 		gap: 6px;
 		font-size: 10px;
-		color: var(--color-dl-text-dim);
-		border-bottom: 1px solid var(--color-dl-border);
+		color: var(--dl-tool-ink-dim);
+		border-bottom: 1px solid var(--dl-tool-line);
 	}
 	.dot {
 		width: 8px;
@@ -245,7 +245,7 @@
 	.shock-list h4 {
 		margin: 0 0 6px;
 		font-size: 11px;
-		color: var(--color-dl-text-dim);
+		color: var(--dl-tool-ink-dim);
 	}
 	.shock-row {
 		display: flex;
@@ -260,7 +260,7 @@
 		padding: 1px 5px;
 		border-radius: 3px;
 		background: rgba(148, 163, 184, 0.1);
-		color: var(--color-dl-text-dim);
+		color: var(--dl-tool-ink-dim);
 	}
 	.shock-hop.hop1 {
 		background: rgba(var(--amber-rgb), 0.15);
@@ -272,12 +272,12 @@
 	}
 	.shock-name {
 		flex: 1;
-		color: var(--color-dl-text);
+		color: var(--dl-tool-ink);
 		font-size: 12px;
 	}
 	.shock-pct {
 		font-family: var(--font-mono);
 		font-size: 11px;
-		color: var(--color-dl-text-muted);
+		color: var(--dl-tool-ink-mute);
 	}
 </style>

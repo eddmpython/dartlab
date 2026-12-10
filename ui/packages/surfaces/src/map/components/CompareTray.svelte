@@ -48,7 +48,7 @@
 		gap: 16px;
 		padding: 10px 14px;
 		background: rgba(15, 18, 25, 0.95);
-		border: 1px solid #334155;
+		border: 1px solid var(--dl-tool-line-3);
 		border-radius: 12px;
 		box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
 		backdrop-filter: blur(10px);
@@ -57,7 +57,7 @@
 	}
 	.tray-label {
 		font-size: 11px;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 		text-transform: uppercase;
 		letter-spacing: 0.06em;
 		font-weight: 600;
@@ -73,15 +73,15 @@
 		align-items: center;
 		gap: 6px;
 		padding: 4px 8px 4px 6px;
-		background: #050811;
-		border: 1px solid #1e2433;
+		background: var(--dl-tool-bg);
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 6px;
 		font-size: 12px;
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 		max-width: 140px;
 	}
 	.chip.placeholder {
-		color: #475569;
+		color: var(--dl-tool-ink-faint);
 		background: transparent;
 		border-style: dashed;
 	}
@@ -99,7 +99,7 @@
 	.chip-x {
 		background: none;
 		border: none;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		cursor: pointer;
 		font-size: 11px;
 		padding: 0 2px;
@@ -120,16 +120,16 @@
 	}
 	.act-ghost {
 		background: transparent;
-		border: 1px solid #334155;
-		color: #94a3b8;
+		border: 1px solid var(--dl-tool-line-3);
+		color: var(--dl-tool-ink-mute);
 	}
 	.act-ghost:hover {
-		color: #f1f5f9;
-		background: #1e2433;
+		color: var(--dl-tool-ink-print);
+		background: var(--dl-tool-line);
 	}
 	.act-primary {
 		background: #60a5fa;
-		color: #050811;
+		color: var(--dl-tool-bg);
 		font-weight: 600;
 		border: 1px solid #60a5fa;
 	}
@@ -137,9 +137,9 @@
 		background: #93c5fd;
 	}
 	.act-primary:disabled {
-		background: #1e2433;
-		color: #475569;
-		border-color: #1e2433;
+		background: var(--dl-tool-line);
+		color: var(--dl-tool-ink-faint);
+		border-color: var(--dl-tool-line);
 		cursor: not-allowed;
 	}
 

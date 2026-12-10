@@ -33,9 +33,9 @@
 
 	let boxes = $derived.by((): BoxData[] => {
 		const metrics = [
-			{ key: 'roe', label: 'ROE', unit: '%', color: 'var(--color-dl-success)' },
-			{ key: 'opMargin', label: '영업이익률', unit: '%', color: 'var(--color-dl-blue)' },
-			{ key: 'revCagr', label: '매출 CAGR', unit: '%', color: 'var(--color-dl-accent)' }
+			{ key: 'roe', label: 'ROE', unit: '%', color: 'var(--dl-tool-good)' },
+			{ key: 'opMargin', label: '영업이익률', unit: '%', color: 'var(--dl-tool-info-ink)' },
+			{ key: 'revCagr', label: '매출 CAGR', unit: '%', color: 'var(--dl-accent)' }
 		];
 
 		return metrics
@@ -172,8 +172,8 @@
 		transform: translate(-50%, -50%);
 		width: 340px;
 		max-height: 80vh;
-		background: var(--color-dl-bg-card);
-		border: 1px solid var(--color-dl-border);
+		background: var(--dl-tool-bg);
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 12px;
 		box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
 		z-index: 50;
@@ -186,23 +186,23 @@
 		justify-content: space-between;
 		align-items: center;
 		padding: 12px 16px;
-		border-bottom: 1px solid var(--color-dl-border);
+		border-bottom: 1px solid var(--dl-tool-line);
 		background: linear-gradient(180deg, rgba(234, 70, 71, 0.06), transparent);
 	}
 	.shc-title h3 {
 		margin: 0;
 		font-size: 15px;
 		font-weight: 700;
-		color: var(--color-dl-text);
+		color: var(--dl-tool-ink);
 	}
 	.shc-count {
 		font-size: 11px;
-		color: var(--color-dl-text-dim);
+		color: var(--dl-tool-ink-dim);
 	}
 	.shc-close {
 		background: none;
 		border: none;
-		color: var(--color-dl-text-dim);
+		color: var(--dl-tool-ink-dim);
 		cursor: pointer;
 		font-size: 14px;
 		padding: 4px;
@@ -210,7 +210,7 @@
 	}
 	.shc-close:hover {
 		background: rgba(239, 68, 68, 0.1);
-		color: var(--color-dl-primary-light);
+		color: var(--dl-accent);
 	}
 	.shc-body {
 		padding: 12px 16px;
@@ -230,17 +230,17 @@
 	.avg-label {
 		display: block;
 		font-size: 10px;
-		color: var(--color-dl-text-dim);
+		color: var(--dl-tool-ink-dim);
 		margin-bottom: 2px;
 	}
 	.avg-value {
 		font-size: 16px;
 		font-weight: 700;
 		font-family: var(--font-mono);
-		color: var(--color-dl-text-muted);
+		color: var(--dl-tool-ink-mute);
 	}
-	.avg-value.positive { color: var(--color-dl-success); }
-	.avg-value.negative { color: var(--color-dl-danger); }
+	.avg-value.positive { color: var(--dl-tool-good); }
+	.avg-value.negative { color: var(--dl-tool-bad); }
 
 	.box-row {
 		display: flex;
@@ -250,7 +250,7 @@
 	.box-label {
 		width: 60px;
 		font-size: 10px;
-		color: var(--color-dl-text-muted);
+		color: var(--dl-tool-ink-mute);
 		text-align: right;
 		flex-shrink: 0;
 	}
@@ -262,18 +262,18 @@
 		width: 48px;
 		font-size: 10px;
 		font-family: var(--font-mono);
-		color: var(--color-dl-text-muted);
+		color: var(--dl-tool-ink-mute);
 		text-align: right;
 		flex-shrink: 0;
 	}
 
 	.shc-top {
-		border-top: 1px solid var(--color-dl-border);
+		border-top: 1px solid var(--dl-tool-line);
 		padding-top: 8px;
 	}
 	.top-label {
 		font-size: 10px;
-		color: var(--color-dl-text-dim);
+		color: var(--dl-tool-ink-dim);
 		display: block;
 		margin-bottom: 4px;
 	}
@@ -284,7 +284,7 @@
 	}
 	.top-item {
 		font-size: 11px;
-		color: var(--color-dl-text-muted);
+		color: var(--dl-tool-ink-mute);
 		background: rgba(148, 163, 184, 0.08);
 		padding: 2px 8px;
 		border-radius: 4px;
@@ -292,11 +292,11 @@
 
 	.shc-foot {
 		padding: 8px 16px;
-		border-top: 1px solid var(--color-dl-border);
+		border-top: 1px solid var(--dl-tool-line);
 	}
 	.shc-drill {
 		width: 100%;
-		background: linear-gradient(135deg, var(--color-dl-primary), var(--color-dl-accent));
+		background: linear-gradient(135deg, var(--dl-accent), var(--dl-accent));
 		border: none;
 		color: white;
 		font-size: 13px;

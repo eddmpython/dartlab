@@ -115,14 +115,14 @@
 		height: 32px;
 		padding: 0 12px;
 		font-size: 11px;
-		background: #050811;
-		border: 1px solid #1e2433;
+		background: var(--dl-tool-bg);
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 5px;
 		font-family: monospace;
 		line-height: 1;
 	}
 	.chip-k {
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 	}
 	.chip-v {
 		font-weight: 600;
@@ -130,12 +130,12 @@
 	.full {
 		font-size: 12px;
 		padding: 8px 12px;
-		background: #050811;
-		border: 1px solid #1e2433;
+		background: var(--dl-tool-bg);
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 6px;
 	}
 	.full-head {
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 		font-size: 10px;
 		text-transform: uppercase;
 		letter-spacing: 0.06em;
@@ -150,10 +150,10 @@
 		font-family: monospace;
 	}
 	.k {
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 	}
 	.iso {
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 		font-size: 11px;
 	}
 	.age {

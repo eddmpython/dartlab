@@ -138,6 +138,44 @@
 	--dl-mkt-card-2: var(--p-card-800);
 	--dl-mkt-border: var(--p-line-navy);
 
+	/* ── Tool surface · 공시뷰어·산업지도·보고서 (theme 의존) ──
+	 * 어두운 값은 이 화면들이 쓰던 네이비·슬레이트 고정 색과 같다(로컬 앱 화면 그대로).
+	 * 종이 화면(data-theme=light)에서는 아래 light 블록이 종이색·먹색으로 덮는다. */
+	--dl-tool-bg: var(--p-navy-900);
+	--dl-tool-bg-2: var(--p-navy-850);
+	--dl-tool-bg-3: var(--p-card-900);
+	--dl-tool-bg-raised: #0d1320;
+	--dl-tool-bg-sunk: #070b15;
+	--dl-tool-line: var(--p-line-navy);
+	--dl-tool-line-soft: #161c2b;
+	--dl-tool-line-strong: #263145;
+	--dl-tool-line-3: #334155;
+	--dl-tool-ink-strong: #f8fafc;
+	--dl-tool-ink-print: #f1f5f9;
+	--dl-tool-ink: #e2e8f0;
+	--dl-tool-ink-2: #cbd5e1;
+	--dl-tool-ink-mute: var(--p-slate-400);
+	--dl-tool-ink-dim: var(--p-slate-500);
+	--dl-tool-ink-faint: #475569;
+	--dl-tool-on-accent: #1a1206; /* 강조색 바탕 위 글자 */
+	--dl-tool-bad: var(--p-red-400);
+	--dl-tool-bad-ink: #fca5a5;
+	--dl-tool-good: var(--p-green-400);
+	--dl-tool-warn: var(--p-amber-400);
+	--dl-tool-info-ink: #bae6fd;
+	--dl-tool-info-ink-2: #dbeafe;
+	--dl-tool-mark-ink: #fef3c7; /* 찾은 낱말 표시 글자 */
+	--dl-tool-user-ink: #fde7cf; /* 질문 말풍선 글자 */
+	--dl-tool-shadow: rgba(0, 0, 0, 0.5);
+	--dl-tool-th: rgba(15, 23, 42, 0.6); /* 공시 원문 표 머리 */
+	/* 산업지도 · 그림 바탕, 떠 있는 패널, 글자 테두리, 거래 선 */
+	--dl-tool-canvas: radial-gradient(ellipse at center, rgba(30, 41, 59, 0.3) 0%, transparent 70%), var(--dl-tool-bg);
+	--dl-tool-glass: rgba(15, 18, 25, 0.85);
+	--dl-tool-glass-strong: rgba(30, 36, 51, 0.95);
+	--dl-tool-halo: rgba(5, 8, 17, 0.85);
+	--dl-tool-flow: var(--p-amber-400);
+	--dl-tool-flow-scale: 1;
+
 	/* ── Border · 매우 절제, shadow 대신 1px (theme 의존) ── */
 	--dl-line: rgba(255, 255, 255, 0.06);
 	--dl-line-strong: rgba(255, 255, 255, 0.12);
@@ -208,9 +246,10 @@
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   Tier 1 · Light theme · 종이 화면 (첫 화면·기업 페이지·블로그·about·skills·developers)
-   바탕은 따뜻한 종이색, 강조는 보라 하나. 도구 화면(터미널·scan·map·viewer)은 data-theme 이 dark 라
-   이 블록이 닿지 않는다. 오른 숫자 빨강·내린 숫자 파랑(한국 금융 컨벤션)은 종이 위 대비에 맞춰 다시 지정.
+   Tier 1 · Light theme · 종이 화면 (첫 화면·기업 페이지·카드뉴스·블로그·about·skills·developers·공시뷰어·보고서·산업지도)
+   바탕은 따뜻한 종이색, 강조는 보라 하나. 어느 화면이 종이인지는 landing/src/lib/theme.ts 가 정한다.
+   로컬 앱은 data-theme 을 두지 않아 이 블록이 닿지 않는다. 오른 숫자 빨강·내린 숫자 파랑(한국 금융 컨벤션)은
+   종이 위 대비에 맞춰 다시 지정.
    ═══════════════════════════════════════════════════════════════════════ */
 :root[data-theme='light'] {
 	--dl-bg-base: #f6f5f1;
@@ -257,6 +296,42 @@
 	--dl-mkt-card: var(--p-white);
 	--dl-mkt-card-2: #f3f1ec;
 	--dl-mkt-border: #e6e3dc;
+
+	/* 도구 화면(공시뷰어·산업지도·보고서) · 흰 종이와 먹색 글자 */
+	--dl-tool-bg: var(--p-white);
+	--dl-tool-bg-2: #fbfaf7;
+	--dl-tool-bg-3: #f6f5f1;
+	--dl-tool-bg-raised: #f6f5f1;
+	--dl-tool-bg-sunk: #faf9f6;
+	--dl-tool-line: #e6e3dc;
+	--dl-tool-line-soft: #efede7;
+	--dl-tool-line-strong: #d6d2c8;
+	--dl-tool-line-3: #c9c4b8;
+	--dl-tool-ink-strong: #0e0d13;
+	--dl-tool-ink-print: #0e0d13;
+	--dl-tool-ink: #17161d;
+	--dl-tool-ink-2: #33313b;
+	--dl-tool-ink-mute: #5d5b66;
+	--dl-tool-ink-dim: #726f79;
+	--dl-tool-ink-faint: #a5a2aa;
+	--dl-tool-on-accent: var(--p-white);
+	--dl-tool-bad: #d42f33;
+	--dl-tool-bad-ink: #b3261e;
+	--dl-tool-good: #0d8a5c;
+	--dl-tool-warn: #9a6200;
+	--dl-tool-info-ink: #1d64dc;
+	--dl-tool-info-ink-2: #1e3a8a;
+	--dl-tool-mark-ink: #17161d;
+	--dl-tool-user-ink: #17161d;
+	--dl-tool-shadow: rgba(23, 22, 29, 0.12);
+	--dl-tool-th: #f3f1ec;
+	/* 산업지도 · 점 모눈 종이, 흰 패널, 먹색 거래 선 */
+	--dl-tool-canvas: radial-gradient(#d3cdc0 1px, transparent 1.4px) 0 0 / 22px 22px, #f6f5f1;
+	--dl-tool-glass: rgba(255, 255, 255, 0.96);
+	--dl-tool-glass-strong: var(--p-white);
+	--dl-tool-halo: rgba(255, 255, 255, 0.9);
+	--dl-tool-flow: #17161d;
+	--dl-tool-flow-scale: 0.42;
 }
 
 /* ═══════════════════════════════════════════════════════════════════════

@@ -1,6 +1,8 @@
 <script lang="ts">
 	// 회사 줄 · 머리글 바로 아래에 붙어 회사 이름과 그 회사를 연 채로 가는 화면(개요·공시뷰어·터미널·보고서·산업지도)을 탭으로 보인다.
 	// 오른쪽 '+ 비교'는 검색 창을 비교 모드로 열고, 바꾸기 단추는 다른 회사를 찾는 검색 창을 연다.
+	// switchTo('{code}' 자리표시가 든 주소)를 주면 바꾸기 단추가 고른 회사의 같은 화면으로 간다(보고서는 보고서로).
+	// hasOverview=false 면 기업 페이지가 없는 회사라 개요 탭을 숨긴다.
 	import { base } from '$app/paths';
 	import { ArrowLeftRight, Plus } from 'lucide-svelte';
 
@@ -11,14 +13,24 @@
 		name,
 		market = null,
 		active = '개요',
-		hasMap = true
-	}: { code: string; name: string; market?: string | null; active?: Tab; hasMap?: boolean } = $props();
+		hasMap = true,
+		hasOverview = true,
+		switchTo = null
+	}: {
+		code: string;
+		name: string;
+		market?: string | null;
+		active?: Tab;
+		hasMap?: boolean;
+		hasOverview?: boolean;
+		switchTo?: string | null;
+	} = $props();
 
 	const sym = $derived(encodeURIComponent(code));
 	const kr = $derived(/^\d{6}$/.test(code));
 	const tabs = $derived(
 		[
-			{ label: '개요' as const, href: `${base}/company/${sym}` },
+			hasOverview ? { label: '개요' as const, href: `${base}/company/${sym}` } : null,
 			{ label: '공시뷰어' as const, href: `${base}/viewer/company/${sym}` },
 			{ label: '터미널' as const, href: `${base}/terminal?sym=${sym}` },
 			{ label: '보고서' as const, href: `${base}/report?sym=${sym}` },
@@ -31,7 +43,7 @@
 	}
 
 	function openSearch() {
-		window.dispatchEvent(new CustomEvent('open-command-palette'));
+		window.dispatchEvent(new CustomEvent('open-command-palette', { detail: switchTo ? { switchTo } : null }));
 	}
 </script>
 

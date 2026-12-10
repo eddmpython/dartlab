@@ -35,7 +35,7 @@
 	.sce-scroll {
 		height: 100%;
 		overflow: auto;
-		background: #050811;
+		background: var(--dl-tool-bg);
 	}
 	.sce {
 		border-collapse: separate;
@@ -45,8 +45,8 @@
 	}
 	.sce th,
 	.sce td {
-		border-right: 1px solid #161c2b;
-		border-bottom: 1px solid #161c2b;
+		border-right: 1px solid var(--dl-tool-line-soft);
+		border-bottom: 1px solid var(--dl-tool-line-soft);
 		padding: 4px 10px;
 		white-space: nowrap;
 	}
@@ -54,8 +54,8 @@
 		position: sticky;
 		top: 0;
 		z-index: 20;
-		background: #0d1320;
-		color: #e2e8f0;
+		background: var(--dl-tool-bg-raised);
+		color: var(--dl-tool-ink);
 		font-weight: 600;
 	}
 	.comp-h {
@@ -67,8 +67,8 @@
 		position: sticky;
 		left: 0;
 		z-index: 10;
-		background: #070b15;
-		color: #e2e8f0;
+		background: var(--dl-tool-bg-sunk);
+		color: var(--dl-tool-ink);
 		text-align: left;
 		font-weight: 400;
 		max-width: 240px;
@@ -83,27 +83,27 @@
 		z-index: 30;
 		text-align: left;
 		min-width: 160px;
-		background: #0d1320;
+		background: var(--dl-tool-bg-raised);
 	}
 	.val {
 		text-align: right;
 		font-variant-numeric: tabular-nums;
-		color: #e2e8f0;
+		color: var(--dl-tool-ink);
 	}
 	.val.neg {
-		color: #f87171;
+		color: var(--dl-tool-bad);
 	}
 	.val.nil {
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 	}
 	.comp-h.tot,
 	.val.tot {
 		font-weight: 700;
-		color: #f8fafc;
+		color: var(--dl-tool-ink-strong);
 		background: rgba(var(--amber-rgb), 0.06);
 	}
 	tbody tr:hover .rt {
-		background: #0c1424;
+		background: var(--dl-tool-bg-raised);
 	}
 	tbody tr:hover td {
 		background: rgba(var(--amber-rgb), 0.05);

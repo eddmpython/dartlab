@@ -87,14 +87,14 @@
 		width: min(460px, 94vw);
 		display: flex;
 		flex-direction: column;
-		background: #050811;
-		border-left: 1px solid #1e2433;
+		background: var(--dl-tool-bg);
+		border-left: 1px solid var(--dl-tool-line);
 		transform: translateX(100%);
 		transition: transform 0.22s ease;
 	}
 	.drawer.open {
 		transform: translateX(0);
-		box-shadow: -16px 0 48px rgba(0, 0, 0, 0.5); /* 열렸을 때만 · 닫힘 시 우측 가장자리 그림자 누출 차단 */
+		box-shadow: -16px 0 48px var(--dl-tool-shadow); /* 열렸을 때만 · 닫힘 시 우측 가장자리 그림자 누출 차단 */
 	}
 	.dh {
 		flex-shrink: 0;
@@ -103,7 +103,7 @@
 		justify-content: space-between;
 		gap: 12px;
 		padding: 12px 14px;
-		border-bottom: 1px solid #1e2433;
+		border-bottom: 1px solid var(--dl-tool-line);
 	}
 	.dh-title {
 		display: flex;
@@ -114,7 +114,7 @@
 	.dh-corp {
 		font-size: 15px;
 		font-weight: 700;
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -122,12 +122,12 @@
 	.dh-sub {
 		flex-shrink: 0;
 		font-size: 11px;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 	}
 	.dh-sub::before {
 		content: '·';
 		margin-right: 6px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 	}
 	.dh-close {
 		flex-shrink: 0;
@@ -136,10 +136,10 @@
 		justify-content: center;
 		width: 28px;
 		height: 28px;
-		border: 1px solid #1e2433;
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 6px;
 		background: transparent;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 		cursor: pointer;
 	}
 	.dh-close:hover {
@@ -156,7 +156,7 @@
 		margin: 14px 2px 0;
 		font-size: 11px;
 		line-height: 1.7;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 	}
 	.dhint a {
 		color: var(--amber);

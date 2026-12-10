@@ -20,7 +20,7 @@
 						<div class="acc-row"><span>최대주주 지분</span><span>{node.holderPct.toFixed(1)}%</span></div>
 					{/if}
 					{#if node.holderChange != null}
-						<div class="acc-row"><span>지분 변동</span><span style:color={node.holderChange > 0 ? '#10b981' : node.holderChange < 0 ? '#ef4444' : '#94a3b8'}>{node.holderChange > 0 ? '+' : ''}{node.holderChange.toFixed(1)}%p</span></div>
+						<div class="acc-row"><span>지분 변동</span><span style:color={node.holderChange > 0 ? 'var(--cc-good)' : node.holderChange < 0 ? 'var(--cc-bad)' : 'var(--dl-tool-ink-dim)'}>{node.holderChange > 0 ? '+' : ''}{node.holderChange.toFixed(1)}%p</span></div>
 					{/if}
 					{#if node.stability}
 						<div class="acc-row"><span>지분 안정성</span><span>{node.stability}</span></div>
@@ -53,7 +53,7 @@
 		<!-- 감사 리스크 -->
 		{#if node.auditRisk}
 			<details class="accordion">
-				<summary>감사 리스크 <span class="acc-badge" style:color={node.auditRisk === '안전' ? '#10b981' : node.auditRisk === '주의' || node.auditRisk === '고위험' ? '#ef4444' : '#fbbf24'}>{node.auditRisk}</span></summary>
+				<summary>감사 리스크 <span class="acc-badge" style:color={node.auditRisk === '안전' ? 'var(--cc-good)' : node.auditRisk === '주의' || node.auditRisk === '고위험' ? 'var(--cc-bad)' : 'var(--cc-warn)'}>{node.auditRisk}</span></summary>
 				<div class="acc-body">
 					<div class="acc-row"><span>감사 위험 등급</span><span>{node.auditRisk}</span></div>
 				</div>
@@ -137,13 +137,13 @@
 		padding-top: 8px;
 	}
 	.accordion {
-		border-bottom: 1px solid rgba(30, 36, 51, 0.5);
+		border-bottom: 1px solid var(--dl-tool-line);
 	}
 	.accordion summary {
 		padding: 10px 0;
 		font-size: 13px;
 		font-weight: 600;
-		color: var(--color-dl-text);
+		color: var(--dl-tool-ink);
 		cursor: pointer;
 		display: flex;
 		justify-content: space-between;
@@ -156,7 +156,7 @@
 	.accordion summary::before {
 		content: '▸';
 		margin-right: 6px;
-		color: var(--color-dl-text-dim);
+		color: var(--dl-tool-ink-dim);
 		transition: transform 0.15s;
 	}
 	.accordion[open] summary::before {
@@ -165,8 +165,8 @@
 	.acc-badge {
 		font-size: 11px;
 		font-weight: 500;
-		color: var(--color-dl-text-muted);
-		background: rgba(148, 163, 184, 0.08);
+		color: var(--dl-tool-ink-mute);
+		background: rgba(var(--cc-veil-rgb), 0.06);
 		padding: 1px 8px;
 		border-radius: 4px;
 		margin-left: auto;
@@ -179,18 +179,18 @@
 		justify-content: space-between;
 		padding: 3px 0;
 		font-size: 12px;
-		color: var(--color-dl-text-muted);
+		color: var(--dl-tool-ink-mute);
 	}
 	.acc-note {
 		font-size: 10px;
-		color: var(--color-dl-text-dim);
+		color: var(--dl-tool-ink-dim);
 		margin: 4px 0 0;
 		line-height: 1.5;
 	}
 	.deep-empty {
 		text-align: center;
 		padding: 24px 0;
-		color: var(--color-dl-text-dim);
+		color: var(--dl-tool-ink-dim);
 		font-size: 13px;
 	}
 </style>

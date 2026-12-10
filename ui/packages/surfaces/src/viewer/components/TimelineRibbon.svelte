@@ -10,7 +10,8 @@
 		onnewer,
 		onolder,
 		canNewer,
-		canOlder
+		canOlder,
+		labelOf = (p: string) => p
 	}: {
 		periods: string[];
 		windowPeriods: string[];
@@ -19,6 +20,7 @@
 		onolder: () => void;
 		canNewer: boolean;
 		canOlder: boolean;
+		labelOf?: (p: string) => string; // 칩 글자(2026 3분기) · 미주입이면 기간 키 그대로
 	} = $props();
 
 	const winSet = $derived(new Set(windowPeriods));
@@ -43,7 +45,7 @@
 						onclick={() => onpick(p)}
 						title={p}
 					>
-						{p}
+						{labelOf(p)}
 					</button>
 				{/each}
 			</div>
@@ -67,10 +69,10 @@
 		width: 28px;
 		height: 28px;
 		flex-shrink: 0;
-		border: 1px solid #1e2433;
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 5px;
-		background: #050811;
-		color: #cbd5e1;
+		background: var(--dl-tool-bg);
+		color: var(--dl-tool-ink-2);
 		cursor: pointer;
 	}
 	.chev:hover:not(:disabled) {
@@ -98,22 +100,22 @@
 		font-family: monospace;
 		font-size: 10px;
 		border: 1px solid transparent;
-		border-top-color: #1e2433;
-		border-bottom-color: #1e2433;
+		border-top-color: var(--dl-tool-line);
+		border-bottom-color: var(--dl-tool-line);
 		background: transparent;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 		cursor: pointer;
 		white-space: nowrap;
 		transition: background 0.12s, color 0.12s;
 	}
 	.chip:hover {
 		background: rgba(var(--amber-rgb), 0.06);
-		color: #e2e8f0;
+		color: var(--dl-tool-ink);
 	}
 	.chip.in-window {
 		background: rgba(var(--amber-rgb), 0.12);
 		border-color: rgba(var(--amber-rgb), 0.4);
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 	}
 	.chip.start {
 		border-top-left-radius: 5px;
@@ -124,5 +126,27 @@
 		border-top-right-radius: 5px;
 		border-bottom-right-radius: 5px;
 		border-right-color: rgba(var(--amber-rgb), 0.4);
+	}
+	/* 종이 화면 · 보는 기간은 먹보라로 채운 둥근 칩, 나머지는 테두리 없는 글자. 어두운 화면은 위 규칙 그대로. */
+	:global(:root[data-theme='light']) .chips {
+		gap: 4px;
+	}
+	:global(:root[data-theme='light']) .chip {
+		padding: 5px 11px;
+		border: none;
+		border-radius: 999px;
+		font-family: inherit;
+		font-size: 12px;
+		font-weight: 500;
+		color: var(--dl-tool-ink-mute);
+	}
+	:global(:root[data-theme='light']) .chip:hover {
+		background: var(--dl-bg-overlay);
+		color: var(--dl-tool-ink);
+	}
+	:global(:root[data-theme='light']) .chip.in-window {
+		background: var(--dl-red-deep);
+		color: var(--p-white);
+		font-weight: 700;
 	}
 </style>

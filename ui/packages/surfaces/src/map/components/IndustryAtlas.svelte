@@ -346,6 +346,25 @@
 		return Math.max(2.5, Math.min(10, 1.2 + Math.log2((e.edgeCount || 1) + 1) * 1.3));
 	}
 
+	/** 공급 산업 원 테두리에서 받는 산업 원 테두리까지 휜 선. 끝점을 원 밖에 두어 화살표가 원에 가리지 않는다. */
+	function flowPath(l: any): string {
+		const sx = l.source.x ?? 0;
+		const sy = l.source.y ?? 0;
+		const tx = l.target.x ?? 0;
+		const ty = l.target.y ?? 0;
+		const mx = (sx + tx) / 2;
+		const my = (sy + ty) / 2 - Math.abs(tx - sx) * 0.18;
+		const ds = Math.hypot(mx - sx, my - sy) || 1;
+		const dt = Math.hypot(tx - mx, ty - my) || 1;
+		const rs = l.source.r ?? 0;
+		const rt = (l.target.r ?? 0) + 3;
+		const ax = sx + ((mx - sx) / ds) * rs;
+		const ay = sy + ((my - sy) / ds) * rs;
+		const bx = tx - ((tx - mx) / dt) * rt;
+		const by = ty - ((ty - my) / dt) * rt;
+		return `M${ax},${ay} Q${mx},${my} ${bx},${by}`;
+	}
+
 	function isConnected(nodeId: string): boolean {
 		if (!hovered) return true;
 		if (nodeId === hovered) return true;
@@ -390,36 +409,34 @@
 					<feMergeNode in="SourceGraphic" />
 				</feMerge>
 			</filter>
-			<marker
-				id="arrow"
-				markerWidth="8"
-				markerHeight="8"
-				refX="6"
-				refY="4"
-				orient="auto"
-				markerUnits="strokeWidth"
-			>
-				<path d="M0,0 L0,8 L8,4 z" fill="#fbbf24" />
-			</marker>
+			{#each ['atlas-arrow', 'atlas-arrow-on'] as mid (mid)}
+				<marker
+					id={mid}
+					viewBox="0 0 8 8"
+					markerWidth="12"
+					markerHeight="12"
+					refX="8"
+					refY="4"
+					orient="auto"
+					markerUnits="userSpaceOnUse"
+				>
+					<path class="arrow-head" class:on={mid === 'atlas-arrow-on'} d="M0,0 L0,8 L8,4 z" />
+				</marker>
+			{/each}
 		</defs>
 
-		<!-- 엣지: supplier flow -->
+		<!-- 엣지: supplier flow · 화살표 끝이 받는 산업의 원 테두리에 닿게 끝점을 원 밖으로 뺀다 -->
 		<g class="flows" filter="url(#flow-glow)">
 			{#each simLinks as l, i (i)}
-				{@const sx = l.source.x ?? 0}
-				{@const sy = l.source.y ?? 0}
-				{@const tx = l.target.x ?? 0}
-				{@const ty = l.target.y ?? 0}
-				{@const mx = (sx + tx) / 2}
-				{@const my = (sy + ty) / 2 - Math.abs(tx - sx) * 0.18}
+				{@const on = hovered !== null && edgeConnected(l)}
 				<path
-					d="M{sx},{sy} Q{mx},{my} {tx},{ty}"
+					d={flowPath(l)}
 					fill="none"
-					stroke="#fbbf24"
-					stroke-width={edgeWidth(l)}
+					style="stroke-width: calc({edgeWidth(l)}px * var(--dl-tool-flow-scale, 1))"
 					stroke-linecap="round"
+					class:on
 					opacity={edgeConnected(l) ? (hovered ? 0.95 : 0.7) : 0.12}
-					marker-end="url(#arrow)"
+					marker-end={on ? 'url(#atlas-arrow-on)' : 'url(#atlas-arrow)'}
 				/>
 			{/each}
 		</g>
@@ -444,6 +461,7 @@
 					<!-- 허브 glow -->
 					{#if n.isHub}
 						<circle
+							class="hub-glow"
 							r={n.r + 4}
 							fill="none"
 							stroke={n.color}
@@ -458,26 +476,29 @@
 							class="movers-pulse"
 							r={n.r + 6}
 							fill="none"
-							stroke="#f87171"
 							stroke-width="2"
 							opacity="0.85"
 						/>
 					{/if}
 					<!-- 외곽 링(hover 강조) -->
 					{#if hovered === n.id}
-						<circle r={n.r + 8} fill="none" stroke={n.color} stroke-width="2.5" opacity="0.9" />
+						<circle class="hover-ring" r={n.r + 8} fill="none" stroke={n.color} stroke-width="2.5" opacity="0.9" />
 					{/if}
+					<!-- 바탕 원 · 색 원이 반투명이어도 뒤의 거래 선이 비치지 않게 한다 -->
+					<circle class="base" r={n.r} />
 					<circle
+						class="body"
+						class:hub={n.isHub}
 						r={n.r}
 						fill={n.color}
 						fill-opacity={hovered === n.id ? 0.95 : 0.85}
-						stroke={n.isHub ? '#f8fafc' : n.color}
+						stroke={n.color}
 						stroke-width={n.isHub ? 2.5 : 1.5}
 					/>
 					<!-- 변화 감지 렌즈 · movers 카운트 배지 -->
 					{#if moverCount > 0}
 						<g class="mover-badge" transform="translate({n.r * 0.7}, {-n.r * 0.7})">
-							<circle r="9" fill="#ef4444" stroke="#0f1219" stroke-width="1.5" />
+							<circle r="9" fill="#ef4444" style="stroke: var(--dl-tool-bg-3)" stroke-width="1.5" />
 							<text
 								text-anchor="middle"
 								dominant-baseline="central"
@@ -558,12 +579,7 @@
 		position: relative;
 		width: 100%;
 		height: 100%;
-		background: radial-gradient(
-				ellipse at center,
-				rgba(30, 41, 59, 0.3) 0%,
-				transparent 70%
-			),
-			#050811;
+		background: var(--dl-tool-canvas);
 		overflow: hidden;
 		cursor: grab;
 	}
@@ -580,19 +596,19 @@
 	}
 	.ctl {
 		padding: 6px 10px;
-		background: rgba(15, 18, 25, 0.85);
-		border: 1px solid #1e2433;
+		background: var(--dl-tool-glass);
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 6px;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 		font-size: 11px;
 		font-family: monospace;
 		cursor: pointer;
 		backdrop-filter: blur(8px);
 	}
 	.ctl:hover {
-		background: rgba(30, 36, 51, 0.95);
-		border-color: #334155;
-		color: #f1f5f9;
+		background: var(--dl-tool-glass-strong);
+		border-color: var(--dl-tool-line-3);
+		color: var(--dl-tool-ink-print);
 	}
 	svg {
 		display: block;
@@ -610,6 +626,7 @@
 			fill-opacity 200ms ease;
 	}
 	.flows path {
+		stroke: var(--dl-tool-flow);
 		transition:
 			stroke-width 400ms cubic-bezier(0.4, 0, 0.2, 1),
 			opacity 250ms ease;
@@ -637,6 +654,7 @@
 		}
 	}
 	.movers-pulse {
+		stroke: var(--dl-tool-bad);
 		animation: movers-pulse 1.6s ease-in-out infinite;
 		pointer-events: none;
 	}
@@ -657,9 +675,9 @@
 	.ind-label {
 		font-family: 'Pretendard Variable', sans-serif;
 		font-weight: 700;
-		fill: #f8fafc;
+		fill: var(--dl-tool-ink-strong);
 		paint-order: stroke fill;
-		stroke: rgba(5, 8, 17, 0.85);
+		stroke: var(--dl-tool-halo);
 		stroke-width: 3px;
 		stroke-linejoin: round;
 		letter-spacing: -0.02em;
@@ -669,9 +687,9 @@
 	.ind-metric {
 		font-family: monospace;
 		font-weight: 700;
-		fill: #fbbf24;
+		fill: var(--dl-tool-flow);
 		paint-order: stroke fill;
-		stroke: rgba(5, 8, 17, 0.9);
+		stroke: var(--dl-tool-halo);
 		stroke-width: 2.5px;
 		stroke-linejoin: round;
 		pointer-events: none;
@@ -680,9 +698,9 @@
 	.ind-sub {
 		font-family: 'Pretendard Variable', sans-serif;
 		font-weight: 500;
-		fill: rgba(248, 250, 252, 0.85);
+		fill: var(--dl-tool-ink-2);
 		paint-order: stroke fill;
-		stroke: rgba(5, 8, 17, 0.85);
+		stroke: var(--dl-tool-halo);
 		stroke-width: 2.5px;
 		stroke-linejoin: round;
 		pointer-events: none;
@@ -692,12 +710,12 @@
 		position: absolute;
 		left: 16px;
 		bottom: 16px;
-		background: rgba(15, 18, 25, 0.85);
-		border: 1px solid #1e2433;
+		background: var(--dl-tool-glass);
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 8px;
 		padding: 10px 12px;
 		font-size: 11px;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 		backdrop-filter: blur(8px);
 		display: flex;
 		flex-direction: column;
@@ -715,7 +733,7 @@
 		border-radius: 2px;
 	}
 	.legend-swatch.flow {
-		background: var(--amber);
+		background: var(--dl-tool-flow);
 	}
 	.legend-swatch.node {
 		background: linear-gradient(to right, #0ea5e9, #f97316);
@@ -725,7 +743,48 @@
 	}
 	.legend-note {
 		margin-top: 4px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		font-size: 10px;
+	}
+	.arrow-head {
+		fill: var(--dl-tool-flow);
+	}
+	.base {
+		fill: var(--dl-tool-bg);
+	}
+	.body.hub {
+		stroke: var(--dl-tool-ink-strong);
+	}
+	/* 종이 화면 · 산업 원은 지표 색을 옅게 칠하고 먹색 테두리, 거래 선은 먹색 화살표, 고른 산업과 그 거래는 보라 */
+	:global(:root[data-theme='light']) .flows {
+		filter: none;
+	}
+	:global(:root[data-theme='light']) .flows path.on {
+		stroke: var(--dl-accent);
+	}
+	:global(:root[data-theme='light']) .arrow-head.on {
+		fill: var(--dl-accent);
+	}
+	:global(:root[data-theme='light']) .hub-glow {
+		display: none;
+	}
+	:global(:root[data-theme='light']) .body {
+		fill-opacity: 0.3;
+		stroke: var(--dl-ink);
+	}
+	:global(:root[data-theme='light']) .hover-ring {
+		stroke: var(--dl-accent);
+	}
+	:global(:root[data-theme='light']) .node:hover .body {
+		stroke: var(--dl-accent);
+		filter: none;
+	}
+	:global(:root[data-theme='light']) .ind-metric {
+		fill: var(--dl-accent);
+	}
+	:global(:root[data-theme='light']) .ctl,
+	:global(:root[data-theme='light']) .legend {
+		backdrop-filter: none;
+		box-shadow: 0 1px 3px var(--dl-tool-shadow);
 	}
 </style>

@@ -116,7 +116,7 @@
 			{/if}
 			<div class="footer">
 				<span>↑↓ 이동 · Enter 선택 · Esc 닫기</span>
-				<span class="shortcut">Ctrl+K</span>
+				<span class="shortcut">/</span>
 			</div>
 		</div>
 	</div>
@@ -137,8 +137,8 @@
 	.palette {
 		width: 560px;
 		max-width: 90vw;
-		background: #0f1219;
-		border: 1px solid #334155;
+		background: var(--dl-tool-bg-3);
+		border: 1px solid var(--dl-tool-line-3);
 		border-radius: 12px;
 		overflow: hidden;
 		box-shadow: 0 24px 48px rgba(0, 0, 0, 0.5);
@@ -148,26 +148,26 @@
 		align-items: center;
 		gap: 10px;
 		padding: 14px 18px;
-		border-bottom: 1px solid #1e2433;
-		color: #94a3b8;
+		border-bottom: 1px solid var(--dl-tool-line);
+		color: var(--dl-tool-ink-mute);
 	}
 	.search-row input {
 		flex: 1;
 		background: transparent;
 		border: none;
 		outline: none;
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 		font-size: 16px;
 		font-family: inherit;
 	}
 	.search-row input::placeholder {
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 	}
 	.search-row kbd {
 		padding: 2px 6px;
-		background: #1e2433;
+		background: var(--dl-tool-line);
 		border-radius: 4px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		font-size: 11px;
 		font-family: monospace;
 	}
@@ -185,13 +185,13 @@
 		align-items: center;
 		padding: 10px 18px;
 		cursor: pointer;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 		font-size: 14px;
 	}
 	.results li:hover,
 	.results li.active {
 		background: rgba(96, 165, 250, 0.08);
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 	}
 	.r-dot {
 		width: 8px;
@@ -207,16 +207,16 @@
 	.r-code {
 		font-family: monospace;
 		font-size: 12px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 	}
 	.r-ind {
 		font-size: 11px;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 		text-align: right;
 	}
 	.empty {
 		padding: 24px 18px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		font-size: 13px;
 		text-align: center;
 	}
@@ -224,12 +224,12 @@
 		display: flex;
 		justify-content: space-between;
 		padding: 8px 18px;
-		border-top: 1px solid #1e2433;
+		border-top: 1px solid var(--dl-tool-line);
 		font-size: 11px;
-		color: #475569;
+		color: var(--dl-tool-ink-faint);
 	}
 	.shortcut {
 		font-family: monospace;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 	}
 </style>

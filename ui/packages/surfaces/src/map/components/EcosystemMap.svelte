@@ -512,7 +512,7 @@
 		width: 100%;
 		height: 100%;
 		overflow: hidden;
-		background: #050811;
+		background: var(--dl-tool-bg);
 	}
 	:global(.ecosystem-container canvas) {
 		display: block;
@@ -546,7 +546,7 @@
 		font-weight: 700;
 		letter-spacing: -0.02em;
 		paint-order: stroke fill;
-		stroke: #050811;
+		stroke: var(--dl-tool-bg);
 		stroke-width: 4px;
 		stroke-linejoin: round;
 		transition: opacity 0.2s;
@@ -555,7 +555,7 @@
 		font-family: 'Pretendard Variable', sans-serif;
 		font-weight: 500;
 		paint-order: stroke fill;
-		stroke: #050811;
+		stroke: var(--dl-tool-bg);
 		stroke-width: 3px;
 		stroke-linejoin: round;
 		transition: opacity 0.2s;
@@ -563,9 +563,9 @@
 	.company-label {
 		font-family: 'Pretendard Variable', sans-serif;
 		font-weight: 500;
-		fill: #f1f5f9;
+		fill: var(--dl-tool-ink-print);
 		paint-order: stroke fill;
-		stroke: #050811;
+		stroke: var(--dl-tool-bg);
 		stroke-width: 2.5px;
 		stroke-linejoin: round;
 		transition: opacity 0.2s;
@@ -576,13 +576,13 @@
 		bottom: 16px;
 		left: 50%;
 		transform: translateX(-50%);
-		background: #0f1219;
-		border: 1px solid #1e2433;
+		background: var(--dl-tool-bg-3);
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 9999px;
 		padding: 8px 16px;
 		box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
 		font-size: 13px;
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 		display: flex;
 		gap: 8px;
 		align-items: center;
@@ -612,11 +612,11 @@
 		top: 16px;
 		right: 16px;
 		background: rgba(15, 18, 25, 0.85);
-		border: 1px solid #1e2433;
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 6px;
 		padding: 6px 10px;
 		font-size: 11px;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 		font-family: monospace;
 		backdrop-filter: blur(8px);
 		cursor: help;

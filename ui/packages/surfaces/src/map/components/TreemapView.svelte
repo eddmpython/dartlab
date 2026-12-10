@@ -215,7 +215,7 @@
 					width={cell.x1 - cell.x0}
 					height={cell.y1 - cell.y0}
 					fill="rgba(15, 18, 25, 0.9)"
-					stroke="var(--color-dl-border)"
+					stroke="var(--dl-tool-line)"
 					stroke-width="1"
 					rx="2"
 				/>
@@ -306,7 +306,7 @@
 		width: 100%;
 		height: 100%;
 		overflow: hidden;
-		background: var(--color-dl-bg-dark);
+		background: var(--dl-tool-bg-2);
 	}
 	.tm-controls {
 		position: absolute;
@@ -320,17 +320,17 @@
 		backdrop-filter: blur(8px);
 		padding: 4px 8px;
 		border-radius: 6px;
-		border: 1px solid var(--color-dl-border);
+		border: 1px solid var(--dl-tool-line);
 	}
 	.tm-label {
 		font-size: 11px;
-		color: var(--color-dl-text-muted);
+		color: var(--dl-tool-ink-mute);
 		margin-right: 4px;
 	}
 	.tm-btn {
 		background: transparent;
 		border: 1px solid transparent;
-		color: var(--color-dl-text-dim);
+		color: var(--dl-tool-ink-dim);
 		font-size: 11px;
 		padding: 2px 8px;
 		border-radius: 4px;
@@ -338,18 +338,18 @@
 		transition: all 0.15s;
 	}
 	.tm-btn:hover {
-		color: var(--color-dl-text);
+		color: var(--dl-tool-ink);
 	}
 	.tm-btn.active {
 		background: rgba(234, 70, 71, 0.15);
 		border-color: rgba(234, 70, 71, 0.3);
-		color: var(--color-dl-primary-light);
+		color: var(--dl-accent);
 	}
 	.tm-svg {
 		display: block;
 	}
 	.tm-group-label {
-		fill: var(--color-dl-text-muted);
+		fill: var(--dl-tool-ink-mute);
 		font-size: 11px;
 		font-weight: 600;
 		pointer-events: none;
@@ -361,7 +361,7 @@
 		transition: opacity 0.15s;
 	}
 	.tm-cell.hovered rect {
-		stroke: var(--color-dl-text);
+		stroke: var(--dl-tool-ink);
 		stroke-width: 1.5;
 	}
 	.tm-label-text {
@@ -388,7 +388,7 @@
 		position: absolute;
 		transform: translateX(-50%);
 		background: rgba(15, 18, 25, 0.95);
-		border: 1px solid var(--color-dl-border);
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 6px;
 		padding: 6px 10px;
 		pointer-events: none;
@@ -399,15 +399,15 @@
 		white-space: nowrap;
 	}
 	.tm-tooltip strong {
-		color: var(--color-dl-text);
+		color: var(--dl-tool-ink);
 		font-size: 12px;
 	}
 	.tm-tt-ind {
-		color: var(--color-dl-text-dim);
+		color: var(--dl-tool-ink-dim);
 		font-size: 10px;
 	}
 	.tm-tt-metric {
-		color: var(--color-dl-text-muted);
+		color: var(--dl-tool-ink-mute);
 		font-size: 10px;
 		font-family: var(--font-mono);
 	}

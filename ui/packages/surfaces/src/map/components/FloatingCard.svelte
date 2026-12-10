@@ -177,8 +177,8 @@
 		left: 50%;
 		transform: translateX(-50%);
 		padding: 6px 12px;
-		background: rgba(234, 70, 71, 0.9);
-		color: #050811;
+		background: var(--dl-tool-ink-strong);
+		color: var(--dl-tool-bg);
 		font-size: 11px;
 		font-weight: 600;
 		border-radius: 6px;
@@ -197,10 +197,10 @@
 		min-height: 280px;
 		max-width: 90vw;
 		max-height: 90vh;
-		background: var(--color-dl-bg-card);
-		border: 1px solid var(--color-dl-border);
+		background: var(--dl-tool-bg);
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 10px;
-		box-shadow: 0 20px 48px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(234, 70, 71, 0.1);
+		box-shadow: 0 16px 40px var(--dl-tool-shadow);
 		display: flex;
 		flex-direction: column;
 		overflow: hidden;
@@ -216,8 +216,8 @@
 		justify-content: space-between;
 		align-items: center;
 		padding: 8px 12px;
-		background: linear-gradient(180deg, rgba(234, 70, 71, 0.06), transparent);
-		border-bottom: 1px solid var(--color-dl-border);
+		background: var(--dl-tool-bg-2);
+		border-bottom: 1px solid var(--dl-tool-line);
 		cursor: grab;
 		user-select: none;
 		flex-shrink: 0;
@@ -231,14 +231,14 @@
 	.fc-title {
 		font-size: 13px;
 		font-weight: 600;
-		color: var(--color-dl-text);
+		color: var(--dl-tool-ink);
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
 	.fc-subtitle {
 		font-size: 10px;
-		color: var(--color-dl-text-dim);
+		color: var(--dl-tool-ink-dim);
 		font-family: monospace;
 	}
 	.fc-actions {
@@ -251,26 +251,26 @@
 		background: transparent;
 		border: none;
 		border-radius: 4px;
-		color: var(--color-dl-text-dim);
+		color: var(--dl-tool-ink-dim);
 		cursor: pointer;
 		font-size: 12px;
 	}
 	.fc-close:hover {
-		background: rgba(239, 68, 68, 0.12);
-		color: var(--color-dl-primary-light);
+		background: var(--dl-tool-bg-3);
+		color: var(--dl-tool-ink);
 	}
 
 	.fc-body {
 		flex: 1;
 		overflow-y: auto;
-		background: var(--color-dl-bg-card);
+		background: var(--dl-tool-bg);
 	}
 	.fc-id {
 		position: absolute;
 		bottom: 2px;
 		left: 6px;
 		font-size: 9px;
-		color: var(--color-dl-border);
+		color: var(--dl-tool-line);
 		font-family: monospace;
 		pointer-events: none;
 	}

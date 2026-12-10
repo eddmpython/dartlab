@@ -247,9 +247,9 @@
 		min-height: 0;
 		display: flex;
 		flex-direction: column;
-		background: var(--fin-bg, #050811);
-		color: var(--fin-txt, #f1f5f9);
-		border: 1px solid var(--fin-bd, #1e2433);
+		background: var(--fin-bg, var(--dl-tool-bg));
+		color: var(--fin-txt, var(--dl-tool-ink-print));
+		border: 1px solid var(--fin-bd, var(--dl-tool-line));
 		border-radius: var(--fin-radius-lg, 8px);
 		overflow: hidden;
 		font-family: var(--fin-font, inherit);
@@ -265,7 +265,7 @@
 		justify-content: space-between;
 		gap: 12px;
 		padding: 8px 10px;
-		border-bottom: 1px solid var(--fin-bd, #1e2433);
+		border-bottom: 1px solid var(--fin-bd, var(--dl-tool-line));
 	}
 	.fp-title,
 	.fp-meta {
@@ -280,29 +280,29 @@
 		white-space: nowrap;
 	}
 	.fp-title span {
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 		font-family: monospace;
 		font-size: 11px;
 	}
 	.fp-title em {
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 		font-size: 12px;
 		font-style: normal;
 	}
 	.fp-title em::before {
 		content: '·';
 		margin-right: 6px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 	}
 	.fp-meta {
 		flex-shrink: 0;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 		font-size: 11px;
 	}
 	.fp-meta span + span::before {
 		content: '·';
 		margin-right: 8px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 	}
 	.controls {
 		flex-shrink: 0;
@@ -312,7 +312,7 @@
 		flex-wrap: wrap;
 		gap: 10px;
 		padding: 8px 10px;
-		border-bottom: 1px solid var(--fin-bd, #1e2433);
+		border-bottom: 1px solid var(--fin-bd, var(--dl-tool-line));
 	}
 	.tabs,
 	.segs {
@@ -326,13 +326,13 @@
 		border: 1px solid transparent;
 		border-radius: var(--fin-radius, 6px);
 		background: transparent;
-		color: var(--fin-dim, #cbd5e1);
+		color: var(--fin-dim, var(--dl-tool-ink-2));
 		font: inherit;
 		font-size: 12px;
 		cursor: pointer;
 	}
 	.tab:hover {
-		color: #e2e8f0;
+		color: var(--dl-tool-ink);
 	}
 	.tab.active {
 		background: rgba(var(--amber-rgb), 0.12);
@@ -344,7 +344,7 @@
 		display: inline-flex;
 		gap: 2px;
 		padding: 2px;
-		border: 1px solid var(--fin-bd, #1e2433);
+		border: 1px solid var(--fin-bd, var(--dl-tool-line));
 		border-radius: var(--fin-radius, 6px);
 	}
 	.seg-btn {
@@ -352,13 +352,13 @@
 		border: none;
 		border-radius: var(--fin-radius, 4px);
 		background: transparent;
-		color: var(--fin-dim, #cbd5e1);
+		color: var(--fin-dim, var(--dl-tool-ink-2));
 		font: inherit;
 		font-size: 11px;
 		cursor: pointer;
 	}
 	.seg-btn:hover {
-		color: #e2e8f0;
+		color: var(--dl-tool-ink);
 	}
 	.seg-btn.active {
 		background: rgba(var(--amber-rgb), 0.14);
@@ -377,7 +377,7 @@
 		align-items: center;
 		justify-content: center;
 		gap: 12px;
-		color: var(--fin-dim, #cbd5e1);
+		color: var(--fin-dim, var(--dl-tool-ink-2));
 		text-align: center;
 	}
 	.state p {
@@ -387,7 +387,7 @@
 	.spinner {
 		width: 26px;
 		height: 26px;
-		border: 2px solid var(--fin-bd, #1e2433);
+		border: 2px solid var(--fin-bd, var(--dl-tool-line));
 		border-top-color: var(--amber);
 		border-radius: 50%;
 		animation: spin 0.8s linear infinite;

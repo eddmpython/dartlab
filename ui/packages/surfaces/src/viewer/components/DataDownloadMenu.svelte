@@ -13,8 +13,10 @@
 		code: string;
 		bundle: PanelBundle | null;
 		corpName: string;
+		onExport?: () => void; // 표 내보내기(격자에서 표를 골라 엑셀) · 주입하면 메뉴 맨 위 항목으로 둔다
+		exportOpen?: boolean;
 	}
-	let { code, bundle, corpName }: Props = $props();
+	let { code, bundle, corpName, onExport, exportOpen = false }: Props = $props();
 
 	const dlMarket = $derived(marketForCode(code));
 	const panelDlUrl = $derived(hfUrl(`${dlMarket === 'US' ? 'edgar' : 'dart'}/panel/${code}.parquet`));
@@ -43,8 +45,13 @@
 </script>
 
 			<div class="data-dl">
-				<button type="button" class="fs-btn"><Download size={13} /> 데이터</button>
+				<button type="button" class="fs-btn" class:active={exportOpen}><Download size={13} /> 다운로드</button>
 				<div class="data-pop">
+					{#if onExport}
+						<button type="button" class="dp-link dp-btn" onclick={onExport}>
+							{exportOpen ? '표 내보내기 닫기' : '표 내보내기'} <span class="dp-ext">.xlsx</span>
+						</button>
+					{/if}
 					<div class="dp-h">이 회사 데이터 · 공개 다운로드</div>
 					<div class="dp-sub">보기 쉬운 형식 · Excel · Sheets · 메모장</div>
 					<button type="button" class="dp-link dp-btn" onclick={downloadPanelCsv} disabled={!bundle}>공시 수평화표 <span class="dp-ext">CSV</span></button>
@@ -74,16 +81,17 @@
 		gap: 4px;
 		height: 30px;
 		padding: 0 9px;
-		border: 1px solid #1e2433;
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 5px;
-		background: #050811;
-		color: #cbd5e1;
+		background: var(--dl-tool-bg);
+		color: var(--dl-tool-ink-2);
 		font: inherit;
 		font-size: 11px;
 		cursor: pointer;
 		white-space: nowrap;
 	}
-	.fs-btn:hover {
+	.fs-btn:hover,
+	.fs-btn.active {
 		border-color: var(--amber);
 		color: var(--amber);
 	}
@@ -102,10 +110,10 @@
 		flex-direction: column;
 		gap: 4px;
 		padding: 10px;
-		background: #0a0e18;
-		border: 1px solid #263145;
+		background: var(--dl-tool-bg-2);
+		border: 1px solid var(--dl-tool-line-strong);
 		border-radius: 8px;
-		box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+		box-shadow: 0 12px 32px var(--dl-tool-shadow);
 	}
 	.data-dl:hover .data-pop,
 	.data-dl:focus-within .data-pop {
@@ -113,7 +121,7 @@
 	}
 	.dp-h {
 		font-size: 10px;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 		text-transform: uppercase;
 		letter-spacing: 0.05em;
 		margin-bottom: 2px;
@@ -123,9 +131,9 @@
 		align-items: center;
 		justify-content: space-between;
 		padding: 5px 8px;
-		border: 1px solid #1e2433;
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 5px;
-		color: #e2e8f0;
+		color: var(--dl-tool-ink);
 		font-size: 12px;
 		text-decoration: none;
 	}
@@ -137,7 +145,7 @@
 	.dp-sub {
 		margin-top: 4px;
 		font-size: 9px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		text-transform: uppercase;
 		letter-spacing: 0.04em;
 	}
@@ -149,7 +157,7 @@
 		text-align: left;
 		background: rgba(var(--amber-rgb), 0.08);
 		border-color: rgba(var(--amber-rgb), 0.4);
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 	}
 	.dp-btn:disabled {
 		opacity: 0.5;
@@ -157,10 +165,10 @@
 	}
 	.dp-ext {
 		font-size: 10px;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 	}
 	.dp-ds {
-		color: #e2e8f0;
+		color: var(--dl-tool-ink);
 	}
 	.dp-policy {
 		display: flex;
@@ -168,20 +176,20 @@
 		gap: 4px;
 		margin-top: 4px;
 		padding-top: 6px;
-		border-top: 1px solid #1e2433;
+		border-top: 1px solid var(--dl-tool-line);
 		font-size: 10px;
 		line-height: 1.5;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 	}
 	.dp-policy b {
-		color: #e2e8f0;
+		color: var(--dl-tool-ink);
 		font-weight: 600;
 	}
 	.dp-warn {
-		color: #fbbf24;
+		color: var(--dl-tool-warn);
 	}
 	.dp-warn b {
-		color: #fbbf24;
+		color: var(--dl-tool-warn);
 	}
 	.dp-terms {
 		align-self: flex-start;

@@ -119,8 +119,8 @@
 		display: block;
 		width: 100%;
 		height: auto;
-		background: #050811;
-		border: 1px solid #1e2433;
+		background: var(--dl-tool-bg);
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 4px;
 	}
 	.legend {
@@ -140,7 +140,7 @@
 		border-radius: 2px;
 	}
 	.leg-name {
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 	}
 	.leg-val {
 		font-weight: 600;
@@ -148,7 +148,7 @@
 	}
 	.period {
 		font-size: 10px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		font-family: monospace;
 		margin-top: 2px;
 	}

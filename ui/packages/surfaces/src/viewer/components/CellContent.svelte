@@ -90,13 +90,13 @@
 		overflow-wrap: anywhere;
 		font-size: 13px;
 		line-height: 1.55;
-		color: #e2e8f0;
+		color: var(--dl-tool-ink);
 	}
 	.narrative mark {
 		padding: 0 2px;
 		border-radius: 3px;
 		background: rgba(251, 191, 36, 0.22);
-		color: #fef3c7;
+		color: var(--dl-tool-mark-ink);
 	}
 	.table-block {
 		display: flex;
@@ -112,22 +112,22 @@
 	}
 	.caption {
 		font-weight: 600;
-		color: #e2e8f0;
+		color: var(--dl-tool-ink);
 	}
 	.unit {
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 	}
 	.dartlab-html {
 		overflow-x: auto;
 		font-size: 12px;
-		color: #e2e8f0;
+		color: var(--dl-tool-ink);
 	}
 	.dartlab-html :global(table) {
 		border-collapse: collapse;
 	}
 	.dartlab-html :global(td),
 	.dartlab-html :global(th) {
-		border: 1px solid #1e2433;
+		border: 1px solid var(--dl-tool-line);
 		padding: 3px 6px;
 		vertical-align: top;
 	}
@@ -138,15 +138,15 @@
 		text-align: left;
 	}
 	.dartlab-html :global(th) {
-		background: rgba(15, 23, 42, 0.6);
+		background: var(--dl-tool-th);
 		font-weight: 600;
-		color: #e2e8f0;
+		color: var(--dl-tool-ink);
 	}
 	/* 원본 XML 문서구조 반영 · 절 제목(TITLE) 크게, 소항목 헤딩(USERMARK F-14↑) 볼드+위 줄바꿈, 인라인 볼드. */
 	.dartlab-html :global(.dm-title) {
 		font-size: 14.5px;
 		font-weight: 700;
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 		margin: 2px 0 7px;
 	}
 	.dartlab-html :global(.dm-h) {
@@ -154,10 +154,10 @@
 		margin-top: 9px;
 		font-size: 13px;
 		font-weight: 700;
-		color: #e2e8f0;
+		color: var(--dl-tool-ink);
 	}
 	.dartlab-html :global(.dm-b) {
 		font-weight: 700;
-		color: #e2e8f0;
+		color: var(--dl-tool-ink);
 	}
 </style>

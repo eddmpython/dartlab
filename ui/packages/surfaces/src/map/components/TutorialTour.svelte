@@ -450,11 +450,11 @@
 		width: 640px;
 		max-height: calc(100vh - 32px);
 		overflow-y: auto;
-		background: #0f1219;
-		border: 1px solid #334155;
+		background: var(--dl-tool-bg-3);
+		border: 1px solid var(--dl-tool-line-3);
 		border-radius: 12px;
 		padding: 24px 28px 18px;
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 		box-shadow: 0 20px 48px rgba(0, 0, 0, 0.6);
 		pointer-events: auto;
 	}
@@ -486,27 +486,27 @@
 	.skip {
 		background: none;
 		border: none;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		font-size: 11px;
 		cursor: pointer;
 		padding: 4px 8px;
 		border-radius: 4px;
 	}
 	.skip:hover {
-		color: #cbd5e1;
-		background: #1e2433;
+		color: var(--dl-tool-ink-2);
+		background: var(--dl-tool-line);
 	}
 	.popover h3 {
 		margin: 0 0 12px;
 		font-size: 22px;
 		font-weight: 700;
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 		line-height: 1.4;
 	}
 	.body {
 		font-size: 16px;
 		line-height: 1.75;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 	}
 	.body :global(p) {
 		margin: 0 0 10px;
@@ -515,7 +515,7 @@
 		margin-bottom: 0;
 	}
 	.body :global(strong) {
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 		font-weight: 600;
 	}
 	.why {
@@ -526,7 +526,7 @@
 		border-radius: 8px;
 		font-size: 14px;
 		line-height: 1.6;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 	}
 	.why-label {
 		display: inline-block;
@@ -549,7 +549,7 @@
 	}
 	.demo-btn:hover {
 		background: linear-gradient(135deg, rgba(96, 165, 250, 0.38), rgba(52, 211, 153, 0.25));
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 		border-color: #60a5fa;
 		transform: translateY(-1px);
 	}
@@ -573,16 +573,16 @@
 	}
 	.actions .ghost {
 		background: none;
-		border: 1px solid #334155;
-		color: #cbd5e1;
+		border: 1px solid var(--dl-tool-line-3);
+		color: var(--dl-tool-ink-2);
 	}
 	.actions .ghost:hover {
-		background: #1e2433;
-		color: #f1f5f9;
+		background: var(--dl-tool-line);
+		color: var(--dl-tool-ink-print);
 	}
 	.actions .primary {
 		background: #60a5fa;
-		color: #050811;
+		color: var(--dl-tool-bg);
 		font-weight: 600;
 		border: 1px solid #60a5fa;
 		margin-left: auto;
@@ -593,7 +593,7 @@
 	.progress {
 		margin-top: 14px;
 		height: 4px;
-		background: #1e2433;
+		background: var(--dl-tool-line);
 		border-radius: 2px;
 		overflow: hidden;
 	}

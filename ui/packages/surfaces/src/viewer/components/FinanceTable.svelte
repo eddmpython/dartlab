@@ -35,7 +35,7 @@
 	.ftable-scroll {
 		height: 100%;
 		overflow: auto;
-		background: var(--fin-bg, #050811);
+		background: var(--fin-bg, var(--dl-tool-bg));
 	}
 	.ftable {
 		border-collapse: separate;
@@ -45,8 +45,8 @@
 	}
 	.ftable th,
 	.ftable td {
-		border-right: 1px solid var(--fin-bd-soft, #161c2b);
-		border-bottom: 1px solid var(--fin-bd-soft, #161c2b);
+		border-right: 1px solid var(--fin-bd-soft, var(--dl-tool-line-soft));
+		border-bottom: 1px solid var(--fin-bd-soft, var(--dl-tool-line-soft));
 		padding: 4px 10px;
 		white-space: nowrap;
 	}
@@ -55,8 +55,8 @@
 		position: sticky;
 		top: 0;
 		z-index: 20;
-		background: var(--fin-bg-raised, #0d1320);
-		color: var(--fin-txt-soft, #e2e8f0);
+		background: var(--fin-bg-raised, var(--dl-tool-bg-raised));
+		color: var(--fin-txt-soft, var(--dl-tool-ink));
 		font-weight: 600;
 		text-align: right;
 	}
@@ -70,8 +70,8 @@
 		position: sticky;
 		left: 0;
 		z-index: 10;
-		background: var(--fin-bg-acct, #070b15);
-		color: var(--fin-txt-soft, #e2e8f0);
+		background: var(--fin-bg-acct, var(--dl-tool-bg-sunk));
+		color: var(--fin-txt-soft, var(--dl-tool-ink));
 		font-weight: 400;
 		text-align: left;
 		max-width: 280px;
@@ -88,34 +88,34 @@
 		text-align: left;
 		min-width: 200px;
 		max-width: 280px;
-		background: var(--fin-bg-raised, #0d1320);
+		background: var(--fin-bg-raised, var(--dl-tool-bg-raised));
 	}
 	.val {
 		text-align: right;
 		font-variant-numeric: tabular-nums;
 		font-family: var(--fin-mono, inherit);
-		color: var(--fin-val, #e2e8f0);
+		color: var(--fin-val, var(--dl-tool-ink));
 	}
 	.val.neg {
-		color: #f87171;
+		color: var(--dl-tool-bad);
 	}
 	.val.nil {
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 	}
 	/* 구조 · 총계(isTotal) 굵게+상단 보더, 소계(비총계 depth≤1) 굵게. 들여쓰기는 depth(inline padding-left). */
 	tr.total .acct-c,
 	tr.total .val {
 		font-weight: 700;
-		color: #f8fafc;
-		border-top: 1px solid #2a3650;
+		color: var(--dl-tool-ink-strong);
+		border-top: 1px solid var(--dl-tool-line-strong);
 	}
 	tr.sub .acct-c,
 	tr.sub .val {
 		font-weight: 600;
-		color: #eef2f7;
+		color: var(--dl-tool-ink-print);
 	}
 	tbody tr:hover .acct-c {
-		background: #0c1424;
+		background: var(--dl-tool-bg-raised);
 	}
 	tbody tr:hover td {
 		background: rgba(var(--amber-rgb), 0.05);

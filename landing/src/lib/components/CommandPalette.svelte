@@ -2,6 +2,7 @@
 	// 머리글 검색 창(Ctrl K). 회사를 먼저 찾고 글·스킬·바로가기를 함께 보인다.
 	// 회사는 기업 페이지가 있으면 그 페이지로, 없으면 터미널로 간다.
 	// 회사 줄의 '+ 비교'가 { compareWith, compareName } 을 실어 열면 한국 회사만 찾고, 고른 회사와 비교 화면으로 간다.
+	// 보고서처럼 회사만 바꿔 같은 화면에 머무는 곳은 { switchTo: '/report?sym={code}' } 를 실어 열고, 고른 회사의 같은 화면으로 간다.
 	import { base } from '$app/paths';
 	import { goto } from '$app/navigation';
 	import { Search, FileText, ArrowRight, Wrench, Building2 } from 'lucide-svelte';
@@ -13,6 +14,7 @@
 	let selectedIndex = $state(0);
 	let inputEl = $state<HTMLInputElement | null>(null);
 	let compare = $state<{ code: string; name: string } | null>(null);
+	let switchTo = $state<string | null>(null);
 
 	type Category = '회사' | '글' | '스킬' | '바로가기';
 	interface SearchItem {
@@ -109,6 +111,8 @@
 		for (const row of companies) {
 			// 비교 화면은 산업지도 자료로 그리므로 한국 회사만 고른다. 기준 회사는 다시 보이지 않는다.
 			if (compare && (row.market !== '한국' || row.stockCode === compare.code)) continue;
+			// 회사를 바꾸는 화면(보고서)은 한국 공시 자료로 그리므로 한국 회사만 고른다.
+			if (switchTo && row.market !== '한국') continue;
 			const name = row.corpName?.toLowerCase() ?? '';
 			const code = row.stockCode?.toLowerCase() ?? '';
 			if (name.startsWith(q) || code.startsWith(q)) starts.push(row);
@@ -119,7 +123,9 @@
 			title: row.corpName,
 			href: compare
 				? `${base}/compare?codes=${encodeURIComponent(compare.code)},${encodeURIComponent(row.stockCode)}`
-				: companyHref(row.stockCode),
+				: switchTo
+					? switchTo.replace('{code}', encodeURIComponent(row.stockCode))
+					: companyHref(row.stockCode),
 			category: '회사' as const,
 			subtitle: `${row.stockCode} · ${row.market}${companyPages.has(row.stockCode) ? ' · 기업 페이지' : ''}`
 		}));
@@ -127,7 +133,7 @@
 
 	let filtered = $derived.by(() => {
 		const q = query.trim().toLowerCase();
-		if (compare) return q ? companyHits(q) : [];
+		if (compare || switchTo) return q ? companyHits(q) : [];
 		if (!q) return quickLinks;
 		const docs = docItems
 			.filter((item) => item.title.toLowerCase().includes(q) || (item.subtitle?.toLowerCase().includes(q) ?? false))
@@ -141,9 +147,10 @@
 		}
 	});
 
-	function handleOpen(target: { code: string; name: string } | null = null) {
+	function handleOpen(target: { code: string; name: string } | null = null, switchPath: string | null = null) {
 		void loadItems();
 		compare = target;
+		switchTo = target ? null : switchPath;
 		open = true;
 		query = '';
 		selectedIndex = 0;
@@ -187,8 +194,11 @@
 
 	$effect(() => {
 		const handler = (e: Event) => {
-			const detail = (e as CustomEvent<{ compareWith?: string; compareName?: string } | null>).detail;
-			handleOpen(detail?.compareWith ? { code: detail.compareWith, name: detail.compareName || detail.compareWith } : null);
+			const detail = (e as CustomEvent<{ compareWith?: string; compareName?: string; switchTo?: string } | null>).detail;
+			handleOpen(
+				detail?.compareWith ? { code: detail.compareWith, name: detail.compareName || detail.compareWith } : null,
+				detail?.switchTo ?? null
+			);
 		};
 		window.addEventListener('open-command-palette', handler);
 		return () => window.removeEventListener('open-command-palette', handler);
@@ -220,14 +230,18 @@
 					bind:this={inputEl}
 					bind:value={query}
 					type="text"
-					placeholder={compare ? `${compare.name}${withJosa(compare.name)} 비교할 회사` : '회사 이름이나 종목코드, 글 제목'}
+					placeholder={compare
+						? `${compare.name}${withJosa(compare.name)} 비교할 회사`
+						: switchTo
+							? '회사 이름이나 종목코드'
+							: '회사 이름이나 종목코드, 글 제목'}
 					class="flex-1 bg-transparent text-[15px] text-dl-text placeholder:text-dl-text-dim outline-none"
 				/>
 				<kbd class="px-1.5 py-0.5 rounded bg-dl-bg-dark border border-dl-border text-[10px] text-dl-text-dim leading-none">ESC</kbd>
 			</div>
 
 			<div class="max-h-[360px] overflow-y-auto py-2">
-				{#if filtered.length === 0 && compare && !query.trim()}
+				{#if filtered.length === 0 && (compare || switchTo) && !query.trim()}
 					<!-- 비교할 회사는 입력해야 보인다. 빈 칸에는 안내 글을 두지 않는다(입력창 글이 안내한다). -->
 				{:else if filtered.length === 0}
 					<div class="px-4 py-6 text-center text-sm text-dl-text-dim">

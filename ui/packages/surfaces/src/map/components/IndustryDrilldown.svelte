@@ -328,8 +328,8 @@
 						y1={sy}
 						x2={tx}
 						y2={ty}
-						stroke={l.amount ? '#fbbf24' : '#ec4899'}
-						stroke-width={edgeWidth(l)}
+						class={l.amount ? 'supply' : 'other'}
+						style="stroke-width: calc({edgeWidth(l)}px * var(--dl-tool-flow-scale, 1))"
 						stroke-linecap="round"
 						opacity={edgeConnected(l) ? (hovered ? 0.95 : 0.55) : 0.08}
 					/>
@@ -343,7 +343,7 @@
 						? '#8b5cf6'
 						: n.stream === 'downstream'
 							? '#f97316'
-							: '#f8fafc'}
+							: 'var(--dl-tool-ink-strong)'}
 					<g
 						class="node"
 						class:dim={!isConnected(n.id)}
@@ -361,6 +361,7 @@
 					>
 						{#if selectedId === n.id || hovered === n.id}
 							<circle
+								class="ring"
 								r={n.r + 4}
 								fill="none"
 								stroke={n.color}
@@ -368,11 +369,13 @@
 								opacity="0.9"
 							/>
 						{/if}
+						<circle class="base" r={n.r} />
 						<circle
+							class="body"
 							r={n.r}
 							fill={n.color}
 							fill-opacity={hovered === n.id ? 1 : 0.88}
-							{stroke}
+							style="stroke: {stroke}"
 							stroke-width={1.2}
 						/>
 						<text
@@ -425,12 +428,7 @@
 		position: relative;
 		width: 100%;
 		height: 100%;
-		background: radial-gradient(
-				ellipse at center,
-				rgba(30, 41, 59, 0.25) 0%,
-				transparent 70%
-			),
-			#050811;
+		background: var(--dl-tool-canvas);
 		overflow: hidden;
 		cursor: grab;
 	}
@@ -483,16 +481,16 @@
 	.node-label {
 		font-family: 'Pretendard Variable', sans-serif;
 		font-weight: 500;
-		fill: #cbd5e1;
+		fill: var(--dl-tool-ink-2);
 		paint-order: stroke fill;
-		stroke: rgba(5, 8, 17, 0.95);
+		stroke: var(--dl-tool-halo);
 		stroke-width: 3px;
 		stroke-linejoin: round;
 		pointer-events: none;
 		user-select: none;
 	}
 	.node-label.label-emph {
-		fill: #f8fafc;
+		fill: var(--dl-tool-ink-strong);
 		font-weight: 700;
 	}
 	.node.dim .node-label {
@@ -503,10 +501,10 @@
 		position: absolute;
 		top: 16px;
 		right: 16px;
-		background: rgba(15, 18, 25, 0.85);
-		border: 1px solid #1e2433;
+		background: var(--dl-tool-glass);
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 6px;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 		font-size: 11px;
 		font-family: monospace;
 		padding: 6px 10px;
@@ -516,21 +514,21 @@
 		z-index: 4;
 	}
 	.zoom-btn:hover {
-		background: rgba(30, 36, 51, 0.95);
-		border-color: #334155;
-		color: #f1f5f9;
+		background: var(--dl-tool-glass-strong);
+		border-color: var(--dl-tool-line-3);
+		color: var(--dl-tool-ink-print);
 	}
 
 	.legend {
 		position: absolute;
 		left: 16px;
 		bottom: 16px;
-		background: rgba(15, 18, 25, 0.85);
-		border: 1px solid #1e2433;
+		background: var(--dl-tool-glass);
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 8px;
 		padding: 10px 12px;
 		font-size: 11px;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 		backdrop-filter: blur(8px);
 		display: flex;
 		flex-direction: column;
@@ -546,20 +544,20 @@
 		width: 14px;
 		height: 14px;
 		border-radius: 50%;
-		background: #050811;
+		background: var(--dl-tool-bg);
 	}
 	.legend-stroke.up {
 		border: 2px solid #8b5cf6;
 	}
 	.legend-stroke.mid {
-		border: 2px solid #f8fafc;
+		border: 2px solid var(--dl-tool-ink-strong);
 	}
 	.legend-stroke.down {
 		border: 2px solid #f97316;
 	}
 	.legend-note {
 		margin-top: 4px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		font-size: 10px;
 	}
 	.empty {
@@ -568,8 +566,41 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		font-size: 13px;
 		pointer-events: none;
+	}
+	.edges line.supply {
+		stroke: var(--dl-tool-flow);
+	}
+	.edges line.other {
+		stroke: #ec4899;
+	}
+	.base {
+		fill: var(--dl-tool-bg);
+	}
+	/* 종이 화면 · 거래 선은 먹색(지분·기타 관계는 점선), 회사 원은 지표 색을 옅게, 고른 회사는 보라 테두리 */
+	:global(:root[data-theme='light']) .edges line.other {
+		stroke: var(--dl-tool-ink-dim);
+		stroke-dasharray: 3 3;
+	}
+	:global(:root[data-theme='light']) .body {
+		fill-opacity: 0.32;
+	}
+	:global(:root[data-theme='light']) .node:hover .body {
+		filter: none;
+	}
+	:global(:root[data-theme='light']) .ring {
+		stroke: var(--dl-accent);
+		stroke-width: 2.5;
+	}
+	:global(:root[data-theme='light']) .node.selected .body {
+		fill: var(--dl-accent);
+		fill-opacity: 1;
+	}
+	:global(:root[data-theme='light']) .zoom-btn,
+	:global(:root[data-theme='light']) .legend {
+		backdrop-filter: none;
+		box-shadow: 0 1px 3px var(--dl-tool-shadow);
 	}
 </style>

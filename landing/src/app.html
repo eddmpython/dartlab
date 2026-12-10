@@ -8,7 +8,7 @@
 			   종이 화면은 라이트, 노트북은 선호, 나머지는 다크. 배포 접두(/dartlab)는 지우고 판정한다. */
 			try {
 				var p = location.pathname.replace(/^\/dartlab(?=\/|$)/, '') || '/';
-				var t = /^\/(?:(?:company|about|skills|blog|developers|cards)(?:\/|$)|$)/.test(p)
+				var t = /^\/(?:(?:company|about|skills|blog|developers|cards|viewer|report|map)(?:\/|$)|$)/.test(p)
 					? 'light'
 					: /^\/notebooks(?:\/|$)/.test(p) && localStorage.getItem('dl-theme') === 'light'
 						? 'light'

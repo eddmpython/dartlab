@@ -1,13 +1,14 @@
 <script lang="ts">
   import type { PageData } from './$types';
   import { base } from '$app/paths';
-  import { goto } from '$app/navigation';
+  import { onMount } from 'svelte';
   import { setStaticBase, loadJson } from '@dartlab/ui-runtime/data/dartlabData';
   import type { IndexRow } from '@dartlab/ui-contracts';
   import { getPublicRuntime } from '$lib/runtime/publicRuntime';
-  // 헤더 = 터미널 top bar 디자인 그대로 재사용(.dlTerm 스코프 + 터미널 클래스). 색·아이콘·SNS 동일 SSOT.
-  import '@dartlab/ui-surfaces/terminal/terminal.css';
-  import { DARTLAB_BRAND_LINKS, SupportDialog, BrandMark, BrandSwitch, BrandSocial, fetchGithubStars, fmtStars } from '@dartlab/ui-surfaces/terminal';
+  // 머리글 = 사이트 머리글 + 회사 줄(기업 페이지·공시뷰어와 같은 탭). 다른 회사는 회사 줄의 바꾸기 단추가 보고서 그대로 연다.
+  import Header from '$lib/components/sections/Header.svelte';
+  import Footer from '$lib/components/sections/Footer.svelte';
+  import CompanyBar from '$lib/components/company/CompanyBar.svelte';
   import { buildReport, buildOverview } from '$lib/report/build';
   import { isSkipped, type ReportModel, type OverviewModel } from '$lib/report/model';
   import { PERSPECTIVES, findPerspective } from '$lib/report/perspectives';
@@ -32,13 +33,8 @@
   // 정적 씨데이터 base 주입 (loadJson SSOT) · search-index.json 등 데이터 작업대 직독 경로 정합.
   setStaticBase(base);
   const rt = getPublicRuntime();
-  // SNS·후원 링크 = dartlab 공통 SSOT(터미널 상단과 동일 정본).
-  const links = DARTLAB_BRAND_LINKS;
-  // GitHub 스타 라이브 배지 · 터미널 SNS 와 동일(fetchGithubStars 재사용). null=미조회/실패(배지 숨김).
-  let ghStars = $state<number | null>(null);
-  fetchGithubStars(links.repo).then((n) => (ghStars = n));
 
-  // 화이트/다크 · A4 용지 위 두 모드. 기본 = 화이트(진짜 보고서). 헤더 크롬은 항상 다크 에디토리얼.
+  // 화이트/다크 · A4 용지 위 두 모드. 기본 = 화이트(진짜 보고서). 머리글과 회사 줄은 사이트 종이 화면 그대로 둔다.
   let theme = $state<'light' | 'dark'>('light');
   function toggleTheme() {
     theme = theme === 'light' ? 'dark' : 'light';
@@ -58,63 +54,21 @@
     return () => { clearTimeout(id); document.removeEventListener('click', close); };
   });
 
-  // ── 종목 검색 (공통 작업대 SSOT · loadJson, raw fetch·자체 캐시 금지) ──
-  // 회사명·코드 유니버스 = map/search-index.json (buildReport 와 동일 직독 경로, 추가 다운로드 0).
+  // 회사 이름 · 보고서를 다 만들기 전에도 회사 줄에 이름을 보이려고 map/search-index.json 에서 찾는다
+  //   (buildReport 와 같은 경로라 추가로 받는 파일이 없다).
   let universe = $state<IndexRow[]>([]);
   loadJson<IndexRow[]>('map/search-index.json', { fetchFn: fetch })
     .then((rows) => { universe = rows ?? []; })
     .catch(() => {});
-  let query = $state('');
-  let showSuggest = $state(false);
-  let selIdx = $state(-1);
-  let cmdInput = $state<HTMLInputElement | null>(null);
-  // ⌘K / `/` 종목검색 포커스 · 터미널 cmdBar 와 동일 거동.
-  $effect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      const inInput = tag === 'INPUT' || tag === 'TEXTAREA';
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); cmdInput?.focus(); }
-      else if (e.key === '/' && !inInput) { e.preventDefault(); cmdInput?.focus(); }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  });
-  const suggestions = $derived.by(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return [] as IndexRow[];
-    const out: IndexRow[] = [];
-    for (const r of universe) {
-      if ((r.corpName && r.corpName.toLowerCase().includes(q)) || (r.stockCode && r.stockCode.includes(q))) out.push(r);
-      if (out.length >= 8) break;
-    }
-    return out;
-  });
-  function selectCompany(code: string) {
-    query = '';
-    showSuggest = false;
-    selIdx = -1;
-    // URL 갱신 → loader 재실행(ssr=false 클라이언트) → data.sym 변경 → 빌드 effect 재조립. 공유 가능 딥링크.
-    void goto(`${base}/report?sym=${code}&view=${perspectiveKey}`);
-  }
-  function onSearchInput() {
-    showSuggest = query.trim().length > 0;
-    selIdx = -1;
-  }
-  function onSearchKey(e: KeyboardEvent) {
-    if (!suggestions.length) return;
-    if (e.key === 'ArrowDown') { e.preventDefault(); selIdx = (selIdx + 1) % suggestions.length; }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); selIdx = (selIdx - 1 + suggestions.length) % suggestions.length; }
-    else if (e.key === 'Escape') { showSuggest = false; selIdx = -1; }
-    else if (e.key === 'Enter' && selIdx >= 0) { e.preventDefault(); selectCompany(suggestions[selIdx].stockCode); }
-  }
-  function onSearchSubmit(e: Event) {
-    e.preventDefault();
-    if (selIdx >= 0 && suggestions[selIdx]) selectCompany(suggestions[selIdx].stockCode);
-    else if (suggestions[0]) selectCompany(suggestions[0].stockCode);
-  }
 
-  // 후원·기여 · 터미널 상단과 동일 SupportDialog(♥).
-  let supportOpen = $state(false);
+  // 기업 페이지가 있는 회사 목록 · 개요 탭은 기업 페이지가 있는 회사에만 보인다(없는 회사는 404 가 된다).
+  let companyPages = $state<Set<string>>(new Set());
+  onMount(() => {
+    fetch(`${base}/company/codes.json`)
+      .then((r) => (r.ok ? (r.json() as Promise<string[]>) : []))
+      .then((codes) => (companyPages = new Set(codes)))
+      .catch(() => { /* 목록을 못 받으면 개요 탭만 숨긴다 */ });
+  });
 
   // ── 빌드 · 종목 1개당 5관점 전부 조립(종목 변경 시 동시성 토큰 가드). 화면은 활성 관점만, 인쇄는 전부
   //    이어붙인다(탭은 인쇄 못 하므로 연속 문서). 관점 전환은 재빌드 없이 즉시(이미 빌드된 models 에서 선택). ──
@@ -147,8 +101,11 @@
         skipReason = String(e?.message ?? e);
       });
   });
-  // 활성 관점(헤더 탭·검색 view·표지 등) · 빌드된 models 에서 선택. 없으면 첫 관점.
+  // 활성 관점(관점 칩·표지 등) · 빌드된 models 에서 선택. 없으면 첫 관점.
   const model = $derived(models.find((m) => m.perspectiveKey === perspectiveKey) ?? models[0] ?? null);
+  const corpName = $derived(model?.corpName ?? universe.find((r) => r.stockCode === data.sym)?.corpName ?? data.sym);
+  // 회사 줄 바꾸기 단추 · 고른 회사의 보고서를 지금 관점 그대로 연다.
+  const switchTo = $derived(`${base}/report?sym={code}&view=${perspectiveKey}`);
 
   // 화면 = 활성 관점 1개만 렌더(빌드된 models 에서 선택). 인쇄/PDF 기능은 제거(헤디드 Chrome 빈 페이지 문제로 폐기).
   const renderModels = $derived(model ? [model] : []);
@@ -189,55 +146,28 @@
   />
 </svelte:head>
 
+<Header />
+<CompanyBar code={data.sym} name={corpName} active="보고서" hasOverview={companyPages.has(data.sym)} {switchTo} />
+
 <div class="rptRoot" class:dark={theme === 'dark'}>
-  <!-- ── 헤더 = 터미널 top bar 디자인 그대로(.dlTerm 스코프 + terminal.css 재사용). 단일행: brand · 관점탭 · 종목검색 · 테마/인쇄 · SNS ── -->
-  <header class="rptHeader dlTerm">
-    <div class="topBar">
-      <BrandMark tag="report" href="{base}/" {base} title="DartLab 홈" />
-
-      <form class="cmdBar" role="search" onsubmit={onSearchSubmit}>
-        <span class="cmdPrompt">‹GO›</span>
-        <input class="cmdInput" bind:this={cmdInput} bind:value={query} spellcheck={false}
-          oninput={onSearchInput} onkeydown={onSearchKey} onfocus={onSearchInput}
-          onblur={() => setTimeout(() => (showSuggest = false), 120)}
-          placeholder="종목 검색" aria-label="종목 검색" />
-        <kbd class="cmdKbd">⌘K</kbd>
-        <button class="cmdGo" type="submit">GO</button>
-        {#if showSuggest && suggestions.length}
-          <div class="suggest">
-            {#each suggestions as s, i (s.stockCode)}
-              <button type="button" class={'suggestRow' + (i === selIdx ? ' on' : '')}
-                onmousedown={() => selectCompany(s.stockCode)} onmouseenter={() => (selIdx = i)}>
-                <span class="sgName">{s.corpName}</span>
-                <span class="sgCode">{s.stockCode}</span>
-                <span class="sgInd">{s.industryName ?? s.industry ?? ''}</span>
-              </button>
-            {/each}
-          </div>
-        {/if}
-      </form>
-
-      <div class="hdrLinks perspLinks">
+  <!-- ── 관점 칩 · 같은 회사를 5개 관점으로. 흰 칩, 선택한 칩만 보라. 오른쪽은 용지 화이트/다크 전환. ── -->
+  <div class="rptTools">
+    <div class="toolsInner">
+      <nav class="perspChips" aria-label="보고서 관점">
         {#each PERSPECTIVES as p}
-          <button class={'hdrLink' + (p.key === perspectiveKey ? ' on' : '')} disabled={!p.built}
-            onclick={() => selectPerspective(p.key)} title={p.question}>{p.label}</button>
+          <button type="button" class="perspChip" class:on={p.key === perspectiveKey} disabled={!p.built}
+            aria-pressed={p.key === perspectiveKey} onclick={() => selectPerspective(p.key)} title={p.question}>{p.label}</button>
         {/each}
-      </div>
-
-      <div class="topRight">
-        <button class="snsBtn" onclick={toggleTheme} title={theme === 'light' ? '다크 모드' : '화이트 모드'} aria-label="테마 전환">
-          {#if theme === 'light'}
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
-          {:else}
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
-          {/if}
-        </button>
-        <BrandSocial {links} {ghStars} onSupport={() => (supportOpen = true)}>
-          {#snippet leading()}<BrandSwitch />{/snippet}
-        </BrandSocial>
-      </div>
+      </nav>
+      <button type="button" class="themeBtn" onclick={toggleTheme} title={theme === 'light' ? '어두운 용지' : '밝은 용지'} aria-label={theme === 'light' ? '어두운 용지' : '밝은 용지'}>
+        {#if theme === 'light'}
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        {:else}
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        {/if}
+      </button>
     </div>
-  </header>
+  </div>
 
   <div class="main">
     {#if status === 'loading'}
@@ -502,47 +432,53 @@
     {/if}
   </div>
 
-  <SupportDialog lang="kr" {links} {base} open={supportOpen} onClose={() => (supportOpen = false)} />
 </div>
 
+<Footer />
+
 <style>
-  /* ── 기본 = 화이트(용지) 테마 ── */
+  /* ── 기본 = 화이트(용지) 테마 · 사이트 종이 화면 색(tokens.css 의 :root[data-theme='light']) 위에 흰 용지를 올린다.
+     강조는 보라, 숫자 부호는 국내 관례대로 플러스 빨강·마이너스 파랑, 판정 '양호'와 기회는 초록(--good). ── */
   .rptRoot {
-    --backdrop: #e8eaed; --sheet: #ffffff; --ink: #1b1e23; --dim: #6b7178;
-    --bd: #e6e9ed; --bd2: #d6dbe1; --soft: #f6f7f9;
-    /* accent·emph·analysis = dartlab 시그니처 accent SSOT(tokens.css --dl-accent, 캐러셀 핑크). 흰 용지 대비용 진한 핑크(--dl-accent-dim). */
-    --accent: var(--dl-accent-dim); --up: #1a7f37; --down: #c0392b; --warn: #9a6700; --emph: var(--dl-accent-dim);
-    --e-analysis: var(--dl-accent-dim); --e-credit: #c0392b; --e-quant: #0a7d86; --e-industry: #1a7f37; --e-macro: #9a6700; --e-story: #6f42c1;
+    --backdrop: var(--dl-bg-base, #f6f5f1); --sheet: #ffffff; --ink: var(--dl-ink, #17161d); --dim: var(--dl-ink-dim, #726f79);
+    --bd: var(--dl-line, #e6e3dc); --bd2: var(--dl-line-strong, #d6d2c8); --soft: var(--dl-mkt-card-2, #f3f1ec);
+    --accent: var(--dl-accent, #5b3fd0); --emph: var(--dl-accent, #5b3fd0); --chipOn: var(--dl-red-deep, #2b2160);
+    --up: var(--dl-up, #d42f33); --down: var(--dl-down, #1d64dc); --good: #0d8a5c; --warn: #9a6200;
+    --e-analysis: var(--dl-accent, #5b3fd0); --e-credit: var(--dl-red-deep, #2b2160); --e-quant: #0a7d86; --e-industry: #0d8a5c; --e-macro: #9a6200; --e-story: var(--dl-accent-dim, #7a62e0);
     --mono: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, monospace;
     --sans: 'Pretendard', -apple-system, system-ui, sans-serif;
     background: var(--backdrop); color: var(--ink); min-height: 100vh; font-family: var(--sans); font-size: 13px; line-height: 1.6;
   }
   .rptRoot.dark {
-    --backdrop: #0a0c10; --sheet: #161b24; --ink: #e8eef5; --dim: #8b949e;
-    --bd: rgba(255, 255, 255, 0.10); --bd2: rgba(255, 255, 255, 0.18); --soft: #222a36;
-    --accent: var(--dl-accent); --up: #2bc583; --down: #f85149; --warn: #d29922; --emph: var(--dl-accent);
-    --e-analysis: var(--dl-accent); --e-credit: #f85149; --e-quant: #56d4dd; --e-industry: #2bc583; --e-macro: #d29922; --e-story: #9385ff;
+    --backdrop: #0e0d13; --sheet: #17161d; --ink: #ecebf0; --dim: #9a98a3;
+    --bd: rgba(255, 255, 255, 0.10); --bd2: rgba(255, 255, 255, 0.18); --soft: #22202b;
+    --accent: var(--dl-accent-light, #9c88ec); --emph: var(--dl-accent-light, #9c88ec); --chipOn: var(--dl-accent, #5b3fd0);
+    --up: #ff6b6b; --down: #5b9cff; --good: #2bc583; --warn: #d29922;
+    --e-analysis: var(--dl-accent-light, #9c88ec); --e-credit: #b7a8f5; --e-quant: #56d4dd; --e-industry: #2bc583; --e-macro: #d29922; --e-story: #c4b8f7;
   }
 
-  /* ── 헤더 = 터미널 top bar 그대로 재사용(terminal.css · .dlTerm 스코프). 색·brand·cmdBar·SNS·hdrLink 는
-     terminal.css 가 소유(단일 SSOT). 여기선 .dlTerm 의 전체화면 레이아웃(100vh·flex·overflow:hidden)만
-     중화해 sticky 헤더로 쓴다 · 내 자체 색/스타일 없음. ── */
-  .rptHeader.dlTerm {
-    height: auto; display: block; overflow: visible;
-    position: sticky; top: 0; z-index: 30;
+  /* ── 관점 칩 줄 · 회사 줄(머리글 56 + 회사 줄 54) 바로 아래에 붙어 다닌다. 폭은 용지와 같다. ── */
+  .rptTools {
+    position: sticky; top: 110px; z-index: 30;
+    background: color-mix(in srgb, var(--backdrop) 92%, transparent); backdrop-filter: blur(6px);
+    border-bottom: 1px solid var(--bd);
   }
-  /* 종목검색 = 아바타 옆 고정폭(터미널은 flex:1 · 여기선 늘리지 않음). 관점탭 = 중앙(좌측 search·우측 SNS 사이 free space 분할). */
-  .rptHeader .cmdBar { flex: 0 1 300px; }
-  .rptHeader .perspLinks { margin-left: auto; }
-  /* 관점 탭 = 터미널 .hdrLink(amber active) 그대로. 한 줄, 넘치면 가로 스크롤(스크롤바 숨김). */
-  .perspLinks { overflow-x: auto; scrollbar-width: none; }
-  .perspLinks::-webkit-scrollbar { display: none; }
-  /* 모바일 · topBar wrap(terminal.css 640) 정렬: brand+SNS=1줄, 검색=2줄(order3·full), 관점탭=3줄(order4·full·가로스크롤).
-     데스크톱 고정폭(300px)·우측정렬은 해제. */
-  @media (max-width: 640px) {
-    .rptHeader .cmdBar { flex: 1 1 100%; }
-    .rptHeader .perspLinks { order: 4; flex: 1 1 100%; margin-left: 0; }
+  .toolsInner { width: 820px; max-width: calc(100vw - 48px); margin: 0 auto; height: 52px; display: flex; align-items: center; gap: 10px; }
+  .perspChips { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+  .perspChips::-webkit-scrollbar { display: none; }
+  .perspChip {
+    flex: none; height: 32px; padding: 0 14px; border-radius: 16px; border: 1px solid var(--bd2);
+    background: var(--sheet); color: var(--ink); font-family: var(--sans); font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer;
   }
+  .perspChip:hover:not(:disabled):not(.on) { border-color: var(--accent); color: var(--accent); }
+  .perspChip.on { background: var(--chipOn); border-color: var(--chipOn); color: #fff; }
+  .perspChip:disabled { opacity: 0.45; cursor: default; }
+  .themeBtn { flex: none; width: 36px; height: 36px; border-radius: 10px; border: 0; background: none; color: var(--dim); display: inline-grid; place-items: center; cursor: pointer; }
+  .themeBtn:hover { background: var(--soft); color: var(--ink); }
+  @media (max-width: 860px) { .toolsInner { max-width: calc(100vw - 24px); } }
+  /* 휴대폰 폭은 회사 줄이 붙어 다니지 않으므로 머리글 바로 아래에 붙는다. */
+  @media (max-width: 760px) { .rptTools { top: 56px; } }
+  @media (max-width: 640px) { .toolsInner { max-width: 100%; padding: 0 14px; height: 48px; } }
 
   .main { min-width: 0; }
 
@@ -603,7 +539,7 @@
   .ovPillars li { position: relative; padding-left: 15px; font-size: 12.5px; line-height: 1.6; color: var(--fg2); }
   .ovPillars li::before { content: '▪'; position: absolute; left: 0; top: 0; color: var(--accent); font-size: 10px; }
   .ovTag { display: inline-block; font-size: 10px; font-weight: 800; letter-spacing: 0.04em; color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 3px; padding: 1px 5px; margin-right: 7px; vertical-align: 1px; }
-  .ovTag.bear { color: var(--neg, #c0392b); border-color: color-mix(in srgb, var(--neg, #c0392b) 35%, transparent); }
+  .ovTag.bear { color: var(--down); border-color: color-mix(in srgb, var(--down) 35%, transparent); }
   .ovCall, .ovBear { font-size: 12.5px; line-height: 1.6; margin: 0 0 7px; }
   .ovTriggers { font-size: 12px; line-height: 1.55; margin: 4px 0 0; }
   .ovTriggers ul { margin: 5px 0 0; padding-left: 16px; display: grid; gap: 3px; color: var(--fg2); }
@@ -658,7 +594,7 @@
 
   /* ── 본문 섹션 ── */
   .sections { counter-reset: sec; }
-  .rptSection { margin-bottom: 30px; padding: 0; scroll-margin-top: 100px; }
+  .rptSection { margin-bottom: 30px; padding: 0; scroll-margin-top: 180px; }
   .secHead { display: flex; align-items: baseline; gap: 12px; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 2px solid var(--ink); }
   .secNo { font-family: var(--mono); font-size: 15px; font-weight: 800; color: var(--accent); letter-spacing: -0.02em; }
   .rptSection.src-credit .secNo { color: var(--e-credit); }
@@ -673,7 +609,7 @@
   /* 다크 표 가독성 · 행 구분선·zebra·헤더 대비 강화 (감수 P4) */
   .rptRoot.dark .bTable td { border-bottom-color: rgba(255, 255, 255, 0.07); }
   .rptRoot.dark .bTable th { border-bottom-color: rgba(255, 255, 255, 0.28); }
-  .rptRoot.dark .bTable tbody tr:nth-child(even) { background: #1d2531; }
+  .rptRoot.dark .bTable tbody tr:nth-child(even) { background: #1f1d27; }
   .rptRoot.dark .kpi, .rptRoot.dark .metric { border-color: rgba(255, 255, 255, 0.14); }
   .chip.srcBadge { font-size: 10.5px; padding: 2px 8px; color: var(--dim); align-self: center; }
   .chip.srcBadge.src-analysis { color: var(--e-analysis); border-color: color-mix(in srgb, var(--e-analysis) 30%, transparent); }
@@ -714,7 +650,7 @@
   /* 판정 · 상태 칩(양호=녹·주의=황갈·산출불가=중립). 적색은 음수 SSOT라 주의에 안 씀 */
   .bTable td.verdict, .bTable th.verdict-h { text-align: center; font-family: var(--sans); white-space: nowrap; }
   .vPill { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 11px; }
-  .vPill.ok { color: var(--up); background: color-mix(in srgb, var(--up) 13%, transparent); }
+  .vPill.ok { color: var(--good); background: color-mix(in srgb, var(--good) 13%, transparent); }
   .vPill.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 15%, transparent); }
   .vMark { font-size: 8px; vertical-align: 1px; }
   .bTable tbody tr:nth-child(even) { background: var(--soft); }
@@ -770,7 +706,7 @@
   .slg.seg-other .slgDot { background: var(--bd2); }
 
   .bFlags { padding-left: 18px; margin: 9px 0; font-size: 12.5px; line-height: 1.7; }
-  .bFlags.warning li { color: var(--warn); } .bFlags.opportunity li { color: var(--up); }
+  .bFlags.warning li { color: var(--warn); } .bFlags.opportunity li { color: var(--good); }
 
   /* ── 종합 의견 ── */
   .clRow { display: grid; grid-template-columns: 54px 1fr auto; gap: 13px; align-items: baseline; padding: 10px 0 10px 13px; border-bottom: 1px solid var(--bd); border-left: 3px solid var(--e-analysis); }
@@ -785,7 +721,7 @@
   /* ── 근거·출처 ── */
   .evEngines { display: flex; flex-wrap: wrap; gap: 16px; }
   .evEngine { display: flex; align-items: center; gap: 7px; }
-  .evDot { width: 8px; height: 8px; border-radius: 50%; background: var(--up); }
+  .evDot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); }
   .evLabel { font-size: 12.5px; font-weight: 600; }
   .evMeta { font-size: 11px; color: var(--dim); font-family: var(--mono); }
   .evNote { font-size: 10.5px; color: var(--dim); margin-top: 10px; font-style: italic; }
@@ -835,7 +771,7 @@
     /* 표 우측 과패딩 축소 · 좁은 폭 칸 확보 */
     .summaryTable td { padding-right: 14px; }
     .figTable td { padding-right: 14px; }
-    .rptSection { margin-bottom: 22px; scroll-margin-top: 132px; }
+    .rptSection { margin-bottom: 22px; scroll-margin-top: 120px; }
     .secHead { gap: 9px; margin-bottom: 11px; padding-bottom: 8px; }
     .secNo { font-size: 13px; }
     .secTitle { font-size: clamp(16px, 5vw, 19px); }
@@ -861,12 +797,13 @@
     .rptRoot, .rptRoot.dark {
       --backdrop: #fff !important; --sheet: #fff !important; --soft: #eef2f6 !important; --ink: #161616 !important; --dim: #555a60 !important;
       --bd: #d8dde3 !important; --bd2: #b9c1c9 !important;
-      --accent: var(--dl-accent-dim) !important; --up: #1a7f37 !important; --down: #b02a1a !important; --warn: #8a6100 !important; --emph: var(--dl-accent-dim) !important;
-      --e-analysis: var(--dl-accent-dim) !important; --e-credit: #b02a1a !important; --e-quant: #0a7d86 !important; --e-industry: #1a7f37 !important; --e-macro: #8a6100 !important; --e-story: #6f42c1 !important;
+      --accent: #5b3fd0 !important; --up: #c62828 !important; --down: #1d64dc !important; --good: #1a7f37 !important; --warn: #8a6100 !important; --emph: #5b3fd0 !important;
+      --e-analysis: #5b3fd0 !important; --e-credit: #2b2160 !important; --e-quant: #0a7d86 !important; --e-industry: #1a7f37 !important; --e-macro: #8a6100 !important; --e-story: #7a62e0 !important;
       background: #fff !important; color: #161616 !important; font-size: 10.2pt;
       print-color-adjust: exact; -webkit-print-color-adjust: exact;
     }
-    .rptHeader, .toc, .secSrc { display: none !important; }
+    .rptTools, .toc, .secSrc { display: none !important; }
+    :global(.siteHeader), :global(.companyBar), :global(.siteFooter) { display: none !important; }
     .printPerspective { display: block; font-size: 11px; color: #555; margin-bottom: 12px; font-weight: 600; }
     .sheet { width: 100%; max-width: 100%; margin: 0; padding: 0; border: 0; box-shadow: none; border-radius: 0; }
     /* 인쇄 = 5관점 전부(beforeprint 가 렌더). 관점마다 새 페이지·"5관점 요약"은 첫 관점에만. */

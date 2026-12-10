@@ -93,14 +93,14 @@
 	<path
 		d={companyPath}
 		fill="rgba(234,70,71,0.2)"
-		stroke="var(--color-dl-primary)"
+		stroke="var(--dl-accent)"
 		stroke-width="1.5"
 	/>
 
 	<!-- Dots on company polygon -->
 	{#each axes as a, i}
 		{@const r = (Math.min(100, Math.max(0, a.value)) / 100) * maxR}
-		<circle cx={polarX(i, r)} cy={polarY(i, r)} r="2.5" fill="var(--color-dl-primary)" />
+		<circle cx={polarX(i, r)} cy={polarY(i, r)} r="2.5" fill="var(--dl-accent)" />
 	{/each}
 
 	<!-- Axis labels -->
@@ -123,7 +123,7 @@
 		overflow: visible; /* 스포크 라벨이 viewBox 밖으로 나가도 클립되지 않게(겹침 완화 anchor-flip 보완) */
 	}
 	.radar-label {
-		fill: var(--color-dl-text-muted);
+		fill: var(--dl-tool-ink-mute);
 		font-size: 9px;
 		font-weight: 500;
 	}

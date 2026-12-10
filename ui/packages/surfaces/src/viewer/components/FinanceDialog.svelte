@@ -54,10 +54,10 @@
 		height: min(86vh, 920px);
 		display: flex;
 		flex-direction: column;
-		background: var(--fin-modal-bg, #0a0e18);
-		border: 1px solid var(--fin-modal-bd, #263145);
+		background: var(--fin-modal-bg, var(--dl-tool-bg-2));
+		border: 1px solid var(--fin-modal-bd, var(--dl-tool-line-strong));
 		border-radius: var(--fin-radius-lg, 10px);
-		box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+		box-shadow: 0 24px 64px var(--dl-tool-shadow);
 		overflow: hidden;
 	}
 	.mh {
@@ -67,7 +67,7 @@
 		justify-content: space-between;
 		gap: 12px;
 		padding: 11px 14px;
-		border-bottom: 1px solid var(--fin-bd, #1e2433);
+		border-bottom: 1px solid var(--fin-bd, var(--dl-tool-line));
 	}
 	.mh-title {
 		display: flex;
@@ -78,16 +78,16 @@
 	.mh-corp {
 		font-size: 15px;
 		font-weight: 700;
-		color: var(--fin-txt, #f1f5f9);
+		color: var(--fin-txt, var(--dl-tool-ink-print));
 	}
 	.mh-sub {
 		font-size: 11px;
-		color: var(--fin-dim, #cbd5e1);
+		color: var(--fin-dim, var(--dl-tool-ink-2));
 	}
 	.mh-sub::before {
 		content: '·';
 		margin-right: 6px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 	}
 	.mh-close {
 		flex-shrink: 0;
@@ -96,10 +96,10 @@
 		justify-content: center;
 		width: 28px;
 		height: 28px;
-		border: 1px solid var(--fin-bd, #1e2433);
+		border: 1px solid var(--fin-bd, var(--dl-tool-line));
 		border-radius: var(--fin-radius, 6px);
 		background: transparent;
-		color: var(--fin-dim, #cbd5e1);
+		color: var(--fin-dim, var(--dl-tool-ink-2));
 		cursor: pointer;
 	}
 	.mh-close:hover {

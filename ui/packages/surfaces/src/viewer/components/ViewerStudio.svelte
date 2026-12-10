@@ -4,7 +4,7 @@
 	// 한몸두입구: /viewer/company/[stockCode] 라우트(URL 어댑터)와 터미널 오버레이(embedded)가 같은 본체를 마운트.
 	// 라우팅 의존 0 · 회사 이동·비교 변경은 전부 onNavigate 콜백으로 위임(라우트=goto, 터미널=내부 state).
 	import { onMount, untrack, type Snippet } from 'svelte';
-	import { Maximize2, Minimize2, Columns3, MessageSquare, Bug, Table2, X, Plus, Search, FileSpreadsheet } from 'lucide-svelte';
+	import { Maximize2, Minimize2, Columns3, MessageSquare, Bug, Table2, X, Plus, Search, MoreHorizontal } from 'lucide-svelte';
 	import { isHfNotFound } from '@dartlab/ui-runtime/data/parquet/hfRange';
 	import { loadPanelBundle } from '../lib/panelLoad';
 	import PanelTocTree from './PanelTocTree.svelte';
@@ -18,6 +18,7 @@
 	import AskDrawer from './AskDrawer.svelte';
 	import ExportDrawer from './ExportDrawer.svelte';
 	import DataDownloadMenu from './DataDownloadMenu.svelte';
+	import { periodLabel } from '../lib/periodLabel';
 	import { createSelectionStore, selectionId } from '../lib/export/selection.svelte';
 	import { executeAction, type ViewerAction, type ViewerApi } from '../lib/viewerActions';
 	import { loadCompanies } from '../lib/companyNames';
@@ -33,6 +34,7 @@
 		repoUrl = '',
 		tier = 'public',
 		header,
+		nav,
 		onNavigate,
 		onAsk,
 		onclose
@@ -44,6 +46,7 @@
 		repoUrl?: string; // 이슈 링크 repo URL(옛 brand.repo) · 셸 주입.
 		tier?: 'public' | 'local'; // export tier 라벨(03 §7) · public=[설치 ↗] hint / local=완전판. ExportDrawer 로 전달.
 		header?: Snippet; // 비embedded·비fullscreen 표준 헤더 · 셸 주입(landing=사이트 Header). 미주입=헤더 없음(터미널 오버레이).
+		nav?: Snippet; // 회사 이름 옆 화면 탭(개요·공시뷰어·터미널·보고서·산업지도) · 셸 주입(landing). 주입하면 섹션 이름 대신 탭을 보인다.
 		onNavigate: (code: string, vs: string[]) => void | Promise<void>;
 		onAsk?: (code: string) => void | Promise<void>; // local 셸은 공용 Agent Runtime chat으로 연결한다.
 		onclose?: () => void; // embedded 전용 · 헤더 우측 닫기 버튼
@@ -64,7 +67,8 @@
 		if (typeof window !== 'undefined' && window.matchMedia('(max-width: 880px)').matches) cols = 1;
 	});
 
-	const COL_CHOICES = [3, 6, 9] as const;
+	// 동시 표시 기간 수 · 1=한 기간을 읽기 폭(본문 680px)으로, 3 이상=기간 비교.
+	const COL_CHOICES = [1, 3, 6, 9] as const;
 
 	let bundle = $state<PanelBundle | null>(null);
 	let errorMsg = $state<string | null>(null);
@@ -81,6 +85,9 @@
 	let discussOpen = $state(false);
 	let financeOpen = $state(false); // 정량재무제표 다이얼로그
 	let stockSearchOpen = $state(false); // 종목검색 팝오버 (화면내검색 ⌘K 와 분리된 회사전환 입력)
+	// 더보기 메뉴 · 위 줄에는 화면 내 검색·비교·다운로드 3개만 두고 나머지(종목 검색·AI 질문·재무제표·토론·이슈·전체 화면)는 여기로 접는다.
+	let moreOpen = $state(false);
+	let moreEl = $state<HTMLElement | null>(null);
 	let askOpen = $state(false); // AI 공시 Q&A 드로어 (헤더 아바타 버튼 → 우측 push).
 	// ⛔ 공시뷰어 질의응답(WebGPU 온디바이스 Q&A)은 뷰어 핵심 기능 · 공개/로컬·임베드/단독 전부 항상 노출.
 	// (터미널 *헤더* AI 만 public 에서 숨김 = TerminalSurface allowTerminalAsk. 뷰어 AI 와 별개.)
@@ -230,6 +237,33 @@
 		if (!targetCode || targetCode === code) return;
 		await onNavigate(targetCode, []);
 		askCarryQ = carryQuestion;
+	}
+
+	// 더보기 메뉴와 거기서 연 종목 검색 · 바깥을 누르거나 Esc 면 닫는다.
+	$effect(() => {
+		if (!moreOpen && !stockSearchOpen) return;
+		const onDown = (e: PointerEvent) => {
+			if (moreEl && !moreEl.contains(e.target as Node)) {
+				moreOpen = false;
+				stockSearchOpen = false;
+			}
+		};
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key === 'Escape') {
+				moreOpen = false;
+				stockSearchOpen = false;
+			}
+		};
+		document.addEventListener('pointerdown', onDown, true);
+		window.addEventListener('keydown', onKey);
+		return () => {
+			document.removeEventListener('pointerdown', onDown, true);
+			window.removeEventListener('keydown', onKey);
+		};
+	});
+	function fromMore(run: () => void) {
+		moreOpen = false;
+		run();
 	}
 
 	// 전체보기 Esc 해제.
@@ -452,37 +486,16 @@
 			{:else}
 				<h1 class="ph-corp">{corpName || code}</h1>
 				<span class="ph-code">{code}</span>
-				{#if bundle && sectionLabel}<span class="ph-section">{sectionLabel}</span>{/if}
+				{#if nav}
+					{@render nav()}
+				{:else if bundle && sectionLabel}
+					<span class="ph-section">{sectionLabel}</span>
+				{/if}
 			{/if}
 		</div>
+		<!-- 위 줄 버튼은 화면 내 검색·비교·다운로드 3개. 나머지는 더보기 메뉴(…)로 접는다. -->
 		<div class="ph-right">
-			<div class="stock-wrap">
-				<button type="button" class="fs-btn" class:active={stockSearchOpen} onclick={() => (stockSearchOpen = !stockSearchOpen)} title="종목검색 · 다른 회사 공시뷰어로 이동">
-					<Search size={13} /> 종목검색
-				</button>
-				{#if stockSearchOpen}
-					<div class="stock-pop"><CompanySearch onpick={onStockPick} /></div>
-				{/if}
-			</div>
 			<CommandPalette index={searchIndex} toc={bundle?.toc ?? null} {indexing} onResult={onSearchResult} onSection={pickSection} />
-			<button type="button" class="fs-btn ask-trigger" class:active={askOpen} onclick={openAsk} title="AI 공시 Q&A · 근거 검색 + 즉시 답(다운로드 0)">
-				<picture><source srcset="{basePath}/avatar-detective.webp" type="image/webp" /><img class="ask-ava" src="{basePath}/avatar-detective.png" alt="" width="16" height="16" /></picture> AI
-			</button>
-			<button type="button" class="fs-btn" onclick={() => (financeOpen = true)} title="재무제표 정량 (IS/BS/CF/CIS/자본변동 · 연결/별도)">
-				<Table2 size={13} /> 재무제표(정량)
-			</button>
-			{#if bundle && !compareMode}
-				<button type="button" class="fs-btn" class:active={exportOpen} onclick={toggleExport} title="표 내보내기 · 격자에서 표를 골라 진짜 엑셀(.xlsx)로">
-					<FileSpreadsheet size={13} /> 표 내보내기
-				</button>
-			{/if}
-				<DataDownloadMenu {code} {bundle} {corpName} />
-			<button type="button" class="fs-btn" onclick={() => (discussOpen = true)} title="공시 토론 (GitHub Discussions)">
-				<MessageSquare size={13} /> 토론
-			</button>
-			<a class="fs-btn" href="{repoUrl}/issues/new" target="_blank" rel="noopener" title="이슈 등록 · 버그·요청 (GitHub)">
-				<Bug size={13} /> 이슈
-			</a>
 			{#if bundle}
 				<div class="add-wrap">
 					<button type="button" class="fs-btn" class:active={compareMode} onclick={() => (addOpen = !addOpen)} title="회사 간 비교 · 회사 추가 (최대 6)" disabled={allBundles.length >= 6}>
@@ -498,25 +511,46 @@
 						</div>
 					{/if}
 				</div>
-				{#if compareMode}
-					<span class="meta">{cmpCompanies.length}사 · {lockedPeriod} · {compareMeta}</span>
-				{:else}
-					<span class="meta">항목 {rows.length} · 기간 {visiblePeriods.length}{annualOnly ? '(연간)' : ''}</span>
-				{/if}
-				<button type="button" class="annual-btn" class:active={annualOnly} onclick={toggleAnnual} title="사업보고서(연간)만 표시 · 회사 결산월 보정">연간만</button>
-				{#if !compareMode}
-					<div class="cols" title="동시 표시 기간 수 (가로 폭)">
-						<Columns3 size={13} />
-						{#each COL_CHOICES as n (n)}
-							<button type="button" class="col-btn" class:active={cols === n} onclick={() => (cols = n)}>{n}</button>
-						{/each}
+			{/if}
+			<DataDownloadMenu {code} {bundle} {corpName} onExport={bundle && !compareMode ? toggleExport : undefined} {exportOpen} />
+			<div class="more-wrap" bind:this={moreEl}>
+				<button
+					type="button"
+					class="fs-btn icon-btn"
+					class:active={moreOpen || stockSearchOpen || askOpen}
+					onclick={() => {
+						stockSearchOpen = false;
+						moreOpen = !moreOpen;
+					}}
+					title="더보기"
+					aria-label="더보기"
+					aria-haspopup="menu"
+					aria-expanded={moreOpen}
+				>
+					<MoreHorizontal size={15} />
+				</button>
+				{#if moreOpen}
+					<div class="more-pop" role="menu">
+						<button type="button" role="menuitem" onclick={() => fromMore(() => (stockSearchOpen = true))}><Search size={14} /> 종목 검색</button>
+						<button type="button" role="menuitem" class:on={askOpen} onclick={() => fromMore(openAsk)}>
+							<picture><source srcset="{basePath}/avatar-detective.webp" type="image/webp" /><img class="ask-ava" src="{basePath}/avatar-detective.png" alt="" width="16" height="16" /></picture> AI 질문
+						</button>
+						<button type="button" role="menuitem" onclick={() => fromMore(() => (financeOpen = true))}><Table2 size={14} /> 재무제표</button>
+						<button type="button" role="menuitem" onclick={() => fromMore(() => (discussOpen = true))}><MessageSquare size={14} /> 토론</button>
+						{#if repoUrl}
+							<a role="menuitem" href="{repoUrl}/issues/new" target="_blank" rel="noopener" onclick={() => (moreOpen = false)}><Bug size={14} /> 이슈 등록</a>
+						{/if}
+						{#if bundle && !embedded && !isFullscreen}
+							<button type="button" role="menuitem" onclick={() => fromMore(() => (isFullscreen = true))}><Maximize2 size={14} /> 전체 화면</button>
+						{/if}
 					</div>
 				{/if}
-				{#if !embedded}
-					<button type="button" class="fs-btn" onclick={() => (isFullscreen = !isFullscreen)} title={isFullscreen ? '전체보기 해제 (Esc)' : '전체보기'}>
-						{#if isFullscreen}<Minimize2 size={13} /> 복귀{:else}<Maximize2 size={13} /> 전체{/if}
-					</button>
+				{#if stockSearchOpen}
+					<div class="stock-pop"><CompanySearch onpick={onStockPick} /></div>
 				{/if}
+			</div>
+			{#if isFullscreen}
+				<button type="button" class="fs-btn" onclick={() => (isFullscreen = false)} title="전체 화면 해제 (Esc)"><Minimize2 size={13} /> 전체 화면 해제</button>
 			{/if}
 			{#if embedded && onclose}
 				<button type="button" class="fs-btn" onclick={onclose} title="터미널로 복귀 (Esc)"><X size={13} /> 닫기</button>
@@ -526,7 +560,30 @@
 
 	{#if bundle && !loading}
 		<div class="ribbon-bar">
-			<TimelineRibbon periods={visiblePeriods} {windowPeriods} onpick={pickPeriod} onnewer={moveNewer} onolder={moveOlder} {canNewer} {canOlder} />
+			<div class="ribbon-main">
+				<TimelineRibbon
+					periods={visiblePeriods}
+					{windowPeriods}
+					onpick={pickPeriod}
+					onnewer={moveNewer}
+					onolder={moveOlder}
+					{canNewer}
+					{canOlder}
+					labelOf={(p) => periodLabel(p, bundle?.periodKind[p])}
+				/>
+			</div>
+			{#if compareMode}
+				<span class="meta">{cmpCompanies.length}사 · {periodLabel(lockedPeriod, bundle.periodKind[lockedPeriod])} · {compareMeta}</span>
+			{/if}
+			<button type="button" class="annual-btn" class:active={annualOnly} onclick={toggleAnnual} title="사업보고서(연간)만 표시 · 회사 결산월 보정">연간만</button>
+			{#if !compareMode}
+				<div class="cols" title="동시에 볼 기간 수 · 1은 한 기간을 읽기 폭으로">
+					<Columns3 size={13} />
+					{#each COL_CHOICES as n (n)}
+						<button type="button" class="col-btn" class:active={cols === n} onclick={() => (cols = n)}>{n}</button>
+					{/each}
+				</div>
+			{/if}
 		</div>
 	{/if}
 
@@ -589,7 +646,17 @@
 						/>
 					{/if}
 				{:else}
-					<PanelMatrix {rows} periods={windowPeriods} dartUrlByPeriod={dartUrls} glow={glowCell} selecting={exportOpen} {rowIds} {selectedIds} {onToggleCell} />
+					<PanelMatrix
+						{rows}
+						periods={windowPeriods}
+						dartUrlByPeriod={dartUrls}
+						glow={glowCell}
+						selecting={exportOpen}
+						{rowIds}
+						{selectedIds}
+						{onToggleCell}
+						labelOf={(p) => periodLabel(p, bundle?.periodKind[p])}
+					/>
 				{/if}
 			</section>
 			{#if askOpen}
@@ -620,8 +687,8 @@
 		overflow: hidden;
 		display: flex;
 		flex-direction: column;
-		background: #050811;
-		color: #f1f5f9;
+		background: var(--dl-tool-bg);
+		color: var(--dl-tool-ink-print);
 		padding: 56px 0 0;
 	}
 	.viewer-page.fullscreen {
@@ -644,7 +711,7 @@
 		justify-content: space-between;
 		gap: 16px;
 		padding: 8px 12px;
-		border-bottom: 1px solid #1e2433;
+		border-bottom: 1px solid var(--dl-tool-line);
 	}
 	/* 회사 전환 진행 바 · 헤더 하단에 얇게, 레이아웃 시프트 0(absolute overlay). */
 	.swap-bar {
@@ -684,19 +751,19 @@
 		font-size: 20px;
 		font-weight: 800;
 		letter-spacing: -0.02em;
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 		white-space: nowrap;
 	}
 	.ph-code {
 		flex-shrink: 0;
 		font-size: 11px;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 		font-family: monospace;
 	}
 	.ph-section {
 		min-width: 0;
 		font-size: 12px;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -704,7 +771,7 @@
 	.ph-section::before {
 		content: '·';
 		margin-right: 6px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 	}
 	.ph-right {
 		display: flex;
@@ -714,7 +781,7 @@
 	}
 	.meta {
 		font-size: 11px;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 		white-space: nowrap;
 	}
 	.cols {
@@ -722,22 +789,22 @@
 		align-items: center;
 		gap: 2px;
 		padding: 2px 4px 2px 6px;
-		border: 1px solid #1e2433;
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 5px;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 	}
 	.col-btn {
 		padding: 2px 6px;
 		border: none;
 		border-radius: 4px;
 		background: transparent;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 		font-family: monospace;
 		font-size: 11px;
 		cursor: pointer;
 	}
 	.col-btn:hover {
-		color: #e2e8f0;
+		color: var(--dl-tool-ink);
 	}
 	.col-btn.active {
 		background: rgba(var(--amber-rgb), 0.14);
@@ -749,10 +816,10 @@
 		gap: 4px;
 		height: 30px;
 		padding: 0 9px;
-		border: 1px solid #1e2433;
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 5px;
-		background: #050811;
-		color: #cbd5e1;
+		background: var(--dl-tool-bg);
+		color: var(--dl-tool-ink-2);
 		font: inherit;
 		font-size: 11px;
 		cursor: pointer;
@@ -788,17 +855,17 @@
 		gap: 4px;
 		height: 24px;
 		padding: 0 4px 0 9px;
-		border: 1px solid #1e2433;
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 12px;
-		background: #0a0e18;
+		background: var(--dl-tool-bg-2);
 		font-size: 12px;
-		color: #e2e8f0;
+		color: var(--dl-tool-ink);
 		white-space: nowrap;
 	}
 	.chip.ref {
 		border-color: rgba(var(--amber-rgb), 0.5);
 		background: rgba(var(--amber-rgb), 0.1);
-		color: #f8fafc;
+		color: var(--dl-tool-ink-strong);
 		padding-right: 9px;
 	}
 	.chip-name {
@@ -816,13 +883,13 @@
 		border: none;
 		border-radius: 50%;
 		background: transparent;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 		cursor: pointer;
 		padding: 0;
 	}
 	.chip-x:hover {
 		background: rgba(248, 113, 113, 0.15);
-		color: #f87171;
+		color: var(--dl-tool-bad);
 	}
 	.add-wrap {
 		position: relative;
@@ -837,29 +904,72 @@
 		max-width: 320px;
 		margin: 0 0 8px;
 		padding: 8px 10px;
-		background: #0a0e18;
-		border: 1px solid #263145;
+		background: var(--dl-tool-bg-2);
+		border: 1px solid var(--dl-tool-line-strong);
 		border-radius: 6px;
 		font-size: 11px;
 		line-height: 1.55;
-		color: #e2e8f0;
+		color: var(--dl-tool-ink);
 	}
 	.add-hint b {
 		color: var(--dl-accent-light);
 		font-weight: 700;
 	}
 	.add-eg {
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 		font-size: 10px;
 	}
-	/* 종목검색 팝오버 · 화면내검색(⌘K)과 분리된 회사전환 입력 */
-	.stock-wrap {
+	/* 더보기 메뉴 · 종목 검색 팝오버도 같은 자리(버튼 오른쪽 끝 기준)에 띄운다. */
+	.more-wrap {
 		position: relative;
+	}
+	.icon-btn {
+		width: 30px;
+		padding: 0;
+		justify-content: center;
+	}
+	.more-pop {
+		position: absolute;
+		top: calc(100% + 6px);
+		right: 0;
+		z-index: 60;
+		min-width: 168px;
+		display: flex;
+		flex-direction: column;
+		padding: 4px;
+		background: var(--dl-tool-bg-raised);
+		border: 1px solid var(--dl-tool-line-strong);
+		border-radius: 8px;
+		box-shadow: 0 12px 32px var(--dl-tool-shadow);
+	}
+	.more-pop > button,
+	.more-pop > a {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		height: 34px;
+		padding: 0 10px;
+		border: none;
+		border-radius: 6px;
+		background: none;
+		color: var(--dl-tool-ink);
+		font: inherit;
+		font-size: 13px;
+		text-align: left;
+		text-decoration: none;
+		cursor: pointer;
+		white-space: nowrap;
+	}
+	.more-pop > button:hover,
+	.more-pop > a:hover,
+	.more-pop > button.on {
+		background: rgba(var(--amber-rgb), 0.1);
+		color: var(--amber);
 	}
 	.stock-pop {
 		position: absolute;
 		top: calc(100% + 6px);
-		left: 0;
+		right: 0;
 		z-index: 60;
 	}
 	.cmp-loading {
@@ -869,16 +979,16 @@
 		align-items: center;
 		justify-content: center;
 		gap: 12px;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 		font-size: 13px;
 	}
 	.annual-btn {
 		height: 30px;
 		padding: 0 10px;
-		border: 1px solid #1e2433;
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 5px;
-		background: #050811;
-		color: #cbd5e1;
+		background: var(--dl-tool-bg);
+		color: var(--dl-tool-ink-2);
 		font: inherit;
 		font-size: 11px;
 		cursor: pointer;
@@ -895,10 +1005,18 @@
 		font-weight: 600;
 	}
 
+	/* 기간 줄 · 왼쪽 기간 칩(가로 스크롤), 오른쪽 연간만·동시에 볼 기간 수. */
 	.ribbon-bar {
 		flex-shrink: 0;
+		display: flex;
+		align-items: center;
+		gap: 10px;
 		padding: 6px 12px;
-		border-bottom: 1px solid #1e2433;
+		border-bottom: 1px solid var(--dl-tool-line);
+	}
+	.ribbon-main {
+		flex: 1 1 auto;
+		min-width: 0;
 	}
 	.cmp-hint {
 		flex-shrink: 0;
@@ -910,7 +1028,7 @@
 		border-bottom: 1px solid rgba(var(--amber-rgb), 0.25);
 		font-size: 11px;
 		line-height: 1.45;
-		color: #e2e8f0;
+		color: var(--dl-tool-ink);
 	}
 	.cmp-hint b {
 		color: var(--dl-accent-light);
@@ -923,12 +1041,12 @@
 		padding: 2px;
 		background: none;
 		border: none;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 		cursor: pointer;
 		flex-shrink: 0;
 	}
 	.cmp-hint-x:hover {
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 	}
 
 	.state {
@@ -946,13 +1064,13 @@
 		filter: drop-shadow(0 4px 16px rgba(var(--amber-rgb), 0.18));
 	}
 	.state p {
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 		font-size: 13px;
 		margin: 0;
 	}
 	.state-sub {
 		max-width: 46ch;
-		color: #94a3b8 !important;
+		color: var(--dl-tool-ink-mute) !important;
 		font-size: 12px !important;
 		line-height: 1.65;
 	}
@@ -968,7 +1086,7 @@
 	.spinner {
 		width: 28px;
 		height: 28px;
-		border: 2px solid #1e2433;
+		border: 2px solid var(--dl-tool-line);
 		border-top-color: var(--amber);
 		border-radius: 50%;
 		animation: spin 0.8s linear infinite;
@@ -996,17 +1114,9 @@
 		pointer-events: none;
 		transition: opacity 0.15s;
 	}
-	.ask-trigger {
-		gap: 5px;
-	}
 	.ask-ava {
 		border-radius: 50%;
 		vertical-align: middle;
-	}
-	.ask-trigger.active {
-		border-color: rgba(var(--amber-rgb), 0.6);
-		color: var(--amber);
-		background: rgba(var(--amber-rgb), 0.1);
 	}
 	@media (max-width: 1120px) {
 		.studio.ask-open,
@@ -1030,13 +1140,13 @@
 			inset: 0;
 			z-index: 90;
 			border-left: none;
-			box-shadow: 0 -8px 40px rgba(0, 0, 0, 0.6);
+			box-shadow: 0 -8px 40px var(--dl-tool-shadow);
 		}
 	}
 	.toc {
 		min-height: 0;
 		overflow-y: auto;
-		border-right: 1px solid #1e2433;
+		border-right: 1px solid var(--dl-tool-line);
 		padding: 8px;
 	}
 	.board {
@@ -1051,11 +1161,15 @@
 		.studio {
 			grid-template-columns: 1fr;
 		}
+		/* 목차(위)는 제 높이만, 본문(아래)이 남은 높이를 다 쓴다. 줄 높이를 정하지 않으면 두 줄이 남는 높이를 나눠 목차 아래가 빈다. */
+		.studio:not(.ask-open):not(.export-open) {
+			grid-template-rows: auto minmax(0, 1fr);
+		}
 		.toc {
 			/* D4 · 모바일 TOC 상단 접이: 더 얕게(140px) + 자체 스크롤. 격자에 세로 공간 양보. */
 			max-height: 140px;
 			border-right: none;
-			border-bottom: 1px solid #1e2433;
+			border-bottom: 1px solid var(--dl-tool-line);
 		}
 
 		/* D1 · 헤더 11버튼 가로 오버플로(scrollW 927 > 390) 해소. 데스크톱은 nowrap 한 줄 유지,
@@ -1067,8 +1181,11 @@
 			padding: 8px 10px;
 		}
 		.ph-left {
-			/* 회사명이 0폭으로 압착돼 "삼"으로 잘리던 문제 · 한 줄 통째로 차지하게 해 온전히 보이게 한다. */
+			/* 회사명이 0폭으로 압착돼 "삼"으로 잘리던 문제 · 한 줄 통째로 차지하게 해 온전히 보이게 한다.
+			   화면 탭(nav)은 줄바꿈해 회사 이름 아래 줄을 쓴다. */
 			flex: 1 0 100%;
+			flex-wrap: wrap;
+			row-gap: 4px;
 			min-width: 0;
 		}
 		.ph-corp {
@@ -1081,6 +1198,18 @@
 			flex: 1 1 100%;
 			flex-wrap: wrap;
 			gap: 8px;
+		}
+		/* 기간 줄 · 기간 칩이 한 줄을 다 쓰고 연간만·기간 수는 아래 줄로. */
+		.ribbon-bar {
+			flex-wrap: wrap;
+			gap: 6px 8px;
+			padding: 6px 10px;
+		}
+		.ribbon-main {
+			flex: 1 0 100%;
+		}
+		.icon-btn {
+			width: 44px;
 		}
 		/* D5 · 터치 타깃 44px(HIG). 헤더 버튼·연간만 토글 높이 확대(데스크톱 30px 불변). */
 		.fs-btn,

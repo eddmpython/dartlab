@@ -13,7 +13,8 @@
 		selecting = false,
 		rowIds = [],
 		selectedIds = null,
-		onToggleCell
+		onToggleCell,
+		labelOf = (p: string) => p
 	}: {
 		rows: PanelRow[];
 		periods: string[];
@@ -26,14 +27,17 @@
 		rowIds?: string[]; // visible 매핑 전 원본 rows 인덱스 기준 · 부모가 rows 와 같은 순서로 제공
 		selectedIds?: Set<string> | null;
 		onToggleCell?: (rowId: string, row: PanelRow, period: string) => void;
+		labelOf?: (p: string) => string; // 기간 머리 글자(2026 3분기) · 미주입이면 기간 키 그대로
 	} = $props();
 
 	// 섹션 내 build-order 인덱스 보존 · 행 식별(disclosureKey/NARR)은 leafSeq 미포함이라 EDGAR 동명 narrative
 	// 행이 충돌(each_key_duplicate). 별개 행이므로 둘 다 표시하되 DOM 키는 안정·유일한 원본 인덱스로.
 	const visible = $derived(rows.map((r, i) => ({ r, i })).filter(({ r }) => hasVisibleContent(r, periods)));
 	// 항목 라벨 열 없음 · 셀 본문(표 제목 내장)이 자기 식별. 격자는 기간 열만.
-	const template = $derived(`repeat(${periods.length}, minmax(260px, 1fr))`);
-	const minMatrixWidth = $derived(`${periods.length * 260}px`);
+	// 한 기간만 볼 때는 읽기 폭(본문 680px)으로 줄여 가운데 둔다(.single). 여러 기간은 화면 폭을 나눠 쓴다.
+	const single = $derived(periods.length === 1);
+	const template = $derived(single ? 'minmax(0, 1fr)' : `repeat(${periods.length}, minmax(260px, 1fr))`);
+	const minMatrixWidth = $derived(single ? '0px' : `${periods.length * 260}px`);
 
 	// 검색 점프 셀 글로우 · 표시 수명을 여기서 소유한다(부모 타이머 아님). 옛 방식은 glow 설정 즉시 2.2s
 	// fade 애니메이션 + 클리어 타이머가 돌아, 먼 거리 smooth 스크롤이 끝나기 전에 강조가 꺼졌다. 이제:
@@ -89,11 +93,11 @@
 	<div class="empty">선택한 기간에는 이 절의 본문이 없습니다.</div>
 {:else}
 	<div class="matrix-scroll">
-		<div class="matrix" style="grid-template-columns: {template}; min-width: max(100%, {minMatrixWidth})">
+		<div class="matrix" class:single style="grid-template-columns: {template}; min-width: {single ? '0' : `max(100%, ${minMatrixWidth})`}">
 			<!-- 헤더 -->
 			{#each periods as p (p)}
 				<div class="cell head period-head">
-					<span class="period">{p}</span>
+					<span class="period" title={p}>{labelOf(p)}</span>
 					{#if dartUrlByPeriod[p]}
 						<a class="src-link" href={dartUrlByPeriod[p]} target="_blank" rel="noreferrer noopener" title={`${p} 시점 원본 공시`}>
 							원본 ↗
@@ -138,7 +142,7 @@
 		padding: 24px;
 		text-align: center;
 		font-size: 12px;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 	}
 	.matrix-scroll {
 		height: 100%;
@@ -149,8 +153,16 @@
 		align-items: stretch;
 		width: 100%;
 	}
+	/* 한 기간 · 본문 680px(셀 좌우 여백 포함 720px) 가운데 정렬. 긴 공시 문단을 한 줄 40자 안팎으로 읽게 한다. */
+	.matrix.single {
+		max-width: 720px;
+		margin: 0 auto;
+	}
+	.matrix.single .cell {
+		padding: 10px 20px;
+	}
 	.cell {
-		border-bottom: 1px solid #1e2433;
+		border-bottom: 1px solid var(--dl-tool-line);
 		padding: 8px 10px;
 		min-width: 0;
 	}
@@ -158,8 +170,8 @@
 		position: sticky;
 		top: 0;
 		z-index: 20;
-		background: #0a0e18;
-		border-bottom: 1px solid #263145;
+		background: var(--dl-tool-bg-2);
+		border-bottom: 1px solid var(--dl-tool-line-strong);
 	}
 	.period-head {
 		display: flex;
@@ -168,10 +180,10 @@
 		gap: 8px;
 	}
 	.period {
-		font-family: monospace;
+		font-variant-numeric: tabular-nums;
 		font-size: 12px;
 		font-weight: 700;
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 	}
 	.src-link {
 		flex-shrink: 0;
@@ -179,10 +191,10 @@
 		align-items: center;
 		gap: 4px;
 		padding: 2px 7px;
-		border: 1px solid #263145;
+		border: 1px solid var(--dl-tool-line-strong);
 		border-radius: 4px;
 		font-size: 10px;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 		text-decoration: none;
 		white-space: nowrap;
 	}
@@ -192,7 +204,7 @@
 	}
 	.body-cell {
 		position: relative; /* pick-box 오버레이 앵커 (체크박스 absolute, 레이아웃 시프트 0). */
-		color: #e2e8f0;
+		color: var(--dl-tool-ink);
 	}
 	/* steady 강조 + 펄스 · 스크롤 도착 시점에 확실히 보이게(옛 t0 fade 레이스 제거). 수명은 JS(glowKey)가 제어. */
 	.body-cell.glow {
@@ -215,9 +227,9 @@
 		width: 20px;
 		height: 20px;
 		padding: 0;
-		border: 1px solid #64748b;
+		border: 1px solid var(--dl-tool-ink-dim);
 		border-radius: 4px;
-		background: rgba(5, 8, 17, 0.82);
+		background: color-mix(in srgb, var(--dl-tool-bg) 82%, transparent);
 		color: var(--amber);
 		font-size: 12px;
 		font-weight: 700;
@@ -231,7 +243,7 @@
 	.pick-box.on {
 		border-color: var(--amber);
 		background: rgba(var(--amber-rgb), 0.9);
-		color: #1a1206;
+		color: var(--dl-tool-on-accent);
 	}
 	@keyframes pickfade {
 		from {
