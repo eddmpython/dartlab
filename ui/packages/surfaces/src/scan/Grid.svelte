@@ -116,18 +116,22 @@
 	function cellHeatmapBg(rd: RowData, key: string, v: unknown): string {
 		if (typeof v !== 'number' || !Number.isFinite(v)) return 'transparent';
 		const p = percentileFor(rd, key);
-		if (!p || p.p90 <= p.p10) return 'transparent';
+		// 좋고 나쁨의 방향이 없는 지표(현재가처럼 higherBetter 미지정)는 칠하지 않는다.
+		if (!p || p.higherBetter == null || p.p90 <= p.p10) return 'transparent';
 		const ratio = Math.max(0, Math.min(1, (v - p.p10) / (p.p90 - p.p10)));
 		const inverted = p.higherBetter === false;
-		// 0~1 ratio. higherBetter true: 1 = good 녹, 0 = bad 적. inverted 면 반전.
+		// 0~1 ratio. higherBetter true: 1 = good, 0 = bad. inverted 면 반전.
+		// 색은 --heat-good/--heat-bad. 로컬 앱은 기본값(녹·적), 종이 화면은 아래 스타일이 보라·주황으로 덮는다.
+		const good = 'var(--heat-good, #22c55e)';
+		const bad = 'var(--heat-bad, var(--dl-up))';
 		let color = '';
 		let strength = 0;
 		if (ratio >= 0.7) {
 			strength = (ratio - 0.7) / 0.3;
-			color = inverted ? 'var(--dl-up)' : '#22c55e';
+			color = inverted ? bad : good;
 		} else if (ratio <= 0.3) {
 			strength = (0.3 - ratio) / 0.3;
-			color = inverted ? '#22c55e' : 'var(--dl-up)';
+			color = inverted ? good : bad;
 		}
 		if (strength === 0) return 'transparent';
 		const pct = Math.round(strength * 14);
@@ -463,9 +467,7 @@
 							{#if market !== 'UNKNOWN'}
 								<span
 									class="market-tag market-{market.toLowerCase()}"
-									style:color={marketColor(rawMarket)}
-									style:border-color={marketColor(rawMarket) + '55'}
-									style:background={marketColor(rawMarket) + '14'}
+									style:--mk={marketColor(rawMarket)}
 								>{marketLabel(rawMarket)}</span>
 							{:else}
 								<span class="dim">·</span>
@@ -498,7 +500,7 @@
 						{:else if def?.type === 'enum'}
 							{@const tone = gradeTone(key, v)}
 							{#if v && v !== ''}
-								<span class="chip" style:color={toneColor(tone)} style:border-color={toneColor(tone)}>
+								<span class="chip" style:--tone={toneColor(tone)}>
 									{v}
 								</span>
 							{:else}
@@ -739,6 +741,7 @@
 		padding: 1px 7px;
 		font-size: 10px;
 		font-weight: 600;
+		color: var(--tone);
 		border: 1px solid currentColor;
 		border-radius: 3px;
 		background: transparent;
@@ -780,7 +783,9 @@
 		height: 16px;
 		min-width: 46px;
 		border-radius: 3px;
-		border: 1px solid;
+		border: 1px solid color-mix(in srgb, var(--mk) 33%, transparent);
+		color: var(--mk);
+		background: color-mix(in srgb, var(--mk) 8%, transparent);
 		font-size: 9px;
 		font-weight: 600;
 		letter-spacing: 0.04em;
@@ -794,6 +799,48 @@
 	:global(:root[data-theme='light']) .cell.numeric,
 	:global(:root[data-theme='light']) .code-cell {
 		font-family: inherit;
+	}
+	/* 종이 화면 색 기준: 빨강·파랑은 증감에만, 등급은 점 하나(우수 보라, 주의 주황, 위험 빨강, 판단 없음 회색).
+	   칸 바탕(분위 열지도)은 좋은 쪽 보라, 나쁜 쪽 주황. 줄 바탕은 칠하지 않는다. */
+	:global(:root[data-theme='light']) .grid-wrap {
+		--heat-good: #5b3fd0;
+		--heat-bad: #e08a00;
+		--dl-good: #5b3fd0;
+		--dl-warn: #e08a00;
+		--dl-bad: #d42f33;
+		--tone-neutral: #b8b5bd;
+	}
+	:global(:root[data-theme='light']) .row {
+		background: transparent;
+	}
+	:global(:root[data-theme='light']) .row:hover {
+		background: rgba(23, 22, 29, 0.03);
+	}
+	:global(:root[data-theme='light']) .row.selected {
+		background: var(--dl-accent-soft);
+	}
+	:global(:root[data-theme='light']) .chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		padding: 0;
+		border: none;
+		color: var(--dl-tool-ink-2);
+		font-weight: 500;
+	}
+	:global(:root[data-theme='light']) .chip::before {
+		content: '';
+		width: 7px;
+		height: 7px;
+		border-radius: 50%;
+		flex-shrink: 0;
+		background: var(--tone);
+	}
+	:global(:root[data-theme='light']) .market-tag {
+		color: var(--dl-tool-ink-mute);
+		border-color: var(--dl-tool-line);
+		background: transparent;
+		font-weight: 500;
 	}
 	:global(:root[data-theme='light']) .ind-dot {
 		display: none;

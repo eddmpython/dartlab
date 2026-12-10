@@ -570,4 +570,20 @@
 	.ranked-item.bottom .r-val {
 		color: #ef4444;
 	}
+	/* 종이 화면 색 기준: 좋음은 보라(--dl-tool-good), 위험은 빨강. 산업 색 점은 그리드처럼 감춘다. */
+	:global(:root[data-theme='light']) .quantile-line.p10,
+	:global(:root[data-theme='light']) .ranked-item.bottom .r-val {
+		stroke: var(--dl-tool-bad);
+		color: var(--dl-tool-bad);
+	}
+	:global(:root[data-theme='light']) .ranked-item.top:hover,
+	:global(:root[data-theme='light']) .ranked-item.bottom:hover {
+		background: rgba(23, 22, 29, 0.03);
+	}
+	:global(:root[data-theme='light']) .ranked-item {
+		grid-template-columns: minmax(0, 1fr) max-content;
+	}
+	:global(:root[data-theme='light']) .r-dot {
+		display: none;
+	}
 </style>

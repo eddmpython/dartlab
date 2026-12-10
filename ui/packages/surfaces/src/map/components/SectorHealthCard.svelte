@@ -33,9 +33,9 @@
 
 	let boxes = $derived.by((): BoxData[] => {
 		const metrics = [
-			{ key: 'roe', label: 'ROE', unit: '%', color: 'var(--dl-tool-good)' },
-			{ key: 'opMargin', label: '영업이익률', unit: '%', color: 'var(--dl-tool-info-ink)' },
-			{ key: 'revCagr', label: '매출 CAGR', unit: '%', color: 'var(--dl-accent)' }
+			{ key: 'roe', label: 'ROE', unit: '%', color: 'var(--shc-c1, var(--dl-tool-good))' },
+			{ key: 'opMargin', label: '영업이익률', unit: '%', color: 'var(--shc-c2, var(--dl-tool-info-ink))' },
+			{ key: 'revCagr', label: '매출 CAGR', unit: '%', color: 'var(--shc-c3, var(--dl-accent))' }
 		];
 
 		return metrics
@@ -241,6 +241,12 @@
 	}
 	.avg-value.positive { color: var(--dl-tool-good); }
 	.avg-value.negative { color: var(--dl-tool-bad); }
+	/* 종이 화면 색 기준: 지표 3개를 보라·주황·회색으로 구분한다(파랑은 증감에만 쓴다). */
+	:global(:root[data-theme='light']) .shc {
+		--shc-c1: #5b3fd0;
+		--shc-c2: #e08a00;
+		--shc-c3: #8f8c96;
+	}
 
 	.box-row {
 		display: flex;

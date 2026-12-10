@@ -291,6 +291,12 @@
 	--dl-down: #1d64dc;
 	--dl-down-soft: rgba(29, 100, 220, 0.08);
 
+	/* 판정 색 · 좋음과 안내는 강조 보라, 주의는 종이 위에서 읽히는 진한 주황, 위험은 빨강. 초록은 쓰지 않는다. */
+	--dl-good: #5b3fd0;
+	--dl-info: #5b3fd0;
+	--dl-warn: #9a6200;
+	--dl-bad: #d42f33;
+
 	/* 종이 화면 전용 · 카드뉴스 종이와 모눈 점 */
 	--dl-paper: #fffdf7;
 	--dl-grid-dot: #d3cdc0;
@@ -323,7 +329,7 @@
 	--dl-tool-on-accent: var(--p-white);
 	--dl-tool-bad: #d42f33;
 	--dl-tool-bad-ink: #b3261e;
-	--dl-tool-good: #0d8a5c;
+	--dl-tool-good: #5b3fd0;
 	--dl-tool-warn: #9a6200;
 	--dl-tool-info-ink: #1d64dc;
 	--dl-tool-info-ink-2: #1e3a8a;

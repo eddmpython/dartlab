@@ -107,6 +107,81 @@
 	--dl-warn: #9a6200;
 	--dl-bad: var(--dl-down);
 }
+/* 사이트의 어두운 화면(터미널 위 줄의 전환으로 선택, data-theme=dark). 밝은 화면과 같은 규칙에 어두운 값만 다르다:
+   바탕 #121118, 카드 #1b1a23, 강조 보라 #8f7bff, 상승 빨강 #ff5b5f, 하락 파랑 #4f8dff.
+   로컬 앱은 data-theme 을 두지 않아 이 블록이 닿지 않고 위 .dlTerm 기본값 그대로다. */
+:root[data-theme='dark'] .dlTerm {
+	--tl-ink: #ecebf2;
+	--tl-ink2: #d9d7e1;
+	--tl-ink3: #b9b6c5;
+	--tl-mute: #a9a6b6;
+	--tl-line: #2c2a36;
+	--tl-lineHi: #3b3946;
+	--tl-deep: #121118;
+	--tl-up: #ff5b5f;
+	--tl-down: #4f8dff;
+	--tl-warn: #f0a93b;
+	--tl-violet: #8f7bff;
+	--tl-blue: #8f7bff;
+	--tl-wash-rgb: 236, 235, 242;
+	--tl-paper-rgb: 27, 26, 35;
+	--tl-slate-rgb: 169, 166, 182;
+	--tl-up-rgb: 255, 91, 95;
+	--tl-down-rgb: 79, 141, 255;
+	--tl-warn-rgb: 240, 169, 59;
+	--tl-violet-rgb: 143, 123, 255;
+	--tl-blue-rgb: 143, 123, 255;
+	--tl-shadow-rgb: 0, 0, 0;
+	--tl-shadow-k: 1;
+
+	--dl-accent: #8f7bff;
+	--dl-accent-rgb: 143, 123, 255;
+	--dl-accent-dim: #7563e6;
+	--dl-accent-light: #b3a6ff;
+	--dl-accent-soft: rgba(143, 123, 255, 0.14);
+	--dl-line-accent: rgba(143, 123, 255, 0.32);
+	--dl-red: #8f7bff;
+	--dl-red-deep: #5b3fd0;
+	--dl-red-rgb: 143, 123, 255;
+	--dl-up: #ff5b5f;
+	--dl-up-soft: rgba(255, 91, 95, 0.12);
+	--dl-down: #4f8dff;
+	--dl-down-soft: rgba(79, 141, 255, 0.12);
+	--dl-signal-up: #ff5b5f;
+	--dl-signal-down: #4f8dff;
+	--dl-good: #8f7bff;
+	--dl-info: #8f7bff;
+	--dl-warn: #f0a93b;
+	--dl-bad: #ff5b5f;
+	--dl-bg-base: #121118;
+	--dl-bg-raised: #1b1a23;
+	--dl-bg-overlay: #22212b;
+	--dl-bg-modal: #22212b;
+	--dl-bg-deep: #0d0c12;
+	--dl-line: #2c2a36;
+	--dl-line-strong: #3b3946;
+	--dl-ink: #ecebf2;
+	--dl-ink-mute: #a9a6b6;
+	--dl-ink-dim: #8c8999;
+	--dl-ink-faint: #67646f;
+	--dl-ink-print: #f6f5fa;
+
+	--onAccent: #16131f;
+	--up: #ff5b5f;
+	--dn: #4f8dff;
+	--good: #8f7bff;
+	--warn: #f0a93b;
+	--industry: #8f7bff;
+	--valuation: #8f7bff;
+	--txt: #ecebf2;
+	--dim: #d9d7e1;
+	--dimmer: #a9a6b6;
+	--bg: #121118;
+	--panel: #1b1a23;
+	--panel2: #22212b;
+	--bd: #2c2a36;
+	--bdHi: #3b3946;
+}
 .dlTerm *,
 .dlTerm *::before,
 .dlTerm *::after { box-sizing: border-box; }
@@ -122,6 +197,7 @@
 /* 등급 점(helpers.gradeClass) · 증감 색과 분리한 등급 색. 글자는 본문 색, 점 하나가 등급을 보인다. */
 .dlTerm { --gUp: #a78bfa; --gGood: #c4b5fd; --gNeu: #6b7280; --gWarn: #fbbf24; --gDn: #f0616f; }
 :root[data-theme='light'] .dlTerm { --gUp: #5b3fd0; --gGood: #a093e6; --gNeu: #b8b5bd; --gWarn: #e08a00; --gDn: #d6293e; }
+:root[data-theme='dark'] .dlTerm { --gUp: #8f7bff; --gGood: #b3a6ff; --gNeu: #67646f; --gWarn: #f0a93b; --gDn: #ff5b5f; }
 .dlTerm .gDot { color: var(--txt); white-space: nowrap; }
 .dlTerm .gDot::before { content: ''; display: inline-block; flex-shrink: 0; width: 7px; height: 7px; border-radius: 50%; margin-right: 4px; vertical-align: 0.08em; background: var(--gc, var(--gNeu)); }
 .dlTerm .gUp { --gc: var(--gUp); }
@@ -545,6 +621,8 @@
 .dlTerm .gradeStrip { display: grid; gap: 1px; background: var(--bd); }
 .dlTerm .gradeChip { background: var(--panel); padding: 4px 5px; display: flex; flex-direction: column; gap: 2px; align-items: center; justify-content: center; position: relative; min-width: 0; overflow: hidden; }
 .dlTerm .gradeChip::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--gc, #94a3b8); opacity: 0.7; }
+/* 사이트 화면은 등급을 값 앞의 점 하나로만 보인다. 칸 위 색 줄은 같은 등급을 두 번 칠한다. */
+:root[data-theme] .dlTerm .gradeChip::before { display: none; }
 .dlTerm .gcLabel { font-family: var(--cond); font-size: 8.5px; color: var(--dimmer); letter-spacing: 0.3px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dlTerm .gcVal { font-family: var(--cond); font-weight: 700; font-size: 14px; line-height: 1; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -552,6 +630,9 @@
 .dlTerm .poolWrap { display: flex; gap: 1px; background: var(--bd); align-items: stretch; }
 .dlTerm .poolCol { flex: 1; min-width: 0; background: var(--panel); display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 3px; overflow: hidden; }
 .dlTerm .poolCol.poolMax { background: color-mix(in srgb, var(--tl-up, #34d399) 13%, var(--panel)); }
+/* 사이트 화면: 영업이익률은 증감이 아니라 빨강·파랑을 쓰지 않고, 이익률 1위 칸은 강조 보라로 칠한다. */
+:root[data-theme] .dlTerm .poolCol.poolMax { background: color-mix(in srgb, var(--tl-violet) 10%, var(--panel)); }
+:root[data-theme] .dlTerm .poolColOpm { color: var(--txt); }
 .dlTerm .poolColName { font-family: var(--cond); font-size: 8.5px; color: var(--dimmer); letter-spacing: 0.2px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dlTerm .poolColOpm { font-size: 13px; line-height: 1.15; font-variant-numeric: tabular-nums; }
 .dlTerm .poolColRev { font-size: 8.5px; color: var(--dim); font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 3px; }
@@ -1199,6 +1280,8 @@
 .dlTerm .statusBar { flex: 0 0 22px; height: 22px; display: flex; align-items: center; gap: 14px; padding: 0 12px; background: linear-gradient(180deg, var(--dl-bg-raised), var(--dl-bg-base)); border-top: 1px solid var(--bdAmber); font-family: var(--cond); font-size: 9.5px; color: var(--dim); letter-spacing: 0.4px; }
 .dlTerm .sbItem { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
 .dlTerm .sbItem b { font-family: var(--mono); font-size: 9px; }
+/* 사이트 화면: 지금 회사 종목코드는 증감이 아니라 강조 보라로 보인다. */
+:root[data-theme] .dlTerm .sbItem b.tUp { color: var(--amber); }
 .dlTerm .sbSpacer { flex: 1; }
 
 /* 섹션 헤더 통일 · 모든 패널 제목은 본문 글자색 굵은 제목 하나(엔진별 색상 분기 폐지). 높이 24px·12px 는 .panelHead/.panelTitle 단일 정의가 강제. */

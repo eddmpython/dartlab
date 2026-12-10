@@ -493,4 +493,17 @@
 		color: var(--dl-tool-ink-faint);
 		font-size: 10px;
 	}
+	/* 종이 화면 색 기준: 좋음은 보라(--dl-tool-good), 위험은 빨강. 산업 색 점은 그리드처럼 감춘다. */
+	:global(:root[data-theme='light']) .card.bad::before {
+		background: var(--dl-tool-bad);
+	}
+	:global(:root[data-theme='light']) .r-val.bad {
+		color: var(--dl-tool-bad);
+	}
+	:global(:root[data-theme='light']) .r-row:hover {
+		background: rgba(23, 22, 29, 0.03);
+	}
+	:global(:root[data-theme='light']) .r-dot {
+		display: none;
+	}
 </style>

@@ -285,28 +285,41 @@
 	const CHART_FONT = "'JetBrains Mono', 'Pretendard Variable', ui-monospace, monospace";
 	// 밝은 화면 감지 · 캔버스는 CSS 변수를 읽지 못해 <html data-theme> 를 보고 색 묶음을 고른다.
 	// 사이트(theme.ts)가 data-theme 를 변경하면 아래 effect 가 setStyles 로 다시 칠한다(인스턴스 유지).
-	let lightUi = $state(false);
+	// 'light' | 'dark' 는 사이트가 정한 화면, '' 는 data-theme 이 없는 로컬 앱(기존 어두운 색 그대로).
+	let uiTheme = $state('');
 	$effect(() => {
 		if (!browser) return;
 		const root = document.documentElement;
-		const read = () => { lightUi = root.dataset.theme === 'light'; };
+		const read = () => { uiTheme = root.dataset.theme === 'light' || root.dataset.theme === 'dark' ? root.dataset.theme : ''; };
 		read();
 		const mo = new MutationObserver(read);
 		mo.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
 		return () => mo.disconnect();
 	});
-	// 차트 색 묶음 · 어두운 화면은 기존 색 그대로, 밝은 화면은 종이 바탕(상승 빨강 --dl-up, 하락 파랑 --dl-down, 강조 보라).
-	function chartPalette(light: boolean) {
-		if (!light) {
-			return { up: '#34d399', dn: '#f0616f', upWick: '#5eead4', dnWick: '#fb7185', flat: '#8b919e', area: '91,155,240', gridH: 'rgba(48,58,78,0.55)', gridV: 'rgba(38,46,62,0.3)', axis: '#222b3a', tick: '#8b919e', tipText: '#cfd3dc', tipBg: 'rgba(14,17,23,0.85)', lastText: '#0b0e14', cross: 'rgba(255,255,255,0.6)', crossBg: '#ff3f6f' };
+	// 차트 색 묶음 · 사이트의 밝은 화면과 어두운 화면은 같은 규칙(상승 빨강, 하락 파랑, 강조 보라, 보조 지표 선은
+	// 보라·주황·회색 계열)에 바탕 값만 다르다. 로컬 앱은 기존 색 그대로다.
+	// 보조선(rgb 문자열): band 적정주가 밴드, refHi·refLo·refPrev 52주 고가·저가·전일종가, evDisc·evReport 공시·실적 마커.
+	type ChartPalette = { up: string; dn: string; upWick: string; dnWick: string; flat: string; upRgb: string; dnRgb: string; area: string; gridH: string; gridV: string; axis: string; tick: string; tipText: string; tipBg: string; lastText: string; cross: string; crossBg: string; accentRgb: string; band: string; refHi: string; refLo: string; refPrev: string; evDisc: string; evReport: string; lines: string[] | null };
+	function chartPalette(theme: string): ChartPalette {
+		if (theme === 'light') {
+			return { up: '#d42f33', dn: '#1d64dc', upWick: '#d42f33', dnWick: '#1d64dc', flat: '#8f8c96', upRgb: '212,47,51', dnRgb: '29,100,220', area: '91,63,208', gridH: 'rgba(23,22,29,0.07)', gridV: 'rgba(23,22,29,0.04)', axis: '#e6e3dc', tick: '#5d5b66', tipText: '#17161d', tipBg: 'rgba(255,255,255,0.94)', lastText: '#ffffff', cross: 'rgba(23,22,29,0.45)', crossBg: '#5b3fd0', accentRgb: '91,63,208', band: '91,63,208', refHi: '212,47,51', refLo: '29,100,220', refPrev: '143,140,150', evDisc: '91,63,208', evReport: '224,138,0', lines: ['#5b3fd0', '#e08a00', '#8f8c96', '#2b2160', '#a093e6'] };
 		}
-		const cs = el ? getComputedStyle(el) : null;
-		const up = cs?.getPropertyValue('--dl-up').trim() || '#d42f33';
-		const dn = cs?.getPropertyValue('--dl-down').trim() || '#1d64dc';
-		return { up, dn, upWick: up, dnWick: dn, flat: '#8f8c96', area: '91,63,208', gridH: 'rgba(23,22,29,0.07)', gridV: 'rgba(23,22,29,0.04)', axis: '#e6e3dc', tick: '#5d5b66', tipText: '#17161d', tipBg: 'rgba(255,255,255,0.94)', lastText: '#ffffff', cross: 'rgba(23,22,29,0.45)', crossBg: '#5b3fd0' };
+		if (theme === 'dark') {
+			return { up: '#ff5b5f', dn: '#4f8dff', upWick: '#ff5b5f', dnWick: '#4f8dff', flat: '#8c8999', upRgb: '255,91,95', dnRgb: '79,141,255', area: '143,123,255', gridH: 'rgba(236,235,242,0.06)', gridV: 'rgba(236,235,242,0.03)', axis: '#2c2a36', tick: '#a9a6b6', tipText: '#ecebf2', tipBg: 'rgba(27,26,35,0.94)', lastText: '#ffffff', cross: 'rgba(236,235,242,0.5)', crossBg: '#8f7bff', accentRgb: '143,123,255', band: '143,123,255', refHi: '255,91,95', refLo: '79,141,255', refPrev: '140,137,153', evDisc: '143,123,255', evReport: '240,169,59', lines: ['#8f7bff', '#f0a93b', '#a9a6b6', '#c9bfff', '#6b5bd6'] };
+		}
+		return { up: '#34d399', dn: '#f0616f', upWick: '#5eead4', dnWick: '#fb7185', flat: '#8b919e', upRgb: '52,211,153', dnRgb: '240,97,111', area: '91,155,240', gridH: 'rgba(48,58,78,0.55)', gridV: 'rgba(38,46,62,0.3)', axis: '#222b3a', tick: '#8b919e', tipText: '#cfd3dc', tipBg: 'rgba(14,17,23,0.85)', lastText: '#0b0e14', cross: 'rgba(255,255,255,0.6)', crossBg: '#ff3f6f', accentRgb: '255,63,111', band: '96,165,250', refHi: '240,97,111', refLo: '96,165,250', refPrev: '139,145,158', evDisc: '34,211,238', evReport: '255,63,111', lines: null };
+	}
+	// 보조 지표(거래량 막대, MACD 막대, 이동평균 선) 색. 지정하지 않으면 klinecharts 기본(초록·빨강 막대, 주황·보라·파랑·분홍·청록 선)이 나온다.
+	function indicatorStyles(p: ChartPalette) {
+		const tooltip = { text: { color: p.tick, size: 10, family: CHART_FONT } };
+		if (!p.lines) return { tooltip };
+		const change = { upColor: `rgba(${p.upRgb},0.55)`, downColor: `rgba(${p.dnRgb},0.55)`, noChangeColor: p.flat };
+		const poly = { style: 'fill', borderStyle: 'solid', borderSize: 1, borderDashedValue: [2, 2], ...change };
+		const lines = p.lines.map((color) => ({ style: 'solid', smooth: false, size: 1, dashedValue: [2, 2], color }));
+		return { ohlc: change, bars: [poly], circles: [poly], lines, tooltip };
 	}
 	const themeStyles = () => {
-		const p = chartPalette(lightUi);
+		const p = chartPalette(uiTheme);
 		return {
 			grid: { horizontal: { color: p.gridH }, vertical: { color: p.gridV } },
 			candle: {
@@ -316,16 +329,16 @@
 				priceMark: { high: { color: p.tick, textFamily: CHART_FONT }, low: { color: p.tick, textFamily: CHART_FONT }, last: { upColor: p.up, downColor: p.dn, noChangeColor: p.flat, text: { color: p.lastText, family: CHART_FONT } } },
 				tooltip: { offsetTop: 4, custom: tooltipCustom(lang), text: { color: p.tipText, size: 11, family: CHART_FONT }, rect: { color: p.tipBg, borderColor: p.axis } }
 			},
-			indicator: { tooltip: { text: { color: p.tick, size: 10, family: CHART_FONT } } },
+			indicator: indicatorStyles(p),
 			xAxis: { axisLine: { color: p.axis }, tickLine: { color: p.axis }, tickText: { color: p.tick, size: 10, family: CHART_FONT } },
 			yAxis: { type: ctl.yMode, axisLine: { color: p.axis }, tickLine: { color: p.axis }, tickText: { color: p.tick, size: 10, family: CHART_FONT } },
-			separator: { color: p.axis, fill: true, activeBackgroundColor: 'rgba(var(--amber-rgb),0.1)' },
+			separator: { color: p.axis, fill: true, activeBackgroundColor: `rgba(${p.accentRgb},0.1)` },
 			crosshair: { horizontal: { line: { color: p.cross }, text: { backgroundColor: p.crossBg, family: CHART_FONT } }, vertical: { line: { color: p.cross }, text: { backgroundColor: p.crossBg, family: CHART_FONT } } }
 		};
 	};
 	// 화면 밝기 변경 → 캔버스 색 다시 칠하기. 다른 상태(yMode·캔들형·언어)는 각자의 effect 가 맡아 여기선 추적하지 않는다.
 	$effect(() => {
-		void lightUi;
+		void uiTheme;
 		const c = chart;
 		if (!c) return;
 		untrack(() => { try { c.setStyles(themeStyles()); } catch { /* */ } });
@@ -783,13 +796,14 @@
 	$effect(() => {
 		const vb = valBand;
 		const on = ctl.showBand;
+		const pal = chartPalette(uiTheme);
 		const c = chart;
 		if (!c) return;
 		bandIds.forEach((id) => c.removeOverlay(id));
 		bandIds = [];
 		if (on && vb && vb.hi > vb.lo) {
 			const mk = (price: number, color: string) => c.createOverlay({ name: 'priceLine', points: [{ value: price }], lock: true, styles: { line: { color, style: 'dashed', size: 1 }, text: { color } } });
-			bandIds = [mk(vb.hi, 'rgba(96,165,250,0.5)'), mk(vb.mid, 'rgba(96,165,250,0.85)'), mk(vb.lo, 'rgba(96,165,250,0.5)')].filter(Boolean) as string[];
+			bandIds = [mk(vb.hi, `rgba(${pal.band},0.5)`), mk(vb.mid, `rgba(${pal.band},0.85)`), mk(vb.lo, `rgba(${pal.band},0.5)`)].filter(Boolean) as string[];
 		}
 	});
 
@@ -798,6 +812,7 @@
 		const on = ctl.showRefs;
 		void ctl.adj;
 		void dataRev;
+		const pal = chartPalette(uiTheme);
 		const c = chart;
 		if (!c) return;
 		refIds.forEach((id) => c.removeOverlay(id));
@@ -814,7 +829,7 @@
 		}
 		const prevC = base[base.length - 2].c;
 		const mk = (price: number, color: string) => c.createOverlay({ name: 'priceLine', points: [{ value: price }], lock: true, styles: { line: { color, style: 'dashed', size: 1 }, text: { color } } });
-		refIds = [mk(hi, 'rgba(240,97,111,0.65)'), mk(lo, 'rgba(96,165,250,0.65)'), mk(prevC, 'rgba(139,145,158,0.65)')].filter(Boolean) as string[];
+		refIds = [mk(hi, `rgba(${pal.refHi},0.65)`), mk(lo, `rgba(${pal.refLo},0.65)`), mk(prevC, `rgba(${pal.refPrev},0.65)`)].filter(Boolean) as string[];
 	});
 
 	// 실적·공시 시점 마커 → simpleAnnotation (토글, 가장 가까운 거래일 스냅).
@@ -823,6 +838,7 @@
 		const evs = events;
 		const on = ctl.showEvents;
 		void ctl.adj;
+		const pal = chartPalette(uiTheme);
 		const cs = candles.length ? displaySeries() : candles;
 		const c = chart;
 		if (!c || !cs.length) return;
@@ -836,12 +852,12 @@
 		for (const ev of evs) {
 			if (ev.date < first || ev.date > last) continue;
 			const k = snap(ev.date);
-			// 공시 시점 = dartlab 고유 강점. 비정기 material 공시(disclosure)는 cyan, 실적·증자(report·capital)는 orange.
+			// 공시 시점 = dartlab 고유 강점. 비정기 material 공시(disclosure)는 강조색, 실적·증자(report·capital)는 주황.
 			// url 보유 마커는 클릭 시 해당 DART 공시를 새 탭으로 · 가격차트가 곧 네비게이션 가능한 공시 타임라인.
-			const disc = ev.kind === 'disclosure';
-			const fg = disc ? '#22d3ee' : '#ff3f6f';
-			const bg = disc ? 'rgba(34,211,238,0.12)' : 'rgba(var(--amber-rgb),0.12)';
-			const bd = disc ? 'rgba(34,211,238,0.5)' : 'rgba(var(--amber-rgb),0.5)';
+			const rgb = ev.kind === 'disclosure' ? pal.evDisc : pal.evReport;
+			const fg = `rgb(${rgb})`;
+			const bg = `rgba(${rgb},0.12)`;
+			const bd = `rgba(${rgb},0.5)`;
 			const evUrl = ev.url;
 			const id = c.createOverlay({
 				name: 'simpleAnnotation',

@@ -136,6 +136,7 @@ export function toneColor(tone: Tone): string {
 			return 'var(--dl-bad)';
 		case 'neutral':
 		default:
-			return 'var(--dl-ink-mute)';
+			// 종이 화면의 등급 점은 --tone-neutral(옅은 회색)을 쓴다. 지정이 없는 화면은 보조 글자색.
+			return 'var(--tone-neutral, var(--dl-ink-mute))';
 	}
 }

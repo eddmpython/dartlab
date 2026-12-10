@@ -683,6 +683,8 @@
 	}
 	.ev-chip:hover { border-color: rgba(var(--amber-rgb), 0.55); color: var(--amber); }
 	.ev-chip.on { border-color: rgba(52, 211, 153, 0.6); color: var(--dl-tool-good); background: rgba(52, 211, 153, 0.1); }
+	/* 종이 화면 색 기준: 선택한 칩은 강조 보라 한 색. */
+	:global(:root[data-theme='light']) .ev-chip.on { border-color: var(--dl-line-accent); background: var(--dl-accent-soft); }
 	.ollama-pick { justify-content: center; }
 	.ev-chip.stale { border-style: dashed; }
 	.stale-tag {

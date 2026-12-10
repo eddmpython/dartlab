@@ -282,7 +282,7 @@
 									width={bw}
 									height={barH}
 									rx="2"
-									fill="#2563eb"
+									style="fill: var(--sc-sales, #2563eb)"
 									opacity="0.72"
 									onmouseenter={(e) =>
 										showHover(e, `IS ${d.label}`, [
@@ -294,8 +294,8 @@
 								/>
 								<text x={x(i, isData.length)} y={H - 5} text-anchor="middle" style="fill: var(--dl-tool-ink-dim)" font-size="9">{d.label}</text>
 							{/each}
-							{#if isOpPath}<path d={isOpPath} fill="none" stroke="#22c55e" stroke-width="2.2" />{/if}
-							{#if isNetPath}<path d={isNetPath} fill="none" stroke="#ec4899" stroke-width="2" stroke-dasharray="4 3" />{/if}
+							{#if isOpPath}<path d={isOpPath} fill="none" style="stroke: var(--sc-op, #22c55e)" stroke-width="2.2" />{/if}
+							{#if isNetPath}<path d={isNetPath} fill="none" style="stroke: var(--sc-net, #ec4899)" stroke-width="2" stroke-dasharray="4 3" />{/if}
 							{#each isData as d, i}
 								{#if typeof d.op === 'number'}
 									<circle
@@ -303,7 +303,7 @@
 										cx={x(i, isData.length)}
 										cy={ySigned(d.op, profitMax)}
 										r="2.7"
-										fill="#22c55e"
+										style="fill: var(--sc-op, #22c55e)"
 										onmouseenter={(e) =>
 											showHover(e, `IS ${d.label}`, [
 												`매출 ${fmtAmount(numAt(d, 'sales'))}`,
@@ -319,7 +319,7 @@
 										cx={x(i, isData.length)}
 										cy={ySigned(d.net, profitMax)}
 										r="2.7"
-										fill="#ec4899"
+										style="fill: var(--sc-net, #ec4899)"
 										onmouseenter={(e) =>
 											showHover(e, `IS ${d.label}`, [
 												`매출 ${fmtAmount(numAt(d, 'sales'))}`,
@@ -348,7 +348,7 @@
 							<text x="6" y="14" style="fill: var(--dl-tool-ink-dim)" font-size="10">단위 억원</text>
 							<text x={W - 6} y="14" text-anchor="end" style="fill: var(--dl-tool-ink-dim)" font-size="10">매출/이익 별도축</text>
 						</svg>
-						<div class="legend"><span class="b"></span>매출액 <span class="g"></span>영업이익 <span class="o"></span>당기순이익</div>
+						<div class="legend"><span class="b sw-sales"></span>매출액 <span class="g sw-op"></span>영업이익 <span class="o sw-net"></span>당기순이익</div>
 			</section>
 			<section class="d-section mini-chart">
 				<div class="mini-title">BS</div>
@@ -374,33 +374,33 @@
 										])}
 									onmouseleave={hideHover}
 								>
-									<rect x={x(i, bsData.length) - bw / 2} y={PAD.top + plotH - h1} width={bw} height={h1} fill="#ef4444" opacity="0.76" />
-									<rect x={x(i, bsData.length) - bw / 2} y={PAD.top + plotH - h1 - h2} width={bw} height={h2} fill="#f97316" opacity="0.74" />
-									<rect x={x(i, bsData.length) - bw / 2} y={PAD.top + plotH - h1 - h2 - h3} width={bw} height={h3} fill="#22c55e" opacity="0.76" />
-									<rect x={x(i, bsData.length) - bw / 2} y={PAD.top + plotH - h1 - h2 - h3 - h4} width={bw} height={h4} fill="#14b8a6" opacity="0.76" />
+									<rect x={x(i, bsData.length) - bw / 2} y={PAD.top + plotH - h1} width={bw} height={h1} style="fill: var(--sc-liab, #ef4444)" opacity="0.76" />
+									<rect x={x(i, bsData.length) - bw / 2} y={PAD.top + plotH - h1 - h2} width={bw} height={h2} style="fill: var(--sc-liab2, #f97316)" opacity="0.74" />
+									<rect x={x(i, bsData.length) - bw / 2} y={PAD.top + plotH - h1 - h2 - h3} width={bw} height={h3} style="fill: var(--sc-eq, #22c55e)" opacity="0.76" />
+									<rect x={x(i, bsData.length) - bw / 2} y={PAD.top + plotH - h1 - h2 - h3 - h4} width={bw} height={h4} style="fill: var(--sc-eq2, #14b8a6)" opacity="0.76" />
 								</g>
 								<text x={x(i, bsData.length)} y={H - 5} text-anchor="middle" style="fill: var(--dl-tool-ink-dim)" font-size="9">{d.label}</text>
 							{/each}
 							<text x="6" y="14" style="fill: var(--dl-tool-ink-dim)" font-size="10">단위 억원</text>
 						</svg>
-						<div class="legend"><span class="r"></span>영업부채 <span class="o"></span>비영업부채 <span class="g"></span>이익잉여금 <span class="t"></span>기타자본</div>
+						<div class="legend"><span class="r sw-liab"></span>영업부채 <span class="o sw-liab2"></span>비영업부채 <span class="g sw-eq"></span>이익잉여금 <span class="t sw-eq2"></span>기타자본</div>
 			</section>
 			<section class="d-section mini-chart">
 				<div class="mini-title">CF</div>
 						<svg viewBox="0 0 {W} {H}">
 							<line x1={PAD.left} x2={W - PAD.right} y1={PAD.top + plotH / 2} y2={PAD.top + plotH / 2} style="stroke: var(--dl-tool-line-3)" />
-							{#if cfOcfPath}<path d={cfOcfPath} fill="none" stroke="#22c55e" stroke-width="2.2" />{/if}
-							{#if cfIcfPath}<path d={cfIcfPath} fill="none" stroke="#3b82f6" stroke-width="2" stroke-dasharray="4 3" />{/if}
-							{#if cfFcfPath}<path d={cfFcfPath} fill="none" stroke="#a78bfa" stroke-width="2" stroke-dasharray="2 3" />{/if}
+							{#if cfOcfPath}<path d={cfOcfPath} fill="none" style="stroke: var(--sc-ocf, #22c55e)" stroke-width="2.2" />{/if}
+							{#if cfIcfPath}<path d={cfIcfPath} fill="none" style="stroke: var(--sc-icf, #3b82f6)" stroke-width="2" stroke-dasharray="4 3" />{/if}
+							{#if cfFcfPath}<path d={cfFcfPath} fill="none" style="stroke: var(--sc-fcf, #a78bfa)" stroke-width="2" stroke-dasharray="2 3" />{/if}
 							{#each cfData as d, i}
 								{#if typeof d.ocf === 'number'}
-									<circle cx={x(i, cfData.length)} cy={ySigned(d.ocf, cfMax)} r="2.6" fill="#22c55e" />
+									<circle cx={x(i, cfData.length)} cy={ySigned(d.ocf, cfMax)} r="2.6" style="fill: var(--sc-ocf, #22c55e)" />
 								{/if}
 								{#if typeof d.icf === 'number'}
-									<circle cx={x(i, cfData.length)} cy={ySigned(d.icf, cfMax)} r="2.4" fill="#3b82f6" />
+									<circle cx={x(i, cfData.length)} cy={ySigned(d.icf, cfMax)} r="2.4" style="fill: var(--sc-icf, #3b82f6)" />
 								{/if}
 								{#if typeof d.fcf === 'number'}
-									<circle cx={x(i, cfData.length)} cy={ySigned(d.fcf, cfMax)} r="2.4" fill="#a78bfa" />
+									<circle cx={x(i, cfData.length)} cy={ySigned(d.fcf, cfMax)} r="2.4" style="fill: var(--sc-fcf, #a78bfa)" />
 								{/if}
 								<rect
 									role="presentation"
@@ -421,7 +421,7 @@
 							{/each}
 							<text x="6" y="14" style="fill: var(--dl-tool-ink-dim)" font-size="10">단위 억원</text>
 						</svg>
-						<div class="legend"><span class="g"></span>영업CF <span class="b"></span>투자CF <span class="p"></span>재무CF</div>
+						<div class="legend"><span class="g sw-ocf"></span>영업CF <span class="b sw-icf"></span>투자CF <span class="p sw-fcf"></span>재무CF</div>
 			</section>
 		{/if}
 
@@ -434,7 +434,7 @@
 					<div class="grade-cell">
 						<span>{g.label}</span>
 						{#if v && v !== ''}
-							<span class="g-chip" style:color={toneColor(tone)} style:border-color={toneColor(tone)}>{v}</span>
+							<span class="g-chip" style:--tone={toneColor(tone)}>{v}</span>
 						{:else}
 							<span class="g-chip dim">·</span>
 						{/if}
@@ -630,6 +630,52 @@
 	.r { background: #ef4444; }
 	.p { background: #a78bfa; }
 	.t { background: #14b8a6; }
+	/* 종이 화면 색 기준: 차트 계열은 보라·주황·회색, 등급은 점 하나(우수 보라, 주의 주황, 위험 빨강, 판단 없음 회색).
+	   로컬 앱은 data-theme 이 없어 아래 규칙이 적용되지 않고 위의 기존 색을 쓴다. */
+	:global(:root[data-theme='light']) .detail {
+		--sc-sales: #a093e6;
+		--sc-op: #5b3fd0;
+		--sc-net: #e08a00;
+		--sc-liab: #e08a00;
+		--sc-liab2: #f3c27a;
+		--sc-eq: #5b3fd0;
+		--sc-eq2: #a093e6;
+		--sc-ocf: #5b3fd0;
+		--sc-icf: #e08a00;
+		--sc-fcf: #8f8c96;
+		--dl-warn: #e08a00;
+		--tone-neutral: #b8b5bd;
+	}
+	:global(:root[data-theme='light']) .sw-sales { background: var(--sc-sales); }
+	:global(:root[data-theme='light']) .sw-op { background: var(--sc-op); }
+	:global(:root[data-theme='light']) .sw-net { background: var(--sc-net); }
+	:global(:root[data-theme='light']) .sw-liab { background: var(--sc-liab); }
+	:global(:root[data-theme='light']) .sw-liab2 { background: var(--sc-liab2); }
+	:global(:root[data-theme='light']) .sw-eq { background: var(--sc-eq); }
+	:global(:root[data-theme='light']) .sw-eq2 { background: var(--sc-eq2); }
+	:global(:root[data-theme='light']) .sw-ocf { background: var(--sc-ocf); }
+	:global(:root[data-theme='light']) .sw-icf { background: var(--sc-icf); }
+	:global(:root[data-theme='light']) .sw-fcf { background: var(--sc-fcf); }
+	:global(:root[data-theme='light']) .d-ind-dot {
+		display: none;
+	}
+	:global(:root[data-theme='light']) .g-chip:not(.dim) {
+		display: inline-flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 5px;
+		color: var(--dl-tool-ink);
+		border-color: transparent;
+		padding-right: 0;
+	}
+	:global(:root[data-theme='light']) .g-chip:not(.dim)::before {
+		content: '';
+		width: 7px;
+		height: 7px;
+		border-radius: 50%;
+		background: var(--tone);
+		flex-shrink: 0;
+	}
 	.chart-tip {
 		position: fixed;
 		z-index: 2000;
@@ -692,6 +738,7 @@
 		padding: 1px 6px;
 		font-size: 10px;
 		font-weight: 700;
+		color: var(--tone);
 		border: 1px solid currentColor;
 		border-radius: 3px;
 		white-space: nowrap;
