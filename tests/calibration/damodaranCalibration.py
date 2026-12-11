@@ -163,7 +163,7 @@ def main() -> int:
 
     # 분포 통계
     distributions = {}
-    for phase in ("earlyGrowth", "highGrowth", "matureGrowth", "matureStable", "decline", "turnaround"):
+    for phase in ("earlyGrowth", "highGrowth", "matureGrowth", "matureStable", "decline", "turnaround", "undetermined"):
         sub = df.filter(pl.col("phase") == phase)
         count = sub.height
         cagr_vals = [v for v in sub["revenueCAGR"].to_list() if v is not None]
@@ -185,7 +185,7 @@ def main() -> int:
     # threshold 조정 제안
     current_thresholds = {
         "earlyGrowth_cagrMin": 30,
-        "highGrowth_cagrRange": [15, 35],
+        "highGrowth_cagrRange": [15, None],
         "matureGrowth_cagrRange": [5, 20],
         "matureStable_cagrMax": 5,
         "decline_cagrMax": 0,

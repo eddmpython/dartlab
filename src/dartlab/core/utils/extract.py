@@ -10,6 +10,17 @@ _ACCOUNT_ALIASES: dict[str, list[str]] = {
 }
 
 
+class AnnualSeries(dict):
+    """연간 시계열 표식. 값 하나가 한 해(또는 마지막 열의 최근 4분기 합)다.
+
+    getTTM 은 분기 시계열의 최근 4개 값을 더한다. 같은 함수에 연간 시계열을 넣으면
+    4년치를 더해 최근 1년 실적이 4배 가까이 부풀었다. 이 표식이 붙은 시계열에서는
+    getTTM 이 마지막 값을 그대로 낸다. 일반 dict 와 똑같이 읽힌다.
+    """
+
+    isAnnual = True
+
+
 def _hasNonNull(vals: list | None) -> bool:
     """리스트에 non-null 값이 3개 이상 있는지."""
     if not vals:
@@ -45,6 +56,8 @@ def getTTM(
 ) -> float | None:
     """최근 4개 non-null 값의 합 (IS/CF용 TTM).
 
+    ``AnnualSeries`` 로 표시한 연간 시계열이면 마지막 non-null 값을 낸다.
+
     Args:
         series: buildTimeseries() 결과.
         sjDiv: "IS" 또는 "CF".
@@ -72,6 +85,9 @@ def getTTM(
         return None
     if not trimmed:
         return None
+    if getattr(series, "isAnnual", False):
+        # 연간 시계열은 마지막 값이 이미 한 해(또는 최근 4분기 합)다.
+        return trimmed[-1]
     last4 = [v for v in trimmed[-4:] if v is not None]
     if len(last4) == 4:
         return sum(last4)

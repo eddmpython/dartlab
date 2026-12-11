@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import Any
 
 from dartlab.analysis.valuation._valuationInputAccess import _getCurrentPriceLight
-from dartlab.analysis.valuation.types import opinionFromUpside
+from dartlab.analysis.valuation.types import opinionFromUpside, withLabelNotice
 
 _FINANCIAL_SECTOR_KEYWORDS = ("금융", "Financial", "FINANCIALS", "Bank")
 _FINANCIAL_GROUP_KEYWORDS = (
@@ -116,8 +116,9 @@ def calcBankDFV(company: Any, *, basePeriod: str | None = None, overrides: dict 
         {"dFV": 48000, "opinion": "보유", ...}
 
     Guide:
-        Book Equity ≤ 0 또는 net income ≤ 0 시 None. shares 역산 실패 시 한국
-        은행 평균 PBR 0.85 fallback.
+        Book Equity ≤ 0, 최근 4분기(TTM) 순이익 ≤ 0, 공시 주식수 없음이면 None.
+        ROE 는 TTM 순이익 / 최근 분기 말 자본총계다. 주식수는 정기보고서의 발행주식 총수다.
+        실패 이유는 `_bankDFVWithReason` 이 돌려주고 calcDFV 가 그 이유로 결과를 막는다.
 
     When:
         isFinancialCompany True 인 회사의 dFV 계산 시점.
@@ -141,19 +142,34 @@ def calcBankDFV(company: Any, *, basePeriod: str | None = None, overrides: dict 
         은행/금융지주 적정주가 답변 시 dFV/impliedPBR/excessReturn 인용.
         일반 DCF 대신 본 모델 사용 이유 (CapEx 부재) 설명.
     """
+    result, _reason = _bankDFVWithReason(company, basePeriod=basePeriod, overrides=overrides)
+    return result
+
+
+def _bankDFVWithReason(
+    company: Any, *, basePeriod: str | None = None, overrides: dict | None = None
+) -> tuple[dict | None, str | None]:
+    """calcBankDFV 본체. 값을 못 내면 (None, 이유)를 돌려준다.
+
+    calcDFV 는 금융사가 이 모델에 실패해도 일반 기업 경로(DCF, 상대가치)로 넘기지 않는다.
+    은행에는 설비투자와 운전자본이 없어 FCF 가 정의되지 않으므로, 일반 경로의 값은
+    적정가가 아니다. 대신 이 이유를 그대로 결과에 싣는다.
+    """
     try:
+        from dartlab.analysis.financial._companyLookup import _getSharesOutstanding
+        from dartlab.analysis.financial._valuationInputs import _valuationSeries
         from dartlab.analysis.valuation.bankValuation import calcBankExcessReturn
+        from dartlab.core.utils.extract import getTTM
         from dartlab.core.utils.helpers import toDictBySnakeId
         from dartlab.synth.overrides import applyOverride
         from dartlab.synth.riskPremiums import loadDamodaranERP
     except ImportError:
-        return None
+        return None, "은행 모델 모듈을 불러오지 못했습니다."
 
     overrides = overrides or {}
 
-    # Book Equity 추출 (BS)
+    # Book Equity 추출 (BS, 최근 분기 말 값)
     book_equity: float | None = None
-    shares: int | None = None
     try:
         bs = company.select("BS", ["자본총계"])
         parsed = toDictBySnakeId(bs)
@@ -169,25 +185,24 @@ def calcBankDFV(company: Any, *, basePeriod: str | None = None, overrides: dict 
         pass
 
     if not book_equity:
-        return None
+        return None, "자본총계를 공시에서 읽지 못했습니다."
 
-    # ROE 추출 (당기순이익 / 자본총계)
-    net_income: float | None = None
-    try:
-        income = company.select("IS", ["당기순이익"])
-        is_parsed = toDictBySnakeId(income)
-        if is_parsed:
-            is_data, is_periods = is_parsed
-            if is_periods:
-                ni_row = is_data.get("net_profit") or is_data.get("net_income") or {}
-                v = ni_row.get(is_periods[0])
-                if v:
-                    net_income = float(v)
-    except (AttributeError, KeyError, TypeError, ValueError):
-        pass
-
+    # ROE = 최근 4분기(TTM) 순이익 / 자본총계. 최근 1개 분기 순이익을 쓰면 ROE 가 연환산되지 않아
+    # 4분의 1로 줄어든다. 결산 전 연도이면 가치평가 입력 시계열의 마지막 열이 TTM 이다.
+    series, basis = _valuationSeries(company)
+    net_income = None
+    if series:
+        # 최신 열에 값이 있는 키를 먼저 쓴다. 연간 시계열의 getTTM 은 마지막 열이 비면 그 앞 결산 연도
+        # 값을 내므로, net_profit 이 결산 연도에만 있는 회사(기업은행)는 net_income 의 TTM 대신
+        # 지난 결산 연도 값이 잡혔다.
+        net_income = (
+            getTTM(series, "IS", "net_profit", maxTrailingNones=0)
+            or getTTM(series, "IS", "net_income", maxTrailingNones=0)
+            or getTTM(series, "IS", "net_profit")
+            or getTTM(series, "IS", "net_income")
+        )
     if not net_income or net_income <= 0:
-        return None
+        return None, "최근 4분기 순이익이 없거나 적자라 초과수익 모델을 쓸 수 없습니다."
 
     roe_pct = net_income / book_equity * 100  # 한국 은행 일반 5~12%
 
@@ -213,46 +228,19 @@ def calcBankDFV(company: Any, *, basePeriod: str | None = None, overrides: dict 
     )
 
     if bank.get("method") == "skip" or not bank.get("equityValue"):
-        return None
+        return None, "초과수익 모델이 자기자본 가치를 계산하지 못했습니다."
 
-    # shares 역산: calcDcf 우선, 실패 시 calcRelativeValuation/시가총액
-    try:
-        from dartlab.analysis.financial.valuation import calcDcf
-
-        dcf_result = calcDcf(company)
-        if isinstance(dcf_result, dict):
-            eq = dcf_result.get("equityValue")
-            ps = dcf_result.get("perShareValue")
-            if eq and ps and ps > 0:
-                shares = int(eq / ps)
-    except (ImportError, AttributeError, ValueError, TypeError):
-        pass
-    if not shares:
-        try:
-            from dartlab.analysis.financial.valuation import calcRelativeValuation
-
-            rel = calcRelativeValuation(company)
-            if isinstance(rel, dict):
-                cur_p = rel.get("currentPrice")
-                if cur_p and cur_p > 0:
-                    # market cap 추정: relative consensusValue × shares = book proxy
-                    # → shares = book_equity / (book per share). 보수적: 발행주식수 = book × PBR_target / current_price
-                    # 더 단순: gather price 결과 시총 / current_price
-                    pass
-        except (ImportError, AttributeError, ValueError, TypeError):
-            pass
-    # 주식수를 주가로 만들어 내던 fallback 을 없앤다. 가정 PBR 로 시총을 추정한 뒤
-    # 주가로 나눠 주식수를 얻으면, 그 주식수로 계산한 주당가치와 주가의 비율에서 주가가
-    # 약분된다. 그래서 상승여력이 주가와 무관한 상수가 됐다. 주가가 10 배 움직여도 같은
-    # 값이 나오는 목표가는 회사가 싼지 비싼지 영영 말할 수 없다.
-    #
-    # 판단 대상인 주가로 판단 근거를 만들지 않는다. 주식수를 모르면 값을 내지 않는다.
+    # 주식수는 정기보고서의 발행주식 총수에서 바로 읽는다. 예전에는 calcDcf 의 자기자본 가치를
+    # 주당가치로 나눠 역산했는데, 은행은 DCF 값이 없어 늘 실패했다.
+    # 주가로 주식수를 만들지 않는다. 가정 PBR 로 시총을 추정한 뒤 주가로 나누면 주당가치와
+    # 주가의 비율에서 주가가 약분되어 상승여력이 주가와 무관한 상수가 된다.
+    shares = _getSharesOutstanding(company)
     if not shares or shares <= 0:
-        return None
+        return None, "공시에서 발행주식 총수를 읽지 못했습니다."
 
     per_share = bank["equityValue"] / shares
     if per_share <= 0:
-        return None
+        return None, "주당 가치가 0 이하로 계산되었습니다."
 
     # 현재가 + upside
     currentPrice = _getCurrentPriceLight(company)
@@ -263,34 +251,100 @@ def calcBankDFV(company: Any, *, basePeriod: str | None = None, overrides: dict 
     # 된다. 검증할 수 없을 때 가장 높은 신뢰도가 붙는 셈이라 반대로 둔다.
     confidence = "low" if upside is None else ("medium" if abs(upside) < 30 else "low")
 
-    bull = per_share * 1.15
-    bear = per_share * 0.85
+    fairValueRange = _bankCoeRange(calcBankExcessReturn, book_equity, roe_pct, ke, g, shares)
+    holdReason = _bankHoldReason(currentPrice, shares, book_equity, roe_pct, ke, g)
 
-    return {
-        "dFV": round(per_share),
-        "scenarios": {"bull": round(bull), "base": round(per_share), "bear": round(bear)},
-        "scenarioMethod": {"method": "arithmeticPercentBand", "percent": 15.0},
-        "currentPrice": round(currentPrice) if currentPrice else None,
-        "upside": round(upside, 1) if upside is not None else None,
-        "opinion": opinion,
-        "confidence": confidence,
-        "primaryModel": "bankExcessReturn",
-        "companyType": "금융",
-        "lifeCyclePhase": "matureStable",
-        "bankModel": {
-            "bookEquity": book_equity,
-            "roe": round(roe_pct, 2),
-            "costOfEquity": round(ke, 2),
-            "impliedPBR": bank["impliedPBR"],
-            "excessReturn": bank["excessReturn"],
-            "pvExplicit": bank["pvExplicit"],
-            "pvTerminal": bank["pvTerminal"],
-            "warnings": bank["warnings"],
+    # 시나리오는 적정가 범위와 같은 자기자본비용 ±1%p 값이다. 범위와 다른 ±15% 밴드를 함께 실으면
+    # 같은 블록에 범위가 둘 나온다. 범위를 못 구했을 때만 ±15% 근사치를 쓴다.
+    if fairValueRange is not None:
+        bull, bear = fairValueRange["high"], fairValueRange["low"]
+        scenarioMethod: dict = {
+            "method": "driverSensitivity",
+            "drivers": {
+                "bear": {"wacc": round(ke + 1.0, 2)},
+                "base": {"wacc": round(ke, 2)},
+                "bull": {"wacc": round(ke - 1.0, 2)},
+            },
+        }
+    else:
+        bull, bear = per_share * 1.15, per_share * 0.85
+        scenarioMethod = {"method": "arithmeticPercentBand", "percent": 15.0}
+
+    return withLabelNotice(
+        {
+            "dFV": round(per_share),
+            "scenarios": {"bull": round(bull), "base": round(per_share), "bear": round(bear)},
+            "scenarioMethod": scenarioMethod,
+            "currentPrice": round(currentPrice) if currentPrice else None,
+            "upside": round(upside, 1) if upside is not None else None,
+            "opinion": opinion,
+            "confidence": confidence,
+            "primaryModel": "bankExcessReturn",
+            "companyType": "금융",
+            # 생애주기는 금융사에서 판정하지 않는다(매출 성장률이 정의되지 않음). 고정 단계를 붙이지 않는다.
+            "lifeCyclePhase": None,
+            "valuationBasis": dict(basis),
+            "bankModel": {
+                "bookEquity": book_equity,
+                "netIncomeTTM": net_income,
+                "sharesOutstanding": shares,
+                "roe": round(roe_pct, 2),
+                "costOfEquity": round(ke, 2),
+                "impliedPBR": bank["impliedPBR"],
+                "excessReturn": bank["excessReturn"],
+                "pvExplicit": bank["pvExplicit"],
+                "pvTerminal": bank["pvTerminal"],
+                "warnings": bank["warnings"],
+            },
+            "qualityWACC": {"baseWACC": ke, "adjustedWACC": ke, "totalSpread": 0, "factors": []},
+            "allMethods": {"bankExcessReturn": round(per_share)},
+            "triangulation": {"checks": [], "confidence": confidence},
+            "fairValueRange": fairValueRange,
+            "holdReason": holdReason,
         },
-        "qualityWACC": {"baseWACC": ke, "adjustedWACC": ke, "totalSpread": 0, "factors": []},
-        "allMethods": {"bankExcessReturn": round(per_share)},
-        "triangulation": {"checks": [], "confidence": confidence},
-    }
+        "opinion",
+    ), None
+
+
+def _bankCoeRange(calc: Any, bookEquity: float, roePct: float, ke: float, g: float, shares: float) -> dict | None:
+    """자기자본비용을 ±1%p 움직였을 때의 주당 가치 범위.
+
+    은행 가치는 자기자본비용 가정에 가장 크게 흔들린다. 다른 모델로 삼각검증할 수 없으므로
+    그 가정의 폭을 적정가 범위로 쓴다.
+    """
+    values = []
+    for coe in (ke + 1.0, ke - 1.0):
+        if coe <= g:
+            continue
+        res = calc(bookEquity=bookEquity, roe=roePct, costOfEquity=coe, growthRate=g, excessReturnYears=10)
+        eq = res.get("equityValue") if isinstance(res, dict) else None
+        if eq and eq > 0:
+            values.append(eq / shares)
+    if len(values) < 2:
+        return None
+    return {"low": round(min(values)), "high": round(max(values)), "basis": "costOfEquity±1%p"}
+
+
+def _bankHoldReason(
+    currentPrice: float | None, shares: float, bookEquity: float, roePct: float, ke: float, g: float
+) -> str | None:
+    """현재 주가가 함의하는 자기자본비용과 모델 자기자본비용의 차이를 문장으로 쓴다.
+
+    PBR = (ROE - g) / (CoE - g) 를 CoE 로 풀면 CoE = g + (ROE - g) / PBR 이다. 판단 보류(신뢰도 low)일
+    때만 보고서에 쓰인다.
+    """
+    if not currentPrice or currentPrice <= 0 or bookEquity <= 0 or roePct <= g:
+        return None
+    pbr = currentPrice * shares / bookEquity
+    if pbr <= 0:
+        return None
+    implied = g + (roePct - g) / pbr
+    direction = "높아" if implied > ke else "낮아"
+    view = "크게" if implied > ke else "작게"
+    return (
+        f"현재 주가가 함의하는 자기자본비용 {implied:.1f}%가 모델이 쓰는 {ke:.1f}%보다 {direction} "
+        f"시장이 위험을 모델보다 {view} 보고 있습니다. 한 값으로 판정하지 않고 범위로 봅니다."
+    )
 
 
 def _opinion(upside: float | None) -> str:

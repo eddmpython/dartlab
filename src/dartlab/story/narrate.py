@@ -612,7 +612,10 @@ def narrateValuation(data: dict) -> str | None:
     if not verdict:
         return None
 
-    text = f"종합 판정: {verdict}."
+    # 적정가는 dFV 하나다. 판정도 dFV 범위로 만든 verdict 하나라 이름을 dFV 판정으로 둔다.
+    text = f"dFV 판정: {verdict}."
+    if verdict == "판단 보류" and data.get("holdReason"):
+        text += f" {data['holdReason']}"
     # 판정은 위 verdict 하나다. 여기서 할인율로 판정을 다시 만들면 verdict 와 어긋난다
     # (적정 판정에 '안전마진 충분', 현재가 기준으로 나눠 할인율 100% 초과). 위치만 숫자로 적는다.
     if fvr and len(fvr) == 2 and price and price > 0 and fvr[0] and fvr[1]:
@@ -631,7 +634,7 @@ def narrateValuation(data: dict) -> str | None:
             f" 범위 가운데 {mid:,.0f}원보다 {abs(gap):.0f}% {direction}."
         )
         if high >= low * 2:
-            text += " 모델마다 적정가가 크게 달라 범위가 넓다."
+            text += " 모델마다 주당 가치가 크게 달라 범위가 넓다."
     return text
 
 
@@ -989,15 +992,30 @@ def narrateDFV(data: dict) -> str | None:
     if not dfv:
         return None
 
+    from dartlab.analysis.valuation.types import modelLabel
+
     # 투자 의견(매수·매도 등급)은 이야기 본문에 싣지 않는다. 이야기는 공시와 계산을 설명하고
     # 사고팔 것을 권하지 않는다. 등급은 valuation 엔진 결과(opinion)에 그대로 남는다.
-    parts = [f"**dartlab 적정주가 {dfv:,}원**"]
-    if current and upside is not None:
-        parts.append(f"(현재 {current:,}원 대비 {upside:+.1f}%).")
+    rng = data.get("fairValueRange") or {}
+    low, high = rng.get("low"), rng.get("high")
+    if data.get("judgment") == "hold" and low and high:
+        # 신뢰도가 low 이면 숫자 하나를 앞세우지 않는다. 범위와 보류 이유를 먼저 적는다.
+        parts = [f"**적정가 범위 {low:,}원~{high:,}원**"]
+        if current:
+            parts.append(f"(현재 {current:,}원).")
+        reason = data.get("holdReason")
+        parts.append(f"판단 보류: {reason}" if reason else "판단 보류.")
+        parts.append(f"{modelLabel(primary)} 기준 값 {dfv:,}원.")
+    else:
+        parts = [f"**dartlab 적정주가 {dfv:,}원**"]
+        if current and upside is not None:
+            parts.append(f"(현재 {current:,}원 대비 {upside:+.1f}%).")
+        if low and high:
+            parts.append(f"적정가 범위 {low:,}원~{high:,}원.")
+        if primary:
+            parts.append(f"대표 모델: **{modelLabel(primary)}**.")
     if confidence:
         parts.append(f"신뢰도 **{confidence}**.")
-    if primary:
-        parts.append(f"Primary 모델: **{primary.upper()}**.")
 
     # Damodaran 생애주기 × 템플릿
     phase = data.get("lifeCyclePhase")
@@ -1018,7 +1036,7 @@ def narrateDFV(data: dict) -> str | None:
     tri = data.get("triangulation", {})
     checks = tri.get("checks", [])
     if checks:
-        verdicts = [f"{c['method'].upper()}: {c['verdict']}({c['divergence']:.0f}%)" for c in checks]
+        verdicts = [f"{modelLabel(c['method'])}: {c['verdict']}({c['divergence']:.0f}%)" for c in checks]
         parts.append(f"삼각검증: {', '.join(verdicts)}.")
 
     # Quality WACC
@@ -1064,40 +1082,63 @@ def narrateLifeCycle(data: dict | None) -> str | None:
     """calcLifeCycle 결과 → 자연어."""
     if not data or not data.get("phase"):
         return None
-    try:
-        from dartlab.story.templates import LIFECYCLE_PHASES
+    from dartlab.story.templates import LIFECYCLE_PHASES
 
-        meta = LIFECYCLE_PHASES.get(data["phase"], {})
-    except ImportError:
-        meta = {}
+    meta = LIFECYCLE_PHASES.get(data["phase"], {})
     label = meta.get("label", data["phase"])
     confidence = data.get("phaseConfidence", 0)
     signals = data.get("signals") or {}
-    cagr = signals.get("revenueCAGR")
-    spread = signals.get("roicWACCSpread")
-    payout = signals.get("dividendPayout")
     parts = [f"생애주기 **{label}** (신뢰도 {confidence:.0%})."]
-    if meta.get("description"):
-        parts.append(meta["description"])
-    extras = []
-    if cagr is not None:
-        extras.append(f"매출 CAGR {cagr:.1f}%")
-    if spread is not None:
-        extras.append(f"ROIC-WACC {spread:+.1f}%p")
-    if payout is not None:
-        extras.append(f"배당성향 {payout:.0f}%")
-    if extras:
-        parts.append(f"지표: {', '.join(extras)}.")
+    if data.get("undeterminedReason"):
+        parts.append(data["undeterminedReason"])
+    # 단계별 고정 설명 대신 판정에 쓴 실제 지표로 문장을 만든다.
+    parts.extend(_lifeCycleEvidence(signals))
     inflection = data.get("inflection") or {}
     if inflection.get("towards"):
-        try:
-            target_label = LIFECYCLE_PHASES.get(inflection["towards"], {}).get("label", inflection["towards"])
-        except Exception:
-            target_label = inflection["towards"]
+        target_label = LIFECYCLE_PHASES.get(inflection["towards"], {}).get("label", inflection["towards"])
         parts.append(f"전환 신호: {target_label} 방향 (score {inflection.get('score', 0):.2f}).")
     if meta.get("valuationHint"):
         parts.append(f"권고 모델: {meta['valuationHint']}.")
     return " ".join(parts)
+
+
+def _lifeCycleEvidence(signals: dict) -> list[str]:
+    """생애주기 판정에 쓴 지표(매출 성장률, 영업이익률 방향, ROIC-WACC, 배당성향)를 문장으로 만든다."""
+    sentences: list[str] = []
+    latest = signals.get("latestPeriod")
+    cagr = signals.get("revenueCAGR")
+    yoys = signals.get("revenueYoySeries") or []
+    if cagr is not None:
+        growth = f"매출 연평균 성장률(CAGR)은 {cagr:.1f}%"
+        if yoys and latest:
+            growth += f", {latest} 매출 증가율은 {yoys[0]:+.1f}%"
+        sentences.append(growth + "입니다.")
+
+    margins = signals.get("operatingMarginSeries") or []
+    if len(margins) == 2:
+        where = f"{latest} " if latest else "최근 "
+        sentences.append(f"영업이익률은 {where}{margins[0]:.1f}%, 그 앞 기간 {margins[1]:.1f}%입니다.")
+    elif len(margins) >= 3:
+        before = margins[1:4]
+        avgBefore = sum(before) / len(before)
+        direction = {"expanding": "확대", "contracting": "축소"}.get(signals.get("marginDirection") or "", "유지")
+        where = f"{latest} " if latest else "최근 "
+        sentences.append(
+            f"영업이익률은 {where}{margins[0]:.1f}%로 그 앞 {len(before)}개 기간 평균 {avgBefore:.1f}%와 비교해 "
+            f"{direction} 흐름입니다."
+        )
+    elif margins:
+        sentences.append(f"영업이익률은 {margins[0]:.1f}%입니다.")
+
+    spread = signals.get("roicWACCSpread")
+    if spread is not None:
+        sentences.append(f"ROIC에서 WACC를 뺀 값은 평균 {spread:+.1f}%p입니다.")
+    payout = signals.get("dividendPayout")
+    if payout is not None:
+        sentences.append(f"배당성향은 평균 {payout:.0f}%입니다.")
+    elif signals:
+        sentences.append("배당 이력은 없습니다.")
+    return sentences
 
 
 # Phase 5 G18: valuationSins 규칙별 Damodaran rationale + override 힌트

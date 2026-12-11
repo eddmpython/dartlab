@@ -38,6 +38,48 @@ def warnDeprecated(
     warnings.warn(msg, DartlabDeprecationWarning, stacklevel=3)
 
 
+class DeprecatedKeyDict(dict):
+    """제거 예정 키가 든 반환 dict.
+
+    유예 기간 동안 키와 값은 그대로 두고, 그 키를 ``[]`` 나 ``get`` 으로 읽을 때
+    ``DartlabDeprecationWarning`` 을 낸다. AI 도구와 MCP 직렬화는 ``deprecatedKeys`` 의
+    키를 빼고 보낸다.
+
+    Args:
+        data: 반환할 dict.
+        deprecatedKeys: 키 이름 -> (제거 버전, 대신 쓸 키 안내).
+
+    Example:
+        >>> out = DeprecatedKeyDict({"upside": 12.0, "opinion": "매수"}, deprecatedKeys={"opinion": ("0.15.0", "upside")})
+        >>> out["upside"]
+        12.0
+    """
+
+    def __init__(self, data: dict, *, deprecatedKeys: dict[str, tuple[str, str | None]]) -> None:
+        super().__init__(data)
+        self.deprecatedKeys = dict(deprecatedKeys)
+
+    def __getitem__(self, key):
+        spec = self.deprecatedKeys.get(key)
+        if spec is not None:
+            warnDeprecated(f"반환 키 {key}", spec[0], alternative=spec[1])
+        return super().__getitem__(key)
+
+    def get(self, key, default=None):
+        """키 값을 돌려준다. 제거 예정 키이면 경고를 낸다."""
+        spec = self.deprecatedKeys.get(key)
+        if spec is not None:
+            warnDeprecated(f"반환 키 {key}", spec[0], alternative=spec[1])
+        return super().get(key, default)
+
+
+def hiddenMappingKeys(value: object) -> frozenset[str]:
+    """직렬화에서 뺄 제거 예정 키. ``DeprecatedKeyDict`` 가 아니면 빈 집합이다."""
+    if isinstance(value, DeprecatedKeyDict):
+        return frozenset(value.deprecatedKeys)
+    return frozenset()
+
+
 def deprecated(
     removeVersion: str,
     *,

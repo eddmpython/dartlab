@@ -116,6 +116,16 @@ def _resolveCurrentPrice(company: Any) -> float | None:
     return float(last) if last is not None else None
 
 
+def _companyWacc(company: Any, sp: Any) -> float:
+    """보고서 DCF 와 같은 회사 할인율(%). 구하지 못하면 업종 기본 할인율이다."""
+    from dartlab.analysis.financial.companyWacc import resolveCompanyWacc
+
+    resolved = resolveCompanyWacc(company)
+    if resolved and resolved.get("wacc"):
+        return float(resolved["wacc"])
+    return float(getattr(sp, "discountRate", 10.0))
+
+
 def _scenarioDict(dcf: Any, name: str) -> dict[str, Any]:
     """DCFResult → 시나리오 요약 dict (8 키)."""
     return {
@@ -149,7 +159,8 @@ def dcfValuationTool(
     stockCode : str
         종목 코드 (6 자리 KR 또는 US ticker). 필수.
     wacc : float | None
-        할인율 (%). None 시 sectorParams.discountRate.
+        할인율 (%). None 시 보고서와 같은 회사 할인율(``resolveCompanyWacc``), 그것도 없으면
+        sectorParams.discountRate.
     terminalGrowthRate : float | None
         영구성장률 (%). None 시 ``min(sectorGrowth, 3.0)``.
     projectionYears : int
@@ -246,7 +257,7 @@ def dcfValuationTool(
     sourcePeriods = companyMetrics(company).get("sourcePeriods") or {}
     sourcePeriod = sourcePeriods.get("IS") or sourcePeriods.get("BS")
 
-    waccBase = float(wacc) if wacc is not None else float(getattr(sp, "discountRate", 10.0))
+    waccBase = float(wacc) if wacc is not None else _companyWacc(company, sp)
     sectorGrowth = float(getattr(sp, "growthRate", 3.0))
     tgBase = float(terminalGrowthRate) if terminalGrowthRate is not None else min(sectorGrowth, 3.0)
 

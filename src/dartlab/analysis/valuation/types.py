@@ -76,7 +76,6 @@ class AnalystReport:
         lines.append(f"  종합 목표가: {fmtPrice(self.target_price, self.currency)}")
         lines.append(f"  현재가: {fmtPrice(self.currentPrice, self.currency)}")
         lines.append(f"  업사이드: {self.upside:+.1%}")
-        lines.append(f"  투자의견: {self.opinion}")
         lines.append(f"  신뢰도: {self.confidence:.0%}")
         lines.append("")
         lines.append("  [밸류에이션 방법론]")
@@ -129,3 +128,95 @@ def opinionFromUpside(upside: float | None) -> str:
         if upside > cutoff:
             return label
     return "강력매도"
+
+
+# 고성장 구간 매출 성장률(%)의 하한과 상한. dFV 2단계 DCF 와 거시 시나리오 분포가 같은 범위를 쓴다.
+HIGH_GROWTH_FLOOR = -5.0
+HIGH_GROWTH_CAP = 25.0
+
+
+def clampHighGrowth(growth: float) -> float:
+    """고성장 구간 매출 성장률을 HIGH_GROWTH_FLOOR~HIGH_GROWTH_CAP 범위로 제한한다.
+
+    Args:
+        growth: 매출 성장률 (%).
+
+    Returns:
+        범위 안으로 제한한 성장률 (%).
+
+    Raises:
+        없음.
+
+    Example:
+        ``clampHighGrowth(101.8)`` 은 ``25.0``.
+    """
+    return max(HIGH_GROWTH_FLOOR, min(growth, HIGH_GROWTH_CAP))
+
+
+# dFV 모델 키(allMethods, triangulation.checks 의 method)의 보고서 표기.
+MODEL_LABELS: dict[str, str] = {
+    "dcf": "DCF",
+    "dcf2stage": "2단계 DCF",
+    "ddm": "DDM",
+    "rim": "RIM",
+    "relative": "상대가치",
+    "relativeSurvival": "상대가치(생존 가중)",
+    "liquidation": "청산가치",
+    "bankExcessReturn": "초과수익 모델",
+    "sotp": "SOTP",
+    "forwardPbr": "Forward PBR",
+    "nav": "NAV",
+}
+
+
+def modelLabel(key: str | None) -> str:
+    """dFV 모델 키를 보고서에 쓰는 이름으로 바꾼다.
+
+    Args:
+        key: 모델 키 (예 ``"dcf2stage"``). ``None`` 이면 "대표 모델".
+
+    Returns:
+        보고서 표기. 모르는 키는 그대로 돌려준다.
+
+    Raises:
+        없음.
+
+    Example:
+        ``modelLabel("dcf2stage")`` 은 ``"2단계 DCF"``.
+    """
+    if not key:
+        return "대표 모델"
+    return MODEL_LABELS.get(key, key)
+
+
+# 매수·매도 라벨(opinion, signal)은 투자 권유로 읽혀 반환값에서 뺀다. 보고서, AI 도구, MCP에는
+# 지금부터 싣지 않고, Python 반환 dict에서는 키를 읽을 때 경고를 낸 다음 이 버전에서 지운다
+# (DEPRECATION.md 3 minor 유예).
+LABEL_REMOVE_VERSION = "0.15.0"
+
+
+def withLabelNotice(result: dict | None, *keys: str, alternative: str = "upside") -> dict | None:
+    """반환 dict의 매수·매도 라벨 키에 제거 예고를 단다.
+
+    Args:
+        result: 가치평가 반환 dict. ``None`` 이면 그대로 돌려준다.
+        *keys: 제거 예정 키 이름 (``"opinion"``, ``"signal"``).
+        alternative: 경고에 적을 대신 쓸 키.
+
+    Returns:
+        같은 내용의 ``DeprecatedKeyDict``. 키를 읽으면 ``DartlabDeprecationWarning`` 이 난다.
+
+    Example:
+        ``withLabelNotice({"upside": 12.0, "opinion": "매수"}, "opinion")``
+    """
+    from dartlab.core.deprecation import DeprecatedKeyDict
+
+    if result is None or not isinstance(result, dict):
+        return result
+    present = {key: (LABEL_REMOVE_VERSION, alternative) for key in keys if key in result}
+    if not present:
+        return result
+    if isinstance(result, DeprecatedKeyDict):
+        result.deprecatedKeys.update(present)
+        return result
+    return DeprecatedKeyDict(result, deprecatedKeys=present)

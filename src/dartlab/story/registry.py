@@ -43,6 +43,7 @@ _MINIMAL_KEYS: frozenset[str] = frozenset(
         "profile",
         "segmentComposition",
         "revenueGrowth",
+        "financialKpi",
         "marginTrend",
         "cashFlowOverview",
         "cashQuality",
@@ -144,10 +145,46 @@ def _setupCurrency(company) -> None:
         pass
 
 
-def _makeNeed(keys: set[str] | None) -> Callable[[str], bool]:
-    """need(key) - 그룹 빌더가 사용할 키 게이트 헬퍼."""
+# 금융사에서 만들지 않는 블록. 은행·보험·증권은 이자비용이 원가이고 부채가 영업 재료라
+# 영업이익률(marginTrend), ROIC(roicTree, roicTimeline, penmanDecomposition), 부채비율
+# (leverageTrend), 이자보상배율(coverageTrend) 값이 뜻을 잃는다. 이 자리는 financialKpi 가
+# ROE, PBR, 대출채권 대비 순이자이익률, 대손비용률로 대신한다. sectorKpi 는 은행이면
+# financialKpi 와 같은 계산(calcBankKpis)을 다시 싣게 되어 뺀다.
+_FINANCIAL_SKIPPED_KEYS: frozenset[str] = frozenset(
+    {
+        "marginTrend",
+        "roicTree",
+        "penmanDecomposition",
+        "roicTimeline",
+        "leverageTrend",
+        "coverageTrend",
+        "sectorKpi",
+    }
+)
+_FINANCIAL_ONLY_KEYS: frozenset[str] = frozenset({"financialKpi"})
+
+
+def _isFinancial(company) -> bool:
+    """금융사 여부. 판정이 실패하면 일반 기업으로 본다."""
+    try:
+        from dartlab.analysis.valuation.bankDFV import isFinancialCompany
+
+        return bool(isFinancialCompany(company))
+    except (ImportError, AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError):
+        return False
+
+
+def _makeNeed(keys: set[str] | None, *, financial: bool = False) -> Callable[[str], bool]:
+    """need(key) - 그룹 빌더가 사용할 키 게이트 헬퍼.
+
+    financial 이 True 이면 금융사에서 뜻을 잃는 블록을 만들지 않고 financialKpi 를 만든다.
+    """
 
     def _need(key: str) -> bool:
+        if financial and key in _FINANCIAL_SKIPPED_KEYS:
+            return False
+        if not financial and key in _FINANCIAL_ONLY_KEYS:
+            return False
         return keys is None or key in keys
 
     return _need
@@ -350,11 +387,25 @@ def _buildCashflowBlocks(company, keys, basePeriod, safe: Callable, need: Callab
 
 
 def _buildProfitabilityBlocks(company, keys, basePeriod, safe: Callable, need: Callable, out: dict) -> None:
-    """2 부 - 수익성 (6 블록)."""
+    """2 부 - 수익성 (7 블록, financialKpi 는 금융사만)."""
     if keys is not None and not (
-        keys & {"marginTrend", "returnTrend", "dupont", "penmanDecomposition", "roicTree", "profitabilityFlags"}
+        keys
+        & {
+            "financialKpi",
+            "marginTrend",
+            "returnTrend",
+            "dupont",
+            "penmanDecomposition",
+            "roicTree",
+            "profitabilityFlags",
+        }
     ):
         return
+    if need("financialKpi"):
+        from dartlab.analysis.financial.sectorKpi.bank import calcBankKpis
+        from dartlab.story.builders import financialKpiBlock
+
+        out["financialKpi"] = safe(lambda: financialKpiBlock(calcBankKpis(company, basePeriod=basePeriod)))
     from dartlab.analysis.financial.profitability import (
         calcMarginTrend,
         calcPenmanDecomposition,
@@ -954,16 +1005,10 @@ def _buildValuationBlocks(company, keys, basePeriod, safe: Callable, need: Calla
             out["relativeValuation"] = safe(lambda: relativeValuationBlock(calcRelVal(company, basePeriod=basePeriod)))
         if need("residualIncome"):
             out["residualIncome"] = safe(lambda: residualIncomeBlock(calcRim(company, basePeriod=basePeriod)))
-        # priceTarget 결과를 valuationSynthesis 에 전달 - 두 모델 차이 narration 자동 추가
-        _ptCache: dict = {}
-
-        def _getPt():
-            if "v" not in _ptCache:
-                _ptCache["v"] = calcPriceTarget(company, basePeriod=basePeriod)
-            return _ptCache["v"]
-
+        # 거시 시나리오 분포(priceTarget)는 적정가가 아니라 valuationSynthesis 와 비교하지 않는다.
+        # 적정가는 dFV 하나이고 valuationSynthesis 는 그 판정이다.
         if need("priceTarget"):
-            out["priceTarget"] = safe(lambda: priceTargetBlock(_getPt()))
+            out["priceTarget"] = safe(lambda: priceTargetBlock(calcPriceTarget(company, basePeriod=basePeriod)))
         if need("reverseImplied"):
             out["reverseImplied"] = safe(
                 lambda: reverseImpliedBlock(calcReverseImplied(company, basePeriod=basePeriod))
@@ -972,10 +1017,7 @@ def _buildValuationBlocks(company, keys, basePeriod, safe: Callable, need: Calla
             out["sensitivity"] = safe(lambda: sensitivityBlock(calcSensitivity(company, basePeriod=basePeriod)))
         if need("valuationSynthesis"):
             out["valuationSynthesis"] = safe(
-                lambda: valuationSynthesisBlock(
-                    calcValuationSynthesis(company, basePeriod=basePeriod),
-                    priceTargetData=_getPt(),
-                )
+                lambda: valuationSynthesisBlock(calcValuationSynthesis(company, basePeriod=basePeriod))
             )
         if need("valuationFlags"):
             out["valuationFlags"] = safe(
@@ -1538,7 +1580,7 @@ def buildBlocks(
     # 이전 inline 정의 (_safe/_need) 와 같은 이름 유지해 본체 호출 그대로.
     buildFailures: list[dict] = []
     _safe = _makeSafeCall(buildFailures)
-    _need = _makeNeed(keys)
+    _need = _makeNeed(keys, financial=_isFinancial(company))
     b: dict = {}
 
     # ── 1부: 사업구조 + 자본구조 + 자산구조 + 현금흐름 ──

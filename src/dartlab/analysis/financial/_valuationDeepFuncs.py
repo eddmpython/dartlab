@@ -13,46 +13,53 @@ from dartlab.analysis.financial._valuationDeepProxies import (
     calcDcf,
     calcDdm,
     calcNavValuation,
+    calcRelativeValuation,
     calcResidualIncome,
     calcReverseImplied,
     computePriceTarget,
 )
-from dartlab.analysis.financial._valuationInputs import _historicalValuationBlock
+from dartlab.analysis.financial._valuationInputs import _historicalValuationBlock, _quarterlySeries
 from dartlab.core.memory import memoizedCalc
 
 
 @memoizedCalc
 def calcPriceTarget(company: Any, *, basePeriod: str | None = None) -> dict | None:
-    """확률 가중 주가 목표가 (5 시나리오 + Monte Carlo).
+    """거시 시나리오 분포 (5 시나리오 x pro-forma DCF + Monte Carlo). 적정가가 아니다.
+
+    매출 성장률은 최근 3년 성장률(dFV 2단계 DCF 와 같은 -5%~25% 범위로 제한)에서 시작해 5년차에
+    장기 성장률(기준 시나리오의 실질 GDP 성장률 + CPI)로 선형 수렴한다. 금융업이거나 모든 시나리오의
+    주당 가치가 0 이하이면 분포를 내지 않고 status "blocked" 와 blockedReason 을 돌려준다.
 
     Returns
     -------
     dict
-        weightedTarget : float — 확률 가중 목표 주가 (원)
-        percentiles : dict — 백분위별 주가 (원)
-        expectedValue : float — 기대가치 (원)
-        upside : float | None — 상승여력 (%)
-        probabilityAboveCurrent : float — 현재가 초과 확률 (0.0-1.0)
-        signal : str — 투자 신호 ("buy" | "hold" | "sell")
-        confidence : str — 신뢰도 ("high" | "medium" | "low")
-        scenarios : list[dict] — 시나리오별 상세 (name, probability, perShareValue(원), enterpriseValue(원))
-        waccDetails : dict — WACC 상세
-        warnings : list[str] — 경고 메시지
-        currentPrice : float | None — 현재 주가 (원)
-        currency : str — 통화 (KRW | USD)
+        weightedTarget : float | None. 시나리오 확률 가중 주당 가치 (원)
+        percentiles : dict. Monte Carlo 백분위별 주당 가치 (원)
+        expectedValue : float | None. Monte Carlo 평균 (원)
+        upside : float | None. 현재가 대비 시나리오 가중값 차이 (%)
+        probabilityAboveCurrent : float | None. Monte Carlo 값이 현재가를 넘는 비율 (%)
+        signal : str | None. 제거 예정(0.15.0). 읽으면 경고가 나며 upside, percentiles 를 쓴다.
+        confidence : str. 과거 비율 신뢰도 ("high" | "medium" | "low" | "unavailable")
+        scenarios : list[dict]. 시나리오별 상세 (name, probability, perShareValue(원), enterpriseValue(원))
+        waccDetails : dict. WACC 상세
+        warnings : list[str]. 경고 메시지
+        currentPrice : float | None. 현재 주가 (원)
+        currency : str. 통화 (KRW | USD)
+        status : str. "usable" | "blocked"
+        blockedReason : str | None. 분포를 내지 않은 이유
 
     Capabilities:
-        - 5 valuation 시나리오 (낙관/기본/보수/베어/베이스) 확률 가중 + Monte Carlo
-        - 신호 (buy/hold/sell) + 확률 + waccDetails 종합
+        - 5개 거시 시나리오(기준, 금리 인상, 중국 둔화, 반도체 불황, 경기침체) 확률 가중 + Monte Carlo
+        - 성장률 수렴 경로와 waccDetails
 
     Guide:
-        analysis price target 표준 진입. confidence=high + signal=buy + |upside| > 20% 강력 매수.
+        거시 충격에 주당 가치가 얼마나 흔들리는지 보는 보조 분포다. 적정가와 판정은 calcDFV 하나만 쓴다.
 
     When:
-        Story price target + AI 목표 주가 답변.
+        Story 거시 시나리오 분포 블록.
 
     How:
-        5 시나리오 valuation + Monte Carlo distribution → 가중 평균 + 백분위.
+        5 시나리오 pro-forma DCF + Monte Carlo distribution → 가중값 + 백분위.
 
     Requires:
         company 회계 + 현재 주가 + sector params.
@@ -61,15 +68,15 @@ def calcPriceTarget(company: Any, *, basePeriod: str | None = None) -> dict | No
         없음.
 
     Example:
-        >>> calcPriceTarget(company)["weightedTarget"]
-        80000
+        >>> calcPriceTarget(company)["scenarios"][0]["name"]
+        'baseline'
 
     See Also:
-        - calcDcf / calcDdm / calcRelativeValuation : 단일 모델
-        - calcValuationSynthesis : 모델 종합
+        - calcDFV : 적정가와 판정
+        - calcValuationSynthesis : dFV 판정과 삼각검증 근거
 
     AIContext:
-        "목표 주가" 답변 시 weightedTarget + signal + confidence 인용.
+        적정가나 목표 주가로 인용하지 않는다. 거시 시나리오별 주당 가치 차이만 인용한다.
     """
     historicalBlock = _historicalValuationBlock(basePeriod, "priceTarget")
     if historicalBlock is not None:
@@ -81,52 +88,53 @@ def calcPriceTarget(company: Any, *, basePeriod: str | None = None) -> dict | No
     marketCap = price["marketCap"] if price else None
     sectorKey = _resolveSectorKey(company)
 
+    from dartlab.analysis.financial.companyWacc import resolveCompanyWacc
+
+    resolved = resolveCompanyWacc(company)
     result = computePriceTarget(
         series,
         sectorKey=sectorKey,
         currentPrice=currentPrice,
         shares=shares,
         marketCap=marketCap,
+        quarterlySeries=_quarterlySeries(company),
+        wacc=resolved["wacc"] if resolved else None,
+        waccDetails=resolved,
     )
 
-    # 금융업 등 DCF 불가 시: 시나리오 전부 0이면 DDM/RIM으로 대체
-    allZero = all(s.per_share_value == 0 for s in result.scenarios) if result.scenarios else True
-    if allZero:
-        ddmResult = calcDdm(company, basePeriod=basePeriod)
-        rimResult = calcResidualIncome(company, basePeriod=basePeriod)
-        fallbackValue = None
-        if ddmResult and ddmResult.get("intrinsicValue") and ddmResult["intrinsicValue"] > 0:
-            fallbackValue = ddmResult["intrinsicValue"]
-        elif rimResult and rimResult.get("intrinsicValue") and rimResult["intrinsicValue"] > 0:
-            fallbackValue = rimResult["intrinsicValue"]
-        if fallbackValue:
-            # DDM/RIM 기반 시나리오 생성 (±10%, ±20% 변동)
-            from dartlab.analysis.valuation.pricetarget import ScenarioPriceTarget
+    # 은행처럼 FCF 로 가치를 계산하지 않는 회사이거나 모든 시나리오의 주당 가치가 0 이하이면 분포를 내지
+    # 않는다. 예전에는 DDM/RIM 값에 고정 배율(0.9, 0.85, 0.75)을 곱해 거시 시나리오처럼 보이게 했다.
+    status = result.status
+    blockedReason = result.blockedReason
+    isFinancial = _classifyCompanyType(company, series)[0] == "financial"
+    allZero = all(not s.per_share_value for s in result.scenarios) if result.scenarios else True
+    if status == "usable" and (isFinancial or allZero):
+        status = "blocked"
+        blockedReason = (
+            "금융업은 FCF로 가치를 계산하지 않아 거시 시나리오 분포를 내지 않습니다. 적정가는 dFV 판정을 봅니다."
+            if isFinancial
+            else "모든 거시 시나리오의 주당 가치가 0 이하라 분포를 내지 않습니다. 적정가는 dFV 판정을 봅니다."
+        )
+    from dartlab.analysis.valuation.types import withLabelNotice
 
-            fallbackScenarios = [
-                ScenarioPriceTarget("baseline", 0.55, None, 0, 0, fallbackValue, 0, 0, None),
-                ScenarioPriceTarget("rate_hike", 0.20, None, 0, 0, fallbackValue * 0.9, 0, 0, None),
-                ScenarioPriceTarget("china_slowdown", 0.15, None, 0, 0, fallbackValue * 0.85, 0, 0, None),
-                ScenarioPriceTarget("adverse", 0.10, None, 0, 0, fallbackValue * 0.75, 0, 0, None),
-            ]
-            wt = sum(s.per_share_value * s.probability for s in fallbackScenarios)
-            up = ((wt / currentPrice - 1) * 100) if currentPrice and currentPrice > 0 else None
-            sig = "buy" if up and up > 10 else ("sell" if up and up < -10 else "hold")
-            from dartlab.analysis.valuation.pricetarget import PriceTargetResult
-
-            result = PriceTargetResult(
-                scenarios=fallbackScenarios,
-                weighted_target=wt,
-                percentiles=result.percentiles,
-                expected_value=fallbackValue,
-                currentPrice=currentPrice,
-                upsidePct=up,
-                probability_above_current=result.probability_above_current,
-                signal=sig,
-                confidence="low",
-                wacc_details=getattr(result, "wacc_details", {}),
-                warnings=result.warnings + ["DCF 시나리오 불가 → DDM/RIM 기반 fallback"],
-            )
+    if status != "usable":
+        blocked = {
+            "weightedTarget": None,
+            "percentiles": {},
+            "expectedValue": None,
+            "upside": None,
+            "probabilityAboveCurrent": None,
+            "signal": None,
+            "confidence": "unavailable",
+            "scenarios": [],
+            "waccDetails": result.wacc_details,
+            "warnings": result.warnings,
+            "currentPrice": currentPrice,
+            "currency": currency,
+            "status": status,
+            "blockedReason": blockedReason,
+        }
+        return withLabelNotice(blocked, "signal", alternative="upside, percentiles")
 
     scenarios = []
     for s in result.scenarios:
@@ -139,7 +147,7 @@ def calcPriceTarget(company: Any, *, basePeriod: str | None = None) -> dict | No
             }
         )
 
-    return {
+    out = {
         "weightedTarget": result.weighted_target,
         "percentiles": result.percentiles,
         "expectedValue": result.expected_value,
@@ -152,7 +160,10 @@ def calcPriceTarget(company: Any, *, basePeriod: str | None = None) -> dict | No
         "warnings": result.warnings,
         "currentPrice": currentPrice,
         "currency": currency,
+        "status": status,
+        "blockedReason": None,
     }
+    return withLabelNotice(out, "signal", alternative="upside, percentiles")
 
 
 def _classifyCompanyType(company: Any, series: dict) -> tuple[str, dict[str, float]]:
@@ -275,165 +286,206 @@ def _classifyCompanyType(company: Any, series: dict) -> tuple[str, dict[str, flo
 
 
 @memoizedCalc
-def calcValuationSynthesis(company: Any, *, basePeriod: str | None = None) -> dict | None:
-    """종합 밸류에이션 -- 기업 유형별 자동 모델 선택 + 가중 합성.
+def _calcModelValues(company: Any, *, basePeriod: str | None = None) -> dict | None:
+    """dFV 삼각검증에 쓰는 모델별 주당 가치를 모은다.
 
-    Returns
-    -------
-    dict
-        fairValueRange : dict — 적정가 범위 (원)
-        verdict : str — 판정 ("저평가" | "적정" | "고평가")
-        currentPrice : float | None — 현재 주가 (원)
-        estimates : list[dict] — 모델별 추정 (method, value(원), weight)
-        companyType : str — 기업 유형 ("financial" | "growth" | "cyclical" | "dividend" | "holding" | "general" 등)
-        weightedFairValue : float | None — 가중 합성 적정가 (원)
-        modelWeights : dict[str, float] — 모델별 가중치
-        currency : str — 통화 (KRW | USD)
-        reverseImplied : dict | None — 역내재성장률 (모델 실패 시 보충)
-        warnings : list[str] — 경고 메시지
-        technicalContext : dict | None — 기술적 분석 컨텍스트 (verdict, score, rsi)
+    DCF 는 calcDcf, DDM 은 calcDdm, 상대가치는 calcRelativeValuation, RIM 은 calcResidualIncome 의
+    값을 그대로 쓴다. 예전에는 calcValuationSynthesis 가 fullValuation 으로 DCF 와 상대가치를 따로
+    계산해 dFV 에 넘겨서, 보고서의 DCF 블록과 dFV 삼각검증의 DCF 값이 서로 달랐다.
+    수주잔고 업종은 Forward PBR, 지주사는 NAV 를 더한다. 현재가의 2% 이하나 10배 이상인 값은
+    모델 고장으로 보고 뺀다.
 
-    Capabilities:
-        - 기업 유형 (financial/growth/cyclical 등) 자동 분류 → 모델별 가중치 → 가중 fair value
-        - fairValueRange + verdict (저평가/적정/고평가)
-
-    Guide:
-        모델별 가중치는 기업 유형 따라 자동. dividend 형 = DDM 50%, growth = DCF 60%. weighted
-        FairValue 대비 현재가로 verdict.
-
-    When:
-        Valuation 종합 + AI 적정가 답변.
-
-    How:
-        ``_classifyCompanyType`` → ``fullValuation`` 모델 5+ 호출 → 가중 합성.
-
-    Requires:
-        회계 시계열 + sector params + 현재 주가.
-
-    Raises:
-        없음 — 데이터 부재 시 None.
-
-    Example:
-        >>> calcValuationSynthesis(company)["verdict"]
-        '저평가'
-
-    See Also:
-        - calcPriceTarget : 시나리오 기반
-        - calcValuationFlags : 적정성 플래그
-
-    AIContext:
-        "이 종목 적정가" 답변 시 weightedFairValue + verdict 인용.
+    Returns:
+        None (기간 차단, 시계열 없음) 또는 dict:
+            estimates (list[dict]): method, value(원), weight
+            companyType (str), modelWeights (dict), currentPrice (float | None), currency (str)
     """
-    historicalBlock = _historicalValuationBlock(basePeriod, "valuationSynthesis")
-    if historicalBlock is not None:
-        return historicalBlock
-
-    from dartlab.analysis.valuation.dcf import fullValuation
+    if basePeriod is not None:
+        return None
 
     series, shares, currency = _getSeriesAndShares(company)
     if series is None:
         return None
 
-    sp = _getSectorParams(company)
     price = _fetchPriceContext(company)
     currentPrice = price["currentPrice"] if price else None
-    marketCap = price["marketCap"] if price else None
-
     companyType, weights = _classifyCompanyType(company, series)
 
-    # 개별 beta (수익률 회귀) + CAPM 기반 동적 WACC
-    from dartlab.analysis.financial.proforma import _fetchBeta, computeCompanyWacc
-
-    stockCode = getattr(company, "stockCode", "")
-    betaCalc = _fetchBeta(stockCode, currency) if stockCode else None
-
-    wacc, _waccDetail = computeCompanyWacc(
-        series,
-        sectorParams=sp,
-        marketCap=marketCap,
-        currency=currency,
-        betaOverride=betaCalc,
-    )
-
-    result = fullValuation(
-        series,
-        shares=shares,
-        sectorParams=sp,
-        marketCap=marketCap,
-        currentPrice=currentPrice,
-        currency=currency,
-        discountRate=wacc,
-    )
-
-    # 극단값 필터: 현재가 2% 미만 또는 10배 이상은 무의미 → 합성 제외
     _minVal = currentPrice * 0.02 if currentPrice and currentPrice > 0 else 0
     _maxVal = currentPrice * 10 if currentPrice and currentPrice > 0 else float("inf")
 
-    def _inRange(v: float) -> bool:
-        """적정가가 현재가 대비 합리적 범위(2%~10배) 내인지 검증."""
-        return _minVal < v < _maxVal
+    def _inRange(v: float | None) -> bool:
+        """주당 가치가 현재가 대비 2%~10배 안인지 본다."""
+        return v is not None and _minVal < v < _maxVal
 
     estimates: list[dict] = []
-    if result.dcf and result.dcf.perShareValue and _inRange(result.dcf.perShareValue):
-        estimates.append({"method": "DCF", "value": result.dcf.perShareValue, "weight": weights.get("DCF", 0)})
-    # DDM: fullValuation 내부 DDM 대신 calcDdm 사용 (calcDividendPolicy 기반, 더 정확)
-    ddmResult = calcDdm(company, basePeriod=basePeriod)
-    ddmValue = ddmResult.get("intrinsicValue") if ddmResult else None
-    if ddmValue and _inRange(ddmValue):
-        estimates.append({"method": "DDM", "value": ddmValue, "weight": weights.get("DDM", 0)})
-    if result.relative and result.relative.consensusValue and _inRange(result.relative.consensusValue):
-        estimates.append(
-            {"method": "상대가치", "value": result.relative.consensusValue, "weight": weights.get("상대가치", 0)}
-        )
 
-    # RIM 결과도 합성에 포함
-    beta = sp.beta if sp else None
-    rimResult = _rimCalc(series, shares=shares, currentPrice=currentPrice, currency=currency, beta=beta)
-    if rimResult and rimResult.intrinsicValue and _inRange(rimResult.intrinsicValue):
-        estimates.append({"method": "RIM", "value": rimResult.intrinsicValue, "weight": weights.get("RIM", 0)})
+    def _add(method: str, value: float | None, weight: float) -> None:
+        if _inRange(value):
+            estimates.append({"method": method, "value": float(value), "weight": weight})
 
-    # Forward BPS × Target PBR — 수주잔고 기반 업종 (조선/건설)
+    dcf = calcDcf(company)
+    _add("DCF", dcf.get("perShareValue") if dcf else None, weights.get("DCF", 0))
+    ddm = calcDdm(company)
+    _add("DDM", ddm.get("intrinsicValue") if ddm else None, weights.get("DDM", 0))
+    rel = calcRelativeValuation(company)
+    _add("상대가치", rel.get("consensusValue") if rel else None, weights.get("상대가치", 0))
+    rim = calcResidualIncome(company)
+    _add("RIM", rim.get("intrinsicValue") if rim else None, weights.get("RIM", 0))
+
+    # 수주잔고 업종(조선, 건설): Forward BPS × Target PBR
     if companyType == "backlog_cyclical":
-        from dartlab.core.utils.extract import getAnnualValues, getLatest, getRevenueGrowth3Y
+        from dartlab.core.utils.extract import getAnnualValues, getLatest
 
         eq = getLatest(series, "BS", "total_equity")
         if eq and shares and shares > 0:
             bps = eq / shares
-            getRevenueGrowth3Y(series) or 0
             # 2년 후 Forward BPS = 현재 BPS × (1 + ROE추정)^2
             # ROE 추정: 최근 양수 ROE 또는 섹터 평균 8%
             niVals = getAnnualValues(series, "IS", "net_profit")
             recentNi = [v for v in (niVals[-3:] if niVals else []) if v is not None and v > 0]
-            roe = recentNi[-1] / eq * 100 if recentNi and eq and eq > 0 else 8.0
+            roe = recentNi[-1] / eq * 100 if recentNi and eq > 0 else 8.0
             roe = min(max(roe, 3.0), 25.0)
-            forwardBps = bps * (1 + roe / 100) ** 2
             # Target PBR: 조선 사이클 상단 2.0~4.0, 평균 3.0
-            targetPbr = 3.0
-            forwardPbrValue = forwardBps * targetPbr
-            if _inRange(forwardPbrValue):
+            _add("Forward PBR", bps * (1 + roe / 100) ** 2 * 3.0, weights.get("상대가치", 0.45))
+
+    # 지주사: 자회사 시총 합산 NAV
+    if companyType == "holding":
+        nav = calcNavValuation(company)
+        _add("NAV", nav.get("navPerShare") if nav else None, weights.get("NAV", 0.40))
+
+    return {
+        "estimates": estimates,
+        "companyType": companyType,
+        "modelWeights": weights,
+        "currentPrice": currentPrice,
+        "currency": currency,
+    }
+
+
+@memoizedCalc
+def calcValuationSynthesis(company: Any, *, basePeriod: str | None = None) -> dict | None:
+    """dFV 결과로 만든 적정가 판정과 범위.
+
+    적정가는 calcDFV 하나다. 이 함수는 dFV 가 낸 범위와 판단 보류 여부로 판정만 만들고,
+    dFV 가 비교한 모델별 주당 가치는 범위의 근거로 싣는다.
+
+    Returns
+    -------
+    dict
+        fairValueRange : tuple[float, float] | None. dFV 적정가 범위 (원), calcDFV 의 fairValueRange.
+        verdict : str. 판정 ("저평가" | "적정" | "고평가" | "판단 보류" | "판단불가")
+        holdReason : str | None. 판단 보류 이유 (verdict 가 "판단 보류" 일 때)
+        currentPrice : float | None. 현재 주가 (원)
+        estimates : list[dict]. dFV 가 비교한 모델별 주당 가치 (method, value(원), weight, role).
+            role 은 "dFV"(대표 모델) 또는 "삼각검증". dFV 가 없으면 단일 모델 값(DCF, DDM, 상대가치, RIM).
+        companyType : str. 기업 유형 ("financial" | "growth" | "cyclical" | "dividend" | "holding" | "general" 등)
+        primaryModel : str | None. dFV 대표 모델
+        weightedFairValue : float | None. dFV 적정가 (원). 이름은 호환을 위해 유지한다.
+        modelWeights : dict[str, float]. 기업 유형별 모델 가중치 (참고)
+        currency : str. 통화 (KRW | USD)
+        reverseImplied : dict | None. 역내재성장률 (dFV 가 없을 때 보충)
+        warnings : list[str]. 경고 메시지
+        technicalContext : dict | None. 기술적 분석 컨텍스트 (verdict, score, rsi)
+
+    Capabilities:
+        - dFV 적정가 범위와 현재가 비교로 저평가/적정/고평가 판정
+        - dFV 신뢰도가 low 이면 판정 대신 '판단 보류'와 이유
+
+    Guide:
+        현재가가 dFV 범위 아래면 저평가, 위면 고평가, 안이면 적정이다. 모델별 주당 가치는
+        판정에 쓰지 않고 근거로만 보인다. 적정가 숫자는 calcDFV 의 dFV 하나만 인용한다.
+
+    When:
+        Valuation 종합 판정 + AI 적정가 답변.
+
+    How:
+        ``_calcModelValues`` (모델별 값) + ``calcDFV`` (적정가, 범위, 판단 보류) → 판정.
+
+    Requires:
+        회계 시계열 + sector params + 현재 주가.
+
+    Raises:
+        없음. 데이터가 없으면 None.
+
+    Example:
+        >>> calcValuationSynthesis(company)["verdict"]
+        '판단 보류'
+
+    See Also:
+        - calcDFV : 적정가 정본
+        - calcPriceTarget : 거시 시나리오 분포 (적정가 아님)
+        - calcValuationFlags : 적정성 플래그
+
+    AIContext:
+        "이 종목 적정가" 답변은 calcDFV 의 dFV 와 범위를 인용하고, 이 함수의 verdict 와
+        holdReason 을 함께 적는다. 판단 보류이면 숫자 하나 대신 범위와 이유를 적는다.
+    """
+    historicalBlock = _historicalValuationBlock(basePeriod, "valuationSynthesis")
+    if historicalBlock is not None:
+        return historicalBlock
+
+    models = _calcModelValues(company)
+    if models is None:
+        return None
+
+    from dartlab.analysis.valuation.dFV import calcDFV
+
+    dfv = calcDFV(company) or {}
+    price = _fetchPriceContext(company)
+    companyType = models["companyType"]
+    weights = models["modelWeights"]
+    currency = models["currency"]
+    currentPrice = dfv.get("currentPrice") or models["currentPrice"]
+
+    estimates = list(models["estimates"])
+    if dfv.get("dFV"):
+        # 근거 표는 dFV 가 실제로 비교한 모델(대표 모델과 삼각검증 모델)만 싣는다. 범위가 이 값들로
+        # 만들어지므로 표와 범위가 어긋나지 않는다. 금융사는 은행 초과수익 모델 하나다.
+        from dartlab.analysis.valuation.types import modelLabel
+
+        estimates = [
+            {"method": modelLabel(dfv.get("primaryModel")), "value": float(dfv["dFV"]), "weight": 1.0, "role": "dFV"}
+        ]
+        for check in (dfv.get("triangulation") or {}).get("checks") or []:
+            if (check.get("value") or 0) > 0:
                 estimates.append(
-                    {"method": "Forward PBR", "value": forwardPbrValue, "weight": weights.get("상대가치", 0.45)}
+                    {
+                        "method": modelLabel(check.get("method")),
+                        "value": float(check["value"]),
+                        "weight": 0.0,
+                        "role": "삼각검증",
+                        "divergence": check.get("divergence"),
+                    }
                 )
 
-    # NAV — 지주사만 (자회사 시총 합산 기반)
-    if companyType == "holding":
-        navResult = calcNavValuation(company)
-        if navResult and navResult.get("navPerShare") and _inRange(navResult["navPerShare"]):
-            estimates.append({"method": "NAV", "value": navResult["navPerShare"], "weight": weights.get("NAV", 0.40)})
-
-    # 가중 합성 적정가
+    warnings: list[str] = []
+    fairValueRange = None
+    verdict = "판단불가"
+    holdReason = None
     weightedFairValue = None
-    if estimates:
-        totalW = sum(e["weight"] for e in estimates if e["weight"] > 0)
-        if totalW > 0:
-            # 미가용 모델의 가중치를 비례 재배분
-            normFactor = 1.0 / totalW
-            weightedFairValue = sum(e["value"] * e["weight"] * normFactor for e in estimates)
-            weightedFairValue = round(weightedFairValue, 0)
+    if dfv.get("dFV"):
+        weightedFairValue = float(dfv["dFV"])
+        rng = dfv.get("fairValueRange") or {}
+        low, high = rng.get("low"), rng.get("high")
+        if low and high:
+            fairValueRange = (float(low), float(high))
+        if dfv.get("judgment") == "hold":
+            verdict = "판단 보류"
+            holdReason = dfv.get("holdReason")
+        elif fairValueRange and currentPrice and currentPrice > 0:
+            if currentPrice < fairValueRange[0]:
+                verdict = "저평가"
+            elif currentPrice > fairValueRange[1]:
+                verdict = "고평가"
+            else:
+                verdict = "적정"
+    elif dfv.get("blockedReason"):
+        warnings.append(str(dfv["blockedReason"]))
 
-    # 역내재성장률 — 모든 모델 실패 시 시장 기대 역산으로 보충
+    # 역내재성장률: dFV 가 없을 때 시장 기대 역산으로 보충
     reverseImplied = None
-    if not estimates or weightedFairValue is None:
+    if weightedFairValue is None:
         ri = calcReverseImplied(company, basePeriod=basePeriod)
         if ri:
             reverseImplied = {
@@ -441,7 +493,6 @@ def calcValuationSynthesis(company: Any, *, basePeriod: str | None = None) -> di
                 "signal": ri.get("signal"),
             }
 
-    warnings = []
     if price and price.get("isStale"):
         warnings.append("주가 데이터가 최신이 아닐 수 있습니다 (stale cache)")
 
@@ -450,7 +501,7 @@ def calcValuationSynthesis(company: Any, *, basePeriod: str | None = None) -> di
         vals = [e["value"] for e in estimates]
         maxVal, minVal = max(vals), min(vals)
         if minVal > 0 and maxVal / minVal > 10:
-            warnings.append(f"모델 간 극단 괴리 ({maxVal / minVal:.0f}배) — 합성 신뢰도 낮음")
+            warnings.append(f"모델별 주당 가치가 최대 {maxVal / minVal:.0f}배 차이 납니다")
 
     # 기술적 분석 컨텍스트 — review가 주입 (analysis ↛ quant: L2↔L2 금지)
     # valuation은 순수 재무 데이터만으로 가치 산출. 기술적 컨텍스트가 필요한 경우
@@ -458,11 +509,13 @@ def calcValuationSynthesis(company: Any, *, basePeriod: str | None = None) -> di
     technicalContext = None
 
     return {
-        "fairValueRange": result.fairValueRange,
-        "verdict": result.verdict,
+        "fairValueRange": fairValueRange,
+        "verdict": verdict,
+        "holdReason": holdReason,
         "currentPrice": currentPrice,
         "estimates": estimates,
         "companyType": companyType,
+        "primaryModel": dfv.get("primaryModel"),
         "weightedFairValue": weightedFairValue,
         "modelWeights": weights,
         "currency": currency,
@@ -483,17 +536,18 @@ def calcValuationFlags(company: Any, *, basePeriod: str | None = None) -> list[d
         label : str — 플래그 설명 메시지
 
     Capabilities:
-        - DCF margin of safety + 상대 valuation + 다른 모델 결과 → opportunity/warning 플래그
-        - 안전마진 30% 이상 = opportunity, -30% 이하 = warning
+        - dFV 판정(calcValuationSynthesis 의 verdict)으로 저평가/고평가/판단 보류 플래그
+        - DDM 적용 불가 안내
 
     Guide:
-        story flag 박스의 valuation 영역 입력. signal == opportunity 수 ≥ 2 = 매수 후보 강함.
+        story flag 박스의 valuation 영역 입력. 단일 모델(DCF 안전마진)로는 플래그를 내지 않는다.
+        적정가는 dFV 하나이고, 모델 하나의 값으로 저평가를 말하면 dFV 판정과 어긋난다.
 
     When:
         Valuation 플래그 + AI 저평가/고평가 알림.
 
     How:
-        calcDcf + calcRelativeValuation 등 호출 → 임계 비교 → 플래그 dict 누적.
+        calcDdm + calcValuationSynthesis 호출 → 판정 → 플래그 dict 누적.
 
     Requires:
         valuation sub-calc 가용.
@@ -514,15 +568,6 @@ def calcValuationFlags(company: Any, *, basePeriod: str | None = None) -> list[d
     """
     flags: list[dict] = []
 
-    dcf = calcDcf(company, basePeriod=basePeriod)
-    if dcf:
-        mos = dcf.get("marginOfSafety")
-        if mos is not None:
-            if mos > 30:
-                flags.append({"signal": "opportunity", "label": f"DCF 안전마진 {mos:.0f}% -- 저평가 가능"})
-            elif mos < -30:
-                flags.append({"signal": "warning", "label": f"DCF 안전마진 {mos:.0f}% -- 고평가 주의"})
-
     ddm = calcDdm(company, basePeriod=basePeriod)
     if ddm and ddm.get("modelUsed") == "N/A":
         flags.append({"signal": "info", "label": "DDM 적용 불가 (무배당/데이터 부족)"})
@@ -531,9 +576,12 @@ def calcValuationFlags(company: Any, *, basePeriod: str | None = None) -> list[d
     if synthesis:
         verdict = synthesis.get("verdict", "")
         if verdict == "저평가":
-            flags.append({"signal": "opportunity", "label": "종합 판정: 저평가"})
+            flags.append({"signal": "opportunity", "label": "dFV 판정: 저평가"})
         elif verdict == "고평가":
-            flags.append({"signal": "warning", "label": "종합 판정: 고평가"})
+            flags.append({"signal": "warning", "label": "dFV 판정: 고평가"})
+        elif verdict == "판단 보류":
+            reason = synthesis.get("holdReason")
+            flags.append({"signal": "info", "label": f"dFV 판정 보류: {reason}" if reason else "dFV 판정 보류"})
 
         # 기술적 분석 교차 플래그
         tc = synthesis.get("technicalContext")
@@ -541,7 +589,9 @@ def calcValuationFlags(company: Any, *, basePeriod: str | None = None) -> list[d
             techVerdict = tc.get("verdict", "")
             rsi = tc.get("rsi", 50)
             if verdict == "저평가" and techVerdict == "약세" and rsi <= 30:
-                flags.append({"signal": "opportunity", "label": "저평가 + 과매도(RSI 30↓) — 역발상 매수 기회 가능성"})
+                flags.append(
+                    {"signal": "opportunity", "label": "저평가 + 과매도(RSI 30↓). 주가가 적정가보다 낮고 하락 추세"}
+                )
             elif verdict == "고평가" and techVerdict == "강세" and rsi >= 70:
                 flags.append({"signal": "warning", "label": "고평가 + 과매수(RSI 70↑) — 과열 경고"})
             elif verdict == "저평가" and techVerdict == "강세":

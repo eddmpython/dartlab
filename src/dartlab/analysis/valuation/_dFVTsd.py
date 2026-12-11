@@ -57,11 +57,12 @@ def _tsdResolveWacc(company: Any, overrides: dict, basePeriod: str | None = None
 
     if implied_flag or bottom_up_flag or country_code:
         try:
+            from dartlab.analysis.financial._valuationInputs import _getSeriesAndShares
             from dartlab.analysis.financial.proforma import computeCompanyWacc
 
-            # 예전에는 company._series 를 먼저 봤는데 그 이름은 Company 에 없어 늘
-            # 건너뛰었다. 실제 공급원은 재무 accessor 하나다.
-            series = getattr(getattr(company, "_finance", None), "series", None)
+            # 예전에는 company._series, 그다음 company._finance.series 를 봤는데 둘 다
+            # Company 에 없어 이 경로가 늘 건너뛰어졌다. 가치평가 입력 시계열(마지막 열 TTM)을 쓴다.
+            series = _getSeriesAndShares(company)[0]
 
             if series:
                 wacc_val, _details = computeCompanyWacc(
@@ -72,6 +73,17 @@ def _tsdResolveWacc(company: Any, overrides: dict, basePeriod: str | None = None
                     bottomUpBeta=bool(bottom_up_flag),
                 )
                 return float(wacc_val)
+        except (ImportError, AttributeError, ValueError, TypeError):
+            pass
+
+    if basePeriod is None:
+        # 최신 시점은 모든 가치평가 모델이 같은 정본 할인율을 쓴다.
+        try:
+            from dartlab.analysis.financial.companyWacc import resolveCompanyWacc
+
+            resolved = resolveCompanyWacc(company)
+            if resolved and resolved.get("wacc") is not None:
+                return float(resolved["wacc"])
         except (ImportError, AttributeError, ValueError, TypeError):
             pass
 
@@ -108,7 +120,9 @@ def _tsdResolveHighGrowth(company: Any, basePeriod: str | None = None) -> float:
         pass
     if highG is None:
         highG = 8.0
-    return max(-5.0, min(highG, 25.0))
+    from dartlab.analysis.valuation.types import clampHighGrowth
+
+    return clampHighGrowth(highG)
 
 
 def _tsdBuildPhases(lifePhase: str | None, highG: float, overrides: dict) -> tuple[list[int], list[float]]:

@@ -13,6 +13,20 @@ from dartlab.analysis.financial._valuationInputs import (
 from dartlab.core.memory import memoizedCalc
 
 
+def _proformaFcf(company: Any, basePeriod: str | None) -> list[float] | None:
+    """추정재무제표의 연도별 FCF 를 돌려준다. calcDcf 와 calcSensitivity 가 같은 FCF 를 쓰게 한다."""
+    try:
+        from dartlab.analysis.financial.forecastCalcs import calcProFormaHighlights
+
+        pf = calcProFormaHighlights(company, basePeriod=basePeriod)
+        if not pf or not pf.get("years"):
+            return None
+        fcf = [yr["fcf"] for yr in pf["years"] if yr.get("fcf") is not None]
+    except (ImportError, AttributeError, ValueError, TypeError, KeyError):
+        return None
+    return fcf or None
+
+
 @memoizedCalc
 def calcDcf(
     company: Any,
@@ -93,27 +107,13 @@ def calcDcf(
     currentPrice = price["currentPrice"] if price else None
     marketCap = price["marketCap"] if price else None
 
-    from dartlab.analysis.financial.proforma import computeCompanyWacc
+    from dartlab.analysis.financial.companyWacc import resolveCompanyWacc
 
-    wacc, _ = computeCompanyWacc(
-        series,
-        sectorParams=sp,
-        marketCap=marketCap,
-        currency=currency,
-    )
+    resolved = resolveCompanyWacc(company)
+    wacc = resolved["wacc"] if resolved else None
     wacc = applyOverride(wacc, "wacc", ov)
 
-    pfFCF = None
-    try:
-        from dartlab.analysis.financial.forecastCalcs import calcProFormaHighlights
-
-        pf = calcProFormaHighlights(company, basePeriod=basePeriod)
-        if pf and pf.get("years"):
-            pfFCF = [yr["fcf"] for yr in pf["years"] if yr.get("fcf") is not None]
-            if not pfFCF:
-                pfFCF = None
-    except (ImportError, AttributeError, ValueError, TypeError, KeyError):
-        pfFCF = None
+    pfFCF = _proformaFcf(company, basePeriod)
 
     tg_override = ov.get("terminalGrowth")
     dcf_kwargs: dict[str, Any] = {
@@ -234,11 +234,17 @@ def calcDdm(company: Any, *, basePeriod: str | None = None) -> dict | None:
                 h["dividendsPaid"] for h in reversed(hist) if h.get("dividendsPaid") and h["dividendsPaid"] > minDiv
             ]
 
+    # 배당 할인율은 자기자본비용이다. 예전에는 업종 할인율(반도체 13%)을 그대로 써서
+    # DCF 와 다른 할인율로 같은 회사를 평가했다.
+    from dartlab.analysis.financial.companyWacc import resolveCompanyWacc
+
+    resolved = resolveCompanyWacc(company)
     result = ddmValuation(
         series,
         shares=shares,
         sectorParams=sp,
         currentPrice=currentPrice,
+        discountRate=resolved["ke"] if resolved else None,
         annualDividends=annualDivs,
     )
     if result.modelUsed == "N/A" and not result.warnings:
@@ -383,19 +389,24 @@ def calcSensitivity(company: Any, *, basePeriod: str | None = None) -> dict | No
     if historicalBlock is not None:
         return historicalBlock
 
+    from dartlab.analysis.financial.companyWacc import resolveCompanyWacc
     from dartlab.analysis.valuation.dcf import sensitivityAnalysis
 
     series, shares, currency = _getSeriesAndShares(company)
     sp = _getSectorParams(company)
     price = _fetchPriceContext(company)
     currentPrice = price["currentPrice"] if price else None
+    resolved = resolveCompanyWacc(company)
 
+    # 기준 셀이 calcDcf 와 같은 할인율, 같은 FCF 로 계산되게 한다.
     result = sensitivityAnalysis(
         series,
         shares=shares,
         sectorParams=sp,
         currentPrice=currentPrice,
         currency=currency,
+        discountRate=resolved["wacc"] if resolved else None,
+        proformaFCF=_proformaFcf(company, basePeriod),
     )
     if result is None:
         return None

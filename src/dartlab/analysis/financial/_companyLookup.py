@@ -56,15 +56,27 @@ def _periodEndDate(basePeriod: str) -> str | None:
     return f"{quarter.group(1)}-{month_day[quarter.group(2)]}"
 
 
+# 주식총수 현황의 구분 칸은 회사마다 표기가 다르다. 삼성전자·KB금융은 "보통주", 신한지주·
+# 기업은행은 "의결권 있는 보통주"(줄바꿈이 섞이기도 한다)로 적는다. 공백을 지운 뒤 둘 다 받는다.
+_COMMON_SHARE_LABELS = ("보통주", "의결권있는보통주")
+
+
 def _getSharesOutstandingInput(company: Any, basePeriod: str | None = None) -> dict | None:
-    """공시된 보통주 수와 실제 선택한 보고 기간을 함께 얻는다."""
+    """공시된 보통주 수와 실제 선택한 보고 기간을 함께 얻는다.
+
+    값이 빈 줄은 건너뛴다. 3분기 보고서는 주식총수 표를 비워 두는 회사가 많아 가장 최근 줄만
+    보면 직전 반기에 값이 있어도 None 이 된다. 돌려주는 period 는 값을 읽은 줄의 기간이다.
+    """
     try:
         import polars as pl
 
         report = getattr(company, "_report", None)
         df = report.extract("stockTotal") if report is not None else None
         if df is not None and len(df) > 0 and "se" in df.columns and "istc_totqy" in df.columns:
-            common = df.filter(pl.col("se") == "보통주")
+            label = pl.col("se").cast(pl.Utf8).str.replace_all(r"\s+", "")
+            qty = pl.col("istc_totqy").cast(pl.Utf8).str.replace_all(",", "").cast(pl.Float64, strict=False)
+            common = df.filter(label.is_in(list(_COMMON_SHARE_LABELS))).with_columns(qty.alias("istc_totqy"))
+            common = common.filter(pl.col("istc_totqy").is_not_null() & (pl.col("istc_totqy") > 0))
             period_end = _periodEndDate(basePeriod) if basePeriod else None
             if basePeriod is not None and period_end is None:
                 return None

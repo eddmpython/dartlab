@@ -20,6 +20,84 @@ from dartlab.story.builders._shared import (
 # ── 2-1 수익성 ──
 
 
+def financialKpiBlock(data: dict | None) -> list:
+    """calcBankKpis 결과 → 금융사 핵심 지표 (ROE, PBR, 대출채권 대비 순이자이익률, 대손비용률).
+
+    금융사는 이 블록이 마진 추이, 레버리지 추이, ROIC 블록을 대신한다. 이자비용이 원가이고
+    부채가 영업 재료라서 영업이익률, 부채비율, ROIC 가 뜻을 잃기 때문이다.
+    """
+    if not data:
+        return []
+    from dartlab.story.builders._shared import _fmtAmtShort
+
+    metrics: list[tuple[str, str]] = []
+    sentences: list[str] = []
+    roePbr = data.get("roePbr") or {}
+    period = data.get("period", "")
+    if roePbr.get("roe") is not None:
+        metrics.append(("ROE (최근 4분기)", f"{roePbr['roe']:.1f}%"))
+        sentences.append(
+            f"최근 4개 분기 지배주주 순이익은 {_fmtAmtShort(roePbr.get('netIncomeTTM'))}, {period} 말 "
+            f"지배주주 자본은 {_fmtAmtShort(roePbr.get('ownersEquity'))}이고 ROE 는 {roePbr['roe']:.1f}%다."
+        )
+    if roePbr.get("pbr") is not None:
+        metrics.append(("PBR", f"{roePbr['pbr']:.2f}배"))
+        sentences.append(
+            f"현재가 {roePbr['currentPrice']:,}원은 주당 순자산 {roePbr['bps']:,}원의 {roePbr['pbr']:.2f}배다."
+        )
+    elif roePbr.get("bps") is not None:
+        metrics.append(("BPS", f"{roePbr['bps']:,}원"))
+
+    netInterest = data.get("netInterest") or {}
+    if netInterest.get("latest") is not None:
+        metrics.append(("대출채권 대비 순이자이익률", f"{netInterest['latest']:.2f}%"))
+        sentences.append(
+            f"최근 4개 분기 순이자이익은 {_fmtAmtShort(netInterest.get('niiTTM'))}, 대출채권 평균은 "
+            f"{_fmtAmtShort(netInterest.get('avgLoans'))}이고 그 비율은 {netInterest['latest']:.2f}%다."
+        )
+
+    creditCost = data.get("creditCost") or {}
+    if creditCost.get("latest") is not None:
+        metrics.append(("대손비용률", f"{creditCost['latest']:.2f}%"))
+        basisText = "최근 4개 분기" if creditCost.get("basis") == "ttm" else f"{creditCost.get('period')} 결산 연도"
+        sentences.append(
+            f"{basisText} 대손충당금전입액은 {_fmtAmtShort(creditCost.get('provision'))}이고 대출채권의 "
+            f"{creditCost['latest']:.2f}%다."
+        )
+
+    if not metrics:
+        return []
+
+    blocks: list = [
+        HeadingBlock(
+            _meta("financialKpi").label,
+            level=2,
+            helper="금융사는 이자비용이 원가이고 부채가 영업 재료라 영업이익률, 부채비율, ROIC 대신 이 지표로 본다",
+        ),
+        TextBlock(" ".join(sentences)),
+        MetricBlock(metrics),
+    ]
+
+    history = [h for h in netInterest.get("history", []) if h.get("nii") is not None]
+    if history:
+        cols = {"": ["순이자이익", "대출채권", "연환산 순이자이익률"]}
+        for h in history:
+            ratio = h.get("ratio")
+            cols[str(h["period"])] = [
+                _fmtAmtShort(h.get("nii")),
+                _fmtAmtShort(h.get("loans")),
+                f"{ratio:.2f}%" if ratio is not None else "-",
+            ]
+        blocks.append(TableBlock("분기별 순이자이익", pl.DataFrame(cols)))
+
+    blocks.append(
+        TextBlock(
+            "_공시 NIM 은 이자수익자산 전체가 분모라 대출채권 대비 순이자이익률보다 낮다. CET1 비율은 재무제표에 없어 싣지 않는다._"
+        )
+    )
+    return blocks
+
+
 def marginTrendBlock(data: dict) -> list:
     """calcMarginTrend 결과 → 마진 시계열 테이블."""
     if not data:
@@ -437,7 +515,7 @@ def relativeValuationBlock(data: dict) -> list:
             "지표": key,
             "섹터배수": f"{sectorMults.get(key, 0):.1f}" if sectorMults.get(key) else "-",
             "현재배수": f"{currentMults.get(key, 0):.1f}" if currentMults.get(key) else "-",
-            "적정가": f"{iv:,.0f}",
+            "배수 적용 주당 가치": f"{iv:,.0f}",
         }
         pd = premium.get(key)
         row["할증/할인"] = f"{pd:+.1f}%" if pd is not None else "-"
@@ -448,7 +526,8 @@ def relativeValuationBlock(data: dict) -> list:
 
     consensus = data.get("consensusValue")
     if consensus:
-        blocks.append(MetricBlock([("종합 적정가", f"{consensus:,.0f}")]))
+        # 적정가는 dFV 하나다. 배수로 만든 값은 상대가치 주당 가치로 쓴다.
+        blocks.append(MetricBlock([("상대가치 주당 가치", f"{consensus:,.0f}")]))
     return blocks
 
 

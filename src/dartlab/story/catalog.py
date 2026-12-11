@@ -117,6 +117,12 @@ _BLOCKS: list[BlockMeta] = [
     BlockMeta("ocfDecomposition", "영업CF 분해", "현금흐름", "OCF = NI + 감가상각 + 운전자본 변동"),
     BlockMeta("cashFlowFlags", "현금흐름 플래그", "현금흐름", "현금 관련 경고/기회 신호"),
     # ── 수익성 ──
+    BlockMeta(
+        "financialKpi",
+        "금융사 핵심 지표",
+        "수익성",
+        "ROE, PBR, 대출채권 대비 순이자이익률, 대손비용률. 금융사에서 마진·레버리지·ROIC 블록을 대신한다",
+    ),
     BlockMeta("marginTrend", "마진 추이", "수익성", "매출총이익률, 영업이익률, 순이익률 시계열"),
     BlockMeta("returnTrend", "수익률 추이", "수익성", "ROE, ROA 시계열과 레버리지 분해"),
     BlockMeta("dupont", "듀퐁 분해", "수익성", "순이익률 x 자산회전율 x 재무레버리지"),
@@ -199,14 +205,14 @@ _BLOCKS: list[BlockMeta] = [
         "creditAudit", "신평사 대조", "신용평가", "외부 신평사(KIS/KR/NICE) 등급과 notch 차이 + 동의/비동의 근거"
     ),
     # ── 4-1 가치평가 ──
-    BlockMeta("dcfValuation", "DCF 밸류에이션", "가치평가", "현금흐름 할인 모델 적정가치"),
-    BlockMeta("ddmValuation", "DDM 밸류에이션", "가치평가", "배당 할인 모델 적정가치"),
+    BlockMeta("dcfValuation", "DCF 밸류에이션", "가치평가", "현금흐름 할인 모델 주당 가치"),
+    BlockMeta("ddmValuation", "DDM 밸류에이션", "가치평가", "배당 할인 모델 주당 가치"),
     BlockMeta("relativeValuation", "상대가치", "가치평가", "PER/PBR/EV-EBITDA/PSR/PEG 배수 비교"),
-    BlockMeta("residualIncome", "RIM 밸류에이션", "가치평가", "잔여이익모델 기반 적정가치"),
-    BlockMeta("priceTarget", "확률 가중 목표주가", "가치평가", "5 시나리오 + Monte Carlo 목표가"),
+    BlockMeta("residualIncome", "RIM 밸류에이션", "가치평가", "잔여이익모델 주당 가치"),
+    BlockMeta("priceTarget", "거시 시나리오 분포", "가치평가", "5 거시 시나리오 + Monte Carlo 주당 가치 분포"),
     BlockMeta("reverseImplied", "역내재성장률", "가치평가", "시장이 내재하는 매출 성장률 역산"),
     BlockMeta("sensitivity", "민감도 분석", "가치평가", "WACC x 성장률 그리드"),
-    BlockMeta("valuationSynthesis", "종합 적정가치", "가치평가", "DCF+DDM+상대가치 통합 판정"),
+    BlockMeta("valuationSynthesis", "dFV 판정", "가치평가", "dFV 적정가 범위와 현재가로 만든 판정"),
     BlockMeta("dFV", "dartlab 적정주가", "가치평가", "dFV — 적합도 가중 + 질적 조정 종합 적정가"),
     BlockMeta("methodFitness", "방법론 적합도", "가치평가", "DCF/RIM/DDM/상대가치 적합도 비교"),
     BlockMeta("qualityFactors", "질적 조정 요인", "가치평가", "신용/이익품질/거버넌스/사이클 할인·프리미엄"),

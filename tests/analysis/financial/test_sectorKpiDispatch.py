@@ -45,9 +45,11 @@ class TestDetectSector:
         assert detectSector(_Company(IndustryGroup.CONSTRUCTION)) == "construction"
         assert detectSector(_Company(IndustryGroup.GAME)) == "gaming"
         assert detectSector(_Company(IndustryGroup.PHARMA_BIO)) == "pharma"
+        assert detectSector(_Company(IndustryGroup.BANK)) == "bank"
 
     def test_unmapped_group_is_none(self):
-        assert detectSector(_Company(IndustryGroup.BANK)) is None
+        """보험은 대출채권과 순이자이익이 중심 계정이 아니라 은행 KPI 를 쓰지 않는다."""
+        assert detectSector(_Company(IndustryGroup.INSURANCE)) is None
 
     def test_missing_sector_is_none(self):
         assert detectSector(_Company(None)) is None

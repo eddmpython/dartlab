@@ -20,6 +20,7 @@ import polars as pl
 
 from dartlab.ai.contracts import Ref
 from dartlab.core.confidence import baseScore as _baseScore
+from dartlab.core.deprecation import hiddenMappingKeys
 from dartlab.reference.capability import execution as _capabilityExecution
 from dartlab.reference.capability.execution import (
     CANONICAL_AXIS_ENGINES as _AXIS_ENGINES,
@@ -2050,8 +2051,12 @@ def _boundedMappingItems(value: Mapping[Any, Any]) -> tuple[list[tuple[Any, Any]
     """감사 필드를 우선 보존하면서 큰 mapping 전체 복제를 피한다."""
 
     items: list[tuple[Any, Any]] = []
-    seen: set[Any] = set()
+    # 제거 예고 중인 반환 키(매수·매도 라벨 등)는 AI와 MCP에 보내지 않는다.
+    hidden = hiddenMappingKeys(value)
+    seen: set[Any] = set(hidden)
     for key in _EVIDENCE_PRIORITY:
+        if key in seen:
+            continue
         if key in value:
             items.append((key, value[key]))
             seen.add(key)
@@ -2066,7 +2071,7 @@ def _boundedMappingItems(value: Mapping[Any, Any]) -> tuple[list[tuple[Any, Any]
             if len(items) >= _JSON_MAX_CONTAINER_ITEMS:
                 break
     try:
-        omitted = max(0, len(value) - len(items))
+        omitted = max(0, len(value) - len(hidden) - len(items))
     except TypeError:
         omitted = 1 if len(items) >= _JSON_MAX_CONTAINER_ITEMS else 0
     return items, omitted

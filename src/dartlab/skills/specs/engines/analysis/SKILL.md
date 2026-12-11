@@ -116,7 +116,7 @@ linkedSkills:
 source:
   type: manual_skill
   format: markdown
-lastUpdated: '2026-05-07'
+lastUpdated: '2026-12-11'
 testUniverse:
   market: KR
   stockCodes:
@@ -318,10 +318,10 @@ c.analysis("financial", "수익성")
 | `relativeValuation` | 멀티플 (`sectorMultiples` · `currentMultiples` · `impliedValues` · `premiumDiscount` · `consensusValue` · `warnings`) |
 | `residualIncome` | RIM (`perShareValue` · `bps` · `costOfEquity`) |
 | `ddmValuation` | DDM (`perShareValue` · `dps` · `dividendGrowth` · `discountRate`) |
-| `priceTarget` | 시나리오 (`weightedTarget` · `percentiles` p10/p25/p50/p75/p90 · `expectedValue` · `upside` · `signal` (strong_sell/sell/hold/buy/strong_buy) · `scenarios[]`) |
-| `valuationSynthesis` | 종합 (`fairValueRange` · `verdict` (고평가/저평가/적정) · `weightedFairValue` · `modelWeights` · `estimates[]` · `companyType` (growth/cyclical/value/...)) |
+| `priceTarget` | 거시 시나리오 분포 (`weightedTarget` 시나리오 가중값 · `percentiles` p10/p25/p50/p75/p90 · `expectedValue` · `scenarios[]` · `status` · `blockedReason`). 적정가가 아니라 거시 충격에 주당 가치가 흔들리는 폭이다. 매출 성장률은 최근 3년 성장률(-5%~25%로 제한, dFV 2단계 DCF와 같은 범위)에서 시작해 5년차에 장기 성장률(기준 시나리오 실질 GDP 성장률 + CPI)로 선형 수렴한다. 금융업이거나 모든 시나리오 값이 0 이하이면 `status="blocked"`와 이유만 낸다. 매수·매도 라벨 `signal`과 dFV의 `opinion`은 0.15.0에서 제거하며, 지금은 읽으면 경고가 나고 보고서·AI·MCP에는 싣지 않는다 |
+| `valuationSynthesis` | dFV 판정 (`fairValueRange` dFV 범위 · `verdict` (고평가/저평가/적정/판단 보류) · `holdReason` · `weightedFairValue` (= dFV) · `estimates[]` (`role` "dFV" 대표 모델 또는 "삼각검증") · `companyType`). 적정가 숫자는 dFV 하나다. dFV 신뢰도가 low이면 verdict는 "판단 보류"이고 범위(삼각검증 최소~최대, 은행은 자기자본비용 ±1%p)와 `holdReason`을 같이 인용한다 |
 | `plausibilityBand` | peer 위치 (`growthPercentile` · `marginPercentile` · `band` (within/above/below) · `peerStats`) |
-| `lifeCycle` | (`phase` matureGrowth/matureStable/decline/... · `phaseConfidence` · `modelHint` (dcf/ddm/relative)) |
+| `lifeCycle` | (`phase` matureGrowth/matureStable/decline/... 어느 규칙에도 걸리지 않으면 undetermined(판정 보류, `undeterminedReason`) · `phaseConfidence` · `modelHint` (dcf/ddm/relative)). 결산 전 연도이면 영업이익률과 매출 증가율 이력 맨 앞이 최근 4분기(TTM) 값이고 `signals.latestPeriod`에 그 기간이 있다 |
 | `sensitivity` | WACC × 영구성장률 표 |
 | `reverseImplied` | 역산 (`impliedGrowthRate` 현재가가 함의하는 성장률) |
 | `cashFlowConsistency` | OCF/순이익 비율 |
@@ -329,7 +329,7 @@ c.analysis("financial", "수익성")
 | `storyPrecedents` | 유사 종목 선례 |
 | `assumptions` | (`wacc` · `terminalGrowth` · `growthRates` · `confidence` · `primaryModel`) |
 
-답변 양식 7 단: 결론 (verdict + weightedFairValue) → 4 방법론 표 → 시나리오 가격 (priceTarget.percentiles) → DCF 정규화 경고 (mid-cycle FCF) → plausibility band peer percentile → lifeCycle modelHint → 한계.
+답변 양식 7 단: 결론 (verdict + dFV, 판단 보류이면 fairValueRange + holdReason) → dFV 삼각검증 근거 (estimates) → 거시 시나리오 분포 (priceTarget.percentiles, 적정가로 인용하지 않음) → DCF 정규화 경고 (mid-cycle FCF) → plausibility band peer percentile → lifeCycle modelHint → 한계.
 
 ## EngineCall (agent 경로) args 매핑
 

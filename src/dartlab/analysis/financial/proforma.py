@@ -667,6 +667,7 @@ def extractHistoricalRatios(
 from dartlab.analysis.financial._proformaCore import (  # noqa: E402, F401
     _extractBaseYear,
     _fetchBeta,
+    _fetchBetaStats,
     _resolveCountryFromCurrency,
     buildProforma,
     computeCompanyWacc,

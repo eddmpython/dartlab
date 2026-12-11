@@ -81,10 +81,61 @@ def test_valuation_text_follows_verdict():
     from dartlab.story.narrate import narrateValuation
 
     text = narrateValuation({"verdict": "적정", "fairValueRange": [60_000, 200_000], "currentPrice": 100_000})
-    assert text.startswith("종합 판정: 적정.")
+    assert text.startswith("dFV 판정: 적정.")
     assert "범위 안이다" in text
     assert "안전마진" not in text and "저평가" not in text
     assert "범위가 넓다" in text
+
+
+def test_valuation_text_carries_hold_reason():
+    from dartlab.story.narrate import narrateValuation
+
+    reason = "2단계 DCF 값과 상대가치 값이 230% 차이 나서 한 값으로 판정하지 않고 범위로 봅니다."
+    text = narrateValuation(
+        {
+            "verdict": "판단 보류",
+            "holdReason": reason,
+            "fairValueRange": [446_794, 1_880_314],
+            "currentPrice": 1_176_000,
+        }
+    )
+    assert text.startswith("dFV 판정: 판단 보류.")
+    assert reason in text
+    assert "범위 안이다" in text
+
+
+def test_dfv_text_leads_with_range_when_held():
+    from dartlab.story.narrate import narrateDFV
+
+    text = narrateDFV(
+        {
+            "dFV": 569_530,
+            "currentPrice": 1_176_000,
+            "upside": -51.6,
+            "confidence": "low",
+            "primaryModel": "dcf2stage",
+            "judgment": "hold",
+            "holdReason": "2단계 DCF 값과 상대가치 값이 230% 차이 나서 한 값으로 판정하지 않고 범위로 봅니다.",
+            "fairValueRange": {"low": 446_794, "high": 1_880_314, "basis": "triangulation"},
+        }
+    )
+    assert text.startswith("**적정가 범위 446,794원~1,880,314원**")
+    assert "판단 보류" in text
+    assert "dartlab 적정주가" not in text
+    assert "-51.6%" not in text
+
+
+def test_price_target_block_shows_reason_when_blocked():
+    """금융업처럼 거시 시나리오 분포를 내지 않는 회사는 이유만 보이고 숫자 표를 싣지 않는다."""
+    from dartlab.story.builders.valuation import priceTargetBlock
+
+    reason = "금융업은 FCF로 가치를 계산하지 않아 거시 시나리오 분포를 내지 않습니다. 적정가는 dFV 판정을 봅니다."
+    blocks = priceTargetBlock(
+        {"status": "blocked", "blockedReason": reason, "weightedTarget": None, "scenarios": [], "percentiles": {}}
+    )
+    names = [type(b).__name__ for b in blocks]
+    assert "TableBlock" not in names and "MetricBlock" not in names
+    assert any(getattr(b, "text", None) == reason for b in blocks)
 
 
 def test_dfv_text_has_no_investment_opinion():

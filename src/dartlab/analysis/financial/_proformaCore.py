@@ -67,12 +67,27 @@ def extractHistoricalRatios(*args, **kwargs):
     return _f(*args, **kwargs)
 
 
+BETA_LOWER = 0.3
+BETA_UPPER = 3.0
+
+
 @functools.lru_cache(maxsize=128)
 def _fetchBeta(stockCode: str, currency: str = "KRW") -> float | None:
     """1년 일별 수익률 vs 시장 지수 회귀로 Beta 산출.
 
-    [성능] @lru_cache 적용 — review에서 6번 호출되는데 매번 외부 API.
-    같은 stockCode 입력은 첫 호출 후 즉시 반환.
+    [성능] @lru_cache 적용. review 에서 6번 호출되는데 매번 외부 API 를 부른다.
+    같은 stockCode 입력은 첫 호출 후 즉시 반환. 결정계수가 필요하면 `_fetchBetaStats`.
+    """
+    stats = _fetchBetaStats(stockCode, currency)
+    return stats["beta"] if stats else None
+
+
+@functools.lru_cache(maxsize=128)
+def _fetchBetaStats(stockCode: str, currency: str = "KRW") -> dict | None:
+    """회귀 베타와 그 신뢰도. {"beta", "rawBeta", "r2", "n", "clipped"} 또는 None.
+
+    beta 는 [0.3, 3.0] 으로 자른 값이고 rawBeta 는 자르기 전 값이다. r2 는 시장 수익률이
+    종목 수익률 변동을 설명하는 비율이다. 값이 낮으면 회귀 베타를 할인율에 쓰기 어렵다.
     """
     try:
         import httpx
@@ -122,10 +137,19 @@ def _fetchBeta(stockCode: str, currency: str = "KRW") -> float | None:
                 mr = joined["mr"].to_numpy()
                 cov = (sr * mr).mean() - sr.mean() * mr.mean()
                 var = mr.var()
+                varStock = sr.var()
                 if var is None or var == 0:
                     return None
                 beta = float(cov / var)
-                return round(max(0.3, min(beta, 3.0)), 2)
+                r2 = float(cov * cov / (var * varStock)) if varStock else 0.0
+                clipped = beta < BETA_LOWER or beta > BETA_UPPER
+                return {
+                    "beta": round(max(BETA_LOWER, min(beta, BETA_UPPER)), 2),
+                    "rawBeta": round(beta, 3),
+                    "r2": round(r2, 3),
+                    "n": int(joined.height),
+                    "clipped": clipped,
+                }
 
         return runAsync(_calc())
     except (ImportError, OSError, RuntimeError, AttributeError):
@@ -149,6 +173,7 @@ def computeCompanyWacc(
     countryRiskPremium: float | None = None,
     impliedErp: bool = False,
     bottomUpBeta: bool = False,
+    keFloorBeta: float | None = None,
 ) -> tuple[float, dict[str, float]]:
     """회사 고유 WACC 계산 (Damodaran CAPM 기반).
 
@@ -165,6 +190,7 @@ def computeCompanyWacc(
     country_risk_premium : 국가 리스크 프리미엄 (%) 명시 override. None 이면 자동.
     implied_erp : True 면 Damodaran Gordon 역산 (시장 내재). 실패 시 historical fallback.
     bottom_up_beta : True 면 섹터 peer unlever/relever (Hamada). 실패 시 기본 beta.
+    keFloorBeta : 자기자본비용 하한을 Rf + keFloorBeta × ERP 로 둔다. None 이면 하한 없음.
 
     Guide:
         impliedErp 실패 시 historical fallback 자동.
@@ -236,10 +262,16 @@ def computeCompanyWacc(
     if not equityValue or equityValue <= 0:
         equityValue = None
 
-    kd = _costOfDebt(series, totalDebt, rf)
+    kd, kdSource = _costOfDebt(series, totalDebt, rf)
 
     # Ke (자기자본비용). CAPM: Rf + beta * (ERP + CRP)
     ke = rf + beta * erp
+    # 회귀 베타가 낮게 나오면 자기자본비용이 국채 금리에 붙는다. 주식이 국채와 비슷한
+    # 수익률을 요구한다는 결론은 받아들일 수 없어 하한을 둔다.
+    keFloor = rf + keFloorBeta * erp if keFloorBeta is not None else None
+    keFloorApplied = keFloor is not None and ke < keFloor
+    if keFloorApplied:
+        ke = keFloor
 
     taxRate = _effectiveTaxRate(series, mkt)
 
@@ -254,6 +286,9 @@ def computeCompanyWacc(
     details = {
         "ke": ke,
         "kd": kd,
+        "kdSource": kdSource,
+        "keFloor": keFloor,
+        "keFloorApplied": keFloorApplied,
         "beta": beta,
         # 베타가 계산 결과인지 대체값인지 소비자가 알아야 한다. 예전에는 구분이 없어
         # 대체값 1.0 과 실제 섹터 베타가 같은 모양으로 나갔다.

@@ -15,7 +15,7 @@ from __future__ import annotations
 from typing import Any
 
 from dartlab.analysis.valuation._valuationInputAccess import _getCurrentPriceLight
-from dartlab.analysis.valuation.types import opinionFromUpside
+from dartlab.analysis.valuation.types import opinionFromUpside, withLabelNotice
 
 _DEFAULT_HOLDING_DISCOUNT = 0.40  # 한국 시장 평균 (Damodaran 0.20 + 한국 갭)
 
@@ -299,22 +299,25 @@ def calcHoldingDFV(company: Any, *, basePeriod: str | None = None, overrides: di
     bull = per_share * 1.15
     bear = per_share * 0.85
 
-    return {
-        "dFV": round(per_share),
-        "scenarios": {"bull": round(bull), "base": round(per_share), "bear": round(bear)},
-        "scenarioMethod": {"method": "arithmeticPercentBand", "percent": 15.0},
-        "currentPrice": round(currentPrice) if currentPrice else None,
-        "upside": round(upside, 1) if upside is not None else None,
-        "opinion": _opinion(upside),
-        "confidence": "medium",
-        "primaryModel": "sotp",
-        "companyType": "지주",
-        "lifeCyclePhase": "matureStable",
-        "sotpModel": sotp,
-        "qualityWACC": {"baseWACC": 0, "adjustedWACC": 0, "totalSpread": 0, "factors": []},
-        "allMethods": {"sotp": round(per_share)},
-        "triangulation": {"checks": [], "confidence": "medium"},
-    }
+    return withLabelNotice(
+        {
+            "dFV": round(per_share),
+            "scenarios": {"bull": round(bull), "base": round(per_share), "bear": round(bear)},
+            "scenarioMethod": {"method": "arithmeticPercentBand", "percent": 15.0},
+            "currentPrice": round(currentPrice) if currentPrice else None,
+            "upside": round(upside, 1) if upside is not None else None,
+            "opinion": _opinion(upside),
+            "confidence": "medium",
+            "primaryModel": "sotp",
+            "companyType": "지주",
+            "lifeCyclePhase": "matureStable",
+            "sotpModel": sotp,
+            "qualityWACC": {"baseWACC": 0, "adjustedWACC": 0, "totalSpread": 0, "factors": []},
+            "allMethods": {"sotp": round(per_share)},
+            "triangulation": {"checks": [], "confidence": "medium"},
+        },
+        "opinion",
+    )
 
 
 def _opinion(upside: float | None) -> str:

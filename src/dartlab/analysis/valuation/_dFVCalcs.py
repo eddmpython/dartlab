@@ -28,12 +28,17 @@ from dartlab.analysis.valuation.types import opinionFromUpside
 
 
 def _collectAllValues(company: Any, basePeriod: str | None) -> dict:
-    """모든 방법론 적정가 수집."""
+    """모델별 주당 가치를 모은다(DCF, DDM, 상대가치, RIM).
+
+    `_calcModelValues` 가 calcDcf 등 단일 모델 함수의 값을 그대로 모은다. 예전에는
+    calcValuationSynthesis 를 불렀는데, 이제 그 함수가 dFV 결과로 판정을 만들기 때문에
+    여기서 부르면 순환이 된다.
+    """
     values: dict = {}
     try:
-        from dartlab.analysis.financial.valuation import calcValuationSynthesis
+        from dartlab.analysis.financial._valuationDeepFuncs import _calcModelValues
 
-        synth = calcValuationSynthesis(company, basePeriod=basePeriod)
+        synth = _calcModelValues(company, basePeriod=basePeriod)
         if synth:
             method_map = {"DCF": "dcf", "DDM": "ddm", "상대가치": "relative", "RIM": "rim"}
             for est in synth.get("estimates", []):

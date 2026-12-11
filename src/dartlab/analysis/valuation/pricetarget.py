@@ -1,6 +1,9 @@
-"""확률 가중 주가 목표가 엔진.
+"""거시 시나리오 주당 가치 분포 엔진.
 
-5개 매크로 시나리오 × pro-forma → DCF → Monte Carlo → 투자 신호.
+5개 매크로 시나리오 × pro-forma → DCF → Monte Carlo 분포.
+적정가가 아니라 거시 충격에 주당 가치가 흔들리는 폭을 보인다. 적정가 숫자는 dFV 하나다.
+매출 성장률은 최근 3년 성장률(dFV 2단계 DCF와 같은 상한·하한)에서 시작해
+마지막 해에 장기 명목 성장률(기준 시나리오 실질 GDP 성장률 + CPI)로 수렴한다.
 
 외부 의존성 제로 (random, math 모듈만 사용).
 """
@@ -18,6 +21,7 @@ from dartlab.analysis.financial.proforma import (
     extractHistoricalRatios,
 )
 from dartlab.analysis.forecast.prediction import adjustProbabilities
+from dartlab.analysis.valuation.types import HIGH_GROWTH_CAP, HIGH_GROWTH_FLOOR, clampHighGrowth
 from dartlab.core.utils.extract import getLatest, getTTM
 from dartlab.synth.scenario import (
     PRESET_SCENARIOS,
@@ -68,7 +72,7 @@ def _choleskyMultiply(L: list[list[float]], z: list[float]) -> list[float]:
 
 @dataclass
 class ScenarioPriceTarget:
-    """단일 시나리오의 주가 목표."""
+    """단일 시나리오의 주당 가치."""
 
     scenarioName: str
     probability: float
@@ -83,7 +87,7 @@ class ScenarioPriceTarget:
 
 @dataclass
 class PriceTargetResult:
-    """확률 가중 주가 목표가 전체 결과."""
+    """거시 시나리오 주당 가치 분포 전체 결과. weighted_target 은 시나리오 가중값이고 적정가가 아니다."""
 
     scenarios: list[ScenarioPriceTarget]
     weighted_target: float | None
@@ -102,24 +106,23 @@ class PriceTargetResult:
     DISCLAIMER: str = "본 분석은 투자 참고용이며 투자 권유가 아닙니다."
 
     def __repr__(self) -> str:
-        lines = ["[확률 가중 주가 목표가]"]
+        lines = ["[거시 시나리오 주당 가치 분포]"]
         if self.weighted_target is not None:
-            lines.append(f"  가중 목표가: {self.weighted_target:,.0f}원")
+            lines.append(f"  시나리오 가중값: {self.weighted_target:,.0f}원")
         else:
-            lines.append("  가중 목표가: 미산출")
+            lines.append("  시나리오 가중값: 미산출")
         if self.currentPrice:
             lines.append(f"  현재가: {self.currentPrice:,.0f}원")
             if self.upsidePct is not None:
                 lines.append(f"  업사이드: {self.upsidePct:+.1f}%")
             if self.probability_above_current is not None:
                 lines.append(f"  현재가 상회 확률: {self.probability_above_current:.0f}%")
-        lines.append(f"  투자 신호: {self.signal}")
         lines.append(f"  신뢰도: {self.confidence}")
         lines.append("")
 
         # 시나리오별
-        lines.append("  === 시나리오별 목표가 ===")
-        lines.append("  시나리오         | 확률  | 목표가        | EV")
+        lines.append("  === 시나리오별 주당 가치 ===")
+        lines.append("  시나리오         | 확률  | 주당 가치     | EV")
         lines.append("  -----------------|-------|--------------|----------")
         for s in self.scenarios:
             lines.append(
@@ -159,16 +162,38 @@ SCENARIO_PROBABILITIES: dict[str, float] = {
 # ══════════════════════════════════════
 
 
+def _longRunNominalGrowth() -> float:
+    """장기 성장률(%) = 기준 시나리오 마지막 해의 실질 GDP 성장률 + CPI."""
+    baseline = PRESET_SCENARIOS["baseline"]
+    return baseline.gdpGrowth[-1] + baseline.cpi[-1]
+
+
+def _convergedGrowthPath(baseGrowth: float, longRunGrowth: float, years: int = 5) -> list[float]:
+    """1년차 baseGrowth에서 마지막 해 longRunGrowth까지 선형으로 수렴하는 성장률 경로.
+
+    최근 3년 성장률을 5년 내내 유지하면 고성장 회사의 매출이 몇 배로 부풀어 주당 가치가 과대해진다.
+    """
+    if years <= 1:
+        return [baseGrowth]
+    step = (longRunGrowth - baseGrowth) / (years - 1)
+    return [baseGrowth + step * i for i in range(years)]
+
+
 def _deriveRevenuePathFromMacro(
     baseGrowth: float,
     scenario: MacroScenario,
     elasticity: SectorElasticity,
     years: int = 5,
+    longRunGrowth: float | None = None,
 ) -> list[float]:
     """매크로 시나리오 + 섹터 감응도 → 5년 매출 성장률 경로.
 
-    baseline GDP 대비 시나리오 GDP 차이에 β를 곱해 성장률 조정.
+    기준 경로는 1년차 baseGrowth(최근 3년 성장률)에서 5년차 장기 성장률(명목 GDP 수준)로 선형 수렴한다.
+    여기에 baseline GDP 대비 시나리오 GDP 차이 x β와 환율 효과를 더하고, 이 거시 충격은 3년차부터 줄어든다.
     """
+    if longRunGrowth is None:
+        longRunGrowth = _longRunNominalGrowth()
+    anchor = _convergedGrowthPath(baseGrowth, longRunGrowth, years)
     baseline_gdp = PRESET_SCENARIOS["baseline"].gdpGrowth
     path = []
     for i in range(years):
@@ -181,14 +206,14 @@ def _deriveRevenuePathFromMacro(
             fx_pct = (scenario.krwUsd[min(i, len(scenario.krwUsd) - 1)] / scenario.krwUsd[0] - 1) * 100
             fx_delta = fx_pct / 10 * elasticity.revenueToFx  # 환율 10% 변화당
 
-        growth = baseGrowth + gdp_delta * elasticity.revenueToGdp + fx_delta
-        # mean reversion: 극단 시나리오는 3~5년차에 baseline 복귀 경향
+        shock = gdp_delta * elasticity.revenueToGdp + fx_delta
+        # 거시 충격은 3년차부터 0.7배, 5년차에 0.35배로 줄어든다(기존 평균 회귀와 같은 비율).
         if i >= 2:
-            growth = growth * 0.7 + baseGrowth * 0.3
+            shock *= 0.7
         if i >= 4:
-            growth = growth * 0.5 + baseGrowth * 0.5
+            shock *= 0.5
 
-        path.append(round(growth, 2))
+        path.append(round(anchor[i] + shock, 2))
     return path
 
 
@@ -270,11 +295,13 @@ def _monteCarloPriceDistribution(
     iterations: int = 5000,
     seed: int | None = None,
     sizeClass: str = "Mid",
+    longRunGrowth: float | None = None,
 ) -> tuple[dict[str, float], float | None, list[float]]:
     """v2 Multi-Noise MC — 5변수 동시 noise + NWC + sizeClass σ.
 
     5개 변수: growth, margin, wacc, capex, tax
     sizeClass별 σ 차등: Small 1.5x, Mid 1.0x, Large 0.8x
+    성장률은 시나리오 경로와 같이 baseGrowth에서 5년차 장기 성장률로 수렴하는 경로에 noise를 더한다.
 
     Returns:
         (percentiles, probability_above_current, all_values)
@@ -301,6 +328,9 @@ def _monteCarloPriceDistribution(
     discount_rate = wacc / 100
     tg = terminalGrowth / 100
     values: list[float] = []
+    if longRunGrowth is None:
+        longRunGrowth = _longRunNominalGrowth()
+    growthAnchor = _convergedGrowthPath(baseGrowth, longRunGrowth, 5)
 
     # v3: sizeClass별 sigma + Cholesky 상관
     sigma_growth = getNoiseSigma("growth", sizeClass)
@@ -331,7 +361,6 @@ def _monteCarloPriceDistribution(
         capex_noise = correlated[3] * sigmas[3]
         tax_noise = correlated[4] * sigmas[4]
 
-        noisy_growth = baseGrowth + growth_noise
         noisy_margin = max(5.0, min(ratios.gross_margin + margin_noise, 80.0))
         noisy_wacc = max(0.03, min(discount_rate + wacc_noise / 100, 0.25))
         noisy_capex = max(0.5, ratios.capex_to_revenue + capex_noise)
@@ -348,7 +377,7 @@ def _monteCarloPriceDistribution(
             - rev * ratios.payables_to_revenue / 100
         )
         for yr in range(1, 6):
-            rev = rev * (1 + noisy_growth / 100)
+            rev = rev * (1 + (growthAnchor[yr - 1] + growth_noise) / 100)
             gross = rev * noisy_margin / 100
             dep = rev * ratios.depreciation_ratio / 100
             # v3: IS 구조 분기 — D&A가 SGA에 포함된 경우 별도 차감하지 않음
@@ -476,6 +505,9 @@ def computePriceTarget(
     mcSeed: int | None = None,
     scenarioProbabilities: dict[str, float] | None = None,
     contextSignals: ContextSignals | None = None,
+    quarterlySeries: dict | None = None,
+    wacc: float | None = None,
+    waccDetails: dict | None = None,
 ) -> PriceTargetResult:
     """메인 — 5시나리오 × pro-forma → DCF → Monte Carlo → 확률 분포 → signal.
 
@@ -508,13 +540,20 @@ def computePriceTarget(
         시나리오별 확률 오버라이드.
     contextSignals : ContextSignals, optional
         v2 맥락 신호 (확률 재가중 + MC σ 차등).
+    quarterlySeries : dict, optional
+        분기 시계열. pro-forma, 과거 비율, Monte Carlo 는 분기 시계열을 4분기씩 묶어 읽는다.
+        series 가 연간 시계열이면 반드시 넘긴다. 없으면 series 를 쓴다.
+    wacc : float, optional
+        회사 할인율 정본 값 (%). 없으면 업종 탄력성 베타로 계산한다.
+    waccDetails : dict, optional
+        wacc 의 구성 요소. wacc 와 함께 넘긴다.
 
     Returns
     -------
     PriceTargetResult
-        target : float — 가중 평균 목표주가 (원)
+        weighted_target : float. 시나리오 확률 가중 주당 가치(원). 적정가가 아니다
         upsidePct : float — 현재가 대비 upside (%)
-        signal : str — 투자 신호 ("strong_buy"|"buy"|"hold"|"sell"|"strong_sell")
+        signal : str. 제거 예정(0.15.0). 상승여력 구간 라벨이며 upsidePct, percentiles 를 쓴다.
         scenarios : dict — 시나리오별 DCF 결과
         percentiles : dict — Monte Carlo 백분위 분포
 
@@ -528,7 +567,7 @@ def computePriceTarget(
         반도체 외 업종은 semiconductor_down 확률을 baseline 으로 재배분.
 
     When:
-        Analyst.report 또는 단독 시나리오 기반 목표주가 산출 시.
+        거시 충격(경기 하강, 금리 상승 등)에 주당 가치가 얼마나 흔들리는지 볼 때.
 
     How:
         computePriceTarget(series, sectorKey="반도체", currentPrice=p, shares=s, ...).
@@ -545,12 +584,12 @@ def computePriceTarget(
         - calcDFV : 보다 종합적인 dFV 진입점
 
     AIContext:
-        시나리오 기반 목표주가 답변 시 target + p10/p90 + signal 함께 인용.
+        적정가로 인용하지 않는다. 적정가는 dFV 를 인용하고, 이 결과는 p10/p90 을 거시 충격 폭으로만 인용한다.
     """
     warnings: list[str] = []
     blocked_reason = None
     if shares is None or shares <= 0:
-        blocked_reason = "발행주식수 근거가 없어 총 주주가치를 주당 목표가로 변환할 수 없습니다."
+        blocked_reason = "발행주식수 근거가 없어 총 주주가치를 주당 가치로 변환할 수 없습니다."
         warnings.append(blocked_reason)
     probs = scenarioProbabilities or dict(SCENARIO_PROBABILITIES)
     elasticity = getElasticity(sectorKey)
@@ -563,12 +602,19 @@ def computePriceTarget(
         if contextSignals.reasoning:
             warnings.append(f"맥락 기반 확률 재가중 ({len(contextSignals.reasoning)}개 규칙 적용)")
 
-    # WACC 계산 — v2: 업종 β 활용
-    wacc, wacc_details = computeCompanyWacc(
-        series,
-        sectorElasticity=elasticity,
-        marketCap=marketCap,
-    )
+    # pro-forma 와 과거 비율은 분기 시계열을 4분기씩 묶는다. 연간 시계열을 넣으면 4년을
+    # 한 해로 묶어 기준 실적이 몇 배로 부풀었다.
+    pfSeries = quarterlySeries if quarterlySeries is not None else series
+
+    # WACC. 회사 할인율 정본을 받으면 그 값을 쓰고, 없을 때만 업종 탄력성 베타로 계산한다.
+    if wacc is not None:
+        wacc_details = dict(waccDetails or {})
+    else:
+        wacc, wacc_details = computeCompanyWacc(
+            series,
+            sectorElasticity=elasticity,
+            marketCap=marketCap,
+        )
 
     # 기준 매출 성장률 (3년 CAGR)
     from dartlab.core.utils.extract import getRevenueGrowth3Y
@@ -577,6 +623,17 @@ def computePriceTarget(
     if baseGrowth is None:
         baseGrowth = 3.0
         warnings.append("매출 성장률 데이터 부족 — 기본값 3% 사용")
+
+    # 1년차 성장률은 dFV 2단계 DCF 와 같은 범위로 제한한다. 기준 매출이 최근 4분기 합계라 이미 반영된
+    # 고성장을 3년 성장률로 한 번 더 곱하면 저점에서 반등한 회사의 매출이 몇 배로 부풀었다.
+    clampedGrowth = clampHighGrowth(baseGrowth)
+    if clampedGrowth != baseGrowth:
+        warnings.append(
+            f"최근 3년 매출 성장률 {baseGrowth:.1f}%를 1년차 성장률 범위({HIGH_GROWTH_FLOOR:.0f}%~"
+            f"{HIGH_GROWTH_CAP:.0f}%)로 제한해 {clampedGrowth:.1f}%에서 시작합니다."
+        )
+        baseGrowth = clampedGrowth
+    longRunGrowth = _longRunNominalGrowth()
 
     # 반도체 아닌 업종은 semiconductor_down 확률을 baseline에 재배분
     if sectorKey and sectorKey != "반도체" and "semiconductor_down" in probs:
@@ -596,9 +653,9 @@ def computePriceTarget(
             warnings.append(f"미지원 시나리오: {name}")
             continue
 
-        rev_path = _deriveRevenuePathFromMacro(baseGrowth, scenario, elasticity)
+        rev_path = _deriveRevenuePathFromMacro(baseGrowth, scenario, elasticity, longRunGrowth=longRunGrowth)
         pf = buildProforma(
-            series,
+            pfSeries,
             revenueGrowthPath=rev_path,
             sectorElasticity=elasticity,
             marketCap=marketCap,
@@ -624,13 +681,13 @@ def computePriceTarget(
             )
         )
 
-    # 가중 목표가
+    # 시나리오 가중값
     per_share_targets = [s for s in scenario_targets if s.per_share_value is not None]
     weighted_target = sum(s.per_share_value * s.probability for s in per_share_targets) if per_share_targets else None
 
     # Monte Carlo 분포
     percentiles, _, mc_values = _monteCarloPriceDistribution(
-        series,
+        pfSeries,
         baseGrowth,
         elasticity,
         wacc,
@@ -639,6 +696,7 @@ def computePriceTarget(
         mcIterations,
         mcSeed,
         sizeClass=sizeClass,
+        longRunGrowth=longRunGrowth,
     )
 
     # upside
@@ -657,7 +715,7 @@ def computePriceTarget(
     signal = _classifySignal(upsidePct, percentiles, currentPrice) if weighted_target is not None else None
 
     # 신뢰도
-    ratios = extractHistoricalRatios(series)
+    ratios = extractHistoricalRatios(pfSeries)
     confidence = ratios.confidence if weighted_target is not None else "unavailable"
 
     return PriceTargetResult(

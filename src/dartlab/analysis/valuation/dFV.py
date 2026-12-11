@@ -33,6 +33,7 @@ from dartlab.analysis.valuation._dFVDispatch import (
     _SELECTOR_IGNORE,
     _dfvApplyConsistency,
     _dfvApplyGoingConcern,
+    _dfvApplyJudgment,
     _dfvApplyLiquidation,
     _dfvApplyOverrideMeta,
     _dfvApplyRealOptions,
@@ -50,6 +51,7 @@ from dartlab.analysis.valuation._dFVTsd import (
     _tsdResolveTerminalGrowth,
     _tsdResolveWacc,
 )
+from dartlab.analysis.valuation.types import withLabelNotice
 
 
 def calcDFV(
@@ -84,7 +86,7 @@ def calcDFV(
             - ``scenarios`` (dict): ``{bull, base, bear}`` 시나리오 적정가
             - ``currentPrice`` (float|None)
             - ``upside`` (float): 적정 대비 (%)
-            - ``opinion`` (str): 의견 ("강력매수"/"매수"/"중립"/"매도"/"강력매도")
+            - ``opinion`` (str): 제거 예정(0.15.0). 읽으면 경고가 나며 ``upside`` 를 쓴다.
             - ``confidence`` (str): 신뢰도 ("high"/"medium"/"low")
             - ``primaryModel`` (str): 사용된 primary 모델명
             - ``companyType`` (str|None)
@@ -95,6 +97,10 @@ def calcDFV(
             - ``allMethods`` (dict): 모든 방법론 적정가 (참고용)
             - ``overrideApplied`` (dict|None): 적용된 override
             - ``survival`` (dict|None): 부도확률 기반 going-concern 가중
+            - ``fairValueRange`` (dict): 적정가 범위 ``{low, high, basis}``. 시나리오와
+              삼각검증 모델 값의 최소~최대(은행은 자기자본비용 ±1%p)
+            - ``judgment`` (str): "estimate" 또는 "hold". 신뢰도 low 이면 "hold"
+            - ``holdReason`` (str|None): 판단 보류 이유 문장
         데이터 부족 (BS/IS/CF 누락) 시 ``None``.
 
     Raises:
@@ -103,8 +109,8 @@ def calcDFV(
     Example:
         >>> from dartlab import Company
         >>> r = calcDFV(Company("005930"), overrides={"wacc": 8.5})
-        >>> r["dFV"], r["opinion"]
-        (75000.0, '매수')
+        >>> r["dFV"], r["upside"]
+        (75000.0, 12.3)
 
     Guide:
         primary 모델 선택 표 (fitness.selectModels): earlyGrowth/highGrowth →
@@ -158,7 +164,7 @@ def calcDFV(
             "과거 재무기간에 대응하는 공시 가용일·주가·시가총액·주식수·모델선택 "
             "vintage가 완전히 고정되지 않아 dFV와 의견을 발행할 수 없습니다."
         )
-        return {
+        blocked = {
             "status": "blocked",
             "assessmentStatus": "blocked",
             "basePeriod": basePeriod,
@@ -173,6 +179,7 @@ def calcDFV(
             "primaryModel": None,
             "allMethods": {},
         }
+        return withLabelNotice(blocked, "opinion")
 
     from dartlab.synth.overrides import applyOverride
 
@@ -180,7 +187,8 @@ def calcDFV(
 
     special = _dfvEarlyDispatch(company, basePeriod, ov)
     if special is not None:
-        return special
+        _dfvApplyJudgment(special)
+        return withLabelNotice(special, "opinion")
 
     # 1. 기업유형 × 생애주기 → primary/secondary 선택
     from dartlab.analysis.valuation.fitness import selectModels
@@ -322,6 +330,13 @@ def calcDFV(
         "qualityWACC": qw,
         "allMethods": {k: round(v) for k, v in allMethods.items()},
     }
+    # 가치평가 입력의 기준 기간(예: 2026Q3 TTM). 최근 4분기 공시가 모자라면 결산 연도와 그 이유.
+    try:
+        from dartlab.analysis.financial._valuationInputs import _valuationBasis
+
+        out["valuationBasis"] = _valuationBasis(company)
+    except (ImportError, AttributeError, ValueError, TypeError):
+        pass
     # P1a: reverse-DCF 헤드라인 + 재투자 진단 (펀더멘털 path 일 때만, 전부 guarded)
     rdrivers = twoStageDetail.get("reinvestmentDrivers") if twoStageDetail else None
     if rdrivers:
@@ -348,4 +363,5 @@ def calcDFV(
     _dfvApplyLiquidation(out, liquidationDetail)
     _dfvApplyConsistency(out, consistency)
     _dfvApplyOverrideMeta(out, ov, _primary_switch_reason)
-    return out
+    _dfvApplyJudgment(out)
+    return withLabelNotice(out, "opinion")

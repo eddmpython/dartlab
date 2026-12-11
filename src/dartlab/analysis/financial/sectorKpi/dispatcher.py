@@ -27,6 +27,9 @@ _SECTOR_MAP: dict[IndustryGroup, str] = {
     IndustryGroup.DISPLAY: "semiconductor",
     IndustryGroup.GAME: "gaming",
     IndustryGroup.PHARMA_BIO: "pharma",
+    # 은행과 은행 중심 금융지주(KB금융, 신한지주)는 WICS 에서 같은 "은행" 중분류다.
+    # 보험·증권은 대출채권과 순이자이익이 중심 계정이 아니라 은행 KPI 를 쓰지 않는다.
+    IndustryGroup.BANK: "bank",
 }
 
 
@@ -40,7 +43,7 @@ def detectSector(company: Any) -> str | None:
     주는 WICS 중분류 enum 으로 판정한다.
 
     Capabilities:
-        - WICS 중분류 enum 동등 매칭 → sectorKpi 모듈명 (construction/semiconductor/gaming/pharma).
+        - WICS 중분류 enum 동등 매칭 → sectorKpi 모듈명 (construction/semiconductor/gaming/pharma/bank).
 
     Guide:
         company.sector 의 industryGroup 을 _SECTOR_MAP 에서 조회.
@@ -86,7 +89,7 @@ def sectorKpi(company: Any) -> dict | None:
     """업종 자동 감지 → 해당 모듈 dispatch → calc 결과 dict 반환.
 
     Capabilities:
-        - detectSector → 4 모듈 (construction/semiconductor/gaming/pharma) 중 1 선택 호출.
+        - detectSector → 5 모듈 (construction/semiconductor/gaming/pharma/bank) 중 1 선택 호출.
 
     Guide:
         detectSector() 키로 lazy import 후 calc{Sector}Kpis 호출.
@@ -139,6 +142,10 @@ def sectorKpi(company: Any) -> dict | None:
             from dartlab.analysis.financial.sectorKpi.pharma import calcPharmaKpis
 
             kpis = calcPharmaKpis(company)
+        elif sector == "bank":
+            from dartlab.analysis.financial.sectorKpi.bank import calcBankKpis
+
+            kpis = calcBankKpis(company)
         else:
             return None
     except (ImportError, AttributeError, ValueError, TypeError) as e:

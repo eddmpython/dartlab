@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any
 
 from dartlab.analysis.financial._companyLookup import _getSectorParams, _getSharesOutstanding
+from dartlab.core.utils.extract import AnnualSeries
 from dartlab.gather.types import isOptionalSourceError
 
 log = logging.getLogger(__name__)
@@ -143,14 +145,117 @@ def _fetchPriceContext(company: Any) -> dict | None:
     return result
 
 
-def _getSeriesAndShares(company: Any) -> tuple[dict | None, int | None, str]:
-    """company에서 annual series, shares, currency 추출."""
+_PARTIAL_YEAR = re.compile(r"(\d{4})Q([1-3])")
+_FLOW_STATEMENTS = ("IS", "CF")
+_VALUATION_SERIES_KEY = "_valuationSeries_v1"
+
+
+def _lastFourQuarterSum(vals: list | None) -> float | None:
+    """분기 값 마지막 4개의 합. 최신 분기가 비었거나 4개 중 하나라도 없으면 None."""
+    if not vals or len(vals) < 4 or vals[-1] is None:
+        return None
+    lastFour = vals[-4:]
+    if any(v is None for v in lastFour):
+        return None
+    return float(sum(lastFour))
+
+
+def _splitSeries(built: Any) -> tuple[dict | None, list | None]:
+    """_buildFinanceSeries 결과를 (series, periods) 로 나눈다."""
+    if built is None:
+        return None, None
+    if isinstance(built, tuple):
+        return built[0], (built[1] if len(built) > 1 else None)
+    return built, None
+
+
+def _buildValuationSeries(company: Any) -> tuple[AnnualSeries | None, dict]:
+    """연간 시계열의 마지막 부분 연도 열을 최근 4분기 합(TTM)으로 교체한다.
+
+    연간 시계열의 마지막 열이 "2026Q3" 처럼 결산 전 연도이면 손익과 현금흐름 값은
+    그해 1~3분기 누적이다. 그대로 쓰면 최근 실적이 9개월치로 줄어든다. 그 열의 손익과
+    현금흐름은 분기 시계열의 최근 4분기 합으로 교체하고, 구할 수 없으면 비워 두어
+    직전 결산 연도 값이 최신 값이 되게 한다. 재무상태표는 그 분기 말 값이라 그대로 둔다.
+    """
     try:
-        ann = company._buildFinanceSeries(freq="Y")
-        if ann is None:
-            return None, None, getattr(company, "currency", "KRW") or "KRW"
-        series = ann[0] if isinstance(ann, tuple) else ann
+        series, periods = _splitSeries(company._buildFinanceSeries(freq="Y"))
     except (ValueError, KeyError, AttributeError):
+        return None, {}
+    if not series:
+        return None, {}
+
+    out = AnnualSeries({sj: (dict(rows) if isinstance(rows, dict) else rows) for sj, rows in series.items()})
+    last = str(periods[-1]) if periods else None
+    partial = _PARTIAL_YEAR.fullmatch(last) if last else None
+    if partial is None:
+        return out, {"basePeriod": last, "basis": "annual"}
+
+    try:
+        qSeries, qPeriods = _splitSeries(company._buildFinanceSeries(freq="Q"))
+    except (ValueError, KeyError, AttributeError):
+        qSeries, qPeriods = None, None
+    sameEnd = bool(qSeries) and bool(qPeriods) and str(qPeriods[-1]) == f"{partial.group(1)}-Q{partial.group(2)}"
+
+    for sj in _FLOW_STATEMENTS:
+        rows = out.get(sj)
+        if not isinstance(rows, dict):
+            continue
+        qRows = (qSeries or {}).get(sj, {}) if sameEnd else {}
+        for key, vals in rows.items():
+            if not vals:
+                continue
+            replaced = list(vals)
+            replaced[-1] = _lastFourQuarterSum(qRows.get(key)) if sameEnd else None
+            rows[key] = replaced
+
+    income = out.get("IS", {}) if isinstance(out.get("IS"), dict) else {}
+    # 은행은 매출 계정이 없고 순이익이 net_income 에만 있는 회사가 있다(기업은행).
+    hasTtm = any(
+        (income.get(key) or [None])[-1] is not None for key in ("sales", "revenue", "net_profit", "net_income")
+    )
+    if hasTtm:
+        return out, {"basePeriod": last, "basis": "ttm", "label": f"{last} TTM"}
+    previous = str(periods[-2]) if len(periods) > 1 else None
+    return out, {
+        "basePeriod": previous,
+        "basis": "annual",
+        "reason": f"{last}까지 최근 4개 분기 공시가 모자라 {previous or '직전'} 결산 연도 값을 씁니다.",
+    }
+
+
+def _quarterlySeries(company: Any) -> dict | None:
+    """분기 시계열. pro-forma 와 과거 비율처럼 4분기씩 묶어 읽는 계산에 넘긴다."""
+    try:
+        series, _periods = _splitSeries(company._buildFinanceSeries(freq="Q"))
+    except (ValueError, KeyError, AttributeError):
+        return None
+    return series or None
+
+
+def _valuationSeries(company: Any) -> tuple[AnnualSeries | None, dict]:
+    """가치평가 입력 시계열과 기준 기간. 회사마다 한 번 만들어 캐시한다."""
+    cache = getattr(company, "_cache", None)
+    if cache is not None and _VALUATION_SERIES_KEY in cache:
+        return cache[_VALUATION_SERIES_KEY]
+    result = _buildValuationSeries(company)
+    if cache is not None:
+        cache[_VALUATION_SERIES_KEY] = result
+    return result
+
+
+def _valuationBasis(company: Any) -> dict:
+    """가치평가 입력의 기준 기간. {"basePeriod", "basis": "ttm"|"annual", "label"?, "reason"?}."""
+    return dict(_valuationSeries(company)[1])
+
+
+def _getSeriesAndShares(company: Any) -> tuple[dict | None, int | None, str]:
+    """company에서 annual series, shares, currency 추출.
+
+    series 는 ``AnnualSeries`` 다. 마지막 열이 결산 전 연도이면 손익과 현금흐름이
+    최근 4분기 합(TTM)으로 교체되어 있다(`_buildValuationSeries`).
+    """
+    series, _basis = _valuationSeries(company)
+    if series is None:
         return None, None, getattr(company, "currency", "KRW") or "KRW"
 
     # 예전에는 company.profile.sharesOutstanding 을 읽었다. profile 은 Company 표면에

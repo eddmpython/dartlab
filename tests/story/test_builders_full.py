@@ -1329,7 +1329,9 @@ class TestValuationBuilders:
         assert len(blocks) >= 2
         metric = [b for b in blocks if isinstance(b, block_types["MetricBlock"])][0]
         labels = [m[0] for m in metric.metrics]
-        assert "적정가" in labels
+        # 적정가는 dFV 하나다. DCF 단독 값은 주당 가치로 쓰고 안전마진을 내지 않는다.
+        assert "DCF 주당 가치" in labels
+        assert "적정가" not in labels and "안전마진" not in labels
 
     def test_ddmValuationBlock_na(self, block_types):
         from dartlab.story.builders import ddmValuationBlock

@@ -317,18 +317,19 @@ _SECTION_CONFIG: dict[str, dict] = {
             "② DDM으로 배당 기반 가치를 본다 (DDM = 미래 배당금을 할인해 적정 주가 산출)\n"
             "③ 상대가치(PER/PBR/EV-EBITDA/PSR/PEG)로 섹터 대비 위치를 본다\n"
             "④ RIM으로 자기자본 대비 초과이익 가치를 본다 (RIM = 장부가 + 초과이익의 현재가치)\n"
-            "⑤ 목표주가로 5 시나리오 확률 가중 적정가를 본다\n"
+            "⑤ 거시 시나리오 분포로 경기 국면별 주당 가치 폭을 본다 (적정가가 아니다)\n"
             "⑥ 민감도 그리드로 가정 변화에 따른 가치 범위를 확인한다\n"
-            "⑦ 종합 판정으로 저/적정/고평가를 판단한다"
+            "⑦ 적정가는 dFV 하나다. dFV 판정으로 저/적정/고평가 또는 판단 보류를 본다"
         ),
         "aiGuide": (
+            "적정가 숫자는 dFV 하나만 인용하라. 다른 모델 값은 dFV 범위의 근거로만 쓴다. "
+            "dFV 판정이 판단 보류이면 숫자 하나 대신 적정가 범위와 보류 이유를 적어라. "
             "DCF와 상대가치 결과가 크게 다르면 어느 모델의 가정이 더 적합한지 설명하라. "
-            "안전마진 30% 이상이면 저평가 가능성을 짚되, 가정(할인율/성장률) 민감도도 함께 언급하라. "
             "DDM 적용 불가면 무배당 기업임을 짚고 DCF/상대가치에 집중하라. "
             "PEG 1.0 미만이면 성장 대비 저평가, 2.0 이상이면 성장 대비 고평가 가능성. "
             "역내재성장률이 엔진 예측보다 낮으면 시장이 보수적, 높으면 시장이 낙관적. "
             "민감도 그리드에서 모든 시나리오가 현재가 이하면 구조적 고평가를 경고하라. "
-            "종합 판정은 참고용이며 투자 권유가 아님을 명시하라."
+            "dFV 판정은 참고용이며 투자 권유가 아님을 명시하라."
         ),
     },
     # ── 6부: 전망분석 ──
@@ -737,9 +738,7 @@ STORY_TEMPLATES: dict[str, dict] = {
 
 
 # ── Damodaran Corporate Life Cycle (2024) — storyTemplate 과 직교하는 축 ──
-# template = "무엇을 하는 회사인가" (사업 특성)
-# lifeCyclePhase = "언제의 회사인가" (시간적 위치)
-# 헤더 라벨: "{template} × 생애주기 {phaseLabel}"
+# template = "무엇을 하는 회사인가" (사업 특성), lifeCyclePhase = "언제의 회사인가" (시간적 위치). 헤더 라벨: "{template} × 생애주기 {phaseLabel}"
 
 LIFECYCLE_PHASES: dict[str, dict] = {
     "earlyGrowth": {
@@ -784,11 +783,15 @@ LIFECYCLE_PHASES: dict[str, dict] = {
         "keyRisk": "회복 지속성",
         "narrateHint": "턴어라운드는 최근 2~3 분기 마진 전환과 부채 상환 능력이 핵심.",
     },
+    # 판정 보류는 권고 모델과 위험을 지어내지 않는다. 문장은 판정에 쓴 지표만 보인다.
+    "undetermined": {
+        "label": "판정 보류",
+        "description": "매출 성장률, 영업이익률, ROIC-WACC 조합이 어느 단계 기준에도 해당하지 않음.",
+    },
 }
 
 
-# Phase 9 A1: 기업 유형 판별 로직 → core/finance/companyType.py (L0) 이동.
-# 하위 호환 re-export.
+# Phase 9 A1: 기업 유형 판별 로직 → core/finance/companyType.py (L0) 이동. 하위 호환 re-export.
 from dartlab.analysis.financial.companyType import (  # noqa: F401
     _TEMPLATE_CHECKS,
     _checkHolding,

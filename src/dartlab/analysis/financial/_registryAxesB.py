@@ -22,14 +22,14 @@ _AXES_B: dict[str, _AxisEntry] = {
             _CalcEntry(
                 "calcResidualIncome", "dartlab.analysis.financial.valuation", "residualIncome", "RIM (잔여이익모델)"
             ),
-            _CalcEntry("calcPriceTarget", "dartlab.analysis.financial.valuation", "priceTarget", "확률 가중 목표주가"),
+            _CalcEntry("calcPriceTarget", "dartlab.analysis.financial.valuation", "priceTarget", "거시 시나리오 분포"),
             _CalcEntry("calcReverseImplied", "dartlab.analysis.financial.valuation", "reverseImplied", "역내재성장률"),
             _CalcEntry("calcSensitivity", "dartlab.analysis.financial.valuation", "sensitivity", "민감도 분석"),
             _CalcEntry(
                 "calcValuationSynthesis",
                 "dartlab.analysis.financial.valuation",
                 "valuationSynthesis",
-                "종합 적정가치",
+                "dFV 판정",
             ),
             _CalcEntry(
                 "calcValuationFlags", "dartlab.analysis.financial.valuation", "valuationFlags", "가치평가 플래그"

@@ -8,87 +8,21 @@ from dartlab.core.memory import memoizedCalc
 from dartlab.core.utils.calc import safePct as _pct
 from dartlab.core.utils.helpers import annualColsFromPeriods, toDictBySnakeId
 from dartlab.core.utils.safe import get as _get
-from dartlab.gather.types import isOptionalSourceError
 
 _getF = _getF2 = _getF3 = _getF4 = _get
 _MAX_YEARS = 8
 
 
 def _estimateWacc(company) -> float | None:
-    """company에서 WACC 추정 (compute_company_wacc 래퍼).
+    """company의 WACC. 회사 할인율 정본 `resolveCompanyWacc` 의 wacc 값이다.
 
-    [성능] 자체 캐시 (None 결과도 캐싱). review에서 5개 calc가 각자 호출하는데
-    매번 fetch_price + fetchBeta 외부 API 호출 발생 (각 ~2.6s = 13s).
-    None 결과도 캐시해야 외부 API 재호출 방지.
-    memoized_calc은 None 결과를 캐시 안 함 → 자체 sentinel 캐시 사용.
+    예전에는 이 함수가 연간 시계열과 회귀 베타로 따로 계산해 DCF, 목표가와 다른 값을 냈다.
+    지금은 정본 값을 그대로 돌려준다. 캐시는 정본이 갖는다.
     """
+    from dartlab.analysis.financial.companyWacc import resolveCompanyWacc
 
-    cache = getattr(company, "_cache", None)
-    _KEY = "_estimateWacc_v3"  # v3: bottom-up β + Damodaran 국가테이블 de-gate (P1a)
-    _SENTINEL = "__NONE__"
-    if cache is not None and _KEY in cache:
-        cached = cache[_KEY]
-        return None if cached == _SENTINEL else cached
-
-    result: float | None = None
-    try:
-        from dartlab.analysis.financial.proforma import computeCompanyWacc
-
-        annual = company._buildFinanceSeries(freq="Y")
-        if annual is not None:
-            series, _ = annual
-            sectorParams = getattr(company, "sectorParams", None)
-            # 시총: gather.price 경유 (beta 감쇠에 필요)
-            marketCap = None
-            try:
-                from dartlab.gather.infra.http import runAsync
-                from dartlab.gather.sources.price import fetch
-
-                stockCode = getattr(company, "stockCode", "")
-                snapshot = runAsync(fetch(stockCode, market="KR")) if stockCode else None
-                if snapshot:
-                    marketCap = snapshot.marketCap
-            except (ImportError, OSError, RuntimeError):
-                pass
-            except Exception as exc:
-                if not isOptionalSourceError(exc):
-                    raise
-            # 개별 beta
-            betaCalc = None
-            try:
-                from dartlab.analysis.financial.proforma import _fetchBeta
-
-                betaCalc = _fetchBeta(getattr(company, "stockCode", ""), getattr(company, "currency", "KRW"))
-            except (ImportError, OSError, RuntimeError):
-                pass
-            except Exception as exc:
-                if not isOptionalSourceError(exc):
-                    raise
-            _currency = getattr(company, "currency", "KRW")
-            # de-gate (P1a): Damodaran 국가테이블(정밀 Rf/ERP) + bottom-up β fallback 활성.
-            # betaOverride(회귀 β) 우선 유지 → 평시 무변, 콜드/403 시 sector-const/1.0 대신 bottom-up.
-            try:
-                from dartlab.synth.riskPremiums import resolveCountryCode
-
-                _country = resolveCountryCode(currency=_currency)
-            except (ImportError, ValueError, TypeError):
-                _country = None
-            wacc, _ = computeCompanyWacc(
-                series,
-                sectorParams=sectorParams,
-                marketCap=marketCap,
-                currency=_currency,
-                betaOverride=betaCalc,
-                country=_country,
-                bottomUpBeta=True,
-            )
-            result = round(wacc, 2)
-    except (ImportError, AttributeError, TypeError, ValueError):
-        result = None
-
-    if cache is not None:
-        cache[_KEY] = result if result is not None else _SENTINEL
-    return result
+    resolved = resolveCompanyWacc(company)
+    return resolved["wacc"] if resolved else None
 
 
 # ── ROIC (NOPAT / 투하자본) ──

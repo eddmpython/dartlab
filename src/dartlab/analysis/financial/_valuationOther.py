@@ -86,12 +86,17 @@ def calcResidualIncome(company: Any, *, basePeriod: str | None = None) -> dict |
     currentPrice = price["currentPrice"] if price else None
     beta = sp.beta if sp else None
 
+    # 자기자본비용은 회사 할인율 정본의 ke 를 쓴다. 정본이 없을 때만 업종 베타로 추정한다.
+    from dartlab.analysis.financial.companyWacc import resolveCompanyWacc
+
+    resolved = resolveCompanyWacc(company)
     result = _rimCalc(
         series,
         shares=shares,
         currentPrice=currentPrice,
         currency=currency,
         beta=beta,
+        coe=resolved["ke"] if resolved else None,
     )
     if result is None:
         return None
@@ -251,6 +256,7 @@ def calcReverseImplied(company: Any, *, basePeriod: str | None = None) -> dict |
     AIContext:
         "시장이 내재하는 성장률" 답변 시 impliedGrowthRate + signal 인용.
     """
+    from dartlab.analysis.financial.companyWacc import resolveCompanyWacc
     from dartlab.analysis.valuation.priceImplied import reverseImpliedGrowth
 
     series, shares, currency = _getSeriesAndShares(company)
@@ -258,7 +264,10 @@ def calcReverseImplied(company: Any, *, basePeriod: str | None = None) -> dict |
     if not price or not price.get("marketCap"):
         return None
 
-    result = reverseImpliedGrowth(series, marketCap=price["marketCap"])
+    # 다른 모델과 같은 회사 할인율로 역산한다. 할인율을 못 구하면 함수 기본값(10%)이다.
+    resolved = resolveCompanyWacc(company)
+    waccKw = {"wacc": resolved["wacc"]} if resolved and resolved.get("wacc") else {}
+    result = reverseImpliedGrowth(series, marketCap=price["marketCap"], **waccKw)
     if result is None:
         return None
 

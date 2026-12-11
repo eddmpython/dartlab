@@ -408,10 +408,13 @@ def sensitivityAnalysis(
     waccRange: float = 2.0,
     growthRange: float = 2.0,
     steps: int = 5,
+    discountRate: Optional[float] = None,
+    proformaFCF: Optional[list] = None,
 ) -> SensitivityResult | None:
     """WACC x 영구성장률 민감도 그리드.
 
     DCF 결과를 WACC +-waccRange, 영구성장률 +-growthRange로 재계산.
+    discountRate 와 proformaFCF 를 주면 기준 셀이 같은 입력의 ``dcfValuation`` 값과 같다.
 
     Capabilities:
         - WACC × terminalGrowth 2D 그리드 (steps × steps) DCF 재계산
@@ -429,6 +432,10 @@ def sensitivityAnalysis(
         TG ±range (%, 기본 2.0).
     steps : int
         그리드 스텝 수 (기본 5).
+    discountRate : float | None
+        기준 WACC (%). None 이면 sectorParams 의 할인율.
+    proformaFCF : list | None
+        추정재무제표 FCF. ``dcfValuation`` 에 그대로 넘긴다.
 
     Returns
     -------
@@ -470,6 +477,8 @@ def sensitivityAnalysis(
         sectorParams=sectorParams,
         currentPrice=currentPrice,
         currency=currency,
+        discountRate=discountRate,
+        proformaFCF=proformaFCF,
     )
     baseWacc = baseDcf.discountRate
     baseTg = baseDcf.terminalGrowth
@@ -494,6 +503,7 @@ def sensitivityAnalysis(
                 terminalGrowth=tg,
                 currentPrice=currentPrice,
                 currency=currency,
+                proformaFCF=proformaFCF,
             )
             grid.append(
                 {

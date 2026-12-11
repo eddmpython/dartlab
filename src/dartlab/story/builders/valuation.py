@@ -109,13 +109,12 @@ def dcfValuationBlock(data: dict) -> list:
             helper="FCF 기반 기업가치 추정 -- 할인율과 성장률 가정 확인 필수",
         ),
     ]
+    # 적정가는 dFV 하나다. 단일 모델 값은 '주당 가치' 로 쓰고 현재가 대비 안전마진을 내지 않는다.
     metrics = []
     if data.get("perShareValue") is not None:
-        metrics.append(("적정가", f"{data['perShareValue']:,.0f}"))
+        metrics.append(("DCF 주당 가치", f"{data['perShareValue']:,.0f}"))
     if data.get("currentPrice") is not None:
         metrics.append(("현재가", f"{data['currentPrice']:,.0f}"))
-    if data.get("marginOfSafety") is not None:
-        metrics.append(("안전마진", f"{data['marginOfSafety']:.1f}%"))
     if data.get("discountRate") is not None:
         metrics.append(("할인율", f"{data['discountRate']:.1f}%"))
     if data.get("terminalGrowth") is not None:
@@ -153,7 +152,7 @@ def ddmValuationBlock(data: dict) -> list:
     ]
     metrics: list[tuple[str, str]] = []
     if data.get("intrinsicValue") is not None:
-        metrics.append(("적정가", f"{data['intrinsicValue']:,.0f}"))
+        metrics.append(("DDM 주당 가치", f"{data['intrinsicValue']:,.0f}"))
     if data.get("dividendPerShare") is not None:
         metrics.append(("주당배당금", f"{data['dividendPerShare']:,.0f}"))
     if data.get("dividendGrowth") is not None:
@@ -182,9 +181,7 @@ def residualIncomeBlock(data: dict) -> list:
     if data.get("coe") is not None:
         metrics.append(("자기자본비용", f"{data['coe']:.1f}%"))
     if data.get("intrinsicValue") is not None:
-        metrics.append(("적정가", f"{data['intrinsicValue']:,.0f}원"))
-    if data.get("upside") is not None:
-        metrics.append(("업사이드", f"{data['upside']:+.1f}%"))
+        metrics.append(("RIM 주당 가치", f"{data['intrinsicValue']:,.0f}원"))
     if metrics:
         blocks.append(MetricBlock(metrics))
     return blocks
@@ -198,17 +195,19 @@ def priceTargetBlock(data: dict) -> list:
         HeadingBlock(
             _meta("priceTarget").label,
             level=2,
-            helper="5개 거시 시나리오 x DCF + Monte Carlo 분포",
+            helper="5개 거시 시나리오 x DCF + Monte Carlo 분포. 매출 성장률은 5년차에 명목 GDP 수준으로 수렴",
         ),
     ]
+    if data.get("status") == "blocked":
+        reason = data.get("blockedReason") or "거시 시나리오 분포를 계산할 근거가 부족합니다."
+        blocks.append(TextBlock(reason, style="dim"))
+        return blocks
+    # 거시 시나리오 분포는 적정가가 아니다(적정가는 dFV 하나). 목표가, 상승여력으로 쓰지 않는다.
     metrics: list[tuple[str, str]] = []
     if data.get("weightedTarget") is not None:
-        metrics.append(("가중 목표가", f"{data['weightedTarget']:,.0f}원"))
+        metrics.append(("시나리오 가중값", f"{data['weightedTarget']:,.0f}원"))
     if data.get("currentPrice"):
         metrics.append(("현재가", f"{data['currentPrice']:,.0f}원"))
-    if data.get("upside") is not None:
-        metrics.append(("업사이드", f"{data['upside']:+.1f}%"))
-    metrics.append(("투자 신호", data.get("signal", "-")))
     metrics.append(("신뢰도", data.get("confidence", "-")))
     blocks.append(MetricBlock(metrics))
 
@@ -221,15 +220,15 @@ def priceTargetBlock(data: dict) -> list:
                 {
                     "시나리오": s["name"],
                     "확률": f"{s['probability'] * 100:.0f}%",
-                    "목표가(원)": f"{s['perShareValue']:,.0f}",
+                    "주당 가치(원)": f"{s['perShareValue']:,.0f}",
                 }
             )
-        blocks.append(TableBlock("시나리오별 목표가", pl.DataFrame(rows)))
+        blocks.append(TableBlock("시나리오별 주당 가치", pl.DataFrame(rows)))
 
     # Monte Carlo 백분위
     pctls = data.get("percentiles", {})
     if pctls:
-        rows = [{"백분위": k, "주가(원)": f"{v:,.0f}"} for k, v in sorted(pctls.items())]
+        rows = [{"백분위": k, "주당 가치(원)": f"{v:,.0f}"} for k, v in sorted(pctls.items())]
         blocks.append(TableBlock("Monte Carlo 분포", pl.DataFrame(rows)))
     return blocks
 
@@ -270,7 +269,7 @@ def dFVBlock(data: dict | None) -> list:
 
     from dartlab.story.narrate import narrateDFV
 
-    blocks: list = [HeadingBlock(_meta("dFV").label, level=2, helper="dartlab 적정주가 — DCF Anchor + 삼각검증")]
+    blocks: list = [HeadingBlock(_meta("dFV").label, level=2, helper="생애주기로 고른 대표 모델 + 삼각검증")]
 
     status = data.get("assessmentStatus") or data.get("status")
     if status == "blocked":
@@ -286,19 +285,29 @@ def dFVBlock(data: dict | None) -> list:
     if narration:
         blocks.append(TextBlock(narration))
 
+    from dartlab.analysis.valuation.types import modelLabel
+
     metrics = []
-    if data.get("dFV"):
+    rng = data.get("fairValueRange") or {}
+    hold = data.get("judgment") == "hold" and rng.get("low") and rng.get("high")
+    if hold:
+        # 신뢰도가 low 이면 숫자 하나와 상승여력을 앞세우지 않는다. 범위와 보류 이유를 싣는다.
+        metrics.append(("적정가 범위", f"{rng['low']:,}원 ~ {rng['high']:,}원"))
+        metrics.append(("판정", "판단 보류"))
+    elif data.get("dFV"):
         metrics.append(("dFV 적정주가", f"{data['dFV']:,}원"))
+        if rng.get("low") and rng.get("high"):
+            metrics.append(("적정가 범위", f"{rng['low']:,}원 ~ {rng['high']:,}원"))
     if data.get("currentPrice"):
         metrics.append(("현재가", f"{data['currentPrice']:,}원"))
-    if data.get("upside") is not None:
+    if data.get("upside") is not None and not hold:
         metrics.append(("업사이드", f"{data['upside']:+.1f}%"))
     # 투자 의견(매수·매도 등급)은 이야기에 싣지 않는다(narrateDFV 와 같은 이유).
     if data.get("confidence"):
         metrics.append(("신뢰도", data["confidence"]))
     primaryModel = data.get("primaryModel")
     if primaryModel:
-        metrics.append(("Primary 모델", str(primaryModel).upper()))
+        metrics.append(("대표 모델", modelLabel(primaryModel)))
     sc = data.get("scenarios", {})
     if sc and all(sc.get(key) is not None for key in ("bull", "base", "bear")):
         metrics.append(("시나리오", f"Bull {sc['bull']:,} / Base {sc['base']:,} / Bear {sc['bear']:,}"))
@@ -318,7 +327,9 @@ def methodFitnessBlock(data: dict | None) -> list:
     if not data:
         return []
 
-    blocks: list = [HeadingBlock(_meta("methodFitness").label, level=2, helper="Primary 모델 + 삼각검증 결과")]
+    from dartlab.analysis.valuation.types import modelLabel
+
+    blocks: list = [HeadingBlock(_meta("methodFitness").label, level=2, helper="대표 모델 + 삼각검증 결과")]
 
     # 삼각검증
     tri = data.get("triangulation", {})
@@ -328,8 +339,8 @@ def methodFitnessBlock(data: dict | None) -> list:
         for c in checks:
             rows.append(
                 {
-                    "검증 모델": c["method"].upper(),
-                    "적정가": f"{c['value']:,}원",
+                    "검증 모델": modelLabel(c["method"]),
+                    "주당 가치": f"{c['value']:,}원",
                     "괴리": f"{c['divergence']:.1f}%",
                     "판정": c["verdict"],
                 }
@@ -342,8 +353,8 @@ def methodFitnessBlock(data: dict | None) -> list:
         primary = data.get("primaryModel", "")
         ref_rows = []
         for k, v in all_m.items():
-            role = "**Primary**" if k == primary else "참고"
-            ref_rows.append({"방법론": k.upper(), "적정가": f"{v:,}원", "역할": role})
+            role = "**대표 모델**" if k == primary else "참고"
+            ref_rows.append({"방법론": modelLabel(k), "주당 가치": f"{v:,}원", "역할": role})
         blocks.append(TableBlock("전체 방법론 (참고용)", pl.DataFrame(ref_rows)))
 
     return blocks
@@ -389,7 +400,7 @@ def sensitivityBlock(data: dict) -> list:
         HeadingBlock(
             _meta("sensitivity").label,
             level=2,
-            helper="WACC x 영구성장률 조합별 적정가 변화",
+            helper="WACC x 영구성장률 조합별 DCF 주당 가치 변화",
         ),
     ]
 
@@ -413,11 +424,11 @@ def sensitivityBlock(data: dict) -> list:
         rows.append(row)
 
     if rows:
-        blocks.append(TableBlock("WACC x 성장률 민감도 (주당 적정가)", pl.DataFrame(rows)))
+        blocks.append(TableBlock("WACC x 성장률 민감도 (DCF 주당 가치)", pl.DataFrame(rows)))
 
     baseVal = data.get("baseValue")
     if baseVal is not None:
-        blocks.append(MetricBlock([("기준 적정가", f"{baseVal:,.0f}원")]))
+        blocks.append(MetricBlock([("기준 DCF 주당 가치", f"{baseVal:,.0f}원")]))
 
     # heatmap ChartBlock
     if grid:
@@ -439,17 +450,18 @@ def sensitivityBlock(data: dict) -> list:
             label = "높음" if pct_range > 80 else "보통" if pct_range > 40 else "낮음"
             blocks.append(
                 TextBlock(
-                    f"가정 민감도: 적정가 편차 {pct_range:.0f}% ({label}) — 가정 변화에 가치가 크게 흔들리{'면 주의' if label == '높음' else '지 않음'}"
+                    f"가정 민감도: DCF 주당 가치 편차 {pct_range:.0f}% ({label}). "
+                    f"가정 변화에 가치가 크게 흔들리{'면 주의' if label == '높음' else '지 않음'}"
                 )
             )
     return blocks
 
 
-def valuationSynthesisBlock(data: dict, priceTargetData: dict | None = None) -> list:
+def valuationSynthesisBlock(data: dict) -> list:
     """calcValuationSynthesis 결과 -> MetricBlock + TextBlock.
 
-    priceTargetData 인자를 받아 두 모델 (synthesis 보수적 vs priceTarget 시나리오
-    가중) 차이를 narration 으로 자동 추가하여 사용자 혼란을 해소한다.
+    적정가는 dFV 하나다. 이 블록은 dFV 범위와 현재가로 만든 판정, 판단 보류 이유, 범위의
+    근거가 된 모델별 주당 가치를 싣는다. 거시 시나리오 분포(priceTarget)와는 비교하지 않는다.
     """
     if not data:
         return []
@@ -457,7 +469,7 @@ def valuationSynthesisBlock(data: dict, priceTargetData: dict | None = None) -> 
         HeadingBlock(
             _meta("valuationSynthesis").label,
             level=2,
-            helper="DCF + DDM + 상대가치 종합 -- 모델 간 범위와 판정",
+            helper="dFV 적정가 범위와 현재가로 만든 판정",
         ),
     ]
 
@@ -474,45 +486,16 @@ def valuationSynthesisBlock(data: dict, priceTargetData: dict | None = None) -> 
     metrics.append(("판정", data.get("verdict", "-")))
     blocks.append(MetricBlock(metrics))
 
-    # 모델별 추정치
+    # 범위의 근거: dFV 가 비교한 모델별 주당 가치. 적정가는 dFV 하나라 '적정가' 라고 쓰지 않는다.
     estimates = data.get("estimates", [])
     if estimates:
-        rows = [{"모델": e["method"], "적정가(원)": f"{e['value']:,.0f}"} for e in estimates]
-        blocks.append(TableBlock("모델별 적정가", pl.DataFrame(rows)))
-
-    # 두 모델 통합 narration
-    if priceTargetData:
-        synthFair = data.get("weightedFairValue")
-        ptFair = priceTargetData.get("weightedTarget")
-        if synthFair and ptFair and synthFair > 0 and ptFair > 0:
-            divergence = abs(ptFair - synthFair) / synthFair * 100
-            ratio = ptFair / synthFair
-            if divergence > 30:
-                if ptFair > synthFair:
-                    direction = (
-                        f"시장 기대가 모델 평균보다 **{ratio:.1f}배 낙관적**. "
-                        f"확률가중 목표가 ({ptFair:,.0f}원) 가 모델 종합 적정가 ({synthFair:,.0f}원) 를 크게 상회"
-                    )
-                else:
-                    direction = (
-                        f"시장 기대가 모델 평균보다 **{1 / ratio:.1f}배 보수적**. "
-                        f"확률가중 목표가 ({ptFair:,.0f}원) 가 모델 종합 적정가 ({synthFair:,.0f}원) 보다 낮음"
-                    )
-                blocks.append(
-                    TextBlock(
-                        f"두 모델 차이 {divergence:.0f}%: {direction}. "
-                        f"종합 적정가는 DCF/DDM/RIM/상대가치 모델 평균(보수적), "
-                        f"확률가중 목표가는 5개 거시 시나리오 시뮬레이션(시장 기대 기반)."
-                    )
-                )
-            else:
-                blocks.append(
-                    TextBlock(
-                        f"두 모델 수렴 (차이 {divergence:.0f}%): "
-                        f"종합 적정가 {synthFair:,.0f}원 vs 확률가중 목표가 {ptFair:,.0f}원. "
-                        f"보수적 모델 평균과 시장 기대 시나리오가 일치 — 신뢰도 높음."
-                    )
-                )
+        rows = []
+        for e in estimates:
+            row = {"모델": e["method"], "주당 가치(원)": f"{e['value']:,.0f}"}
+            if any("role" in x for x in estimates):
+                row["역할"] = e.get("role") or "-"
+            rows.append(row)
+        blocks.append(TableBlock("모델별 주당 가치 (dFV 범위 근거)", pl.DataFrame(rows)))
 
     return blocks
 

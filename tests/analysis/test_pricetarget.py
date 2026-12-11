@@ -18,11 +18,14 @@ from dartlab.analysis.forecast.simulation import (
 from dartlab.analysis.valuation.pricetarget import (
     PriceTargetResult,
     _classifySignal,
+    _convergedGrowthPath,
     _dcfFromProforma,
     _deriveRevenuePathFromMacro,
+    _longRunNominalGrowth,
     _monteCarloPriceDistribution,
     computePriceTarget,
 )
+from dartlab.analysis.valuation.types import HIGH_GROWTH_CAP
 
 # ── Mock 시계열 (test_proforma와 동일) ──────────────────
 
@@ -91,13 +94,41 @@ class TestDeriveRevenuePath:
 
     @pytest.mark.unit
     def test_mean_reversion(self):
-        """4~5년차에 base_growth 방향으로 복귀."""
-        scenario = PRESET_SCENARIOS["adverse"]
-        path = _deriveRevenuePathFromMacro(5.0, scenario, DEFAULT_ELASTICITY)
-        # 마지막 연도가 첫 연도보다 base_growth에 가까움
-        delta_first = abs(path[0] - 5.0)
-        delta_last = abs(path[4] - 5.0)
-        assert delta_last <= delta_first
+        """거시 충격(시나리오와 기준 경로의 차이)은 5년차에 1년차보다 작다."""
+        baseline = _deriveRevenuePathFromMacro(5.0, PRESET_SCENARIOS["baseline"], DEFAULT_ELASTICITY)
+        adverse = _deriveRevenuePathFromMacro(5.0, PRESET_SCENARIOS["adverse"], DEFAULT_ELASTICITY)
+        assert abs(adverse[4] - baseline[4]) <= abs(adverse[0] - baseline[0])
+
+    @pytest.mark.unit
+    def test_long_run_growth_is_nominal_gdp(self):
+        """장기 성장률은 기준 시나리오 마지막 해의 실질 GDP 성장률 + CPI 다."""
+        baseline = PRESET_SCENARIOS["baseline"]
+        assert _longRunNominalGrowth() == pytest.approx(baseline.gdpGrowth[-1] + baseline.cpi[-1])
+
+    @pytest.mark.unit
+    def test_converged_path_is_linear(self):
+        path = _convergedGrowthPath(25.0, 4.2, 5)
+        assert path[0] == pytest.approx(25.0)
+        assert path[-1] == pytest.approx(4.2)
+        steps = [b - a for a, b in zip(path, path[1:])]
+        assert all(s == pytest.approx(steps[0]) for s in steps)
+
+    @pytest.mark.unit
+    def test_high_growth_converges_to_long_run(self):
+        """최근 3년 성장률을 5년 내내 유지하지 않고 5년차에 장기 성장률로 내려온다."""
+        longRun = _longRunNominalGrowth()
+        path = _deriveRevenuePathFromMacro(25.0, PRESET_SCENARIOS["baseline"], DEFAULT_ELASTICITY)
+        assert path[0] == pytest.approx(25.0)
+        assert path[-1] == pytest.approx(longRun, abs=0.01)
+        assert all(a > b for a, b in zip(path, path[1:]))
+
+    @pytest.mark.unit
+    def test_shock_path_ends_near_long_run(self):
+        """경기침체 시나리오도 5년차 성장률은 장기 성장률에 남은 충격(0.35배)만 더한 값이다."""
+        longRun = _longRunNominalGrowth()
+        path = _deriveRevenuePathFromMacro(25.0, PRESET_SCENARIOS["adverse"], DEFAULT_ELASTICITY)
+        assert path[-1] < 10.0
+        assert abs(path[-1] - longRun) < abs(path[0] - 25.0)
 
 
 # ── _dcf_from_proforma ───────────────────────────────────
@@ -210,6 +241,14 @@ class TestMonteCarlo:
         )
         assert pcts1["p50"] == pcts2["p50"]
 
+    @pytest.mark.unit
+    def test_growth_converges_in_monte_carlo(self):
+        """Monte Carlo 도 성장률을 장기 성장률로 수렴시켜, 5년 내내 유지할 때보다 값이 작다."""
+        args = (SERIES, 25.0, DEFAULT_ELASTICITY, 10.0, 2.0, 100)
+        converged, _, _ = _monteCarloPriceDistribution(*args, iterations=300, seed=7)
+        flat, _, _ = _monteCarloPriceDistribution(*args, iterations=300, seed=7, longRunGrowth=25.0)
+        assert converged["p50"] < flat["p50"]
+
 
 # ── compute_price_target (통합) ──────────────────────────
 
@@ -255,6 +294,18 @@ class TestComputePriceTarget:
         assert result.probability_above_current is not None
 
     @pytest.mark.unit
+    def test_high_recent_growth_is_capped(self, monkeypatch):
+        """최근 3년 성장률이 100%여도 1년차 성장률은 dFV 와 같은 상한에서 시작하고 경고를 남긴다."""
+        import dartlab.core.utils.extract as extract
+
+        monkeypatch.setattr(extract, "getRevenueGrowth3Y", lambda _series: 101.8)
+        result = computePriceTarget(SERIES, currentPrice=500, shares=100, mcIterations=100, mcSeed=1)
+        baseline = next(s for s in result.scenarios if s.scenarioName == "baseline")
+        assert baseline.proforma.revenueGrowthPath[0] == pytest.approx(HIGH_GROWTH_CAP)
+        assert baseline.proforma.revenueGrowthPath[-1] == pytest.approx(_longRunNominalGrowth(), abs=0.01)
+        assert any("101.8%" in w and "제한" in w for w in result.warnings)
+
+    @pytest.mark.unit
     def test_no_current_price(self):
         result = computePriceTarget(SERIES, mcIterations=100, mcSeed=1)
         assert result.upsidePct is None
@@ -295,8 +346,11 @@ class TestComputePriceTarget:
             mcSeed=1,
         )
         text = repr(result)
-        assert "주가 목표가" in text
-        assert "투자 신호" in text
+        # 적정가가 아니라 거시 시나리오 분포임을 표시한다.
+        assert "거시 시나리오" in text
+        assert "목표가" not in text
+        # 매수·매도 신호는 표시하지 않는다(signal 키는 폐기 예정).
+        assert "투자 신호" not in text
 
     @pytest.mark.unit
     def test_all_scenarios_have_proforma(self):

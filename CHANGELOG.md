@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **이용 숫자 보고.** `tests/audit/usageReport.py`가 PyPI 운영체제별 다운로드, GitHub 별·포크의 달별 증가와 최근 14일 방문·유입처, 윈도우 앱 판별 다운로드, HF 데이터 30일 다운로드를 한 번에 읽는다. 각 서비스가 이미 공개 집계한 값만 읽고, `--history`로 받은 날의 값을 CSV에 쌓는다. 쓰이지 않던 `pypistatsFetch.py`는 이 도구로 대신했다.
 
+### Changed
+
+- **적정가는 dFV 하나.** 보고서, AI, MCP가 보이는 적정가는 dFV 하나다. `calcValuationSynthesis`의 판정과 범위는 dFV 결과에서 계산하고 DCF, DDM, RIM, 상대가치 값은 삼각검증 근거로만 싣는다. dFV 신뢰도가 low이면 숫자 하나 대신 적정가 범위와 판단 보류 이유를 낸다. `calcPriceTarget`은 거시 시나리오 분포만 내고 매출 성장률이 5년차에 장기 성장률로 수렴한다.
+- **할인율 계산 하나로.** DCF, DDM, RIM, 민감도, 역내재성장률, dFV가 회사마다 한 번 계산한 할인율(`resolveCompanyWacc`)을 받는다. 적자 회사이거나 베타 회귀의 결정계수가 낮으면 업종 베타를 쓰고 자기자본비용에 하한을 둔다. AI의 DCF 도구도 할인율을 지정하지 않으면 이 값을 쓴다.
+- **최근 4분기 실적 반영.** 결산 전 연도에는 가치평가 입력과 생애주기의 최신 값이 최근 4분기 합계(TTM)를 쓴다.
+- **생애주기 규칙.** 성장률 30% 이상 흑자 회사는 고성장으로 받고, 어느 규칙에도 걸리지 않으면 성숙안정 대신 판정 보류(`undetermined`)를 낸다. turnaround는 최근 흑자이면서 직전 2년 안에 적자가 있을 때만 적용하고, 마진 방향은 최신 값과 그 앞 3개 기간 평균으로 판정한다. 설명 문장은 판정에 쓴 실제 지표로 만든다.
+- **은행 평가.** `calcBankDFV`가 공시 주식수와 최근 4분기 순이익으로 계산하고, 실패해도 일반 기업 경로로 넘기지 않는다. 시나리오는 자기자본비용 ±1%p 적정가 범위와 같다. 보고서는 금융사에 ROE, PBR, 순이자이익률, 대손비용률 블록을 싣는다.
+
 ### Fixed
 
 - **신용·공시 질의 메모리 절감.** 신용 보조 점수는 최신 완전 연도와 필요한 열만 읽고 전체 기업 대비 순위를 유지한다. 공시 검색 인덱스는 묶음 단위로 복원하며 갱신 검증의 원문 적재와 전체 후보 복제를 줄였다.
@@ -26,6 +34,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **고정 의존성 보안 검사.** 설치판뿐 아니라 개발·선택 의존성을 포함한 Python 및 npm lockfile도 검사하고 PyJWT·urllib3·virtualenv·DOMPurify·undici의 취약한 고정 버전을 갱신했다.
 - **릴리즈 첨부 파일 보존.** 배포 job의 checkout을 산출물 다운로드 앞으로 옮겨 wheel·sdist·SBOM이 지워지지 않게 했다. 필수 첨부 파일이 없으면 GitHub Release 발행 단계가 실패한다.
 - **KRX KIND 접속 거부 때 상장목록 대체.** KIND가 접속을 403으로 막으면 재시도 없이 바로 멈추고, HF에 올려 둔 상장목록으로 채운다. 대체 목록은 파일 캐시에 쓰지 않고 1시간 뒤 KIND를 다시 본다. 둘 다 비면 5분 뒤 다시 조회한다. 이 때문에 회사명 검색이 0건을 내고 매일 밤 검사가 실패했다. 상장목록을 만드는 워크플로는 대체 목록을 쓰지 않고, KIND가 막혀도 DartList·corpProfile 갱신은 계속한다.
+- **KRX 정보데이터시스템 주소 https 전환.** 상장목록 수집과 인증 안내 주소를 https로 변경했다. http 주소는 301로 이동해 수집이 실패했다.
+
+### Deprecated
+
+- **적정가 결과의 매수·매도 라벨.** `dFV`·`bankDFV`·`sotp`의 `opinion`과 `priceTarget`의 `signal`을 0.15.0에서 제거한다. 지금은 키를 읽으면 `DartlabDeprecationWarning`이 나고, 보고서·AI·MCP에는 싣지 않는다. 대신 `upside`(현재가 대비 괴리율)와 `percentiles`를 사용한다.
 
 ### Removed
 

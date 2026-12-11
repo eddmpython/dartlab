@@ -67,6 +67,24 @@ public API (`dartlab.__all__` 에 포함된 심볼) 는 **deprecation 후 최소
 | `dartlab.credit("코드", "축")` 역순 호출 | id-first 자동 swap | `credit/__init__.py` |
 | `story.buildStory` legacy 인자 | registry dispatch | `story/registry.py` |
 
+### 적정가 결과의 매수·매도 라벨 (`opinion`, `signal`)
+
+- **Deprecated since**: v0.12.1
+- **Remove in**: v0.15.0
+- **Replacement**: `upside` (현재가 대비 적정가 괴리율), `priceTarget`은 `percentiles`도 함께 본다
+- **Reason**: 공시 분석 도구가 종목 매수·매도를 권유하지 않도록 한다. 적정가와 괴리율은 그대로 제공한다.
+- **대상**: `c.analysis("valuation", "dFV")`·`bankDFV`·`sotp` 결과의 `opinion`, `c.analysis("valuation", "priceTarget")` 결과의 `signal`. 키를 읽으면 `DartlabDeprecationWarning`이 나고, 보고서·AI·MCP 직렬화에서는 이미 빠진다.
+- **Migration**:
+
+```python
+# before
+r = c.analysis("valuation", "dFV")
+r["opinion"]          # "매수"
+
+# after
+r["upside"]           # 현재가 대비 괴리율(%)
+```
+
 ---
 
 ## Removed

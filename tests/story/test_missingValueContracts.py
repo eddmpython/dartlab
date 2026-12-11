@@ -50,8 +50,8 @@ def test_credit_scenario_does_not_compute_a_difference_without_scores() -> None:
 
 
 def test_financial_builders_omit_missing_assumptions() -> None:
-    assert _metricLabels(dcfValuationBlock({"perShareValue": 10_000})) == {"적정가"}
-    assert "가중 목표가" not in _metricLabels(priceTargetBlock({"signal": "중립"}))
+    assert _metricLabels(dcfValuationBlock({"perShareValue": 10_000})) == {"DCF 주당 가치"}
+    assert "시나리오 가중값" not in _metricLabels(priceTargetBlock({"signal": "중립"}))
     assert _metricLabels(reverseImpliedBlock({"signal": "중립"})) == {"신호"}
     historical = historicalRatiosBlock({"warnings": ["입력 부족"]})
     assert not any(isinstance(block, MetricBlock) for block in historical)

@@ -179,8 +179,16 @@ def _resolveBeta(
     return beta, betaSource
 
 
-def _costOfDebt(series: dict, totalDebt: float, rf: float) -> float:
-    """Kd (타인자본비용). 실제 이자비용 역산, 없으면 Rf + 1%p.
+KD_UPPER = 15.0
+
+
+def _costOfDebt(series: dict, totalDebt: float, rf: float) -> tuple[float, str]:
+    """Kd (타인자본비용)와 그 출처. 실제 이자비용 역산, 없으면 Rf + 1%p.
+
+    이자비용(interest_expense)이 있으면 그것을 먼저 쓴다. 금융비용(finance_costs)은
+    외환차손과 파생상품 손실을 함께 담는다. 역산한 값이 상한 15% 를 넘으면 이자가 아닌
+    항목이 대부분이라는 뜻이라 Rf + 1%p 를 쓴다. 예전에는 상한으로 잘라 15% 를 썼고,
+    삼성전자처럼 차입금보다 금융비용이 큰 회사가 가장 비싼 부채 비용을 받았다.
 
     Parameters
     ----------
@@ -193,14 +201,17 @@ def _costOfDebt(series: dict, totalDebt: float, rf: float) -> float:
 
     Returns
     -------
-    float
-        Kd (%). 역산 시 2~15% 로 clip.
+    tuple[float, str]
+        (Kd (%), 출처). 출처는 interestExpense, financeCosts, rfSpread 가운데 하나.
     """
-    fc = getTTM(series, "IS", "finance_costs") or getTTM(series, "IS", "interest_expense")
-    if fc and totalDebt > 0:
-        kd = abs(fc) / totalDebt * 100
-        return max(2.0, min(kd, 15.0))
-    return rf + 1.0  # Rf + 1%p 스프레드 (기존 4.0% 하드코딩 제거)
+    for key, source in (("interest_expense", "interestExpense"), ("finance_costs", "financeCosts")):
+        fc = getTTM(series, "IS", key)
+        if fc and totalDebt > 0:
+            kd = abs(fc) / totalDebt * 100
+            if kd > KD_UPPER:
+                break
+            return max(2.0, kd), source
+    return rf + 1.0, "rfSpread"
 
 
 def _effectiveTaxRate(series: dict, market) -> float:

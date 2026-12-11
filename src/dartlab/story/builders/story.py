@@ -52,7 +52,13 @@ def sectorKpiBlock(data: dict | None) -> list:
     if not kpis:
         return []
 
-    sector_labels = {"construction": "건설", "semiconductor": "반도체", "gaming": "게임·엔터", "pharma": "제약·바이오"}
+    sector_labels = {
+        "construction": "건설",
+        "semiconductor": "반도체",
+        "gaming": "게임·엔터",
+        "pharma": "제약·바이오",
+        "bank": "은행",
+    }
 
     blocks: list = [
         HeadingBlock(
