@@ -28,6 +28,6 @@
 
 | 폴더 | 상태 | 한 줄 |
 |---|---|---|
-| [v1-readiness-review](v1-readiness-review/) | 🟡 | v1.0.0 준비도 전수 검토. 계층별 검토(L0~L4)와 엔진별 재판정은 2026-08-04에 끝났고, 1.0.0 게이트 미달 항목(복잡도, 미테스트 공개 함수)과 남은 부채, 닫은 기획의 잔여를 처리한다. |
+| [v1-readiness-review](v1-readiness-review/) | 🟡 | v1.0.0 준비도 전수 검토. 계층별 검토(L0~L4)와 엔진별 재판정은 2026-08-04에 끝났고, 1.0.0 게이트 미달 항목(복잡도, 미테스트 공개 함수)과 남은 부채, 닫은 기획의 잔여를 처리한다. 2026-12-10 회사 5개 검증에서 찾은 분석 해석 문제 7가지(적정가 3개, 연간 숫자만 사용, 생애주기 문장, 금융사, 할인율, 매수·매도 신호, KRX 주소)는 `03-analysis-interpretation.md`에 적었다. |
 | [dartlab-north-star](dartlab-north-star/) | 🟡 | 북극성 `Weekly Verified Analysis Loops`. outcome 계약과 로컬 기록(`productOutcome.py`)은 있고, 증거 감사 게이트와 scorecard, 실제 이용자 측정은 없다. 축별 점수표는 루트 README `## 북극성`이 정본이다. |
 | [scenario-simulator](scenario-simulator/) | 🟡 | `scenario`·`strategies` 공개 계약은 Skill OS `engines/simulate`에 있다. AAPL 실제 이력 17쌍 검증에서 현재 모델 오차가 직전 상태 유지 기준보다 커 다음 일은 오차가 나는 거래 확인이다. Play UI, 공개 fan, 전략 비교의 AI 연결과 미도달 스택 결함 9건이 남았다. |
