@@ -116,7 +116,7 @@ _DATA_PROVIDERS: dict[str, DataProviderSpec] = {
         label="KRX 정보데이터시스템",
         envKey="KRX_API_KEY",
         purpose="한국거래소 시세 (제3자 재배포 금지 — 비공개 캐시 전용)",
-        signupUrl="http://data.krx.co.kr",
+        signupUrl="https://data.krx.co.kr",
         sources=("krx",),
     ),
     "hf": DataProviderSpec(

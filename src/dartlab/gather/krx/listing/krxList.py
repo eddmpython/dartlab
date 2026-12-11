@@ -18,7 +18,7 @@ from dartlab.gather.infra.ttl import TTL_LISTING as CACHE_TTL
 
 log = logging.getLogger(__name__)
 
-_KRX_URL = "http://data.krx.co.kr/comm/bldAttendant/getJsonData.cmd"
+_KRX_URL = "https://data.krx.co.kr/comm/bldAttendant/getJsonData.cmd"
 _KRX_DATA = {
     "locale": "ko_KR",
     "mktsel": "ALL",
@@ -28,7 +28,7 @@ _KRX_DATA = {
 }
 _KRX_HEADERS = {
     "User-Agent": "Mozilla/5.0",
-    "Referer": "http://data.krx.co.kr/contents/MDC/MDI/mdiLoader/index.cmd?menuId=MDC0201020101",
+    "Referer": "https://data.krx.co.kr/contents/MDC/MDI/mdiLoader/index.cmd?menuId=MDC0201020101",
 }
 
 _krxMemory: pl.DataFrame | None = None
