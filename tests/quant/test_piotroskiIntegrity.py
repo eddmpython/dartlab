@@ -5,7 +5,8 @@ from __future__ import annotations
 import polars as pl
 import pytest
 
-from dartlab.quant.alphas.piotroski import _scoreOne
+from dartlab.quant.alphas import piotroski as owner
+from dartlab.quant.alphas.piotroski import _scoreOne, calcPiotroskiSeries
 
 pytestmark = pytest.mark.unit
 
@@ -71,3 +72,32 @@ def test_flat_share_count_completes_canonical_nine_signals() -> None:
     assert result["components"]["noNewShares"] is True
     assert result["coverage"]["observed"] == 9
     assert result["total"] == 9
+
+
+def test_series_scores_each_year_against_prior_year_without_collecting_full_scan(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cur, prev = _period(improving=True)
+    scan = pl.concat([cur, prev]).with_columns(pl.lit("AAA").alias("stockCode"))
+    seen: list[type] = []
+
+    def fakeExtract(frame):
+        seen.append(type(frame))
+        return frame
+
+    monkeypatch.setattr(owner, "loadScanParquet", lambda *_args, **_kwargs: scan.lazy())
+    monkeypatch.setattr(owner, "extractAnnualConsolidated", fakeExtract)
+    monkeypatch.setattr(owner, "_sharesByYear", lambda _market: {("AAA", "2025"): 100.0, ("AAA", "2024"): 100.0})
+
+    out = calcPiotroskiSeries(market="US")
+
+    # 연간 연결 행 선택은 전 종목 표를 메모리에 올리기 전에 적용한다.
+    assert seen == [pl.LazyFrame]
+    assert out is not None
+    row = out.filter(pl.col("bsns_year") == "2025").row(0, named=True)
+    assert row == {"stockCode": "AAA", "bsns_year": "2025", "piotroski": 9}
+
+
+def test_series_returns_none_when_scan_is_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(owner, "loadScanParquet", lambda *_args, **_kwargs: None)
+    assert calcPiotroskiSeries(market="KR") is None
