@@ -6,6 +6,7 @@ from typing import Optional
 
 import polars as pl
 
+from dartlab.providers._common.reportKinds import BOARD_DIRECTOR_KINDS, OUTSIDE_DIRECTOR_KINDS, votingCommonShare
 from dartlab.providers.dart.report.extract import extractAnnual, extractClean
 from dartlab.providers.dart.report.types import (
     AuditResult,
@@ -124,7 +125,10 @@ def pivotEmployee(stockCode: str, *, baseDf: pl.DataFrame | None = None) -> Empl
 
 
 def pivotMajorHolder(stockCode: str, *, baseDf: pl.DataFrame | None = None) -> MajorHolderResult | None:
-    """최대주주현황 시계열 (Q2 반기보고서 기준, 보통주).
+    """최대주주현황 시계열 (Q2 반기보고서 기준, 의결권 있는 보통주).
+
+    주식 종류를 '보통주' 대신 '의결권있는주식'처럼 적는 회사도 같은 기준으로 읽는다
+    (``votingCommonShare``). 한 해에 계 행이 여러 개면 지분율이 있는 최신 접수본 행을 사용한다.
 
     Args:
         stockCode: 인자.
@@ -144,7 +148,7 @@ def pivotMajorHolder(stockCode: str, *, baseDf: pl.DataFrame | None = None) -> M
         return None
 
     if "stock_knd" in df.columns:
-        common = df.filter(pl.col("stock_knd") == "보통주")
+        common = df.filter(votingCommonShare())
         if common.is_empty():
             common = df
     else:
@@ -165,7 +169,9 @@ def pivotMajorHolder(stockCode: str, *, baseDf: pl.DataFrame | None = None) -> M
     years = sorted(topRows["year"].unique().to_list())
     ratio: list[Optional[float]] = []
     for y in years:
-        row = topRows.filter(pl.col("year") == y)
+        row = topRows.filter((pl.col("year") == y) & pl.col("trmend_posesn_stock_qota_rt").is_not_null())
+        if "rcept_no" in row.columns:
+            row = row.sort("rcept_no", descending=True)
         if row.is_empty():
             ratio.append(None)
         else:
@@ -176,7 +182,7 @@ def pivotMajorHolder(stockCode: str, *, baseDf: pl.DataFrame | None = None) -> M
     if latestYear is not None:
         individuals = common.filter(
             (pl.col("year") == latestYear) & (pl.col("nm") != "계") & pl.col("nm").is_not_null()
-        ).sort("trmend_posesn_stock_qota_rt", descending=True)
+        ).sort("trmend_posesn_stock_qota_rt", descending=True, nulls_last=True)
 
         for row in individuals.head(10).iter_rows(named=True):
             latestHolders.append(
@@ -198,6 +204,10 @@ def pivotMajorHolder(stockCode: str, *, baseDf: pl.DataFrame | None = None) -> M
 
 def pivotExecutive(stockCode: str, *, baseDf: pl.DataFrame | None = None) -> ExecutiveResult | None:
     """임원현황 (최신 분기 기준).
+
+    사외이사 수는 등기임원 구분의 사외이사와 독립이사(2026년 7월 시행 상법 개정 후 명칭)를
+    함께 집계한다. ``boardCount`` 는 이사회 구성원(사내이사, 사외이사, 독립이사, 기타비상무이사)
+    수이고 감사, 집행임원, 미등기임원은 넣지 않는다.
 
     Args:
         stockCode: 인자.
@@ -223,15 +233,18 @@ def pivotExecutive(stockCode: str, *, baseDf: pl.DataFrame | None = None) -> Exe
     if latest.is_empty():
         return None
 
+    kind = pl.col("rgist_exctv_at")
     total = latest.height
-    registered = latest.filter(pl.col("rgist_exctv_at") == "사내이사").height
-    outside = latest.filter(pl.col("rgist_exctv_at") == "사외이사").height
+    registered = latest.filter(kind == "사내이사").height
+    outside = latest.filter(kind.is_in(OUTSIDE_DIRECTOR_KINDS)).height
+    board = latest.filter(kind.is_in(BOARD_DIRECTOR_KINDS)).height
 
     return ExecutiveResult(
         df=latest,
         totalCount=total,
         registeredCount=registered,
         outsideCount=outside,
+        boardCount=board,
     )
 
 

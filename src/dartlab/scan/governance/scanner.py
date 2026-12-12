@@ -5,6 +5,7 @@ from __future__ import annotations
 import polars as pl
 
 from dartlab.providers._common.auditOpinion import normalizeAuditOpinion
+from dartlab.providers._common.reportKinds import BOARD_DIRECTOR_KINDS, OUTSIDE_DIRECTOR_KINDS
 from dartlab.scan.io.parquet import (
     findLatestYear,
     parseNumStr,
@@ -210,35 +211,42 @@ def _outsideFromDedicated(raw: pl.DataFrame) -> dict[str, dict]:
 def _outsideFromExecutive() -> dict[str, dict]:
     """executive parquet fallback으로 사외이사 비율 추정.
 
-    ofcps 컬럼에서 '사외' 문자열을 포함하는 행을 사외이사로 간주한다.
+    등기임원 구분(rgist_exctv_at)으로 센다. 분모는 등기이사(사내이사, 사외이사, 독립이사,
+    기타비상무이사)이고 분자는 사외이사와 독립이사다. 미등기임원과 감사는 넣지 않는다.
+    종목마다 최신 연도의 한 분기(Q2 > Q4 > Q3 > Q1)만 사용해 분기 보고서 중복을 피한다.
     중도사임·겸직 정보는 executive parquet에 없어 0으로 고정.
 
     Returns
     -------
     dict[str, dict]
         종목코드 : dict
-            사외이사비율 : float — 사외이사 비율 (%)
-            중도사임 : int — 항상 0 (명)
-            겸직 : int — 항상 0 (명)
+            사외이사비율 : float, 등기이사 가운데 사외이사 비율 (%)
+            중도사임 : int, 항상 0 (명)
+            겸직 : int, 항상 0 (명)
+        등기이사가 0명인 종목은 넣지 않는다.
     """
     raw = scanParquets(
         "executive",
-        ["stockCode", "year", "quarter", "ofcps"],
+        ["stockCode", "year", "quarter", "rgist_exctv_at"],
     )
     if raw.is_empty():
         return {}
 
-    latestYear = findLatestYear(raw, "ofcps", 1000)
+    latestYear = findLatestYear(raw, "rgist_exctv_at", 1000)
     if latestYear is None:
         return {}
 
+    kind = pl.col("rgist_exctv_at")
     result: dict[str, dict] = {}
     sub = raw.filter(pl.col("year") == latestYear)
     for code, group in sub.group_by("stockCode"):
-        total = group.shape[0]
-        outside = sum(1 for row in group.iter_rows(named=True) if row.get("ofcps") and "사외" in row["ofcps"])
+        picked = pickBestQuarter(group)
+        board = picked.filter(kind.is_in(BOARD_DIRECTOR_KINDS)).height
+        if board == 0:
+            continue
+        outside = picked.filter(kind.is_in(OUTSIDE_DIRECTOR_KINDS)).height
         result[code[0]] = {
-            "사외이사비율": outside / total * 100 if total > 0 else 0,
+            "사외이사비율": outside / board * 100,
             "중도사임": 0,
             "겸직": 0,
         }

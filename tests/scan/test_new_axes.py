@@ -25,6 +25,7 @@ class MockExecutiveResult:
     totalCount: int = 10
     registeredCount: int = 5
     outsideCount: int = 4
+    boardCount: int = 10
 
 
 @dataclass

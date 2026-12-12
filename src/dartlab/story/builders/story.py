@@ -247,7 +247,7 @@ def damodaran3testBlock(company) -> list:
 
     blocks.append(MetricBlock([("통과", f"{result.passCount}/{result.totalCount}")]))
     if result.passCount < 3:
-        blocks.append(FlagBlock("warning", "3-test 일부 미통과 — 스토리 재검토 권고"))
+        blocks.append(FlagBlock(["3-test 일부 미통과. 스토리 재검토 권고"], kind="warning"))
 
     return blocks
 
@@ -262,8 +262,8 @@ def thesisReportBlocks(company, hypothesis: str | None) -> list:
         return [
             HeadingBlock(_meta("thesisStatement").label, level=2),
             FlagBlock(
-                "warning",
-                "hypothesis 파라미터가 필요합니다. 예: c.story(type='thesis', hypothesis='...')",
+                ["hypothesis 파라미터가 필요합니다. 예: c.story(type='thesis', hypothesis='...')"],
+                kind="warning",
             ),
         ]
 
@@ -276,7 +276,7 @@ def thesisReportBlocks(company, hypothesis: str | None) -> list:
     try:
         ask = getattr(company, "ask", None)
         if ask is None:
-            blocks.append(FlagBlock("warning", "AI 엔진이 이 Company에 연결되지 않았습니다."))
+            blocks.append(FlagBlock(["AI 엔진이 이 Company에 연결되지 않았습니다."], kind="warning"))
             return blocks
 
         prompt = (
@@ -294,7 +294,7 @@ def thesisReportBlocks(company, hypothesis: str | None) -> list:
             blocks.append(HeadingBlock(_meta("evidenceFor").label, level=2))
             blocks.append(TextBlock(text))
     except (AttributeError, ValueError, RuntimeError) as e:
-        blocks.append(FlagBlock("warning", f"AI 검증 실패: {e}"))
+        blocks.append(FlagBlock([f"AI 검증 실패: {e}"], kind="warning"))
 
     return blocks
 

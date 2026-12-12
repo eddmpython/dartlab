@@ -338,6 +338,19 @@ def calcGovernanceFlags(company, *, basePeriod: str | None = None) -> list[tuple
     return flags
 
 
+def _isLargestHolderRelate(relate: str) -> bool:
+    """최대주주 현황 표의 관계 칸이 최대주주 본인을 가리키는지 판정한다.
+
+    회사마다 '본인', '본 인', '최대주주 본인'이나 '최대주주'라고만 적는다. 2025년 반기보고서에서
+    2,531개 회사 가운데 937개가 '최대주주'라고만 적었다. '최대주주의 친인척'처럼 최대주주와의 관계를
+    적은 칸과 특수관계인 칸은 본인이 아니다.
+    """
+    compact = "".join(relate.split())
+    if "특수관계" in compact:
+        return False
+    return "본인" in compact or compact == "최대주주"
+
+
 @memoizedCalc
 def calcOwnerConcentration(company, *, basePeriod: str | None = None) -> dict | None:
     """오너 집중도 — 본인/특수관계 분리 지분 시계열.
@@ -364,18 +377,18 @@ def calcOwnerConcentration(company, *, basePeriod: str | None = None) -> dict | 
     -------
     dict | None
         None : majorHolder 데이터 없음.
-        latest : dict — 최근 연도 스냅샷
-            year : int — 연도
-            topHolderRatio : float — 본인+특수관계 합산 지분 (%)
-            top1Share : float — 본인 지분 (%)
-            specialRelatedSum : float — 특수관계인 지분 합계 (%)
-            specialRelatedCount : int — 특수관계인 수 (명)
-        history : list[dict] — 연도별 추이 (최근 5년)
-            year : int — 연도
-            top1 : float — 본인 지분 (%)
-            specialRelated : float — 특수관계 합계 (%)
-            total : float — 본인+특수관계 합산 (%)
-        top1Change5y : float | None — 5년간 본인 지분 변동폭 (%p)
+        latest : dict, 최근 연도 스냅샷
+            year : int, 연도
+            topHolderRatio : float, 본인+특수관계 합산 지분 (%)
+            top1Share : float | None, 본인 지분 (%). 관계 칸에서 최대주주 본인을 찾지 못하면 None
+            specialRelatedSum : float | None, 특수관계인 지분 합계 (%). 본인을 찾지 못하면 None
+            specialRelatedCount : int | None, 특수관계인 수 (명). 본인을 찾지 못하면 None
+        history : list[dict], 연도별 추이 (최근 5년)
+            year : int, 연도
+            top1 : float | None, 본인 지분 (%)
+            specialRelated : float | None, 특수관계 합계 (%)
+            total : float, 본인+특수관계 합산 (%)
+        top1Change5y : float | None, 5년간 본인 지분 변동폭 (%p). 최근 연도의 본인을 찾지 못하면 None
 
     Raises
     ------
@@ -428,6 +441,7 @@ def calcOwnerConcentration(company, *, basePeriod: str | None = None) -> dict | 
         return None
 
     history: list[dict] = []
+    latestSpecialCount: int | None = None
     for year in sorted(df["year"].unique().to_list())[-MAX_RATIO_YEARS:]:
         yearDf = df.filter(pl.col("year") == year)
         if yearDf.is_empty():
@@ -435,58 +449,48 @@ def calcOwnerConcentration(company, *, basePeriod: str | None = None) -> dict | 
         latestQ = yearDf["quarterNum"].max()
         snap = yearDf.filter(pl.col("quarterNum") == latestQ)
 
-        top1 = 0.0
+        top1: float | None = None
         specialRelated = 0.0
+        specialCount = 0
         for row in snap.iter_rows(named=True):
-            r = row.get("trmend_posesn_stock_qota_rt") or 0.0
+            r = float(row.get("trmend_posesn_stock_qota_rt") or 0.0)
             relate = (row.get("relate") or "").strip()
             if not relate or relate == "-":
                 continue
-            # "본인" 포함이면 본인 ("최대주주 본인", "본인" 등). 단 "특수관계인"의 "인"과
-            # 겹치므로 "특수관계"가 포함된 경우는 제외.
-            if "본인" in relate and "특수관계" not in relate:
-                top1 = max(top1, float(r))
+            if _isLargestHolderRelate(relate):
+                top1 = max(top1 or 0.0, r)
             else:
-                specialRelated += float(r)
+                specialRelated += r
+                specialCount += 1
 
+        total = (top1 or 0.0) + specialRelated
+        # 최대주주 행을 찾지 못한 해는 본인과 특수관계인을 나누지 않고 합계만 남긴다.
         history.append(
             {
                 "year": int(year),
-                "top1": round(top1, 2),
-                "specialRelated": round(specialRelated, 2),
-                "total": round(top1 + specialRelated, 2),
+                "top1": round(top1, 2) if top1 is not None else None,
+                "specialRelated": round(specialRelated, 2) if top1 is not None else None,
+                "total": round(total, 2),
             }
         )
+        latestSpecialCount = specialCount if top1 is not None else None
 
     if not history:
         return None
 
-    latestYear = history[-1]["year"]
-    latestDf = df.filter(pl.col("year") == latestYear)
-    latestQ = latestDf["quarterNum"].max()
-    latestSnap = latestDf.filter(pl.col("quarterNum") == latestQ)
-    specialRelatedCount = 0
-    for row in latestSnap.iter_rows(named=True):
-        relate = (row.get("relate") or "").strip()
-        if not relate or relate == "-":
-            continue
-        if "본인" in relate and "특수관계" not in relate:
-            continue
-        specialRelatedCount += 1
-
     latest = {
-        "year": latestYear,
+        "year": history[-1]["year"],
         "topHolderRatio": history[-1]["total"],
         "top1Share": history[-1]["top1"],
         "specialRelatedSum": history[-1]["specialRelated"],
-        "specialRelatedCount": specialRelatedCount,
+        "specialRelatedCount": latestSpecialCount,
     }
 
+    known = [h for h in history if h["top1"] is not None]
     top1Change5y: float | None = None
-    if len(history) >= 5:
-        top1Change5y = round(history[-1]["top1"] - history[-5]["top1"], 2)
-    elif len(history) >= 2:
-        top1Change5y = round(history[-1]["top1"] - history[0]["top1"], 2)
+    if known and known[-1] is history[-1] and len(known) >= 2:
+        base = known[-5] if len(known) >= 5 else known[0]
+        top1Change5y = round(known[-1]["top1"] - base["top1"], 2)
 
     return {
         "latest": latest,

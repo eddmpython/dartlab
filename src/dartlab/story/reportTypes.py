@@ -195,7 +195,7 @@ REPORT_TYPES: dict[str, ReportType] = {
     "governance": ReportType(
         key="governance",
         label="경영진·지배구조",
-        description="거버넌스 리스크: 임원보수/외부이사 독립성/지분구조",
+        description="거버넌스 리스크: 임원보수/사외이사 독립성/지분구조",
         sectionOrder=("지배구조", "자본배분", "공시변화", "종합평가", "storyValidation"),
         emphasize=frozenset(
             {
@@ -208,7 +208,7 @@ REPORT_TYPES: dict[str, ReportType] = {
         ),
         focusQuestions=(
             "임원보수 증가가 실적과 맞는가?",
-            "외부이사는 실질적으로 독립적인가?",
+            "사외이사는 실질적으로 독립적인가?",
             "지분 구조가 소수주주에 불리한가?",
             "최근 공시 변화에 거버넌스 신호는?",
         ),

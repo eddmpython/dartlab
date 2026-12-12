@@ -407,7 +407,7 @@ def calcLegalEventRisk(company, *, basePeriod: str | None = None) -> dict | None
     -------
     dict | None
         None : sanction/contingent 데이터 없음 또는 DART 외 provider.
-        sanctionCount : int. 최근 3년 제재 건수 (건)
+        sanctionCount : int. 최근 3년 제재 건수 (건). 여러 보고서에 반복된 같은 제재(날짜·기관·대상자)는 1건
         sanctionAmount : int. 최근 3년 제재 금액 합계 (원)
         lawsuitCount : int. 최근 3년 소송 건수 (건)
         lawsuitAmount : int. 최근 3년 소송 청구 금액 합계 (원)

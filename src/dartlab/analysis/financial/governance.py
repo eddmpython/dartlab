@@ -127,15 +127,17 @@ def calcBoardComposition(company, *, basePeriod: str | None = None) -> dict | No
     """이사회 구성 -- 사외이사비율, 전체 임원 수.
 
     Capabilities:
-        - 최신 분기 임원 수 / 등기 / 사외 / 사외이사비율 (%).
+        - 최신 분기 임원 수 / 등기이사 수 / 사내이사 / 사외이사 / 사외이사비율 (%).
+        - 사외이사비율은 등기이사(사내이사, 사외이사, 독립이사, 기타비상무이사) 가운데
+          사외이사와 독립이사의 비율이다. 미등기임원과 감사는 분모에 넣지 않는다.
 
     Args:
         company: 분석 대상 기업.
         basePeriod: 기준 기간 (현재 미사용).
 
     Returns:
-        dict | None: totalCount/registeredCount/outsideCount/outsideRatio.
-        executive 미가용 시 None.
+        dict | None: totalCount/boardCount/registeredCount/outsideCount/outsideRatio.
+        등기이사가 0명이면 outsideRatio 는 None. executive 미가용 시 None.
 
     Guide:
         DART report.executive 기반. EDGAR Company 는 None.
@@ -167,15 +169,17 @@ def calcBoardComposition(company, *, basePeriod: str | None = None) -> dict | No
         return None
 
     total = result.totalCount
+    board = getattr(result, "boardCount", 0) or 0
     registered = result.registeredCount
     outside = result.outsideCount
     if total == 0:
         return None
 
-    outsideRatio = round(outside / total * 100, 1) if total > 0 else None
+    outsideRatio = round(outside / board * 100, 1) if board > 0 else None
 
     return {
         "totalCount": total,
+        "boardCount": board,
         "registeredCount": registered,
         "outsideCount": outside,
         "outsideRatio": outsideRatio,
@@ -415,8 +419,9 @@ def calcIndependentDirectorQuality(company, *, basePeriod: str | None = None) ->
         (한국어 경고 리스트). executive 미가용 시 None.
 
     Guide:
-        flags 기준 — 25% 미만 취약 / 33% 미만 1/3 기준 미달 / 사외 ≤ 2 명
-        + 전체 ≥ 6 명 절대수 부족.
+        비율은 등기이사 가운데 사외이사(독립이사 포함) 비율이다. flags 기준은 25% 미만 취약,
+        33% 미만 1/3 기준 미달, 사외이사 2명 이하이면서 등기이사 6명 이상이면 절대수 부족이다.
+        등기이사가 0명이면 None.
 
     When:
         이사회 독립성 정성 평가가 필요할 때.
@@ -446,29 +451,28 @@ def calcIndependentDirectorQuality(company, *, basePeriod: str | None = None) ->
     if exec_ is None:
         return None
 
-    # executivePayAllTotal / boardOfDirectors 등에서 연도별 구성이 제공될 수 있다
-    # 간략히 현재 구성만 활용 — 시계열은 report.executive에 있는 경우만
-    # totalCount/outsideCount 가 None 또는 0 이면 임원 구성 데이터 없음 → 분석 불가
+    # 최신 분기 구성만 사용한다. 등기이사(boardCount)가 0명이면 이사회 구성을 알 수 없어 분석하지 않는다.
     total = getattr(exec_, "totalCount", None)
+    board = getattr(exec_, "boardCount", None)
     outside = getattr(exec_, "outsideCount", None)
-    if not total:
+    if not total or not board:
         return None
     if outside is None:
-        outside = 0  # 사외이사 정보 누락 — 0 가정 후 비율 0% (보수적 신호)
+        outside = 0  # 사외이사 정보 누락은 0명으로 보고 비율 0% (보수적 신호)
 
-    ratio = round(outside / total * 100, 1)
+    ratio = round(outside / board * 100, 1)
 
     flags: list[str] = []
     if ratio < 25:
-        flags.append(f"사외이사비율 {ratio:.0f}% — 이사회 독립성 취약 (25% 기준)")
+        flags.append(f"사외이사비율 {ratio:.0f}%. 이사회 독립성 취약 (25% 기준)")
     elif ratio < 33:
-        flags.append(f"사외이사비율 {ratio:.0f}% — 독립성 기준(1/3) 미달")
-    if outside <= 2 and total >= 6:
-        flags.append(f"사외이사 {outside}명 — 절대수 부족")
+        flags.append(f"사외이사비율 {ratio:.0f}%. 독립성 기준(1/3) 미달")
+    if outside <= 2 and board >= 6:
+        flags.append(f"사외이사 {outside}명. 절대수 부족 (등기이사 {board}명)")
 
-    latest = {"total": total, "outside": outside, "ratio": ratio}
+    latest = {"total": total, "board": board, "outside": outside, "ratio": ratio}
     return {
-        "history": [{"year": "latest", "total": total, "outside": outside, "ratio": ratio}],
+        "history": [{"year": "latest", "total": total, "board": board, "outside": outside, "ratio": ratio}],
         "latest": latest,
         "flags": flags,
     }
@@ -539,7 +543,12 @@ def _getDartStockCode(company) -> str | None:
 
 
 def _loadSanction(company):
-    """제재 현황 — providers.dart.panel.text.panelXmlTables(panel '제재' 표) 재건. DART 외/데이터 없음 None."""
+    """제재 현황. providers.dart.panel.text.panelXmlTables(panel '제재' 표) 재건. DART 외/데이터 없음 None.
+
+    같은 제재가 분기·반기·사업보고서마다 다시 적혀 표 여러 개에 반복되므로, 날짜(숫자 8자리)·
+    제재기관·대상자(공백 제거)가 같은 행은 한 건으로 남긴다. 조치 문구는 보고서마다 조금씩 달라
+    ('시정명령사안'과 '시정명령') 기준에 넣지 않는다.
+    """
     code = _getDartStockCode(company)
     if not code:
         return None
@@ -548,6 +557,7 @@ def _loadSanction(company):
     from dartlab.providers.dart.panel.text import panelXmlTables
 
     rows: list[dict] = []
+    seen: set[tuple[str, str, str]] = set()
     for t in panelXmlTables(code, sectionPattern="제재"):
         header = "".join(t[0]) if t else ""
         if "제재기관" not in header and "제재 기관" not in header:
@@ -555,6 +565,14 @@ def _loadSanction(company):
         for r in t[1:]:
             if len(r) < 4 or not re.match(r"\d{4}", r[0] or ""):
                 continue
+            key = (
+                re.sub(r"\D", "", r[0])[:8],
+                re.sub(r"\s", "", r[1] or ""),
+                re.sub(r"\s", "", r[2] or ""),
+            )
+            if key in seen:
+                continue
+            seen.add(key)
             rows.append(
                 {
                     "year": int(r[0][:4]),

@@ -59,8 +59,10 @@ def boardCompositionBlock(data: dict) -> list:
     """calcBoardComposition 결과 -> 이사회 구성 메트릭."""
     if not data:
         return []
-    metrics = [
-        ("전체 임원", f"{data['totalCount']}명"),
+    metrics = [("전체 임원", f"{data['totalCount']}명")]
+    if data.get("boardCount"):
+        metrics.append(("등기이사", f"{data['boardCount']}명"))
+    metrics += [
         ("사내이사", f"{data['registeredCount']}명"),
         ("사외이사", f"{data['outsideCount']}명"),
     ]
@@ -71,7 +73,7 @@ def boardCompositionBlock(data: dict) -> list:
         HeadingBlock(
             _meta("boardComposition").label,
             level=2,
-            helper="사외이사비율로 이사회 독립성을 판단한다",
+            helper="등기이사 가운데 사외이사(독립이사 포함) 비율로 이사회 독립성을 판단한다",
         ),
         MetricBlock(metrics),
     ]
@@ -144,7 +146,7 @@ def executivePayDivergenceBlock(data: dict | None) -> list:
 
 
 def independentDirectorQualityBlock(data: dict | None) -> list:
-    """외부이사 독립성 — 구성 + 독립성 플래그."""
+    """사외이사 독립성. 등기이사 구성과 독립성 플래그."""
     if not data:
         return []
 
@@ -152,12 +154,12 @@ def independentDirectorQualityBlock(data: dict | None) -> list:
     flags = data.get("flags", []) or []
 
     metrics: list[tuple[str, str]] = []
-    if latest.get("total"):
-        metrics.append(("전체 임원", f"{latest['total']}명"))
+    if latest.get("board"):
+        metrics.append(("등기이사", f"{latest['board']}명"))
     if latest.get("outside") is not None:
-        metrics.append(("외부이사", f"{latest['outside']}명"))
+        metrics.append(("사외이사", f"{latest['outside']}명"))
     if latest.get("ratio") is not None:
-        metrics.append(("외부이사 비율", f"{latest['ratio']:.0f}%"))
+        metrics.append(("사외이사비율", f"{latest['ratio']:.0f}%"))
 
     if not metrics and not flags:
         return []
@@ -166,13 +168,13 @@ def independentDirectorQualityBlock(data: dict | None) -> list:
         HeadingBlock(
             _meta("independentDirectorQuality").label,
             level=2,
-            helper="외부이사 비율 33% 이상 = 독립성 기준. 25% 미만 = 취약.",
+            helper="등기이사 가운데 사외이사(독립이사 포함) 비율 33% 이상이면 독립성 기준 충족, 25% 미만이면 취약.",
         ),
     ]
     if metrics:
         blocks.append(MetricBlock(metrics))
     if flags:
-        blocks.append(FlagBlock("warning", "\n".join(flags)))
+        blocks.append(FlagBlock(list(flags), kind="warning"))
     return blocks
 
 

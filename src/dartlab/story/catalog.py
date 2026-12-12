@@ -221,10 +221,10 @@ _BLOCKS: list[BlockMeta] = [
     BlockMeta("valuationFlags", "가치평가 플래그", "가치평가", "가치평가 관련 경고/기회 신호"),
     # ── 5-1 지배구조 ──
     BlockMeta("ownershipTrend", "최대주주 지분 추이", "지배구조", "최대주주 지분율 시계열과 주주 구성"),
-    BlockMeta("boardComposition", "이사회 구성", "지배구조", "사외이사비율, 전체 임원 수"),
+    BlockMeta("boardComposition", "이사회 구성", "지배구조", "등기이사 대비 사외이사비율, 전체 임원 수"),
     BlockMeta("auditOpinionTrend", "감사의견 시계열", "지배구조", "감사의견과 감사인 변경 이력"),
     BlockMeta("executivePayDivergence", "임원보수 괴리", "지배구조", "임원보수 5Y 증가율 vs 매출/순이익 증가율"),
-    BlockMeta("independentDirectorQuality", "외부이사 독립성", "지배구조", "외부이사 재임기간/비율 + 독립성 플래그"),
+    BlockMeta("independentDirectorQuality", "사외이사 독립성", "지배구조", "등기이사 대비 사외이사 비율 + 플래그"),
     BlockMeta("governanceFlags", "지배구조 플래그", "지배구조", "지배구조 관련 경고/기회 신호"),
     # ── 5-2 공시변화 ──
     BlockMeta("disclosureChangeSummary", "공시변화 종합", "공시변화", "전체 topic 변화 요약과 상위 변화"),

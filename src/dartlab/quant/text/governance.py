@@ -12,6 +12,7 @@ import polars as pl
 
 from dartlab.core.market import resolveMarket
 from dartlab.providers._common.auditOpinion import normalizeAuditOpinion
+from dartlab.providers._common.reportKinds import BOARD_DIRECTOR_KINDS, OUTSIDE_DIRECTOR_KINDS, votingCommonShare
 from dartlab.quant.screen.dataAccess import loadScanParquet
 
 log = logging.getLogger(__name__)
@@ -41,6 +42,20 @@ def _safeFloat(val) -> float | None:
         return float(s) if s and s != "-" else None
     except (ValueError, TypeError):
         return None
+
+
+def _latestPeriodRows(df: pl.DataFrame) -> pl.DataFrame:
+    """scan 표에 쌓인 여러 보고서 가운데 최신 연도의 최신 분기 행만 남긴다."""
+    if df.is_empty() or "year" not in df.columns:
+        return df
+    year = pl.col("year").cast(pl.Utf8)
+    out = df.filter(year == df.select(year.max()).item())
+    if "quarter" in out.columns:
+        quarterNum = pl.col("quarter").cast(pl.Utf8).str.extract(r"(\d)", 1).cast(pl.Int32, strict=False)
+        top = out.select(quarterNum.max()).item()
+        if top is not None:
+            out = out.filter(quarterNum == top)
+    return out
 
 
 def _latestAuditOpinion(df: pl.DataFrame | None) -> dict | None:
@@ -140,28 +155,29 @@ def calcGovernanceQuant(stockCode: str, *, market: str = "auto", **kwargs) -> di
     sub_scores: dict[str, float | None] = {}
     available = []
 
-    # 1) majorHolder — 소유집중도
+    # 1) majorHolder: 소유집중도. 최대주주와 특수관계인의 계 행에서 의결권 있는 주식의 기말 지분율을 읽는다.
     mh = _filterStock(loadScanParquet("majorHolder", market), stockCode)
-    if mh is not None:
-        available.append("majorHolder")
-        # 최대주주 지분율 찾기
-        for col in mh.columns:
-            if "지분" in col or "율" in col or "percent" in col.lower():
-                vals = [_safeFloat(v) for v in mh.get_column(col).to_list()]
-                vals = [v for v in vals if v is not None]
-                if vals:
-                    max_pct = max(vals)
-                    # 30-50% = 양호, >70% = 과도 집중, <20% = 분산
-                    if 25 <= max_pct <= 55:
-                        sub_scores["ownership"] = 80
-                    elif max_pct > 70:
-                        sub_scores["ownership"] = 30
-                    elif max_pct < 15:
-                        sub_scores["ownership"] = 50
-                    else:
-                        sub_scores["ownership"] = 60
-                    result["maxHolderPct"] = round(max_pct, 2)
-                    break
+    if mh is not None and {"nm", "trmend_posesn_stock_qota_rt"} <= set(mh.columns):
+        totals = mh.filter(pl.col("nm") == "계")
+        if "stock_knd" in totals.columns:
+            voting = totals.filter(votingCommonShare())
+            if not voting.is_empty():
+                totals = voting
+        pcts = [_safeFloat(v) for v in totals.get_column("trmend_posesn_stock_qota_rt").to_list()]
+        totals = totals.with_columns(pl.Series("_pct", pcts, dtype=pl.Float64)).filter(pl.col("_pct").is_not_null())
+        if not totals.is_empty():
+            available.append("majorHolder")
+            max_pct = _latestPeriodRows(totals).get_column("_pct").max()
+            # 30-50% = 양호, >70% = 과도 집중, <20% = 분산
+            if 25 <= max_pct <= 55:
+                sub_scores["ownership"] = 80
+            elif max_pct > 70:
+                sub_scores["ownership"] = 30
+            elif max_pct < 15:
+                sub_scores["ownership"] = 50
+            else:
+                sub_scores["ownership"] = 60
+            result["maxHolderPct"] = round(max_pct, 2)
 
     # 2) auditOpinion — 감사의견 품질
     ao = _filterStock(loadScanParquet("auditOpinion", market), stockCode) if market == "KR" else None
@@ -178,19 +194,16 @@ def calcGovernanceQuant(stockCode: str, *, market: str = "auto", **kwargs) -> di
         result["auditOpinion"] = latest
         result["auditOpinionEvidence"] = auditEvidence
 
-    # 3) executive — 이사회 구성
+    # 3) executive: 이사회 구성. 최신 보고서의 등기이사 가운데 사외이사(독립이사 포함) 비율.
     ex = _filterStock(loadScanParquet("executive", market), stockCode)
-    if ex is not None:
-        available.append("executive")
-        n_total = len(ex)
-        # 사외이사 비율 추정
-        outside = 0
-        for col in ex.columns:
-            if "사외" in col or "outside" in col.lower():
-                outside = sum(1 for v in ex.get_column(col).to_list() if v and "사외" in str(v))
-                break
-        if n_total > 0:
-            ratio = outside / n_total * 100
+    if ex is not None and "rgist_exctv_at" in ex.columns:
+        latestEx = _latestPeriodRows(ex)
+        kind = pl.col("rgist_exctv_at")
+        board = latestEx.filter(kind.is_in(BOARD_DIRECTOR_KINDS)).height
+        if board > 0:
+            available.append("executive")
+            outside = latestEx.filter(kind.is_in(OUTSIDE_DIRECTOR_KINDS)).height
+            ratio = outside / board * 100
             sub_scores["boardIndependence"] = min(ratio * 2, 100)  # 50%면 100점
             result["outsideDirectorRatio"] = round(ratio, 1)
 

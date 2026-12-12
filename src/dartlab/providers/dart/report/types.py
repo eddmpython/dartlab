@@ -371,12 +371,17 @@ class MajorHolderResult:
 
 @dataclass
 class ExecutiveResult:
-    """임원현황 결과."""
+    """임원현황 결과.
+
+    ``outsideCount`` 는 사외이사와 독립이사를 합한 수이고, ``boardCount`` 는 이사회 구성원
+    (사내이사, 사외이사, 독립이사, 기타비상무이사) 수다. ``totalCount`` 는 미등기임원까지 포함한다.
+    """
 
     df: pl.DataFrame
     totalCount: int = 0
     registeredCount: int = 0
     outsideCount: int = 0
+    boardCount: int = 0
 
     def toWide(self) -> pl.DataFrame | None:
         """임원현황을 요약 테이블로 변환한다.
@@ -395,6 +400,7 @@ class ExecutiveResult:
         """
         rows = [
             {"metric": "총임원수", "latest": self.totalCount},
+            {"metric": "등기이사", "latest": self.boardCount},
             {"metric": "사내이사", "latest": self.registeredCount},
             {"metric": "사외이사", "latest": self.outsideCount},
         ]
