@@ -633,27 +633,114 @@ def _fetchLatestEquity(company, *, basePeriod: str | None = None) -> int | None:
 # ── 오너 집중도 ──
 
 
+# "대표이사실", "대표이사 직속 TF" 는 부서 이름이라 대표이사가 아니다.
+_CEO_WORD = r"(대표\s*이사|대표집행임원)(?!\s*(실|직속|보좌|비서))"
+_CEO_RE = re.compile(_CEO_WORD)
+_CEO_DUTY_HEAD_RE = re.compile(rf"^(각자\s*|공동\s*)?(CEO\b|{_CEO_WORD})", re.IGNORECASE)
+_DUTY_SPLIT_RE = re.compile(r"[ㆍ·•,/;]|兼|\s겸\s")
+
+
+def _isCeoRole(title: str, duty: str) -> bool:
+    """직위·직명에 대표이사가 있거나, 담당업무의 한 항목이 대표이사로 시작하면 대표이사다.
+
+    담당업무는 "ㆍ대표이사 (DS 부문 경영전반 총괄)", "DX부문장 兼 대표이사"처럼 항목이 여럿이라
+    구분 기호로 나눈 항목의 앞머리를 본다. 주요경력 열은 보지 않는다("前 ○○ 대표이사"는 과거 경력이다).
+    """
+    if _CEO_RE.search(title or ""):
+        return True
+    return any(_CEO_DUTY_HEAD_RE.match(part.strip()) for part in _DUTY_SPLIT_RE.split(duty or ""))
+
+
+def _annualYear(period) -> int | None:
+    """사업보고서(Q4) 기간이면 그 연도, 아니면 None."""
+    if period and str(period).endswith("Q4"):
+        return int(str(period)[:4])
+    return None
+
+
+def _lastAnnualRcept(periods: list, rcepts: list) -> dict[int, str]:
+    """연도별 사업보고서의 마지막 접수번호. 정정 공시가 여럿이면 가장 늦은 접수번호 하나다."""
+    lastRcept: dict[int, str] = {}
+    for per, rc in zip(periods, rcepts):
+        year = _annualYear(per)
+        if year is not None and rc and rc > lastRcept.get(year, ""):
+            lastRcept[year] = rc
+    return lastRcept
+
+
+def _isExecutiveTable(headerCells: list[str]) -> bool:
+    header = "".join(headerCells)
+    return "성명" in header or "직위" in header or "직책" in header
+
+
+def _tablePeople(table: list[list[str]], year: int) -> list[dict]:
+    """임원 현황 표 하나의 개인 행. 성명·성별 열이 없는 표(겸직 현황, 변동 내역)는 빈 목록이다."""
+    headerCells = table[0]
+    if "성명" not in headerCells or "성별" not in headerCells:
+        return []
+    titleIdx = [i for i, h in enumerate(headerCells) if h in ("직위", "직명")]
+    dutyIdx = [i for i, h in enumerate(headerCells) if h == "담당업무"]
+    people: list[dict] = []
+    for r in table[1:]:
+        if not r or not r[0] or r[0] == "성명":
+            continue
+        title = " ".join(r[i] for i in titleIdx if i < len(r))
+        duty = " ".join(r[i] for i in dutyIdx if i < len(r))
+        people.append({"year": year, "name": r[0], "title": title, "duty": duty, "isCeo": _isCeoRole(title, duty)})
+    return people
+
+
 def _loadExecutiveDocs(company):
-    """임원 현황 — providers.dart.panel.text.panelXmlTables(panel '임원' 표) 재건. 표 부재 None."""
+    """임원 현황. panel '임원 및 직원' 섹션의 표를 재건한다. 표 부재 None.
+
+    executiveDf 는 모든 공시의 임원 표 행(name, cells)이다.
+    individualDf 는 사업보고서(Q4) 임원 현황 표의 연도별 개인 행(year, name, title, duty, isCeo)이다.
+    성별 열이 없는 표(다른 회사 겸직 현황, 임원 변동 내역)는 개인 현황이 아니라 빼고, 같은 해
+    사업보고서가 정정으로 여럿이면 마지막 접수번호 하나만 쓴다. 겸직 표를 넣으면 다른 회사의
+    대표이사 직위가 이 회사 대표이사로 잡힌다.
+    """
     code = _getDartStockCode(company)
     if not code:
         return None
     import polars as pl
 
-    from dartlab.providers.dart.panel.text import panelXmlTables
+    from dartlab.providers.dart.panel.read import readLong
+    from dartlab.providers.dart.panel.text import parsePanelXmlTables
+
+    df = readLong(code, marketNs="kr")
+    if df is None or df.is_empty():
+        return None
+    df = df.filter(pl.col("sectionLeaf").str.contains("임원 및 직원"))
+    if df.is_empty():
+        return None
+
+    periods = df["period"].to_list() if "period" in df.columns else [None] * df.height
+    rcepts = df["rceptNo"].to_list() if "rceptNo" in df.columns else [None] * df.height
+    lastRcept = _lastAnnualRcept(periods, rcepts)
 
     rows: list[dict] = []
-    for t in panelXmlTables(code, sectionPattern="임원 및 직원"):
-        header = "".join(t[0]) if t else ""
-        if "성명" not in header and "직위" not in header and "직책" not in header:
+    people: list[dict] = []
+    for per, rc, cr in zip(periods, rcepts, df["contentRaw"].to_list()):
+        if not cr or "<TR" not in cr:
             continue
-        for r in t[1:]:
-            if not r or not r[0]:
+        year = _annualYear(per)
+        isAnnual = year is not None and lastRcept.get(year) == rc
+        for t in parsePanelXmlTables(cr):
+            if not t or not _isExecutiveTable(t[0]):
                 continue
-            rows.append({"name": r[0], "cells": " ".join(r[1:])})
+            rows.extend({"name": r[0], "cells": " ".join(r[1:])} for r in t[1:] if r and r[0])
+            if isAnnual:
+                people.extend(_tablePeople(t, year))
     if not rows:
         return None
-    return SimpleNamespace(executiveDf=pl.DataFrame(rows))
+    individualDf = (
+        pl.DataFrame(people)
+        if people
+        else pl.DataFrame(
+            schema={"year": pl.Int64, "name": pl.Utf8, "title": pl.Utf8, "duty": pl.Utf8, "isCeo": pl.Boolean}
+        )
+    )
+    return SimpleNamespace(executiveDf=pl.DataFrame(rows), individualDf=individualDf)
 
 
 # ── 대표이사 교체 ──
