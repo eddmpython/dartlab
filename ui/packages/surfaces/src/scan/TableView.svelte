@@ -284,12 +284,14 @@
 		font-size: 13px;
 		font-weight: 700;
 		color: var(--dl-tool-ink-print);
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 	}
 	.tv-count {
 		font-size: 11px;
 		color: var(--dl-tool-ink-dim);
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 	}
 	.tv-actions {
 		display: flex;
@@ -413,7 +415,8 @@
 		font-size: 10px;
 		color: var(--dl-tool-ink-dim);
 		text-align: center;
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		border-top: 1px solid var(--dl-tool-line);
 		flex-shrink: 0;
 	}
@@ -451,7 +454,8 @@
 		border: none;
 		color: inherit;
 		cursor: pointer;
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		font-size: 10px;
 		font-weight: 600;
 		text-align: inherit;
@@ -475,7 +479,8 @@
 		max-width: 280px;
 		overflow: hidden;
 		text-overflow: ellipsis;
-		font-family: 'JetBrains Mono', monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 	}
 	tbody td.numeric {
 		text-align: right;

@@ -169,7 +169,8 @@
 		border-radius: 4px;
 		color: var(--dl-tool-ink-dim);
 		font-size: 11px;
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 	}
 	.results {
 		list-style: none;
@@ -190,7 +191,7 @@
 	}
 	.results li:hover,
 	.results li.active {
-		background: rgba(96, 165, 250, 0.08);
+		background: color-mix(in srgb, var(--dl-info) 8%, transparent);
 		color: var(--dl-tool-ink-print);
 	}
 	.r-dot {
@@ -205,7 +206,8 @@
 		text-overflow: ellipsis;
 	}
 	.r-code {
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		font-size: 12px;
 		color: var(--dl-tool-ink-dim);
 	}
@@ -229,7 +231,8 @@
 		color: var(--dl-tool-ink-faint);
 	}
 	.shortcut {
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		color: var(--dl-tool-ink-dim);
 	}
 </style>

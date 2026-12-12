@@ -7,30 +7,30 @@
 	let { filings, industryCount }: { filings: HomeFilings | null; industryCount: number } = $props();
 
 	const filingDesc = $derived(
-		filings && filings.total > 0 ? `${shortDate(filings.date)} 주요 공시 ${filings.total}건` : '계약·자사주·배당·증자 공시'
+		filings && filings.total > 0 ? `${shortDate(filings.date)} 주요 공시 ${filings.total}건` : '계약·배당·증자 공시'
 	);
 </script>
 
 <nav class="quick" aria-label="빠른 이동">
 	<a class="q" href="{base}/terminal">
-		<span class="qi"><FileText size={24} strokeWidth={1.8} /></span>
+		<span class="qi"><FileText size={20} strokeWidth={1.8} /></span>
 		<span class="t"><small class="k">매일 갱신</small><b>오늘 나온 공시</b><small class="d">{filingDesc}</small></span>
 		<ChevronRight class="chev" size={18} />
 	</a>
 	<a class="q" href="{base}/changes">
-		<span class="qi"><TrendingUp size={24} strokeWidth={1.8} /></span>
+		<span class="qi"><TrendingUp size={20} strokeWidth={1.8} /></span>
 		<span class="t"><small class="k">실적 변화</small><b>숫자가 크게 변한 회사</b><small class="d">수익성·매출·부채</small></span>
 		<ChevronRight class="chev" size={18} />
 	</a>
 	<a class="q" href="{base}/map">
-		<span class="qi"><Network size={24} strokeWidth={1.8} /></span>
+		<span class="qi"><Network size={20} strokeWidth={1.8} /></span>
 		<span class="t">
 			<small class="k">{industryCount > 0 ? `업종 ${industryCount}개` : '공급망'}</small><b>산업지도</b><small class="d">공급망으로 연결된 회사</small>
 		</span>
 		<ChevronRight class="chev" size={18} />
 	</a>
 	<a class="q" href="{base}/compare?codes=005930,000660">
-		<span class="qi"><ChartColumn size={24} strokeWidth={1.8} /></span>
+		<span class="qi"><ChartColumn size={20} strokeWidth={1.8} /></span>
 		<span class="t"><small class="k">재무 비교</small><b>두 회사 비교</b><small class="d">삼성전자와 SK하이닉스</small></span>
 		<ChevronRight class="chev" size={18} />
 	</a>
@@ -50,9 +50,9 @@
 	}
 	.q {
 		display: flex;
-		gap: 14px;
+		gap: 12px;
 		align-items: center;
-		padding: 22px;
+		padding: 20px 18px;
 		border-left: 1px solid var(--dl-line);
 		color: var(--dl-ink);
 		text-decoration: none;
@@ -65,9 +65,9 @@
 		flex: none;
 		display: grid;
 		place-items: center;
-		width: 48px;
-		height: 48px;
-		border-radius: 13px;
+		width: 40px;
+		height: 40px;
+		border-radius: 10px;
 		background: var(--dl-red-deep);
 		color: #fff;
 		transition: background 0.15s ease;
@@ -87,8 +87,11 @@
 	}
 	.t b {
 		display: block;
-		font-size: 16.5px;
-		letter-spacing: -0.01em;
+		font-size: 16px;
+		letter-spacing: -0.02em;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 	.d {
 		display: block;

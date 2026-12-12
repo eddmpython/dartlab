@@ -149,7 +149,7 @@
 					h,
 					color: shockMap.size > 0
 						? (shockMap.has(leaf.data.id)
-							? (shockMap.get(leaf.data.id)! > 0.5 ? '#ef4444' : shockMap.get(leaf.data.id)! > 0.1 ? '#ec4899' : '#fbbf24')
+							? (shockMap.get(leaf.data.id)! > 0.5 ? 'var(--dl-bad)' : shockMap.get(leaf.data.id)! > 0.1 ? 'var(--dl-accent)' : 'var(--dl-warn)')
 							: '#1e293b')
 						: colorMetric === 'industry'
 							? leaf.data._node.color  // 산업 팔레트는 타임라인 모드에서도 원본 유지
@@ -242,17 +242,17 @@
 						y={cell.y0}
 						width={cell.w}
 						height={cell.h}
-						fill={cell.color}
+						style:fill={cell.color}
 						rx="1"
 						opacity={hoveredId && hoveredId !== cell.id ? 0.5 : 0.85}
 					/>
 					{#if cell.signal && cell.w > 12 && cell.h > 12}
-						{@const sigColor = cell.signal.includes('Improve') || cell.signal === 'revenueSpike' ? '#10b981' : cell.signal === 'extremeWarning' ? '#fbbf24' : '#ef4444'}
+						{@const sigColor = cell.signal.includes('Improve') || cell.signal === 'revenueSpike' ? 'var(--dl-good)' : cell.signal === 'extremeWarning' ? 'var(--dl-warn)' : 'var(--dl-bad)'}
 						<circle
 							cx={cell.x0 + cell.w - 6}
 							cy={cell.y0 + 6}
 							r="3"
-							fill={sigColor}
+							style:fill={sigColor}
 							class="tm-pulse"
 						/>
 					{/if}
@@ -409,6 +409,7 @@
 	.tm-tt-metric {
 		color: var(--dl-tool-ink-mute);
 		font-size: 10px;
-		font-family: var(--font-mono);
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 	}
 </style>

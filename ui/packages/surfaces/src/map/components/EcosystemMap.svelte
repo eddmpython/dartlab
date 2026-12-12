@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
+	import { siteColor } from '../../siteColors';
 
 	let cleanupFns: Array<() => void> = [];
 	onDestroy(() => {
@@ -251,10 +252,10 @@
 			nodeColor: (n: NodeDatum) => n.color,
 			nodeGreyoutOpacity: 0.12,
 			linkColor: (l: LinkDatum) => {
-				if (l.type === 'supplier') return l.amount ? '#fbbf24' : '#f97316';
-				if (l.type === 'customer') return '#60a5fa';
-				if (l.type === 'investor') return '#a78bfa';
-				return '#6b7280';
+				if (l.type === 'supplier') return l.amount ? siteColor('warn', '#fbbf24') : siteColor('warn', '#f97316');
+				if (l.type === 'customer') return siteColor('accent', '#60a5fa');
+				if (l.type === 'investor') return siteColor('accent2', '#a78bfa');
+				return siteColor('neutral', '#6b7280');
 			},
 			linkWidth: (l: LinkDatum) => {
 				if (l.edgeCount) {
@@ -375,7 +376,7 @@
 						<path
 							d={flow.path}
 							fill="none"
-							stroke="#fbbf24"
+							style="stroke: var(--dl-warn)"
 							stroke-width={flow.width}
 							stroke-opacity={0.55}
 							stroke-linecap="round"
@@ -454,7 +455,7 @@
 						dominant-baseline="central"
 						y={Math.max(18, Math.min(28, 14 + Math.log2(label.count) * 2))}
 						font-size="10"
-						fill="#94a3b8"
+						style="fill: var(--dl-ink-dim)"
 						opacity={currentZoom < 2 ? 0.8 : 0.4}
 					>
 						{label.count}사 · {label.totalRev >= 1e13
@@ -590,17 +591,17 @@
 		white-space: nowrap;
 	}
 	.hover-chip .industry {
-		color: #a78bfa;
+		color: var(--dl-violet);
 		font-size: 11px;
 		padding: 2px 6px;
-		background: rgba(167, 139, 250, 0.15);
+		background: color-mix(in srgb, var(--dl-violet) 15%, transparent);
 		border-radius: 4px;
 	}
 	.hover-chip .stage {
-		color: #34d399;
+		color: var(--dl-good);
 		font-size: 11px;
 		padding: 2px 6px;
-		background: rgba(52, 211, 153, 0.15);
+		background: color-mix(in srgb, var(--dl-good) 15%, transparent);
 		border-radius: 4px;
 	}
 	.hover-chip .revenue {
@@ -617,7 +618,8 @@
 		padding: 6px 10px;
 		font-size: 11px;
 		color: var(--dl-tool-ink-mute);
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		backdrop-filter: blur(8px);
 		cursor: help;
 		z-index: 4;

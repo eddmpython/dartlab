@@ -161,7 +161,8 @@
 		padding: 6px 16px;
 		color: var(--dl-tool-ink-mute);
 		font-weight: 500;
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		font-size: 11px;
 		vertical-align: top;
 		min-width: 140px;
@@ -171,7 +172,8 @@
 	td {
 		padding: 6px 16px;
 		color: var(--dl-tool-ink-2);
-		font-family: 'JetBrains Mono', monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		border-bottom: 1px solid rgba(var(--dl-tool-tint-rgb), 0.5);
 		word-break: break-word;
 	}

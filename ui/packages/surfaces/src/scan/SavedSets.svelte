@@ -321,7 +321,8 @@
 	.ss-meta {
 		font-size: 9px;
 		color: var(--dl-tool-ink-dim);
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 	}
 	.ss-icon {
 		background: transparent;

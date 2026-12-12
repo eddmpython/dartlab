@@ -670,7 +670,8 @@
 	}
 	.cell.numeric {
 		justify-content: flex-end;
-		font-family: 'JetBrains Mono', 'Fira Code', monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 	}
 	.cell.enum {
 		justify-content: flex-start;
@@ -792,7 +793,8 @@
 		flex-shrink: 0;
 	}
 	.code-cell {
-		font-family: 'JetBrains Mono', 'Fira Code', monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		color: var(--dl-tool-ink-2);
 	}
 	/* 종이 화면은 숫자를 본문 글꼴의 고정폭 숫자로 쓰고 분류 색 점을 숨긴다(분류 이름이 산업 칸에 있다). */

@@ -239,7 +239,8 @@
 	.fc-subtitle {
 		font-size: 10px;
 		color: var(--dl-tool-ink-dim);
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 	}
 	.fc-actions {
 		display: flex;
@@ -271,7 +272,8 @@
 		left: 6px;
 		font-size: 9px;
 		color: var(--dl-tool-line);
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		pointer-events: none;
 	}
 

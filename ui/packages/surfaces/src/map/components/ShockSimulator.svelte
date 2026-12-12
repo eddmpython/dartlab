@@ -135,9 +135,9 @@
 	</div>
 
 	<div class="shock-legend">
-		<span class="dot" style="background:#ef4444"></span> 중심
+		<span class="dot" style="background: var(--dl-bad)"></span> 중심
 		<span class="dot" style="background:var(--amber)"></span> 1홉
-		<span class="dot" style="background:#fbbf24"></span> 2홉
+		<span class="dot" style="background: var(--dl-warn)"></span> 2홉
 		<span class="dot" style="background:var(--dl-tool-ink-dim)"></span> 무관
 	</div>
 
@@ -168,7 +168,7 @@
 		justify-content: space-between;
 		align-items: flex-start;
 		padding: 12px 14px;
-		background: linear-gradient(180deg, rgba(239, 68, 68, 0.08), transparent);
+		background: linear-gradient(180deg, color-mix(in srgb, var(--dl-bad) 8%, transparent), transparent);
 		border-bottom: 1px solid var(--dl-tool-line);
 	}
 	.shock-head h3 {
@@ -205,7 +205,8 @@
 		display: block;
 		font-size: 16px;
 		font-weight: 700;
-		font-family: var(--font-mono);
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		color: var(--dl-tool-ink);
 	}
 	.stat-k {
@@ -213,8 +214,8 @@
 		color: var(--dl-tool-ink-dim);
 	}
 	@keyframes center-glow {
-		0%, 100% { text-shadow: 0 0 4px rgba(239,68,68,0.5); }
-		50% { text-shadow: 0 0 12px rgba(239,68,68,0.9); }
+		0%, 100% { text-shadow: 0 0 4px color-mix(in srgb, var(--dl-bad) 50%, transparent); }
+		50% { text-shadow: 0 0 12px color-mix(in srgb, var(--dl-bad) 90%, transparent); }
 	}
 	.center-pulse {
 		color: var(--dl-tool-bad);
@@ -267,8 +268,8 @@
 		color: var(--amber);
 	}
 	.shock-hop.hop2 {
-		background: rgba(251, 191, 36, 0.15);
-		color: #fbbf24;
+		background: color-mix(in srgb, var(--dl-warn) 15%, transparent);
+		color: var(--dl-warn);
 	}
 	.shock-name {
 		flex: 1;
@@ -276,7 +277,8 @@
 		font-size: 12px;
 	}
 	.shock-pct {
-		font-family: var(--font-mono);
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		font-size: 11px;
 		color: var(--dl-tool-ink-mute);
 	}

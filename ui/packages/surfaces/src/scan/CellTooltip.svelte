@@ -106,7 +106,8 @@
 		color: var(--dl-tool-ink-print);
 	}
 	.t-code {
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		color: var(--dl-tool-ink-dim);
 		font-size: 10px;
 	}
@@ -121,7 +122,8 @@
 		color: var(--dl-tool-ink-mute);
 	}
 	.t-mval {
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		font-weight: 600;
 		color: var(--dl-tool-ink-print);
 		font-variant-numeric: tabular-nums;
@@ -134,7 +136,8 @@
 		justify-content: space-between;
 		align-items: center;
 		font-size: 10px;
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 	}
 	.t-period {
 		color: var(--dl-tool-ink-dim);

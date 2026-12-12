@@ -71,13 +71,18 @@ export async function load({ fetch }) {
 	}
 
 	// 글 찾기: '전체'와 분류마다 최신 8편. 분류를 누르면 그 자리에서 바뀐다.
+	// '전체'는 바로 위 기업이야기 줄에 이미 보인 글을 빼고 채운다(같은 글이 첫 화면에 두 번 나오지 않게).
+	const shownStories = new Set(stories.map((post) => post.slug));
 	const shelves: PostShelf[] = [
 		{
 			id: 'all',
 			label: '전체',
 			href: '/blog',
 			count: groups.reduce((sum, group) => sum + group.postCount, 0),
-			posts: getFeedPage(1).slice(0, 8).map(shelfItem)
+			posts: [...getFeedPage(1), ...getFeedPage(2), ...getFeedPage(3)]
+				.filter((post) => !shownStories.has(post.slug))
+				.slice(0, 8)
+				.map(shelfItem)
 		},
 		...groups.map((group) => ({
 			id: group.id,

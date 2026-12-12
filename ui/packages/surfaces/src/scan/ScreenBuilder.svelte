@@ -440,7 +440,8 @@
 	.field-key, .field-unit, .code {
 		font-size: 9px;
 		color: var(--dl-tool-ink-dim);
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 	}
 	.conditions {
 		display: flex;
@@ -531,7 +532,8 @@
 		justify-self: end;
 		font-size: 10px;
 		color: var(--dl-tool-good);
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 	}
 	.empty {
 		padding: 12px;

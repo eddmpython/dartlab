@@ -358,7 +358,8 @@
 		border: 1px solid var(--dl-tool-line);
 		border-radius: 3px;
 		color: var(--dl-tool-ink-mute);
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		cursor: pointer;
 	}
 	.scale-toggle.active {
@@ -399,7 +400,8 @@
 		display: grid;
 		grid-template-columns: 1fr auto;
 		gap: 4px 10px;
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		font-size: 10px;
 	}
 	.summary-grid span {
@@ -437,7 +439,8 @@
 	.mean-label {
 		fill: var(--amber);
 		font-size: 8px;
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 	}
 	.quantile-line {
 		stroke-width: 1;
@@ -454,7 +457,8 @@
 	.quantile-label {
 		fill: var(--dl-tool-ink-dim);
 		font-size: 7px;
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		opacity: 0.7;
 	}
 	.axis {
@@ -470,7 +474,8 @@
 	.stat {
 		display: flex;
 		justify-content: space-between;
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		font-size: 10px;
 	}
 	.s-lbl {
@@ -487,7 +492,8 @@
 	.range {
 		display: flex;
 		justify-content: space-between;
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		font-size: 9px;
 		color: var(--dl-tool-ink-faint);
 		padding: 0 8px;
@@ -558,7 +564,8 @@
 		white-space: nowrap;
 	}
 	.r-val {
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		font-size: 9px;
 		color: var(--dl-tool-ink-mute);
 		font-variant-numeric: tabular-nums;

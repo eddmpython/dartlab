@@ -498,7 +498,7 @@
 					<!-- 변화 감지 렌즈 · movers 카운트 배지 -->
 					{#if moverCount > 0}
 						<g class="mover-badge" transform="translate({n.r * 0.7}, {-n.r * 0.7})">
-							<circle r="9" fill="#ef4444" style="stroke: var(--dl-tool-bg-3)" stroke-width="1.5" />
+							<circle r="9" style="fill: var(--dl-bad); stroke: var(--dl-tool-bg-3)" stroke-width="1.5" />
 							<text
 								text-anchor="middle"
 								dominant-baseline="central"
@@ -601,7 +601,8 @@
 		border-radius: 6px;
 		color: var(--dl-tool-ink-2);
 		font-size: 11px;
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		cursor: pointer;
 		backdrop-filter: blur(8px);
 	}
@@ -685,7 +686,8 @@
 		user-select: none;
 	}
 	.ind-metric {
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		font-weight: 700;
 		fill: var(--dl-tool-flow);
 		paint-order: stroke fill;
@@ -736,7 +738,7 @@
 		background: var(--dl-tool-flow);
 	}
 	.legend-swatch.node {
-		background: linear-gradient(to right, #0ea5e9, #f97316);
+		background: linear-gradient(to right, var(--dl-down), var(--dl-orange));
 		height: 10px;
 		border-radius: 50%;
 		width: 10px;
@@ -752,7 +754,7 @@
 	.base {
 		fill: var(--dl-tool-bg);
 	}
-	.body.hub {
+	:global(:root:not([data-theme='light'])) .body.hub {
 		stroke: var(--dl-tool-ink-strong);
 	}
 	/* 종이 화면 · 산업 원은 지표 색을 옅게 칠하고 먹색 테두리, 거래 선은 먹색 화살표, 고른 산업과 그 거래는 보라 */
@@ -768,9 +770,14 @@
 	:global(:root[data-theme='light']) .hub-glow {
 		display: none;
 	}
+	/* 테두리는 원과 같은 색으로 가늘게 두고, 거래가 많은 산업만 조금 굵게 한다. 먹색 굵은 테두리는 쓰지 않는다. */
 	:global(:root[data-theme='light']) .body {
-		fill-opacity: 0.3;
-		stroke: var(--dl-ink);
+		fill-opacity: 0.32;
+		stroke-opacity: 0.9;
+		stroke-width: 1px;
+	}
+	:global(:root[data-theme='light']) .body.hub {
+		stroke-width: 1.75px;
 	}
 	:global(:root[data-theme='light']) .hover-ring {
 		stroke: var(--dl-accent);
@@ -780,7 +787,8 @@
 		filter: none;
 	}
 	:global(:root[data-theme='light']) .ind-metric {
-		fill: var(--dl-accent);
+		fill: var(--dl-ink-mute);
+		font-weight: 600;
 	}
 	:global(:root[data-theme='light']) .ctl,
 	:global(:root[data-theme='light']) .legend {

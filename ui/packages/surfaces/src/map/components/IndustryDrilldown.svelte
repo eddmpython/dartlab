@@ -340,9 +340,9 @@
 			<g class="nodes">
 				{#each simNodes as n (n.id)}
 					{@const stroke = n.stream === 'upstream'
-						? '#8b5cf6'
+						? 'var(--dl-violet)'
 						: n.stream === 'downstream'
-							? '#f97316'
+							? 'var(--dl-orange)'
 							: 'var(--dl-tool-ink-strong)'}
 					<g
 						class="node"
@@ -506,7 +506,8 @@
 		border-radius: 6px;
 		color: var(--dl-tool-ink-2);
 		font-size: 11px;
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		padding: 6px 10px;
 		height: 30px;
 		cursor: pointer;
@@ -547,13 +548,13 @@
 		background: var(--dl-tool-bg);
 	}
 	.legend-stroke.up {
-		border: 2px solid #8b5cf6;
+		border: 2px solid var(--dl-violet);
 	}
 	.legend-stroke.mid {
 		border: 2px solid var(--dl-tool-ink-strong);
 	}
 	.legend-stroke.down {
-		border: 2px solid #f97316;
+		border: 2px solid var(--dl-orange);
 	}
 	.legend-note {
 		margin-top: 4px;
@@ -574,7 +575,7 @@
 		stroke: var(--dl-tool-flow);
 	}
 	.edges line.other {
-		stroke: #ec4899;
+		stroke: var(--dl-accent);
 	}
 	.base {
 		fill: var(--dl-tool-bg);

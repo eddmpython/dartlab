@@ -478,7 +478,8 @@
 		white-space: nowrap;
 	}
 	.r-val {
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		font-size: 8.5px;
 		font-variant-numeric: tabular-nums;
 	}

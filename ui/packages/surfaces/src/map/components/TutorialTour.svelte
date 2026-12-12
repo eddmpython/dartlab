@@ -374,7 +374,7 @@
 					height={highlight.h}
 					rx="10"
 					fill="none"
-					stroke="#60a5fa"
+					style="stroke: var(--dl-info)"
 					stroke-width="2.5"
 				/>
 			{/if}
@@ -478,8 +478,9 @@
 	}
 	.step-idx {
 		font-size: 10px;
-		color: #60a5fa;
-		font-family: monospace;
+		color: var(--dl-info);
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		font-weight: 700;
 		letter-spacing: 0.08em;
 	}
@@ -521,8 +522,8 @@
 	.why {
 		margin-top: 14px;
 		padding: 10px 12px;
-		background: linear-gradient(135deg, rgba(96, 165, 250, 0.1), rgba(52, 211, 153, 0.06));
-		border: 1px solid rgba(96, 165, 250, 0.25);
+		background: linear-gradient(135deg, color-mix(in srgb, var(--dl-info) 10%, transparent), color-mix(in srgb, var(--dl-good) 6%, transparent));
+		border: 1px solid color-mix(in srgb, var(--dl-info) 25%, transparent);
 		border-radius: 8px;
 		font-size: 14px;
 		line-height: 1.6;
@@ -530,7 +531,7 @@
 	}
 	.why-label {
 		display: inline-block;
-		color: #60a5fa;
+		color: var(--dl-info);
 		font-weight: 600;
 		margin-right: 6px;
 	}
@@ -538,8 +539,8 @@
 		margin-top: 14px;
 		width: 100%;
 		padding: 12px 16px;
-		background: linear-gradient(135deg, rgba(96, 165, 250, 0.22), rgba(52, 211, 153, 0.15));
-		border: 1px solid rgba(96, 165, 250, 0.5);
+		background: linear-gradient(135deg, color-mix(in srgb, var(--dl-info) 22%, transparent), color-mix(in srgb, var(--dl-good) 15%, transparent));
+		border: 1px solid color-mix(in srgb, var(--dl-info) 50%, transparent);
 		border-radius: 8px;
 		color: #93c5fd;
 		font-size: 13px;
@@ -548,9 +549,9 @@
 		transition: all 0.15s;
 	}
 	.demo-btn:hover {
-		background: linear-gradient(135deg, rgba(96, 165, 250, 0.38), rgba(52, 211, 153, 0.25));
+		background: linear-gradient(135deg, color-mix(in srgb, var(--dl-info) 38%, transparent), color-mix(in srgb, var(--dl-good) 25%, transparent));
 		color: var(--dl-tool-ink-print);
-		border-color: #60a5fa;
+		border-color: var(--dl-info);
 		transform: translateY(-1px);
 	}
 	.actions {
@@ -581,10 +582,10 @@
 		color: var(--dl-tool-ink-print);
 	}
 	.actions .primary {
-		background: #60a5fa;
+		background: var(--dl-info);
 		color: var(--dl-tool-bg);
 		font-weight: 600;
-		border: 1px solid #60a5fa;
+		border: 1px solid var(--dl-info);
 		margin-left: auto;
 	}
 	.actions .primary:hover {
@@ -599,7 +600,7 @@
 	}
 	.progress-fill {
 		height: 100%;
-		background: linear-gradient(90deg, #60a5fa, #34d399);
+		background: linear-gradient(90deg, var(--dl-info), var(--dl-good));
 		transition: width 0.3s;
 	}
 </style>

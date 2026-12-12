@@ -128,10 +128,10 @@
 		background: var(--dl-tool-line);
 	}
 	.act-primary {
-		background: #60a5fa;
+		background: var(--dl-info);
 		color: var(--dl-tool-bg);
 		font-weight: 600;
-		border: 1px solid #60a5fa;
+		border: 1px solid var(--dl-info);
 	}
 	.act-primary:hover:not(:disabled) {
 		background: #93c5fd;

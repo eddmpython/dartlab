@@ -209,7 +209,7 @@
 		border-radius: 4px;
 	}
 	.shc-close:hover {
-		background: rgba(239, 68, 68, 0.1);
+		background: color-mix(in srgb, var(--dl-bad) 10%, transparent);
 		color: var(--dl-accent);
 	}
 	.shc-body {
@@ -236,7 +236,8 @@
 	.avg-value {
 		font-size: 16px;
 		font-weight: 700;
-		font-family: var(--font-mono);
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		color: var(--dl-tool-ink-mute);
 	}
 	.avg-value.positive { color: var(--dl-tool-good); }
@@ -267,7 +268,8 @@
 	.box-median {
 		width: 48px;
 		font-size: 10px;
-		font-family: var(--font-mono);
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		color: var(--dl-tool-ink-mute);
 		text-align: right;
 		flex-shrink: 0;

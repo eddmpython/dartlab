@@ -13,6 +13,16 @@
  *
  * 흡수 출처: 사용자 zip v3 · 2026 dark-native(Linear·Vercel·Anthropic Console) · 한국 금융 컨벤션 · 四季報+토스.
  * 적용: +layout.svelte 에서 import.
+ *
+ * ── 디자인 기준 (사이트 종이 화면 · 검수 절차는 operation.uiQa 의 '디자인 검수') ──
+ *  색   강조 --dl-accent(보라) 하나. 증감 --dl-up(빨강)·--dl-down(파랑). 주의 --dl-warn, 위험 --dl-bad.
+ *       나란히 구분할 두 번째·세 번째 계열은 --dl-violet(연보라)·--dl-orange(주황). 초록과 분류별 무지개 색은 쓰지 않는다.
+ *       캔버스·그래프 프로그램처럼 CSS 변수를 못 읽는 곳은 surfaces/src/siteColors.ts(terminal 차트는 chartPalette.ts).
+ *  글자 본문 글꼴 하나(--dl-font-ui). 숫자는 font-variant-numeric: tabular-nums. 고정폭(--dl-font-mono)은 코드·SQL 입력만.
+ *       크기 단계 12 · 13 · 14 · 16 · 18 · 22~24 · 30 · 46(첫 화면 제목). 굵기 500 본문 · 600 라벨 · 700~800 제목.
+ *  모양 칩 높이 30(작은 칩)·36, 둥글기 999px. 버튼 높이 36·44, 둥글기 10px. 카드 둥글기 12~20px, 1px --dl-line 테두리.
+ *       선택 상태는 켬(--dl-accent-soft 바탕·--dl-accent 글자 또는 --dl-red-deep 채움)과 끔(흰 바탕) 2단계.
+ *  배치 칩 줄은 한 줄, 넘치면 옆으로 넘기고 끝을 흐린다. 본문 폭 1200px, 좌우 여백 24px(휴대폰 16px), 구역 간격 60~64px.
  */
 
 :root {
@@ -83,6 +93,8 @@
 	--dl-red-rgb: var(--p-red-500-rgb);
 	--dl-orange: var(--p-orange-400); /* 레거시 보조색 · 데이터 카테고리 등 의미색에만 */
 	--dl-orange-soft: rgba(251, 146, 60, 0.12);
+	/* 두 번째 계열(연보라) · 두 값을 나란히 구분할 때 강조 다음 색 */
+	--dl-violet: var(--p-violet-400);
 	/* 히트 그라데이션 = 브랜드 레드→시그니처 핑크(accent). 버튼·히어로 강조 표면 통일(SSOT). */
 	--dl-grad-heat: linear-gradient(135deg, var(--dl-red) 0%, var(--dl-accent) 100%);
 
@@ -296,6 +308,10 @@
 	--dl-info: #5b3fd0;
 	--dl-warn: #9a6200;
 	--dl-bad: #d42f33;
+	/* 선·점처럼 면적이 작은 두 번째·세 번째 계열 색 */
+	--dl-violet: #9c88ec;
+	--dl-orange: #e08a00;
+	--dl-orange-soft: rgba(224, 138, 0, 0.1);
 
 	/* 종이 화면 전용 · 카드뉴스 종이와 모눈 점 */
 	--dl-paper: #fffdf7;

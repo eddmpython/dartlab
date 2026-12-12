@@ -329,11 +329,13 @@
 	}
 	.de-tab-label {
 		flex: 1;
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		font-size: 11px;
 	}
 	.de-tab-count {
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		font-size: 9px;
 		color: var(--dl-tool-ink-dim);
 	}

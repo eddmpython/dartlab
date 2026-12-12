@@ -164,7 +164,7 @@
 		}
 	}
 
-	const GRAY = '#475569';
+	const GRAY = '#c9c4b8';
 	// 재무 스코어 팔레트 (저→고)
 	function _lerp(c1: [number, number, number], c2: [number, number, number], t: number): string {
 		const r = Math.round(c1[0] + (c2[0] - c1[0]) * t);
@@ -185,49 +185,49 @@
 	}
 
 	function colorFor(n: any, metric: ColorMetric): string {
-		if (metric === 'industry' || n.isIndustry) return n.color;
+		if (metric === 'industry' || n.isIndustry) return INDUSTRY_FILL;
 		const v = n[metric];
 		if (v === null || v === undefined || Number.isNaN(v)) return GRAY;
 		if (metric === 'roe') {
 			return _scale(v, [
-				[-10, [239, 68, 68]],
-				[0, [245, 158, 11]],
-				[10, [132, 204, 22]],
-				[20, [16, 185, 129]]
+				[-10, [212, 47, 51]],
+				[0, [214, 210, 200]],
+				[10, [156, 136, 236]],
+				[20, [91, 63, 208]]
 			]);
 		}
 		if (metric === 'opMargin') {
 			return _scale(v, [
-				[-5, [239, 68, 68]],
-				[0, [245, 158, 11]],
-				[10, [132, 204, 22]],
-				[20, [16, 185, 129]]
+				[-5, [212, 47, 51]],
+				[0, [214, 210, 200]],
+				[10, [156, 136, 236]],
+				[20, [91, 63, 208]]
 			]);
 		}
 		if (metric === 'debtRatio') {
 			// 역방향 (낮을수록 좋음)
 			return _scale(v, [
-				[50, [16, 185, 129]],
-				[100, [132, 204, 22]],
-				[200, [245, 158, 11]],
-				[400, [239, 68, 68]]
+				[50, [91, 63, 208]],
+				[100, [156, 136, 236]],
+				[200, [214, 210, 200]],
+				[400, [212, 47, 51]]
 			]);
 		}
 		if (metric === 'revCagr') {
 			return _scale(v, [
-				[-10, [239, 68, 68]],
-				[0, [245, 158, 11]],
-				[15, [132, 204, 22]],
-				[30, [16, 185, 129]]
+				[-10, [212, 47, 51]],
+				[0, [214, 210, 200]],
+				[15, [156, 136, 236]],
+				[30, [91, 63, 208]]
 			]);
 		}
 		if (metric === 'revenue') {
 			const eok = v / 1e8;
 			const t = Math.max(0, Math.min(1, Math.log10(Math.max(1, eok)) / 6));
 			return _scale(t, [
-				[0, [30, 58, 138]],
-				[0.5, [59, 130, 246]],
-				[1, [147, 197, 253]]
+				[0, [226, 220, 248]],
+				[0.5, [156, 136, 236]],
+				[1, [43, 33, 96]]
 			]);
 		}
 		// 등급 기반 색상 (A~E → 5단계)
@@ -235,20 +235,20 @@
 			const gradeMap: Record<string, number> = { 'A': 4, 'B': 3, 'C': 2, 'D': 1, 'E': 0, '우수': 4, '양호': 3, '보통': 2, '주의': 1, '위험': 0 };
 			const g = gradeMap[v] ?? -1;
 			if (g < 0) return GRAY;
-			return _scale(g, [[0, [239, 68, 68]], [2, [245, 158, 11]], [4, [16, 185, 129]]]);
+			return _scale(g, [[0, [212, 47, 51]], [2, [214, 210, 200]], [4, [91, 63, 208]]]);
 		}
 		if (metric === 'holderPct') {
-			return _scale(v, [[0, [59, 130, 246]], [25, [132, 204, 22]], [50, [16, 185, 129]], [75, [245, 158, 11]]]);
+			return _scale(v, [[0, [226, 220, 248]], [75, [43, 33, 96]]]);
 		}
 		if (metric === 'holderChange') {
-			return _scale(v, [[-10, [239, 68, 68]], [0, [100, 116, 139]], [10, [16, 185, 129]]]);
+			return _scale(v, [[-10, [212, 47, 51]], [0, [214, 210, 200]], [10, [91, 63, 208]]]);
 		}
 		if (metric === 'marketShare') {
-			return _scale(v, [[0, [30, 58, 138]], [5, [59, 130, 246]], [20, [132, 204, 22]], [50, [16, 185, 129]]]);
+			return _scale(v, [[0, [226, 220, 248]], [5, [156, 136, 236]], [20, [156, 136, 236]], [50, [91, 63, 208]]]);
 		}
 		if (metric === 'empCount') {
 			const t = Math.max(0, Math.min(1, Math.log10(Math.max(1, v)) / 5));
-			return _scale(t, [[0, [100, 116, 139]], [0.5, [59, 130, 246]], [1, [147, 197, 253]]]);
+			return _scale(t, [[0, [214, 210, 200]], [0.5, [156, 136, 236]], [1, [43, 33, 96]]]);
 		}
 		return GRAY;
 	}
@@ -257,7 +257,9 @@
 	let allLinks = $derived(data.ecosystem.links);
 	let industries = $derived(data.ecosystem.industries);
 
-	let indColorMap = $derived(new Map(industries.map((i: any) => [i.id, i.color])));
+	// 업종은 34개라 색으로 구분되지 않는다. 데이터의 무지개 색 대신 연보라 하나로 두고 이름과 위치로 구분한다.
+	const INDUSTRY_FILL = '#9c88ec';
+	let indColorMap = $derived(new Map(industries.map((i: any) => [i.id, INDUSTRY_FILL])));
 
 	// 산업별 집계 · ecosystem.nodes 에서 모든 메트릭의 평균/합 산출
 	const GRADE_TO_NUM: Record<string, number> = {
@@ -300,7 +302,7 @@
 	// Atlas 산업 노드용 색 + metricValue (라벨 표시용) · colorMetric 에 따라 위 집계로
 	let atlasIndustriesColored = $derived.by(() => {
 		return data.atlas.industries.map((ind: any) => {
-			const baseColor = indColorMap.get(ind.id) || '#9ca3af';
+			const baseColor = indColorMap.get(ind.id) || INDUSTRY_FILL;
 			if (colorMetric === 'industry') {
 				return { ...ind, color: baseColor, metricValue: null };
 			}
@@ -317,9 +319,9 @@
 				return {
 					...ind,
 					color: _scale(v, [
-						[0, [239, 68, 68]],
-						[2, [245, 158, 11]],
-						[4, [16, 185, 129]]
+						[0, [212, 47, 51]],
+						[2, [214, 210, 200]],
+						[4, [91, 63, 208]]
 					]),
 					metricValue: v
 				};
@@ -560,7 +562,7 @@
 			stream: '',
 			revenue: (ind.revenue || 0) * 1e8, // 억 → 원
 			size: Math.max(8, Math.min(32, 6 + Math.log2((ind.nodeCount || 1) + 1) * 2.8)),
-			color: indColorMap.get(ind.id) ?? '#9ca3af',
+			color: indColorMap.get(ind.id) ?? INDUSTRY_FILL,
 			isIndustry: true,
 			nodeCount: ind.nodeCount,
 			stageMix: ind.stageMix,
@@ -960,33 +962,33 @@
 			{#if colorMetric !== 'industry'}
 				<div class="color-legend">
 					{#if colorMetric === 'debtRatio'}
-						<span class="lg-swatch" style="background:#10b981"></span>
+						<span class="lg-swatch" style="background:#5b3fd0"></span>
 						<span class="lg-label">낮음(건전)</span>
-						<span class="lg-swatch" style="background:#ef4444"></span>
+						<span class="lg-swatch" style="background:#d42f33"></span>
 						<span class="lg-label">높음(위험)</span>
 					{:else if colorMetric === 'revenue' || colorMetric === 'empCount'}
-						<span class="lg-swatch" style="background:#1e3a8a"></span>
-						<span class="lg-swatch" style="background:#3b82f6"></span>
-						<span class="lg-swatch" style="background:#93c5fd"></span>
+						<span class="lg-swatch" style="background:#e2dcf8"></span>
+						<span class="lg-swatch" style="background:#9c88ec"></span>
+						<span class="lg-swatch" style="background:#2b2160"></span>
 						<span class="lg-label">소 → 대</span>
 					{:else if colorMetric === 'holderChange'}
-						<span class="lg-swatch" style="background:#ef4444"></span>
+						<span class="lg-swatch" style="background:#d42f33"></span>
 						<span class="lg-label">감소</span>
-						<span class="lg-swatch" style="background:#64748b"></span>
+						<span class="lg-swatch" style="background:#d6d2c8"></span>
 						<span class="lg-label">변동없음</span>
-						<span class="lg-swatch" style="background:#10b981"></span>
+						<span class="lg-swatch" style="background:#5b3fd0"></span>
 						<span class="lg-label">증가</span>
 					{:else if colorMetric === 'govGrade' || colorMetric === 'qualGrade'}
-						<span class="lg-swatch" style="background:#ef4444"></span>
+						<span class="lg-swatch" style="background:#d42f33"></span>
 						<span class="lg-label">E/위험</span>
-						<span class="lg-swatch" style="background:#f59e0b"></span>
-						<span class="lg-swatch" style="background:#10b981"></span>
+						<span class="lg-swatch" style="background:#d6d2c8"></span>
+						<span class="lg-swatch" style="background:#5b3fd0"></span>
 						<span class="lg-label">A/우수</span>
 					{:else}
-						<span class="lg-swatch" style="background:#ef4444"></span>
-						<span class="lg-swatch" style="background:#f59e0b"></span>
-						<span class="lg-swatch" style="background:#84cc16"></span>
-						<span class="lg-swatch" style="background:#10b981"></span>
+						<span class="lg-swatch" style="background:#d42f33"></span>
+						<span class="lg-swatch" style="background:#d6d2c8"></span>
+						<span class="lg-swatch" style="background:#9c88ec"></span>
+						<span class="lg-swatch" style="background:#5b3fd0"></span>
 						<span class="lg-label">저 → 고</span>
 					{/if}
 				</div>
@@ -1097,7 +1099,7 @@
 					{#each [...data.atlas.industries].sort((a: any, b: any) => b.nodeCount - a.nodeCount) as ind (ind.id)}
 						<li>
 							<button class="atlas-item" onclick={() => enterIndustry(ind.id)}>
-								<span class="swatch" style="background:{indColorMap.get(ind.id) || '#9ca3af'}"
+								<span class="swatch" style="background:{indColorMap.get(ind.id) || INDUSTRY_FILL}"
 								></span>
 								<span class="name">{ind.name}</span>
 								<span class="count">{ind.nodeCount}사</span>
@@ -1124,9 +1126,9 @@
 								<span
 									class="swatch"
 									style="background:{s.stream === 'upstream'
-										? '#8b5cf6'
+										? '#5b3fd0'
 										: s.stream === 'downstream'
-											? '#f97316'
+											? '#9a6200'
 											: '#17161d'}"
 								></span>
 								<span class="name">{s.name}</span>
@@ -1237,7 +1239,7 @@
 									checked={enabledIndustries.has(ind.id)}
 									onchange={() => toggleIndustry(ind.id)}
 								/>
-								<span class="swatch" style="background:{ind.color}"></span>
+								<span class="swatch" style="background:{INDUSTRY_FILL}"></span>
 								<span class="name">{ind.name}</span>
 								<span class="count">{ind.count}</span>
 							</label>
@@ -1328,7 +1330,7 @@
 					<span>산업지도</span>
 				</button>
 				<span class="db-divider">|</span>
-				<div class="db-current" style:color={String((drillIndustry && indColorMap.get(drillIndustry)) || '#fbbf24')}>
+				<div class="db-current" style:color={String((drillIndustry && indColorMap.get(drillIndustry)) || INDUSTRY_FILL)}>
 					<span class="db-name">{industryDetail.name}</span>
 					{#if selectedYear && drillIndustry && timelineIndustryTotals[selectedYear]?.[drillIndustry]}
 						{@const t = timelineIndustryTotals[selectedYear][drillIndustry]}
@@ -1953,13 +1955,13 @@
 		border-radius: 2px;
 	}
 	.dot.supplier {
-		background: #f97316;
+		background: #9a6200;
 	}
 	.dot.affiliate {
-		background: #d1d5db;
+		background: #c9c4b8;
 	}
 	.dot.investor {
-		background: #8b5cf6;
+		background: #5b3fd0;
 	}
 
 	.range {
@@ -2168,7 +2170,8 @@
 		margin-top: 8px;
 		color: var(--dl-tool-bad);
 		font-size: 12px;
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		max-width: 600px;
 	}
 	.loading-overlay.error-overlay {
@@ -2219,7 +2222,8 @@
 		background: transparent;
 		border: none;
 		color: var(--dl-tool-ink-dim);
-		font-family: var(--font-mono);
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		font-size: 11px;
 		font-weight: 500;
 		letter-spacing: 0.04em;
@@ -2244,7 +2248,8 @@
 		font-weight: 700;
 	}
 	.tl-info {
-		font-family: var(--font-mono);
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		font-size: 10px;
 		font-weight: 500;
 		letter-spacing: 0.05em;
@@ -2300,7 +2305,8 @@
 		color: var(--dl-tool-ink-mute);
 		padding: 12px 16px;
 		cursor: pointer;
-		font-family: var(--font-mono);
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		font-size: 11px;
 		font-weight: 500;
 		letter-spacing: 0.04em;
@@ -2349,7 +2355,8 @@
 		font-family: 'Pretendard Variable', sans-serif;
 	}
 	.db-meta {
-		font-family: var(--font-mono);
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		font-size: 10px;
 		color: var(--dl-tool-ink-dim);
 		margin-top: 4px;

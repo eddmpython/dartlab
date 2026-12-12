@@ -687,7 +687,8 @@
 		color: var(--dl-tool-ink-2);
 		font-size: 10px;
 		line-height: 1.45;
-		font-family: 'JetBrains Mono', 'Fira Code', monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		font-variant-numeric: tabular-nums;
 		pointer-events: none;
 		box-shadow: 0 8px 24px var(--dl-tool-shadow);
@@ -786,7 +787,8 @@
 	.filing-date {
 		color: var(--dl-tool-ink-dim);
 		font-size: 10px;
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		text-align: right;
 	}
 	.loading, .empty {

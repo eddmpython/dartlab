@@ -204,7 +204,8 @@
 	}
 	.esc {
 		font-size: 10px;
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		padding: 2px 6px;
 		background: var(--dl-tool-line);
 		border-radius: 3px;
@@ -263,7 +264,8 @@
 	.item-sub {
 		font-size: 10px;
 		color: var(--dl-tool-ink-mute);
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 	}
 	.item-desc {
 		font-size: 11px;
@@ -289,7 +291,8 @@
 		color: var(--dl-tool-ink-dim);
 	}
 	.footer kbd {
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		padding: 1px 5px;
 		background: var(--dl-tool-line);
 		border-radius: 3px;

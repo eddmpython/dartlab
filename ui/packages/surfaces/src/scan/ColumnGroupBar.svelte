@@ -157,34 +157,55 @@
 		letter-spacing: -0.01em;
 	}
 	.cnt {
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		font-size: 10px;
 		color: var(--dl-tool-ink-dim);
 	}
 	.grp.on .cnt {
 		color: var(--cg);
 	}
-	/* 종이 화면 · 분류마다 색을 쓰지 않는다. 흰 칩 하나로 맞추고 고른 칩만 진한 보라로 칠한다 */
+	/* 종이 화면 · 칩은 한 줄로 두고 넘치면 옆으로 넘긴다. 분류마다 색을 쓰지 않는다.
+	 * 상태는 2단계로 읽힌다: 하나라도 켠 그룹은 연보라 바탕과 보라 글자, 끈 그룹은 흰 칩. 개수는 켠 수/전체 수다. */
+	:global(:root[data-theme='light']) .bar {
+		flex-wrap: nowrap;
+		overflow-x: auto;
+		scrollbar-width: none;
+		gap: 6px;
+		mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent);
+	}
+	:global(:root[data-theme='light']) .bar::-webkit-scrollbar {
+		display: none;
+	}
 	:global(:root[data-theme='light']) .grp {
+		flex: none;
+		height: 30px;
+		padding: 0 12px;
 		border-radius: 999px;
 		background: var(--dl-tool-bg);
-		color: var(--dl-tool-ink-2);
-		padding: 5px 12px;
+		border-color: var(--dl-tool-line);
+		color: var(--dl-tool-ink-mute);
+		font-size: 13px;
+		font-weight: 600;
+		white-space: nowrap;
 	}
 	:global(:root[data-theme='light']) .grp .dot {
 		display: none;
 	}
-	:global(:root[data-theme='light']) .grp.partial {
-		border-color: var(--dl-accent);
+	:global(:root[data-theme='light']) .grp .cnt {
+		font-size: 12px;
+		font-weight: 500;
+		color: var(--dl-tool-ink-faint);
+	}
+	:global(:root[data-theme='light']) .grp.partial,
+	:global(:root[data-theme='light']) .grp.on {
+		background: var(--dl-accent-soft);
+		border-color: transparent;
 		color: var(--dl-accent);
 	}
-	:global(:root[data-theme='light']) .grp.on {
-		background: var(--dl-red-deep);
-		border-color: var(--dl-red-deep);
-		color: var(--p-white, #fff);
-	}
+	:global(:root[data-theme='light']) .grp.partial .cnt,
 	:global(:root[data-theme='light']) .grp.on .cnt {
-		color: rgba(255, 255, 255, 0.72);
+		color: var(--dl-accent-dim);
 	}
 	:global(:root[data-theme='light']) .grp.loading {
 		border-color: var(--dl-accent);

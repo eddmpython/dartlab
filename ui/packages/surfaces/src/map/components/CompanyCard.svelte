@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { siteColor } from '../../siteColors';
 	import Sparkline from './Sparkline.svelte';
 	import RadarChart from './RadarChart.svelte';
 	import FreshnessBadge from './FreshnessBadge.svelte';
@@ -394,9 +395,9 @@
 			<Sparkline
 				labels={years}
 				series={[
-					{ label: '매출', color: '#3b82f6', values: salesSeries },
-					{ label: '영업이익', color: '#10b981', values: opSeries },
-					{ label: '순이익', color: '#d97706', values: netSeries }
+					{ label: '매출', color: siteColor('accent', '#3b82f6'), values: salesSeries },
+					{ label: '영업이익', color: siteColor('warn', '#10b981'), values: opSeries },
+					{ label: '순이익', color: siteColor('neutral', '#d97706'), values: netSeries }
 				]}
 				periodLabel={`${financials[0]?.year ?? ''}~${financials[financials.length - 1]?.year ?? ''} 연도말 기준 · 출처 DART`}
 			/>
@@ -692,17 +693,17 @@
 
 <style>
 	.card {
-		--cc-good: #34d399;
+		--cc-good: var(--dl-good);
 		--cc-good-rgb: 52, 211, 153;
-		--cc-fair: #84cc16;
-		--cc-warn: #fbbf24;
+		--cc-fair: var(--dl-violet);
+		--cc-warn: var(--dl-warn);
 		--cc-warn-rgb: 251, 191, 36;
 		--cc-bad: #f87171;
 		--cc-bad-rgb: 239, 68, 68;
-		--cc-info: #60a5fa;
+		--cc-info: var(--dl-info);
 		--cc-info-rgb: 96, 165, 250;
 		--cc-muted: #64748b;
-		--cc-violet: #a78bfa;
+		--cc-violet: var(--dl-violet);
 		--cc-violet-rgb: 167, 139, 250;
 		--cc-veil-rgb: 255, 255, 255;
 	}
@@ -759,7 +760,8 @@
 	}
 	.code {
 		margin: 2px 0 8px;
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		color: var(--dl-tool-ink-dim);
 		font-size: 12px;
 	}
@@ -830,7 +832,8 @@
 	.t1-verdict.auto {
 		color: var(--dl-tool-ink-2);
 		font-size: 12px;
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 	}
 	.direction-badge {
 		display: inline-block;
@@ -908,7 +911,8 @@
 		padding: 2px 8px;
 		border-radius: 4px;
 		font-weight: 500;
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		background: rgba(var(--cc-veil-rgb), 0.06);
 		border: 1px solid var(--dl-tool-line);
 		color: var(--dl-tool-ink-2);
@@ -931,12 +935,14 @@
 		font-size: 16px;
 		font-weight: 700;
 		color: var(--dl-tool-ink-print);
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 	}
 	.t1-d {
 		font-size: 10px;
 		color: var(--dl-tool-ink-dim);
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		margin-top: 2px;
 	}
 
@@ -993,7 +999,8 @@
 		font-size: 14px;
 		font-weight: 600;
 		color: var(--dl-tool-ink-print);
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 	}
 	.sup-v {
 		font-size: 13px;
@@ -1027,7 +1034,8 @@
 	}
 	.scan-v {
 		font-weight: 600;
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 	}
 	.scan-grade {
 		color: var(--dl-tool-ink-dim);
@@ -1036,13 +1044,15 @@
 	.scan-pct {
 		font-size: 10px;
 		color: var(--dl-tool-ink-dim);
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		text-align: right;
 		cursor: help;
 	}
 	.scan-delta {
 		font-size: 10px;
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		font-weight: 600;
 		padding: 1px 6px;
 		border-radius: 3px;
@@ -1155,7 +1165,8 @@
 	.bar-val {
 		text-align: right;
 		color: var(--dl-tool-ink-print);
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		font-size: 10px;
 	}
 
@@ -1203,7 +1214,8 @@
 		font-size: 12px;
 		color: var(--cc-warn);
 		margin-top: 2px;
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 	}
 	.edge-ratio {
 		color: var(--dl-tool-ink-dim);
@@ -1408,7 +1420,8 @@
 	}
 	.peer-rev {
 		color: var(--dl-tool-ink-dim);
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		font-size: 10px;
 	}
 

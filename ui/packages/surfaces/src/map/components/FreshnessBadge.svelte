@@ -30,8 +30,8 @@
 
 	function ageColor(hours: number | null): string {
 		if (hours === null) return '#64748b';
-		if (hours < 24) return '#10b981'; // 녹: 24h
-		if (hours < 24 * 7) return '#fbbf24'; // 황: 1주
+		if (hours < 24) return 'var(--dl-good)'; // 24시간 안
+		if (hours < 24 * 7) return 'var(--dl-warn)'; // 1주 안
 		return '#94a3b8'; // 회: 오래
 	}
 
@@ -146,7 +146,8 @@
 		gap: 8px;
 		align-items: center;
 		padding: 3px 0;
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 	}
 	.k {
 		color: var(--dl-tool-ink-mute);

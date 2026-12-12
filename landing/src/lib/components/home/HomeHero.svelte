@@ -90,12 +90,24 @@
 	.search {
 		margin-top: 28px;
 	}
+	/* 회사 칩은 한 줄로 둔다. 넘치는 칩은 옆으로 넘기고 오른쪽 끝을 흐리게 한다. */
 	.chips {
 		margin-top: 16px;
 		display: flex;
-		flex-wrap: wrap;
+		flex-wrap: nowrap;
+		overflow-x: auto;
+		scrollbar-width: none;
 		gap: 8px;
 		align-items: center;
+		mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent);
+	}
+	.chips::-webkit-scrollbar {
+		display: none;
+	}
+	.chips span,
+	.chips a {
+		flex: none;
+		white-space: nowrap;
 	}
 	.chips span {
 		color: var(--dl-ink-dim);
