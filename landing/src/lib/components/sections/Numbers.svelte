@@ -10,7 +10,7 @@
 </script>
 
 <section class="py-20 px-6 relative overflow-hidden">
-	<div class="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_rgba(234,70,71,0.04)_0%,_transparent_60%)]"></div>
+	<div class="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_rgba(var(--dl-red-rgb),0.04)_0%,_transparent_60%)]"></div>
 
 	<div class="relative max-w-5xl mx-auto">
 		<div class="text-center mb-12">

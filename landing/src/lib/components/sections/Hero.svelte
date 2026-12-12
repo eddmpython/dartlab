@@ -8,7 +8,7 @@
 
 <section class="relative pt-32 pb-20 px-6 overflow-hidden">
 	<div
-		class="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(234,70,71,0.06)_0%,_transparent_60%)]"
+		class="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(var(--dl-red-rgb),0.06)_0%,_transparent_60%)]"
 	></div>
 
 	<div class="relative mx-auto max-w-4xl text-center">
@@ -21,7 +21,7 @@
 					width="224"
 					height="224"
 					fetchpriority="high"
-					class="w-44 h-44 md:w-56 md:h-56 drop-shadow-[0_0_44px_rgba(234,70,71,0.30)] animate-float"
+					class="w-44 h-44 md:w-56 md:h-56 drop-shadow-[0_0_44px_rgba(var(--dl-red-rgb),0.30)] animate-float"
 				/>
 			</picture>
 		</div>

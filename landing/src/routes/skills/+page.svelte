@@ -152,10 +152,7 @@
 		max-width: none;
 		margin: 0 auto;
 		padding: 6.5rem 1.25rem 4rem;
-		background:
-			radial-gradient(circle at 18% 0%, rgba(234, 70, 71, 0.1), transparent 30rem),
-			radial-gradient(circle at 82% 12%, rgba(251, 146, 60, 0.08), transparent 26rem),
-			var(--dl-bg-base);
+		background: var(--dl-bg-base);
 		color: var(--dl-ink);
 	}
 
@@ -274,11 +271,7 @@
 		padding: 1.4rem 1.5rem;
 		border: 1px solid var(--dl-line);
 		border-radius: var(--dl-r-lg);
-		background: linear-gradient(
-			135deg,
-			rgba(251, 146, 60, 0.06),
-			rgba(15, 18, 25, 0.6)
-		);
+		background: var(--dl-bg-raised);
 	}
 
 	.entry-head {

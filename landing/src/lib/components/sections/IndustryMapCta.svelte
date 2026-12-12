@@ -61,7 +61,7 @@
 <style>
 	.dl-map-cta {
 		padding: 80px 24px;
-		background: linear-gradient(180deg, #050811 0%, #0f1219 100%);
+		background: linear-gradient(180deg, var(--dl-bg-base) 0%, var(--dl-bg-raised) 100%);
 		color: #f1f5f9;
 	}
 	.inner {

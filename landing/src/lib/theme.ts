@@ -1,6 +1,6 @@
 // 테마(다크/라이트) SSOT · 색은 tokens.css(--dl-*) 가 제어하고, 여기선 *어느 화면에 어떤 테마를 쓸지*만 정한다.
 // 종이 화면(첫 화면·기업 페이지·카드뉴스·블로그·about·skills·developers·공시뷰어·보고서·산업지도·스캔·변화 감지·기업 비교·검색·인사이트·산업 페이지·데이터·문서)은 늘 라이트(종이색)다.
-// 노트북은 노트북 도구 줄의 테마 전환을 따른다. 터미널은 밝은 화면으로 열고 터미널 위 줄의 전환으로 선택한 화면을 따로 저장한다.
+// 노트북은 밝은 화면으로 열고 노트북 도구 줄의 테마 전환을 따른다. 터미널은 밝은 화면으로 열고 터미널 위 줄의 전환으로 선택한 화면을 따로 저장한다.
 // 나머지 화면은 다크다.
 // app.html 의 첫 페인트 스크립트가 같은 규칙을 한 번 더 적는다(깜빡임 방지) · 규칙을 바꾸면 둘을 같이 수정한다.
 import { writable } from 'svelte/store';
@@ -10,15 +10,15 @@ export type ThemePref = 'dark' | 'light';
 const KEY = 'dl-theme';
 
 function initialPref(): ThemePref {
-	if (!browser) return 'dark';
+	if (!browser) return 'light';
 	try {
-		return localStorage.getItem(KEY) === 'light' ? 'light' : 'dark';
+		return localStorage.getItem(KEY) === 'dark' ? 'dark' : 'light';
 	} catch {
-		return 'dark';
+		return 'light';
 	}
 }
 
-// 노트북 도구 줄의 테마 전환 선호 · 다크 기본.
+// 노트북 도구 줄의 테마 전환 선호 · 사이트와 같은 밝은 화면(종이) 기본.
 export const themePref = writable<ThemePref>(initialPref());
 
 if (browser) {

@@ -9,7 +9,7 @@
 @theme inline {
 	--color-dl-primary: var(--dl-red);
 	--color-dl-primary-dark: var(--dl-red-deep);
-	--color-dl-primary-light: var(--p-red-400);
+	--color-dl-primary-light: var(--dl-accent-light);
 	--color-dl-accent: var(--dl-accent);
 	--color-dl-accent-light: var(--dl-accent-light);
 	--color-dl-bg-dark: var(--dl-mkt-bg);

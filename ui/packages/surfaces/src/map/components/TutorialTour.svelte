@@ -448,6 +448,7 @@
 	.popover {
 		position: absolute;
 		width: 640px;
+		max-width: calc(100vw - 32px);
 		max-height: calc(100vh - 32px);
 		overflow-y: auto;
 		background: var(--dl-tool-bg-3);
@@ -460,11 +461,13 @@
 	}
 	@media (max-width: 640px) {
 		.popover {
+			/* 위치는 자바스크립트가 style 로 넣어 left 도 !important 로 덮는다 */
 			width: 100vw;
+			max-width: none;
 			max-height: 60vh;
 			position: fixed;
 			bottom: 0;
-			left: 0;
+			left: 0 !important;
 			top: auto !important;
 			border-radius: 16px 16px 0 0;
 			transform: none !important;

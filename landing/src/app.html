@@ -10,7 +10,7 @@
 				var p = location.pathname.replace(/^\/dartlab(?=\/|$)/, '') || '/';
 				var t = /^\/(?:(?:company|about|skills|blog|developers|cards|viewer|report|map|scan|changes|compare|search|insights|industry|data|cheatsheet|docs|screener)(?:\/|$)|$)/.test(p)
 					? 'light'
-					: /^\/notebooks(?:\/|$)/.test(p) && localStorage.getItem('dl-theme') === 'light'
+					: /^\/notebooks(?:\/|$)/.test(p) && localStorage.getItem('dl-theme') !== 'dark'
 						? 'light'
 						: /^\/terminal(?:\/|$)/.test(p)
 							? (localStorage.getItem('dl-term-theme') === 'dark' ? 'dark' : 'light')

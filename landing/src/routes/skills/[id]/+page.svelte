@@ -299,10 +299,7 @@
 		max-width: none;
 		margin: 0 auto;
 		padding: 6.5rem 1.25rem 4rem;
-		background:
-			radial-gradient(circle at 18% 0%, rgba(234, 70, 71, 0.1), transparent 30rem),
-			radial-gradient(circle at 82% 12%, rgba(251, 146, 60, 0.08), transparent 26rem),
-			var(--dl-bg-base);
+		background: var(--dl-bg-base);
 		color: var(--dl-ink);
 	}
 
@@ -437,7 +434,7 @@
 		padding: 1.1rem;
 		border: 1px solid var(--dl-line);
 		border-radius: var(--dl-r-md);
-		background: rgba(22, 23, 26, 0.82);
+		background: var(--dl-bg-raised);
 	}
 
 	.meta-card section + section {
@@ -507,7 +504,7 @@
 		padding: 1.4rem 1.6rem;
 		border: 1px solid var(--dl-line);
 		border-radius: var(--dl-r-md);
-		background: rgba(22, 23, 26, 0.86);
+		background: var(--dl-bg-raised);
 		color: var(--dl-ink);
 		line-height: 1.75;
 	}
@@ -516,9 +513,9 @@
 		margin: 0 0 1.4rem;
 		padding: 1.2rem 1.35rem;
 		border: 1px solid rgba(251, 146, 60, 0.28);
-		border-left: 3px solid var(--dl-orange);
+		border-left: 3px solid var(--dl-accent);
 		border-radius: var(--dl-r-md);
-		background: linear-gradient(135deg, rgba(251, 146, 60, 0.08), rgba(15, 15, 16, 0.62));
+		background: var(--dl-accent-soft);
 	}
 
 	.overview-label {

@@ -10,7 +10,7 @@
 			class="p-8 md:p-12 rounded-lg bg-dl-bg-card border border-dl-border relative overflow-hidden"
 		>
 			<div
-				class="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_rgba(234,70,71,0.05)_0%,_transparent_70%)]"
+				class="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_rgba(var(--dl-red-rgb),0.05)_0%,_transparent_70%)]"
 			></div>
 			<div class="relative">
 				<div class="mb-6 flex justify-center">
@@ -23,7 +23,7 @@
 							height="120"
 							loading="lazy"
 							decoding="async"
-							class="drop-shadow-[0_0_24px_rgba(234,70,71,0.35)] animate-float"
+							class="drop-shadow-[0_0_24px_rgba(var(--dl-red-rgb),0.35)] animate-float"
 						/>
 					</picture>
 				</div>
