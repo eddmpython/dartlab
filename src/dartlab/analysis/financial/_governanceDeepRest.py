@@ -411,7 +411,9 @@ def calcLegalEventRisk(company, *, basePeriod: str | None = None) -> dict | None
         sanctionAmount : int. 최근 3년 제재 금액 합계 (원)
         lawsuitCount : int. 최근 3년 소송 건수 (건)
         lawsuitAmount : int. 최근 3년 소송 청구 금액 합계 (원)
-        guaranteeAmount : int | None. 최근연도 채무보증 총액 (원)
+        guaranteeAmount : int | None. 최근연도 채무보증 총액 (원). 원화로 적힌 보증금액만 더한다
+            (보증금액 칸이 없으면 보증한도). 원화 줄이 없거나 최신 공시에 채무보증 표가 없으면 None
+        guaranteeUnconvertedLines : int. 외화이거나 단위를 찾지 못해 guaranteeAmount 에 넣지 못한 보증 줄 수 (줄)
         totalEquity : int | None. 최근연도 자기자본 (원)
         guaranteeToEquity : float | None. 자기자본 대비 채무보증 비율 (%)
         windowYears : int. 집계 윈도우 (년). 상수 3.
@@ -437,7 +439,9 @@ def calcLegalEventRisk(company, *, basePeriod: str | None = None) -> dict | None
     - 집계 윈도우 3년은 이벤트 스터디 연구의 표준 관측 구간.
     - 제재·소송은 사업보고서 텍스트 섹션 기반이라 기업별 표 구조 차이로
       금액 추출이 실패하면 ``amount``는 None으로 두고 건수만 집계한다.
-    - 채무보증은 최신 연도 stock 기준 (연결 또는 개별, 표기 기준 그대로).
+    - 채무보증은 최신 연도 마지막 공시의 잔액 기준 (연결 또는 개별, 표기 기준 그대로). 환율과 단위를
+      추정하지 않아 외화 보증과 표 앞에 단위가 없는 보증은 금액에서 빠지고 ``guaranteeUnconvertedLines`` 로
+      줄 수만 남는다. 그런 줄이 있으면 guaranteeToEquity 는 실제보다 낮다.
     - EDGAR Company는 DART parquet을 가정하는 파이프라인 특성상 None 반환.
 
     Guide
@@ -485,7 +489,7 @@ def calcLegalEventRisk(company, *, basePeriod: str | None = None) -> dict | None
         descriptionKeys=("description",),
     )
 
-    guaranteeAmount = _latestGuaranteeAmount(cont.guaranteeDf if cont is not None else None)
+    guaranteeAmount, guaranteeUnconvertedLines = _latestGuaranteeAmount(cont.guaranteeDf if cont is not None else None)
     totalEquity = _fetchLatestEquity(company, basePeriod=basePeriod)
 
     guaranteeToEquity: float | None = None
@@ -504,6 +508,7 @@ def calcLegalEventRisk(company, *, basePeriod: str | None = None) -> dict | None
         "lawsuitCount": lawsuitCount,
         "lawsuitAmount": lawsuitAmount,
         "guaranteeAmount": guaranteeAmount,
+        "guaranteeUnconvertedLines": guaranteeUnconvertedLines,
         "totalEquity": totalEquity,
         "guaranteeToEquity": guaranteeToEquity,
         "windowYears": LEGAL_EVENT_WINDOW_YEARS,
@@ -568,12 +573,10 @@ def _legalEventRows(
     return count, amount, events
 
 
-def _latestGuaranteeAmount(df) -> int | None:
-    """최신 연도 채무보증 총액 (stock 기준). 표나 컬럼이 없으면 None."""
-    if df is None or df.is_empty():
-        return None
-    latest = df.sort("year", descending=True).head(1)
-    if latest.height == 0 or "totalGuaranteeAmount" not in latest.columns:
-        return None
-    val = latest["totalGuaranteeAmount"].item()
-    return int(val) if val is not None else None
+def _latestGuaranteeAmount(df) -> tuple[int | None, int]:
+    """최신 연도 (채무보증 원 금액 합계, 외화이거나 단위를 찾지 못해 합계에 넣지 못한 줄 수). 표나 컬럼이 없으면 (None, 0)."""
+    if df is None or df.is_empty() or "totalGuaranteeAmount" not in df.columns:
+        return None, 0
+    latest = df.sort("year", descending=True).row(0, named=True)
+    val = latest["totalGuaranteeAmount"]
+    return (int(val) if val is not None else None), int(latest.get("unconvertedLineCount") or 0)

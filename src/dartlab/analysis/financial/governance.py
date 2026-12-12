@@ -13,7 +13,8 @@ from __future__ import annotations
 import re
 from types import SimpleNamespace
 
-from dartlab.analysis.financial._sanctionTable import _parseKrwAmount, _sanctionRows
+from dartlab.analysis.financial._guaranteeTable import guaranteeTotals
+from dartlab.analysis.financial._sanctionTable import _sanctionRows
 from dartlab.core.market import isKrStockCode
 from dartlab.core.memory import memoizedCalc
 from dartlab.core.polarsUtil import isEmptyDf
@@ -534,34 +535,18 @@ def _loadSanction(company):
 
 
 def _loadContingentLiability(company):
-    """우발부채/지급보증 — providers.dart.panel.text.panelXmlTables(panel '우발부채' 표) 재건.
+    """우발부채 절의 채무보증 표를 연도별 원 금액 합계로 읽는다. 소송(lawsuitDf)은 아직 읽지 않아 None.
 
-    소송(lawsuitDf)은 별도 표 부재 시 빈 DF, 지급보증(guaranteeDf)은 표 금액 best-effort 합산.
+    표 읽기, 원화 단위 환산, 외화 줄 처리는 ``_guaranteeTable.guaranteeTotals`` 에 있다.
     """
     code = _getDartStockCode(company)
     if not code:
         return None
     import polars as pl
 
-    from dartlab.providers.dart.panel.text import panelTextRows, panelXmlTables
+    from dartlab.providers.dart.panel.text import panelTextRows
 
-    # 연도별 지급보증 총액 best-effort — '우발부채' 섹션 표 셀 중 원화 금액 합.
-    texts = panelTextRows(code)
-    guaranteeRows: list[dict] = []
-    if texts is not None and not texts.is_empty():
-        sub = texts.filter(pl.col("sectionLeaf").str.contains("우발"))
-        for period in {p for p in sub["period"].to_list()}:
-            if not (period[:4].isdigit()):
-                continue
-            total = 0
-            for t in panelXmlTables(code, sectionPattern="우발", period=period):
-                for r in t[1:]:
-                    for cell in r:
-                        amt = _parseKrwAmount(cell)
-                        if amt and amt > 1_000_000:  # 백만원 이상만(노이즈 컷)
-                            total += amt
-            if total > 0:
-                guaranteeRows.append({"year": int(period[:4]), "totalGuaranteeAmount": total})
+    guaranteeRows = guaranteeTotals(panelTextRows(code))
     guaranteeDf = pl.DataFrame(guaranteeRows) if guaranteeRows else None
     lawsuitDf = None
     if guaranteeDf is None and lawsuitDf is None:
