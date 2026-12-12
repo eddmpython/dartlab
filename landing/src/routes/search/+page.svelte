@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Header from '$lib/components/sections/Header.svelte';
+	import Footer from '$lib/components/sections/Footer.svelte';
 	import { base } from '$app/paths';
 	import { posts } from '$lib/blog/posts';
 	import skillIndex from '$skills/catalog.json';
@@ -87,10 +89,14 @@
 	{@html `<script type="application/ld+json">${searchJsonLd}</script>`}
 </svelte:head>
 
+<Header />
+<!-- 머리글은 화면 위에 고정되어 그 높이만큼 비운다 -->
+<div style="height: 56px" aria-hidden="true"></div>
+
 <section class="search-page">
 	<div class="search-shell">
 		<div class="search-hero">
-			<span class="search-kicker">DartLab Search</span>
+			<span class="search-kicker">검색</span>
 			<h1>문서와 블로그를 한 번에 찾기</h1>
 			<p>DART, EDGAR, 사업보고서, XBRL, 주석, 공시 해석 관련 글과 문서를 한 번에 찾는다.</p>
 		</div>
@@ -163,6 +169,8 @@
 	</div>
 </section>
 
+<Footer />
+
 <style>
 	.search-page {
 		padding: 3rem 1.25rem 5rem;
@@ -184,21 +192,21 @@
 		font-weight: 700;
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
-		color: #fdba74;
+		color: var(--dl-accent);
 	}
 
 	.search-hero h1 {
 		margin: 0 0 0.8rem;
 		font-size: clamp(2rem, 3vw, 3rem);
 		line-height: 1.1;
-		color: #f8fafc;
+		color: var(--dl-tool-ink-print);
 	}
 
 	.search-hero p {
 		margin: 0;
 		max-width: 720px;
 		line-height: 1.75;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 	}
 
 	.search-form {
@@ -212,9 +220,9 @@
 		width: 100%;
 		padding: 0.95rem 1rem;
 		border-radius: 14px;
-		border: 1px solid rgba(148, 163, 184, 0.18);
-		background: rgba(15, 23, 42, 0.92);
-		color: #f8fafc;
+		border: 1px solid color-mix(in srgb, var(--dl-tool-ink-mute) 18%, transparent);
+		background: color-mix(in srgb, var(--dl-bg-raised) 92%, transparent);
+		color: var(--dl-tool-ink-print);
 		font-size: 1rem;
 	}
 
@@ -222,7 +230,7 @@
 		padding: 0.95rem 1.2rem;
 		border: none;
 		border-radius: 14px;
-		background: #ea4647;
+		background: var(--dl-accent);
 		color: #fff;
 		font-weight: 700;
 		cursor: pointer;
@@ -238,14 +246,14 @@
 	.search-suggestions a {
 		padding: 0.45rem 0.75rem;
 		border-radius: 999px;
-		background: rgba(148, 163, 184, 0.12);
-		color: #cbd5e1;
+		background: color-mix(in srgb, var(--dl-tool-ink-mute) 12%, transparent);
+		color: var(--dl-tool-ink-2);
 		text-decoration: none;
 	}
 
 	.search-count {
 		margin: 0 0 1rem;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 	}
 
 	.search-grid {
@@ -257,14 +265,14 @@
 	.search-section {
 		padding: 1rem;
 		border-radius: 18px;
-		border: 1px solid rgba(148, 163, 184, 0.14);
-		background: linear-gradient(180deg, rgba(15, 23, 42, 0.86), rgba(2, 6, 23, 0.96));
+		border: 1px solid color-mix(in srgb, var(--dl-tool-ink-mute) 14%, transparent);
+		background: linear-gradient(180deg, color-mix(in srgb, var(--dl-bg-raised) 86%, transparent), color-mix(in srgb, var(--dl-bg-raised) 96%, transparent));
 	}
 
 	.search-section h2 {
 		margin: 0 0 0.9rem;
 		font-size: 1rem;
-		color: #f8fafc;
+		color: var(--dl-tool-ink-print);
 	}
 
 	.result-list {
@@ -277,8 +285,8 @@
 		display: block;
 		padding: 0.9rem 1rem;
 		border-radius: 14px;
-		border: 1px solid rgba(148, 163, 184, 0.14);
-		background: rgba(15, 23, 42, 0.56);
+		border: 1px solid color-mix(in srgb, var(--dl-tool-ink-mute) 14%, transparent);
+		background: color-mix(in srgb, var(--dl-bg-raised) 56%, transparent);
 		text-decoration: none;
 		color: inherit;
 	}
@@ -290,30 +298,30 @@
 		font-weight: 700;
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
-		color: #fdba74;
+		color: var(--dl-accent);
 	}
 
 	.result-card strong {
 		display: block;
 		margin-bottom: 0.4rem;
-		color: #f8fafc;
+		color: var(--dl-tool-ink-print);
 	}
 
 	.result-card p {
 		margin: 0 0 0.45rem;
 		font-size: 0.92rem;
 		line-height: 1.65;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 	}
 
 	.result-path {
 		font-size: 0.82rem;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 	}
 
 	.result-empty {
 		margin: 0;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 	}
 
 	@media (max-width: 820px) {

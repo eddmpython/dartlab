@@ -59,12 +59,13 @@
 <ViewerStudio code={data.code} vs={data.vs ?? []} {onNavigate} basePath={base} repoUrl={brand.repo} {header} {nav} />
 
 <style>
+	/* 기업 페이지 회사 줄(CompanyBar)과 같은 크기·간격·밑줄이다. */
 	.tabs {
 		display: flex;
-		align-self: center;
-		gap: 18px;
+		align-self: stretch;
+		gap: 22px;
 		margin-left: 14px;
-		font-size: 14px;
+		font-size: 15px;
 		font-weight: 600;
 		min-width: 0;
 		overflow-x: auto;
@@ -74,7 +75,9 @@
 		display: none;
 	}
 	.tabs a {
-		padding: 4px 0;
+		display: flex;
+		align-items: center;
+		margin-bottom: -1px;
 		color: var(--dl-tool-ink-mute);
 		text-decoration: none;
 		white-space: nowrap;

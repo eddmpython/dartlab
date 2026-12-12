@@ -1,5 +1,5 @@
 // 테마(다크/라이트) SSOT · 색은 tokens.css(--dl-*) 가 제어하고, 여기선 *어느 화면에 어떤 테마를 쓸지*만 정한다.
-// 종이 화면(첫 화면·기업 페이지·카드뉴스·블로그·about·skills·developers·공시뷰어·보고서·산업지도·스캔)은 늘 라이트(종이색)다.
+// 종이 화면(첫 화면·기업 페이지·카드뉴스·블로그·about·skills·developers·공시뷰어·보고서·산업지도·스캔·변화 감지·기업 비교·검색·인사이트·산업 페이지·데이터·문서)은 늘 라이트(종이색)다.
 // 노트북은 노트북 도구 줄의 테마 전환을 따른다. 터미널은 밝은 화면으로 열고 터미널 위 줄의 전환으로 선택한 화면을 따로 저장한다.
 // 나머지 화면은 다크다.
 // app.html 의 첫 페인트 스크립트가 같은 규칙을 한 번 더 적는다(깜빡임 방지) · 규칙을 바꾸면 둘을 같이 수정한다.
@@ -60,7 +60,7 @@ export function toggleTermTheme(): void {
 }
 
 // base(GH Pages /dartlab) 접두 제거 후 판정한다. 앞에서부터 맞춘다(/viewer/company/... 는 viewer 로 맞는다).
-const PAPER_RE = /^\/(?:(?:company|about|skills|blog|developers|cards|viewer|report|map|scan)(?:\/|$)|$)/;
+const PAPER_RE = /^\/(?:(?:company|about|skills|blog|developers|cards|viewer|report|map|scan|changes|compare|search|insights|industry|data|cheatsheet|docs|screener)(?:\/|$)|$)/;
 const PREF_RE = /^\/notebooks(?:\/|$)/;
 const TERM_RE = /^\/terminal(?:\/|$)/;
 

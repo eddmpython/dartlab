@@ -810,6 +810,53 @@
 		background: rgba(var(--amber-rgb), 0.14);
 		color: var(--amber);
 	}
+	/* 사이트 종이 화면 · 회사 줄을 기업 페이지·보고서의 회사 줄(landing CompanyBar)과 같은 높이·글자·버튼으로 맞춘다(넓은 화면만, 휴대폰은 두 줄 배치를 그대로 둔다). 로컬 앱은 그대로다. */
+	@media (min-width: 881px) {
+		:global(:root[data-theme='light']) .page-head {
+			height: 54px;
+			padding: 0 24px;
+			align-items: stretch;
+			background: var(--dl-mkt-card);
+			border-bottom-color: var(--dl-mkt-border);
+		}
+		:global(:root[data-theme='light']) .ph-left {
+			align-items: center;
+			gap: 18px;
+		}
+		:global(:root[data-theme='light']) .ph-corp {
+			font-size: 18px;
+			color: var(--dl-ink);
+		}
+		:global(:root[data-theme='light']) .ph-code {
+			font-family: var(--dl-font-ui);
+			font-variant-numeric: tabular-nums;
+			font-size: 14px;
+			color: var(--dl-ink-dim);
+		}
+		:global(:root[data-theme='light']) .ph-right {
+			align-items: center;
+			gap: 6px;
+		}
+		:global(:root[data-theme='light']) .page-head .fs-btn,
+		:global(:root[data-theme='light']) .page-head :global(.fs-btn),
+		:global(:root[data-theme='light']) .page-head :global(.kbd-hint) {
+			height: 34px;
+			padding: 0 12px;
+			border-radius: 8px;
+			border-color: var(--dl-mkt-border);
+			background: var(--dl-mkt-card);
+			color: var(--dl-ink);
+			font-size: 14px;
+			font-weight: 700;
+		}
+		:global(:root[data-theme='light']) .page-head .fs-btn.icon-btn {
+			width: 38px;
+			padding: 0;
+			justify-content: center;
+			border-color: transparent;
+			color: var(--dl-ink-mute);
+		}
+	}
 	.fs-btn {
 		display: inline-flex;
 		align-items: center;

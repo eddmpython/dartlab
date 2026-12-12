@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Header from '$lib/components/sections/Header.svelte';
+	import Footer from '$lib/components/sections/Footer.svelte';
 	import { base } from '$app/paths';
 	import { FreshnessBadge } from '@dartlab/ui-surfaces/map';
 	import type { PageData } from './$types';
@@ -22,22 +24,13 @@
 		'extremeWarning'
 	];
 
-	const CATEGORY_ICONS: Record<CategoryKey, string> = {
-		profitImprove: '📈',
-		profitDecline: '📉',
-		revenueSpike: '🚀',
-		revenueDrop: '⬇',
-		debtStress: '⚠',
-		extremeWarning: '🔬'
-	};
-
 	const CATEGORY_COLORS: Record<CategoryKey, string> = {
-		profitImprove: '#34d399',
-		profitDecline: '#f87171',
-		revenueSpike: '#60a5fa',
-		revenueDrop: '#fb923c',
-		debtStress: '#fbbf24',
-		extremeWarning: '#94a3b8'
+		profitImprove: 'var(--dl-up)',
+		profitDecline: 'var(--dl-down)',
+		revenueSpike: 'var(--dl-accent)',
+		revenueDrop: 'var(--dl-orange)',
+		debtStress: 'var(--dl-warn)',
+		extremeWarning: 'var(--dl-tool-ink-mute)'
 	};
 
 	let activeTab: CategoryKey = $state('profitImprove');
@@ -85,6 +78,10 @@
 	<link rel="alternate" type="application/rss+xml" title="dartlab 변화 감지 RSS" href="{base}/feed/movers.xml" />
 </svelte:head>
 
+<Header />
+<!-- 머리글은 화면 위에 고정되어 그 높이만큼 비운다 -->
+<div style="height: 56px" aria-hidden="true"></div>
+
 <div class="page">
 	<header class="head">
 		<div class="head-left">
@@ -110,7 +107,6 @@
 					onclick={() => (activeTab = key)}
 					style:border-bottom-color={activeTab === key ? CATEGORY_COLORS[key] : 'transparent'}
 				>
-					<span class="tab-icon">{CATEGORY_ICONS[key]}</span>
 					<span class="tab-title">{cat.title}</span>
 					<span class="tab-count">{cat.entries.length}</span>
 				</button>
@@ -124,7 +120,7 @@
 		<div class="cat-head">
 			<p class="cat-desc">{cat.description}</p>
 			<button class="copy-md" onclick={() => copyMarkdown(cat.entries, cat.title)}>
-				📋 Markdown 복사 (기자용)
+				Markdown 복사
 			</button>
 		</div>
 
@@ -156,17 +152,17 @@
 								<a href="{base}/map?industry={e.industry}" class="ind">{e.industryName}</a>
 							</td>
 							<td class="num">{e.roe !== null && e.roe !== undefined ? `${e.roe}%` : '-'}</td>
-							<td class="num" style:color={e.roeDelta > 0 ? '#34d399' : e.roeDelta < 0 ? '#f87171' : '#64748b'}>
+							<td class="num" style:color={e.roeDelta > 0 ? 'var(--dl-up)' : e.roeDelta < 0 ? 'var(--dl-down)' : 'var(--dl-tool-ink-dim)'}>
 								{e.roeDelta !== null && e.roeDelta !== undefined
 									? `${e.roeDelta > 0 ? '+' : ''}${e.roeDelta}%p`
 									: '-'}
 							</td>
-							<td class="num" style:color={e.revenueYoyPct > 0 ? '#34d399' : e.revenueYoyPct < 0 ? '#f87171' : '#64748b'}>
+							<td class="num" style:color={e.revenueYoyPct > 0 ? 'var(--dl-up)' : e.revenueYoyPct < 0 ? 'var(--dl-down)' : 'var(--dl-tool-ink-dim)'}>
 								{e.revenueYoyPct !== null && e.revenueYoyPct !== undefined
 									? `${e.revenueYoyPct > 0 ? '+' : ''}${e.revenueYoyPct}%`
 									: '-'}
 							</td>
-							<td class="num" style:color={e.debtRatioDelta > 20 ? '#f87171' : e.debtRatioDelta < 0 ? '#34d399' : '#64748b'}>
+							<td class="num" style:color={e.debtRatioDelta > 20 ? 'var(--dl-down)' : e.debtRatioDelta < 0 ? 'var(--dl-up)' : 'var(--dl-tool-ink-dim)'}>
 								{e.debtRatioDelta !== null && e.debtRatioDelta !== undefined
 									? `${e.debtRatioDelta > 0 ? '+' : ''}${e.debtRatioDelta}%p`
 									: '-'}
@@ -195,12 +191,14 @@
 	</div>
 </div>
 
+<Footer />
+
 <style>
 	.page {
 		max-width: 1200px;
 		margin: 0 auto;
 		padding: 32px 24px 80px;
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 	}
 	.head {
 		display: flex;
@@ -214,7 +212,7 @@
 	}
 	.back {
 		font-size: 12px;
-		color: #60a5fa;
+		color: var(--dl-accent);
 		text-decoration: none;
 		display: inline-block;
 		margin-bottom: 8px;
@@ -230,18 +228,18 @@
 	.lead {
 		margin: 0;
 		font-size: 14px;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 		max-width: 720px;
 	}
 	.lead strong {
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 	}
 
 	.tabs {
 		display: flex;
 		gap: 4px;
 		margin-bottom: 18px;
-		border-bottom: 1px solid #1e2433;
+		border-bottom: 1px solid var(--dl-tool-line);
 		overflow-x: auto;
 	}
 	.tab {
@@ -252,17 +250,17 @@
 		background: transparent;
 		border: none;
 		border-bottom: 2px solid transparent;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 		cursor: pointer;
 		font-size: 13px;
 		white-space: nowrap;
 	}
 	.tab:hover:not(.active) {
-		color: #cbd5e1;
-		background: rgba(30, 36, 51, 0.4);
+		color: var(--dl-tool-ink-2);
+		background: color-mix(in srgb, var(--dl-tool-line) 40%, transparent);
 	}
 	.tab.active {
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 		font-weight: 600;
 	}
 	.tab-icon {
@@ -270,9 +268,10 @@
 	}
 	.tab-count {
 		font-size: 10px;
-		font-family: monospace;
-		color: #64748b;
-		background: #050811;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
+		color: var(--dl-tool-ink-dim);
+		background: var(--dl-bg-base);
 		padding: 2px 6px;
 		border-radius: 8px;
 	}
@@ -286,46 +285,52 @@
 	}
 	.cat-desc {
 		margin: 0;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 		font-size: 13px;
 		line-height: 1.6;
 	}
 	.copy-md {
 		padding: 8px 12px;
-		background: #1e2433;
-		border: 1px solid #334155;
+		background: var(--dl-tool-line);
+		border: 1px solid var(--dl-tool-line-3);
 		border-radius: 6px;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 		font-size: 12px;
 		cursor: pointer;
 		white-space: nowrap;
 	}
 	.copy-md:hover {
-		background: #2a3142;
-		color: #f1f5f9;
+		background: var(--dl-tool-line-strong);
+		color: var(--dl-tool-ink-print);
 	}
 
 	.table-wrap {
-		background: #0f1219;
-		border: 1px solid #1e2433;
+		background: var(--dl-bg-raised);
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 8px;
 		overflow-x: auto;
 	}
+	/* 휴대폰 폭에서는 칸을 세로로 쪼개지 않고 표를 옆으로 넘겨 본다. */
 	table {
 		width: 100%;
+		min-width: 880px;
 		border-collapse: collapse;
 		font-size: 13px;
+	}
+	th,
+	td {
+		word-break: keep-all;
 	}
 	thead th {
 		text-align: left;
 		padding: 10px 12px;
 		font-size: 11px;
 		font-weight: 600;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 		text-transform: uppercase;
 		letter-spacing: 0.05em;
-		border-bottom: 1px solid #1e2433;
-		background: #050811;
+		border-bottom: 1px solid var(--dl-tool-line);
+		background: var(--dl-bg-base);
 		position: sticky;
 		top: 0;
 	}
@@ -334,12 +339,13 @@
 	}
 	tbody td {
 		padding: 10px 12px;
-		border-bottom: 1px solid #1e2433;
+		border-bottom: 1px solid var(--dl-tool-line);
 		vertical-align: top;
 	}
 	tbody td.num {
 		text-align: right;
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		font-weight: 600;
 	}
 	tbody tr:last-child td {
@@ -351,31 +357,32 @@
 		gap: 2px;
 	}
 	.name {
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 		font-weight: 600;
 		text-decoration: none;
 	}
 	.name:hover {
-		color: #60a5fa;
+		color: var(--dl-accent);
 	}
 	.code {
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		font-size: 10px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 	}
 	.ind {
-		color: #a78bfa;
+		color: var(--dl-violet);
 		text-decoration: none;
 	}
 	.ind:hover {
 		text-decoration: underline;
 	}
 	.signal {
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 		font-size: 12px;
 	}
 	.open {
-		color: #60a5fa;
+		color: var(--dl-accent);
 		text-decoration: none;
 		font-size: 12px;
 		white-space: nowrap;
@@ -386,12 +393,12 @@
 	.note-row .note-cell {
 		padding: 4px 12px 10px 12px;
 		font-size: 11px;
-		color: #64748b;
-		background: rgba(30, 36, 51, 0.25);
-		border-bottom: 1px solid #1e2433;
+		color: var(--dl-tool-ink-dim);
+		background: color-mix(in srgb, var(--dl-tool-line) 25%, transparent);
+		border-bottom: 1px solid var(--dl-tool-line);
 	}
 	.note-label {
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 		font-weight: 600;
 		margin-right: 6px;
 	}
@@ -399,11 +406,11 @@
 	.disclaimer {
 		margin-top: 24px;
 		padding: 12px 16px;
-		background: rgba(251, 191, 36, 0.08);
-		border: 1px solid rgba(251, 191, 36, 0.25);
+		background: color-mix(in srgb, var(--dl-warn) 8%, transparent);
+		border: 1px solid color-mix(in srgb, var(--dl-warn) 25%, transparent);
 		border-radius: 6px;
 		font-size: 12px;
-		color: #fbbf24;
+		color: var(--dl-warn);
 		line-height: 1.6;
 	}
 </style>

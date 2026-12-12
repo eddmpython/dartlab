@@ -8,7 +8,7 @@
 			   종이 화면은 라이트, 노트북은 선호, 터미널은 터미널 선택(밝은 기본), 나머지는 다크. 배포 접두(/dartlab)는 지우고 판정한다. */
 			try {
 				var p = location.pathname.replace(/^\/dartlab(?=\/|$)/, '') || '/';
-				var t = /^\/(?:(?:company|about|skills|blog|developers|cards|viewer|report|map|scan)(?:\/|$)|$)/.test(p)
+				var t = /^\/(?:(?:company|about|skills|blog|developers|cards|viewer|report|map|scan|changes|compare|search|insights|industry|data|cheatsheet|docs|screener)(?:\/|$)|$)/.test(p)
 					? 'light'
 					: /^\/notebooks(?:\/|$)/.test(p) && localStorage.getItem('dl-theme') === 'light'
 						? 'light'

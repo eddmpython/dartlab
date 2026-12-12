@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Header from '$lib/components/sections/Header.svelte';
+	import Footer from '$lib/components/sections/Footer.svelte';
 	import { onMount } from 'svelte';
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
@@ -133,10 +135,10 @@
 		const p = percentileFor(company, row.metric);
 		if (p === null) return 'transparent';
 		const good = row.invertGoodness ? 100 - p : p;
-		if (good >= 80) return 'rgba(52, 211, 153, 0.18)';
-		if (good >= 50) return 'rgba(132, 204, 22, 0.14)';
-		if (good >= 20) return 'rgba(245, 158, 11, 0.14)';
-		return 'rgba(239, 68, 68, 0.16)';
+		if (good >= 80) return 'color-mix(in srgb, var(--dl-accent) 16%, transparent)';
+		if (good >= 50) return 'color-mix(in srgb, var(--dl-accent) 7%, transparent)';
+		if (good >= 20) return 'color-mix(in srgb, var(--dl-warn) 12%, transparent)';
+		return 'color-mix(in srgb, var(--dl-bad) 12%, transparent)';
 	}
 
 	// 공통 공급사/고객사 교집합
@@ -206,6 +208,10 @@
 	<meta name="twitter:card" content="summary_large_image" />
 </svelte:head>
 
+<Header />
+<!-- 머리글은 화면 위에 고정되어 그 높이만큼 비운다 -->
+<div style="height: 56px" aria-hidden="true"></div>
+
 <div class="page">
 	<header class="head">
 		<div class="head-left">
@@ -268,7 +274,7 @@
 				<span class="legend-item"><span class="sw differentiator"></span>차별 (편차 큼)</span>
 				<span class="legend-item">셀 색상: 업종 대비 분위</span>
 			</div>
-			<button class="copy-md" onclick={copyMarkdown}>📋 Markdown 복사</button>
+			<button class="copy-md" onclick={copyMarkdown}>Markdown 복사</button>
 		</div>
 
 		<div class="table-wrap">
@@ -358,12 +364,14 @@
 	{/if}
 </div>
 
+<Footer />
+
 <style>
 	.page {
 		max-width: 1400px;
 		margin: 0 auto;
 		padding: 32px 24px 80px;
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 	}
 	.head {
 		display: flex;
@@ -374,7 +382,7 @@
 	}
 	.back {
 		font-size: 12px;
-		color: #60a5fa;
+		color: var(--dl-accent);
 		text-decoration: none;
 		display: inline-block;
 		margin-bottom: 8px;
@@ -390,28 +398,28 @@
 	.lead {
 		margin: 0;
 		font-size: 14px;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 	}
 
 	.loading,
 	.empty {
 		text-align: center;
 		padding: 80px 24px;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 	}
 	.empty code {
-		background: #1e2433;
+		background: var(--dl-tool-line);
 		padding: 2px 8px;
 		border-radius: 4px;
-		color: #60a5fa;
+		color: var(--dl-accent);
 		font-size: 13px;
 	}
 	.empty .cta {
 		display: inline-block;
 		margin-top: 16px;
 		padding: 8px 16px;
-		background: #60a5fa;
-		color: #050811;
+		background: var(--dl-accent);
+		color: var(--dl-bg-base);
 		border-radius: 6px;
 		text-decoration: none;
 		font-weight: 600;
@@ -424,8 +432,8 @@
 	}
 	.hero-card {
 		padding: 14px 16px;
-		background: #0f1219;
-		border: 1px solid #1e2433;
+		background: var(--dl-bg-raised);
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 8px;
 	}
 	.hero-head {
@@ -439,16 +447,17 @@
 		font-size: 16px;
 	}
 	.hero-card h2 a {
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 		text-decoration: none;
 	}
 	.hero-card h2 a:hover {
-		color: #60a5fa;
+		color: var(--dl-accent);
 	}
 	.code {
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		font-size: 11px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 	}
 	.badges {
 		display: flex;
@@ -462,18 +471,18 @@
 		border-radius: 3px;
 	}
 	.badge.stage {
-		background: rgba(52, 211, 153, 0.15);
-		color: #34d399;
+		background: var(--dl-accent-soft);
+		color: var(--dl-accent);
 	}
 	.verdict {
 		margin-top: 10px;
 		padding: 8px 10px;
-		background: rgba(96, 165, 250, 0.08);
-		border-left: 2px solid #60a5fa;
+		background: color-mix(in srgb, var(--dl-accent) 8%, transparent);
+		border-left: 2px solid var(--dl-accent);
 		border-radius: 4px;
 		font-size: 12px;
 		line-height: 1.5;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 	}
 
 	.table-bar {
@@ -488,7 +497,7 @@
 		display: flex;
 		gap: 16px;
 		font-size: 11px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 	}
 	.legend-item {
 		display: inline-flex;
@@ -502,63 +511,65 @@
 		border-radius: 2px;
 	}
 	.sw.common {
-		background: rgba(96, 165, 250, 0.25);
+		background: color-mix(in srgb, var(--dl-accent) 25%, transparent);
 	}
 	.sw.differentiator {
-		background: rgba(251, 191, 36, 0.25);
+		background: color-mix(in srgb, var(--dl-warn) 25%, transparent);
 	}
 	.copy-md {
 		padding: 6px 12px;
-		background: #1e2433;
-		border: 1px solid #334155;
+		background: var(--dl-tool-line);
+		border: 1px solid var(--dl-tool-line-3);
 		border-radius: 6px;
-		color: #cbd5e1;
+		color: var(--dl-tool-ink-2);
 		font-size: 12px;
 		cursor: pointer;
 	}
 	.copy-md:hover {
-		background: #2a3142;
-		color: #f1f5f9;
+		background: var(--dl-tool-line-strong);
+		color: var(--dl-tool-ink-print);
 	}
 
 	.table-wrap {
-		background: #0f1219;
-		border: 1px solid #1e2433;
+		background: var(--dl-bg-raised);
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 8px;
 		overflow-x: auto;
 	}
 	table {
 		width: 100%;
+		min-width: 560px;
 		border-collapse: collapse;
 		font-size: 13px;
 	}
 	thead th {
 		padding: 10px 12px;
 		text-align: left;
-		border-bottom: 1px solid #1e2433;
-		background: #050811;
+		border-bottom: 1px solid var(--dl-tool-line);
+		background: var(--dl-bg-base);
 		position: sticky;
 		top: 0;
 	}
 	.th-name {
 		font-weight: 600;
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 	}
 	.th-sub {
 		font-size: 10px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		font-weight: 400;
 	}
 	tbody td {
 		padding: 8px 12px;
-		border-bottom: 1px solid #1e2433;
+		border-bottom: 1px solid var(--dl-tool-line);
 	}
 	tbody td.label {
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 		font-size: 12px;
 	}
 	tbody td.val {
-		font-family: monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		font-weight: 600;
 		position: relative;
 	}
@@ -569,14 +580,14 @@
 		font-size: 10px;
 	}
 	.mark.good {
-		color: #34d399;
+		color: var(--dl-up);
 	}
 	.mark.bad {
-		color: #f87171;
+		color: var(--dl-down);
 	}
 	.section-row td {
-		background: #050811;
-		color: #60a5fa;
+		background: var(--dl-bg-base);
+		color: var(--dl-accent);
 		font-weight: 600;
 		font-size: 11px;
 		text-transform: uppercase;
@@ -584,10 +595,10 @@
 		padding: 6px 12px;
 	}
 	tr.common td.label {
-		color: #60a5fa;
+		color: var(--dl-accent);
 	}
 	tr.differentiator td.label {
-		color: #fbbf24;
+		color: var(--dl-warn);
 	}
 
 	.commons {
@@ -598,19 +609,19 @@
 	}
 	.common-group {
 		padding: 14px 16px;
-		background: #0f1219;
-		border: 1px solid #1e2433;
+		background: var(--dl-bg-raised);
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 8px;
 	}
 	.common-group h3 {
 		margin: 0 0 6px;
 		font-size: 13px;
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 	}
 	.common-desc {
 		margin: 0 0 8px;
 		font-size: 11px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		line-height: 1.5;
 	}
 	.common-group ul {
@@ -621,46 +632,47 @@
 	.common-group li {
 		padding: 4px 0;
 		font-size: 12px;
-		border-bottom: 1px dashed #1e2433;
+		border-bottom: 1px dashed var(--dl-tool-line);
 	}
 	.common-group li:last-child {
 		border-bottom: none;
 	}
 	.common-group li a {
-		color: #60a5fa;
+		color: var(--dl-accent);
 		text-decoration: none;
 	}
 	.common-group li a:hover {
 		text-decoration: underline;
 	}
 	.prod {
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		font-size: 11px;
 	}
 
 	.share {
 		margin-top: 20px;
 		padding: 10px 14px;
-		background: #050811;
-		border: 1px solid #1e2433;
+		background: var(--dl-bg-base);
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 6px;
 		font-size: 12px;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 		display: flex;
 		gap: 10px;
 		align-items: center;
 		overflow-x: auto;
 	}
 	.share code {
-		color: #60a5fa;
-		font-family: monospace;
+		color: var(--dl-accent);
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 		white-space: nowrap;
 	}
 
 	.disclaimer {
 		margin-top: 12px;
 		font-size: 11px;
-		color: #475569;
+		color: var(--dl-tool-ink-faint);
 		line-height: 1.6;
 	}
 

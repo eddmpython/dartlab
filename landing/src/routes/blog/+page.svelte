@@ -65,7 +65,6 @@
 			<a href="{base}{getCategoryPath(category.id)}" class="category-card">
 				<div class="category-card-head">
 					<div>
-						<div class="category-card-kicker">{category.folder}</div>
 						<h2 class="category-card-title">{category.label}</h2>
 					</div>
 					<span class="category-count">{category.postCount}</span>
@@ -179,15 +178,6 @@
 		color: var(--dl-ink-mute);
 	}
 
-	.category-card-kicker {
-		font-size: 0.6875rem;
-		font-weight: 600;
-		color: var(--dl-ink-dim);
-		letter-spacing: 0.03em;
-		font-family: 'JetBrains Mono', monospace;
-		margin-bottom: 0.25rem;
-	}
-
 	.section-title {
 		font-size: 1.25rem;
 		font-weight: 700;
@@ -238,7 +228,8 @@
 		background: rgba(148, 163, 184, 0.08);
 		border: 1px solid var(--dl-mkt-border);
 		color: var(--dl-ink-mute);
-		font-family: 'JetBrains Mono', monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 	}
 
 	.category-card-desc {
@@ -421,7 +412,8 @@
 		font-size: 0.72rem;
 		font-weight: 600;
 		color: var(--dl-ink-mute);
-		font-family: 'JetBrains Mono', monospace;
+		font-family: var(--dl-font-ui);
+		font-variant-numeric: tabular-nums;
 	}
 
 	.series-card-desc {

@@ -18,9 +18,9 @@
 		<aside class="dl-blog-sidebar">
 			<div class="dl-blog-sidebar-inner">
 				<nav class="dl-blog-category-nav">
-					<span class="dl-blog-nav-label">Categories</span>
+					<span class="dl-blog-nav-label">분류</span>
 					<a href="{base}/blog/" class="dl-blog-category-link" class:active={currentPath === '/blog' || currentPath === '/blog/'}>
-						All Posts
+						전체 글
 					</a>
 					{#each categoryDefinitions.filter((c) => !('hidden' in c) || !c.hidden) as category}
 						<a
@@ -52,7 +52,7 @@
 
 	.dl-blog {
 		min-height: 100vh;
-		--shell-max-width: 1400px;
+		--shell-max-width: 1248px;
 		--sidebar-width: 220px;
 		--page-gutter: 1.5rem;
 		--rail-gap: 2rem;

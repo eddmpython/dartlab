@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Header from '$lib/components/sections/Header.svelte';
+	import Footer from '$lib/components/sections/Footer.svelte';
 	import type { PageData } from './$types';
 	import { base } from '$app/paths';
 
@@ -21,10 +23,10 @@
 	}
 
 	function hhiColor(hhi: number): string {
-		if (hhi >= 2500) return '#f87171';
-		if (hhi >= 1500) return '#fb923c';
-		if (hhi > 0) return '#34d399';
-		return '#64748b';
+		if (hhi >= 2500) return 'var(--dl-down)';
+		if (hhi >= 1500) return 'var(--dl-orange)';
+		if (hhi > 0) return 'var(--dl-up)';
+		return 'var(--dl-tool-ink-dim)';
 	}
 </script>
 
@@ -35,6 +37,10 @@
 		content={`한국 상장사 ${total}개 공급망 인사이트 랭킹. 집중도, 분산도, 허브 기업, 의존도 위험.`}
 	/>
 </svelte:head>
+
+<Header />
+<!-- 머리글은 화면 위에 고정되어 그 높이만큼 비운다 -->
+<div style="height: 56px" aria-hidden="true"></div>
 
 <div class="wrap">
 	<nav class="breadcrumb">
@@ -80,7 +86,7 @@
 									<div class="m-val">{e.industryDiversity}산업</div>
 									<div class="m-sub">공급사 {e.supplierCount}사</div>
 								{:else if key === 'dependent'}
-									<div class="m-val" style="color: #f87171">{e.top1Ratio}%</div>
+									<div class="m-val" style="color: var(--dl-down)">{e.top1Ratio}%</div>
 									<div class="m-sub">단일 공급사 비중</div>
 								{/if}
 							</div>
@@ -96,22 +102,24 @@
 	</footer>
 </div>
 
+<Footer />
+
 <style>
 	.wrap {
 		max-width: 1100px;
 		margin: 0 auto;
 		padding: 24px 16px;
-		background: #050811;
-		color: #f1f5f9;
+		background: var(--dl-bg-base);
+		color: var(--dl-tool-ink-print);
 		min-height: 100vh;
 	}
 	.breadcrumb {
 		font-size: 13px;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 		margin-bottom: 16px;
 	}
 	.breadcrumb a {
-		color: #60a5fa;
+		color: var(--dl-accent);
 		text-decoration: none;
 	}
 	.breadcrumb span {
@@ -128,7 +136,7 @@
 	.sub {
 		margin: 0;
 		font-size: 13px;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 	}
 
 	.sec {
@@ -140,12 +148,12 @@
 	h2 {
 		margin: 0 0 4px;
 		font-size: 16px;
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 	}
 	.desc {
 		margin: 0;
 		font-size: 12px;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 	}
 
 	.rank-list {
@@ -158,20 +166,20 @@
 		gap: 12px;
 		align-items: center;
 		padding: 10px 14px;
-		background: #0f1219;
-		border: 1px solid #1e2433;
+		background: var(--dl-bg-raised);
+		border: 1px solid var(--dl-tool-line);
 		border-radius: 8px;
 		text-decoration: none;
 		color: inherit;
 		transition: border-color 0.15s;
 	}
 	.rank-item:hover {
-		border-color: #60a5fa;
+		border-color: var(--dl-accent);
 	}
 	.rank-num {
 		font-size: 18px;
 		font-weight: 700;
-		color: #475569;
+		color: var(--dl-tool-ink-faint);
 		width: 24px;
 		text-align: right;
 	}
@@ -182,22 +190,22 @@
 	.rank-name {
 		font-size: 14px;
 		font-weight: 600;
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
 	.rank-meta {
 		font-size: 11px;
-		color: #94a3b8;
+		color: var(--dl-tool-ink-mute);
 		margin-top: 2px;
 	}
 	.industry {
-		color: #60a5fa;
+		color: var(--dl-accent);
 	}
 	.sep {
 		margin: 0 4px;
-		color: #475569;
+		color: var(--dl-tool-ink-faint);
 	}
 	.rank-metric {
 		text-align: right;
@@ -205,11 +213,11 @@
 	.m-val {
 		font-size: 13px;
 		font-weight: 700;
-		color: #f1f5f9;
+		color: var(--dl-tool-ink-print);
 	}
 	.m-sub {
 		font-size: 10px;
-		color: #64748b;
+		color: var(--dl-tool-ink-dim);
 		margin-top: 2px;
 	}
 
@@ -220,14 +228,14 @@
 	.btn {
 		display: inline-block;
 		padding: 10px 20px;
-		background: #60a5fa;
-		color: #050811;
+		background: var(--dl-accent);
+		color: var(--dl-bg-base);
 		border-radius: 6px;
 		text-decoration: none;
 		font-weight: 600;
 		font-size: 13px;
 	}
 	.btn:hover {
-		background: #3b82f6;
+		background: var(--dl-accent);
 	}
 </style>
