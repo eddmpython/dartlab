@@ -439,9 +439,10 @@ def calcLegalEventRisk(company, *, basePeriod: str | None = None) -> dict | None
     - 집계 윈도우 3년은 이벤트 스터디 연구의 표준 관측 구간.
     - 제재·소송은 사업보고서 텍스트 섹션 기반이라 기업별 표 구조 차이로
       금액 추출이 실패하면 ``amount``는 None으로 두고 건수만 집계한다.
-    - 채무보증은 최신 연도 마지막 공시의 잔액 기준 (연결 또는 개별, 표기 기준 그대로). 환율과 단위를
-      추정하지 않아 외화 보증과 표 앞에 단위가 없는 보증은 금액에서 빠지고 ``guaranteeUnconvertedLines`` 로
-      줄 수만 남는다. 그런 줄이 있으면 guaranteeToEquity 는 실제보다 낮다.
+    - 채무보증은 최신 연도 마지막 공시의 잔액 기준 (연결 또는 개별, 표기 기준 그대로). 외화 보증은 그 공시
+      기말일의 한국은행 매매기준율(ECOS)로 원으로 환산한다. 단위 칸이 없는 표는 같은 공시에서 앞서 읽은 단위
+      칸을 사용한다. 통화·단위를 찾지 못했거나 ECOS에 환율이 없는 통화(예: 오만 리알)의 줄은 금액에서 빠지고
+      ``guaranteeUnconvertedLines`` 로 줄 수만 남는다. 그런 줄이 있으면 guaranteeToEquity 는 실제보다 낮다.
     - EDGAR Company는 DART parquet을 가정하는 파이프라인 특성상 None 반환.
 
     Guide
@@ -574,7 +575,7 @@ def _legalEventRows(
 
 
 def _latestGuaranteeAmount(df) -> tuple[int | None, int]:
-    """최신 연도 (채무보증 원 금액 합계, 외화이거나 단위를 찾지 못해 합계에 넣지 못한 줄 수). 표나 컬럼이 없으면 (None, 0)."""
+    """최신 연도 (채무보증 원 금액 합계, 통화·단위·환율을 찾지 못해 합계에 넣지 못한 줄 수). 표나 컬럼이 없으면 (None, 0)."""
     if df is None or df.is_empty() or "totalGuaranteeAmount" not in df.columns:
         return None, 0
     latest = df.sort("year", descending=True).row(0, named=True)

@@ -537,7 +537,7 @@ def _loadSanction(company):
 def _loadContingentLiability(company):
     """우발부채 절의 채무보증 표를 연도별 원 금액 합계로 읽는다. 소송(lawsuitDf)은 아직 읽지 않아 None.
 
-    표 읽기, 원화 단위 환산, 외화 줄 처리는 ``_guaranteeTable.guaranteeTotals`` 에 있다.
+    표 읽기, 단위 환산, 외화 보증의 ECOS 매매기준율 환산은 ``_guaranteeTable.guaranteeTotals`` 에 있다.
     """
     code = _getDartStockCode(company)
     if not code:
