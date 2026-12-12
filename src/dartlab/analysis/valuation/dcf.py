@@ -27,6 +27,7 @@ from dartlab.analysis.valuation._dcfTypes import (
     SensitivityResult,
     ValuationSummary,
 )
+from dartlab.analysis.valuation._parentBasis import nciLatest
 
 # ── 내부 유틸 ──────────────────────────────────────────────
 from dartlab.core.utils.calc import cagr as _cagr  # noqa: E402
@@ -473,7 +474,9 @@ def dcfValuation(
     ev = pvFcfs + pvTv
 
     netDebt = _getNetDebt(series)
-    eqValue = ev - netDebt if netDebt is not None else None
+    # 연결 FCF 로 구한 기업가치에는 비지배주주 몫이 들어 있어 지배주주 지분가치로 넘길 때 뺀다.
+    nci = nciLatest(series)
+    eqValue = ev - netDebt - nci if netDebt is not None else None
     if netDebt is None:
         warnings.append("차입금 또는 현금 근거가 없어 주주가치·주당가치 발행 차단")
     perShare = eqValue / shares if eqValue is not None and shares and shares > 0 else None
@@ -485,7 +488,7 @@ def dcfValuation(
         exitTv, exitEv, exitPerShare, exitMult = None, None, None, None
     else:
         exitTv, exitEv, exitPerShare, exitMult = _computeExitMultipleTv(
-            series, sectorParams, initialGrowth, tg, projectionYears, wacc, pvFcfs, netDebt, shares
+            series, sectorParams, initialGrowth, tg, projectionYears, wacc, pvFcfs, netDebt + nci, shares
         )
 
     assumptions = {

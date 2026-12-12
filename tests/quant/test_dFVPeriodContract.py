@@ -104,6 +104,7 @@ def test_net_debt_and_shares_use_period_matched_inputs(monkeypatch):
         "shortterm_borrowings": {"2025": 900.0, "2023": 30.0},
         "longterm_borrowings": {"2025": 800.0, "2023": 20.0},
         "cash_and_cash_equivalents": {"2025": 1.0, "2023": 10.0},
+        "noncontrolling_interests_equity": {"2025": 700.0, "2023": 5.0},
     }
     monkeypatch.setattr(
         helpers,
@@ -122,8 +123,10 @@ def test_net_debt_and_shares_use_period_matched_inputs(monkeypatch):
 
     resolved = _tsdExtractNetDebtSharesInput(_SelectCompany(), basePeriod="2024Q4")
 
+    # 비지배지분도 같은 기준 기간 값을 순차입금에 더해 지배주주 지분가치에서 뺀다.
     assert resolved == {
-        "netDebt": 40.0,
+        "netDebt": 45.0,
+        "nonControllingInterest": 5.0,
         "shares": 100,
         "balancePeriod": "2023",
         "sharesPeriod": "2024-06-30",

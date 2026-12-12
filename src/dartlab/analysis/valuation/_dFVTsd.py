@@ -300,7 +300,7 @@ def _tsdExtractNetDebtSharesInput(company: Any, basePeriod: str | None = None) -
     except ImportError:
         return None
     try:
-        bs = company.select("BS", ["단기차입금", "장기차입금", "사채", "현금및현금성자산"])
+        bs = company.select("BS", ["단기차입금", "장기차입금", "사채", "현금및현금성자산", "비지배지분"])
         parsed = toDictBySnakeId(bs)
         if not parsed:
             return None
@@ -315,11 +315,14 @@ def _tsdExtractNetDebtSharesInput(company: Any, basePeriod: str | None = None) -
             + _balanceValue(data, balance_period, "debentures", "corporate_bonds", "사채")
             - _balanceValue(data, balance_period, "cash_and_cash_equivalents", "cash_and_equivalents")
         )
+        # 연결 FCF 로 구한 기업가치에는 비지배주주 몫이 들어 있어 지배주주 지분가치로 넘길 때 뺀다.
+        non_controlling = _balanceValue(data, balance_period, "noncontrolling_interests_equity")
         shares = _inferSharesInput(company, basePeriod=basePeriod)
         if not shares:
             return None
         return {
-            "netDebt": net_debt,
+            "netDebt": net_debt + non_controlling,
+            "nonControllingInterest": non_controlling,
             "shares": shares["value"],
             "balancePeriod": balance_period,
             "sharesPeriod": shares.get("period"),

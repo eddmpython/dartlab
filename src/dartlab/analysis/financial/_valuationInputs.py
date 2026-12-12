@@ -184,7 +184,11 @@ def _buildValuationSeries(company: Any) -> tuple[AnnualSeries | None, dict]:
     if not series:
         return None, {}
 
+    from dartlab.analysis.valuation._parentBasis import fillParentProfit
+
     out = AnnualSeries({sj: (dict(rows) if isinstance(rows, dict) else rows) for sj, rows in series.items()})
+    # 지배주주 순이익은 공시마다 행 이름이 갈라져 있어 정식 행 하나로 모은다.
+    fillParentProfit(out)
     last = str(periods[-1]) if periods else None
     partial = _PARTIAL_YEAR.fullmatch(last) if last else None
     if partial is None:
@@ -195,6 +199,10 @@ def _buildValuationSeries(company: Any) -> tuple[AnnualSeries | None, dict]:
     except (ValueError, KeyError, AttributeError):
         qSeries, qPeriods = None, None
     sameEnd = bool(qSeries) and bool(qPeriods) and str(qPeriods[-1]) == f"{partial.group(1)}-Q{partial.group(2)}"
+    if sameEnd and isinstance(qSeries.get("IS"), dict):
+        # 분기마다 다른 이름으로 들어온 지배주주 순이익을 한 행으로 모아야 4분기 합이 나온다.
+        qSeries = {**qSeries, "IS": dict(qSeries["IS"])}
+        fillParentProfit(qSeries)
 
     for sj in _FLOW_STATEMENTS:
         rows = out.get(sj)

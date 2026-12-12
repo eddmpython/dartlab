@@ -11,6 +11,7 @@ from dartlab.analysis.valuation._dcfInputs import (
     _normalizedEarnings,
 )
 from dartlab.analysis.valuation._dcfTypes import RelativeValuationResult, SensitivityResult
+from dartlab.analysis.valuation._parentBasis import nciLatest, parentEquityLatest, parentProfitLatest
 from dartlab.core.utils.extract import getLatest, getTTM
 from dartlab.frame.sector import SectorParams
 
@@ -194,7 +195,8 @@ def _impliedEvEbitda(
         warnings.append("차입금 또는 현금 근거가 없어 EV/EBITDA 주주가치 발행 차단")
         return None
     impliedEv = ebitda * sp.evEbitdaMultiple
-    impliedEq = impliedEv - nd
+    # 연결 EBITDA 로 구한 기업가치에는 비지배주주 몫이 들어 있어 지배주주 지분가치로 넘길 때 뺀다.
+    impliedEq = impliedEv - nd - nciLatest(series)
     if impliedEq > 0:
         return round(impliedEq / shares, 0)
     return None
@@ -345,8 +347,9 @@ def relativeValuation(
         "EV/EBITDA": sp.evEbitdaMultiple,
     }
 
-    netIncome = getTTM(series, "IS", "net_profit") or getTTM(series, "IS", "net_income")
-    equity = getLatest(series, "BS", "total_stockholders_equity") or getLatest(series, "BS", "owners_of_parent_equity")
+    # PER·PBR 은 주당 값이라 지배주주 순이익과 지배주주 자본으로 계산한다.
+    netIncome = parentProfitLatest(series, warnings)
+    equity = parentEquityLatest(series)
     revenue = getTTM(series, "IS", "sales") or getTTM(series, "IS", "revenue")
 
     normNi, normEps, useNormalized = _normalizedEarnings(series, shares)

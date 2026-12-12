@@ -335,14 +335,15 @@ def _calcModelValues(company: Any, *, basePeriod: str | None = None) -> dict | N
 
     # 수주잔고 업종(조선, 건설): Forward BPS × Target PBR
     if companyType == "backlog_cyclical":
-        from dartlab.core.utils.extract import getAnnualValues, getLatest
+        from dartlab.analysis.valuation._parentBasis import parentEquityLatest, parentProfitValues
 
-        eq = getLatest(series, "BS", "total_equity")
+        # BPS 와 ROE 는 지배주주 자본과 지배주주 순이익으로 계산한다.
+        eq = parentEquityLatest(series)
         if eq and shares and shares > 0:
             bps = eq / shares
             # 2년 후 Forward BPS = 현재 BPS × (1 + ROE추정)^2
             # ROE 추정: 최근 양수 ROE 또는 섹터 평균 8%
-            niVals = getAnnualValues(series, "IS", "net_profit")
+            niVals = parentProfitValues(series)
             recentNi = [v for v in (niVals[-3:] if niVals else []) if v is not None and v > 0]
             roe = recentNi[-1] / eq * 100 if recentNi and eq > 0 else 8.0
             roe = min(max(roe, 3.0), 25.0)

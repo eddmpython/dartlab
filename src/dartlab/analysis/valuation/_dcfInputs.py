@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from typing import Optional
 
+from dartlab.analysis.valuation._parentBasis import parentEquityValues, parentProfitLatest, parentProfitValues
 from dartlab.core.utils.calc import cagr as _cagr
 from dartlab.core.utils.extract import getAnnualValues, getLatest, getRevenueGrowth3Y, getTTM
 from dartlab.frame.sector import SectorParams
@@ -201,12 +202,9 @@ def _normalizedEarnings(series: dict, shares: int | None) -> tuple[float | None,
     방법: 과거 3-5년 평균 ROE x 현재 BPS (mid-cycle earnings)
     Returns: (normalizedNI, normalizedEps, wasNormalized)
     """
-    niVals = getAnnualValues(series, "IS", "net_profit")
-    if not niVals:
-        niVals = getAnnualValues(series, "IS", "net_income")
-    eqVals = getAnnualValues(series, "BS", "total_stockholders_equity")
-    if not eqVals:
-        eqVals = getAnnualValues(series, "BS", "owners_of_parent_equity")
+    # 주당 수익이라 순이익과 자본 모두 지배주주 기준이다(비지배지분이 없으면 연결과 같다).
+    niVals = parentProfitValues(series)
+    eqVals = parentEquityValues(series)
 
     if not niVals or not eqVals or len(niVals) < 3 or len(eqVals) < 3:
         return None, None, False
@@ -232,7 +230,7 @@ def _normalizedEarnings(series: dict, shares: int | None) -> tuple[float | None,
     normalizedEps = normalizedNi / shares if shares and shares > 0 else None
 
     # TTM 대비 30% 이상 차이나면 정규화 적용
-    ttmNi = getTTM(series, "IS", "net_profit") or getTTM(series, "IS", "net_income")
+    ttmNi = parentProfitLatest(series)
     if ttmNi and ttmNi > 0 and normalizedNi > 0:
         divergence = abs(ttmNi - normalizedNi) / max(ttmNi, normalizedNi)
         return normalizedNi, normalizedEps, divergence > 0.3
@@ -250,10 +248,8 @@ def _estimateSectorPsr(sp: SectorParams) -> float:
 
 
 def _epsGrowth3Y(series: dict, shares: int) -> Optional[float]:
-    """EPS 3년 CAGR (%)."""
-    niVals = getAnnualValues(series, "IS", "net_profit")
-    if not niVals:
-        niVals = getAnnualValues(series, "IS", "net_income")
+    """EPS 3년 CAGR (%). EPS 는 지배주주 순이익 기준이다."""
+    niVals = parentProfitValues(series)
     if not niVals or len(niVals) < 4 or shares <= 0:
         return None
 

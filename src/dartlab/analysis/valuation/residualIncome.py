@@ -11,7 +11,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from dartlab.core.utils.extract import getAnnualValues, getLatest
+from dartlab.analysis.valuation._parentBasis import parentEquityLatest, parentEquityValues, parentProfitValues
+from dartlab.core.utils.extract import getAnnualValues
 
 
 @dataclass
@@ -100,7 +101,7 @@ def calcResidualIncome(
         calcResidualIncome(series, shares=s, currentPrice=p).
 
     Requires:
-        getAnnualValues (net_profit + total_stockholders_equity) ≥ 2년 시계열.
+        지배주주 순이익과 지배주주 자본 ≥ 2년 시계열 (지배주주 자본 행이 없으면 연결 순이익과 자본총계).
 
     Raises:
         없음 — 데이터 부족 시 None.
@@ -114,17 +115,12 @@ def calcResidualIncome(
     """
     warnings: list[str] = []
 
-    # 연간 순이익
-    niVals = getAnnualValues(series, "IS", "net_profit")
-    if not niVals:
-        niVals = getAnnualValues(series, "IS", "net_income")
+    # 연간 순이익과 자기자본. 주당 가치라 둘 다 지배주주 기준이다(비지배지분이 없으면 연결과 같다).
+    niVals = parentProfitValues(series, warnings)
     if not niVals or len(niVals) < 2:
         return None
 
-    # 연간 자기자본
-    eqVals = getAnnualValues(series, "BS", "total_stockholders_equity")
-    if not eqVals:
-        eqVals = getAnnualValues(series, "BS", "owners_of_parent_equity")
+    eqVals = parentEquityValues(series)
     if not eqVals or len(eqVals) < 2:
         return None
 
@@ -135,9 +131,7 @@ def calcResidualIncome(
     coeDecimal = coe / 100
 
     # 최근 BPS
-    latestEquity = getLatest(series, "BS", "total_stockholders_equity")
-    if latestEquity is None:
-        latestEquity = getLatest(series, "BS", "owners_of_parent_equity")
+    latestEquity = parentEquityLatest(series)
     if latestEquity is None or latestEquity <= 0:
         return None
 
