@@ -261,3 +261,51 @@ def testWideHeaderTableKeepsPeriodAndUnit():
     lines = ds._parseFiling([header, _bsTable("100", "60", "40")], 2022, 3, 1)
     assets = [line for line in lines["BS"] if line["key"] == "자산총계"]
     assert assets and assets[0]["value"] == 100_000_000
+
+
+def testOverlapPeriodsPicksNearestXbrlQuarters():
+    """빈 분기와 가장 가까운 XBRL 분기를 limit 개수만큼 선택하고 2015년은 제외한다."""
+    raw = _finance(
+        [
+            ("BS", "ifrs-full_Assets", "자산총계", "2015", "4분기", "1", None),
+            ("BS", "ifrs-full_Assets", "자산총계", "2023", "2분기", "1", None),
+            ("BS", "ifrs-full_Assets", "자산총계", "2023", "4분기", "1", None),
+            ("BS", "ifrs-full_Assets", "자산총계", "2024", "2분기", "1", None),
+            (None, None, None, "2024", "1분기", None, None),
+        ]
+    )
+    gaps = {("2024", "1분기")}
+    assert ds.overlapPeriods(raw, gaps, limit=2) == {("2023", "4분기"), ("2024", "2분기")}
+    assert ("2015", "4분기") not in ds.overlapPeriods(raw, gaps, limit=10)
+    assert ds.overlapPeriods(raw, set()) == set()
+
+
+def testDocumentRowsConvertsOnlyRequestedQuarters():
+    """요청한 분기의 본문 표만 finance 행으로 변환하고 표가 없는 분기는 건너뛴다."""
+    raw = _finance([("BS", "ifrs-full_Assets", "자산 총계", "2024", "2분기", "200000000", None)])
+    tables = _panel("2024Q1", "20240515000001", _filing("2024.03.31", [["당기순이익", "", "4", "3"]]))
+    rows = ds.documentRows(raw, tables, {("2024", "1분기")})
+    assert rows and {row["reprt_nm"] for row in rows} == {"1분기"}
+    assert {row["fs_div"] for row in rows} == {"CFS"}
+    assert ds.documentRows(raw, tables, {("2024", "2분기")}) == []
+    assert ds.documentRows(raw, tables, set()) == []
+
+
+def testFillMissingStatementsReadsPanelOfStockCode(tmp_path, monkeypatch):
+    """빈 분기는 종목코드 panel 파일의 본문 표로 채우고 panel이 없으면 입력을 그대로 반환한다."""
+    from dartlab.core import dataLoader
+
+    raw = _finance(
+        [
+            (None, None, None, "2024", "1분기", None, None),
+            ("BS", "ifrs-full_Assets", "자산 총계", "2024", "2분기", "200000000", None),
+        ]
+    )
+    panel = _panel("2024Q1", "20240515000001", _filing("2024.03.31", [["당기순이익", "", "4", "3"]]))
+    panel.with_columns(pl.lit("table").alias("leafType")).write_parquet(tmp_path / "000001.parquet")
+    monkeypatch.setattr(dataLoader, "_dataDir", lambda category: tmp_path)
+
+    filled = ds.fillMissingStatements(raw, "000001")
+    added = filled.slice(raw.height)
+    assert added.height > 0 and set(added["reprt_nm"].to_list()) == {"1분기"}
+    assert ds.fillMissingStatements(raw, "000002").height == raw.height
