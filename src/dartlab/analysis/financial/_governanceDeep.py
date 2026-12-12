@@ -289,7 +289,7 @@ def calcGovernanceFlags(company, *, basePeriod: str | None = None) -> list[tuple
         sanctionCount = legal.get("sanctionCount")
         if sanctionCount is not None and sanctionCount >= 1:
             amt = legal.get("sanctionAmount")
-            # 1억 이상만 금액 표시 — 파서 단위 혼재로 1억 미만은 불확실
+            # 금액은 1억 이상만 문구에 넣는다(과태료 수십만원은 위험 문구에 의미가 없다)
             amtText = f" (누적 {amt / 1e8:.1f}억원)" if amt is not None and amt >= 1_0000_0000 else ""
             flags.append((f"최근 {n}년 제재 {sanctionCount}건{amtText} -- 규제 리스크", "warning"))
         lawsuitCount = legal.get("lawsuitCount")

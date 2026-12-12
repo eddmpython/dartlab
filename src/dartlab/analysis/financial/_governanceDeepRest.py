@@ -463,8 +463,9 @@ def calcLegalEventRisk(company, *, basePeriod: str | None = None) -> dict | None
     if sanc is None and cont is None:
         return None
 
-    thisYear = datetime.datetime.now().year
-    cutoff = thisYear - LEGAL_EVENT_WINDOW_YEARS
+    # 오늘에서 3년 전 날짜부터. 연도로 자르면 올해 포함 4개 연도가 들어간다.
+    today = datetime.date.today()
+    cutoff = f"{today.year - LEGAL_EVENT_WINDOW_YEARS:04d}{today:%m%d}"
 
     # 제재와 소송은 컬럼명만 다른 같은 집계 (윈도우 필터 → 건수·금액 → 최근 5 건).
     sanctionCount, sanctionAmount, sanctionEvents = _legalEventRows(
@@ -521,7 +522,7 @@ def _firstTruthy(row: dict, keys: tuple[str, ...]) -> str:
 
 def _legalEventRows(
     df,
-    cutoff: int,
+    cutoff: str,
     *,
     kind: str,
     dateKeys: tuple[str, ...],
@@ -532,14 +533,19 @@ def _legalEventRows(
 
     제재 표와 소송 표는 컬럼 이름만 다르고 집계 절차가 같아서, 이름 매핑을 인자로
     받는 한 곳으로 합쳤다. 파서가 표 구조 차이로 금액을 못 뽑으면 amount 는 None 이고
-    건수만 남는다.
+    건수만 남는다. ``cutoff`` 는 'YYYYMMDD' 이고, 날짜 칸이 8자리가 안 되는 행은 그 다음
+    연도부터 넣는다.
     """
     import polars as pl
 
     if df is None or df.is_empty():
         return 0, 0, []
 
-    recent = df.filter(pl.col("year") >= cutoff)
+    inWindow = pl.col("year") > int(cutoff[:4])
+    if dateKeys[0] in df.columns:
+        day = pl.col(dateKeys[0]).cast(pl.Utf8).str.replace_all(r"\D", "").str.slice(0, 8)
+        inWindow = pl.when(day.str.len_chars() == 8).then(day >= cutoff).otherwise(inWindow)
+    recent = df.filter(inWindow)
     count = recent.height
     amount = 0
     if "amountValue" in recent.columns and recent.height > 0:

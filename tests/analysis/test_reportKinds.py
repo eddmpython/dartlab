@@ -7,7 +7,9 @@
 FlagBlock 인자 순서가 바뀌어 보고서 머리 상자에 'w', 'a', 'r' 글자 하나씩 표시되었다.
 최대주주 관계 칸에 '최대주주'라고만 적는 회사(CJ제일제당 등 937개)는 본인 지분이 0%로 계산되어
 '소유-지배 괴리' 경고가 잘못 표시되었다. 제재 현황 표는 같은 제재가 분기·반기·사업보고서마다
-반복되어 CJ제일제당의 최근 3년 제재가 20건이 아니라 99건으로, 금액은 2배로 계산되었다.
+반복되어 CJ제일제당의 최근 3년 제재가 20건이 아니라 99건으로, 금액은 2배로 계산되었다. 금액 단위는
+표 바로 앞의 1줄짜리 '(단위 : 백만원)' 칸에 있어, 단위 없는 금액을 원으로 읽어 과징금 1,383억원이
+경고에서 빠졌다. '최근 3년'은 연도로 잘라 올해 포함 4개 연도를 세었다.
 """
 
 from __future__ import annotations
@@ -256,32 +258,82 @@ def testGovernanceQuantReadsDirectorKindsAndHolderTotal(monkeypatch: pytest.Monk
     assert result["subScores"]["ownership"] == 80
 
 
-def testSanctionRepeatedAcrossReportsCountsOnce(monkeypatch: pytest.MonkeyPatch) -> None:
+def _xmlTable(rows: list[list[str]]) -> str:
+    body = "".join("<TR>" + "".join(f"<TD>{c}</TD>" for c in r) + "</TR>" for r in rows)
+    return f"<TABLE>{body}</TABLE>"
+
+
+def _sanctionBlocks() -> pl.DataFrame:
+    unit = _xmlTable([["(단위 : 백만원)"]])
+    fine = ["2025.08.20", "공정거래위원회", "씨제이대한통운(주)", "시정명령 및 과징금 부과", "2,840", "부당지원"]
+    latest = _xmlTable(
+        [
+            ["구분", "일자", "제재기관", "대상자", "처벌 또는 조치 내용", "금전적 제재금액", "사유 및 근거법령"],
+            ["1", *fine],
+            ["2", "2025.06.26", "중소벤처기업부", "씨제이제일제당(주)", "과태료", "4", "하도급법"],
+        ]
+    )
+    older = _xmlTable(
+        [
+            ["일자", "제재기관", "대상자", "처벌 또는 조치 내용", "금전적 제재금액", "횡령ㆍ배임 등 금액", "근거법령"],
+            [
+                "2025-08-20",
+                "공정 거래위원회",
+                "종속회사(㈜씨제이대한통운)",
+                "시정명령및과징금부과",
+                "2,840",
+                "-",
+                "공정거래법",
+            ],
+            ["2025.08.20", "공정거래위원회", "씨제이제일제당(주)", "경고", "-", "-", "표시광고법"],
+            ["2025.01.18", "용인소방서", "당사", "과태료", "0.5", "-", "소방시설법"],
+        ]
+    )
+    accident = _xmlTable([["재해발생회사", "사망자수"], ["씨제이대한통운(주)", "1"]])
+    blocks = [
+        ("2026Q3", "2", 1, "<P>3. 제재 등과 관련된 사항</P>"),
+        ("2026Q3", "2", 2, unit),
+        ("2026Q3", "2", 3, latest),
+        ("2026Q3", "2", 4, _xmlTable([["(단위: 명)"]])),
+        ("2026Q3", "2", 5, accident),
+        ("2026Q2", "1", 1, unit),
+        ("2026Q2", "1", 2, older),
+    ]
+    return pl.DataFrame(
+        {
+            "sectionLeaf": ["3. 제재 등과 관련된 사항"] * len(blocks),
+            "period": [b[0] for b in blocks],
+            "rceptNo": [b[1] for b in blocks],
+            "blockOrder": [b[2] for b in blocks],
+            "contentRaw": [b[3] for b in blocks],
+        }
+    )
+
+
+def testSanctionRepeatedAcrossReportsCountsOnceInCaptionUnit(monkeypatch: pytest.MonkeyPatch) -> None:
     from dartlab.analysis.financial import governance
     from dartlab.analysis.financial._governanceDeepRest import _legalEventRows
     from dartlab.providers.dart.panel import text
 
-    header = ["일자", "제재기관", "대상자", "처벌 또는 조치 내용", "금전적 제재금액", "사유"]
-    fine = ["2025.08.20", "공정거래위원회", "씨제이대한통운(주)", "시정명령 및 과징금 부과", "2,840", "부당지원"]
-    tables = [
-        [header, fine, ["2025.06.26", "중소벤처기업부", "씨제이제일제당(주)", "과태료", "4", "하도급"]],
-        [header, ["2025-08-20", "공정 거래위원회", "씨제이대한통운 (주)", "시정명령및과징금부과", "2,840", "부당지원"]],
-        [header, fine],
-        [header, ["2025.08.20", "공정거래위원회", "씨제이제일제당(주)", "경고", "-", "표시광고"]],
-    ]
-    monkeypatch.setattr(text, "panelXmlTables", lambda *_a, **_k: tables)
+    monkeypatch.setattr(text, "panelTextRows", lambda *_a, **_k: _sanctionBlocks())
     company = SimpleNamespace(currency="KRW", stockCode="097950")
 
     df = governance._loadSanction(company).sanctionDf
-    count, amount, _events = _legalEventRows(
-        df,
-        2023,
-        kind="sanction",
-        dateKeys=("date",),
-        partyKeys=("agency", "subject"),
-        descriptionKeys=("action", "reason"),
-    )
 
-    assert df.height == 3
-    assert count == 3
-    assert amount == governance._parseKrwAmount("2,840") + governance._parseKrwAmount("4")
+    def window(cutoff: str) -> tuple[int, int]:
+        count, amount, _events = _legalEventRows(
+            df,
+            cutoff,
+            kind="sanction",
+            dateKeys=("date",),
+            partyKeys=("agency", "subject"),
+            descriptionKeys=("action", "reason"),
+        )
+        return count, amount
+
+    assert df.height == 4
+    # '종속회사(㈜…)'로 적은 대상자도 같은 제재로 보고 최근 공시(2026Q3)의 행이 남으며,
+    # 횡령ㆍ배임 금액 칸이 끼어 있어도 근거법령 칸을 읽는다.
+    assert sorted(df["reason"].to_list()) == sorted(["부당지원", "하도급법", "표시광고법", "소방시설법"])
+    assert window("20250101") == (4, 2_840_000_000 + 4_000_000 + 500_000)
+    assert window("20250301") == (3, 2_840_000_000 + 4_000_000)
