@@ -63,7 +63,7 @@ def testDailyMarketCapAddsPreferredAndKeepsCommonTradingDays(monkeypatch):
         raise OSError("offline")
 
     monkeypatch.setattr(hfBulk, "loadFiltered", _broken)
-    assert dailyMarketCap("005380", date(2024, 1, 1)) == []
+    assert dailyMarketCap("005380", date(2024, 1, 1)) is None
 
 
 def testPerUsesLastFourQuartersAndPbrUsesQuarterEndEquity():

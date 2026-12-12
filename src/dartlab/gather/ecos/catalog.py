@@ -585,10 +585,24 @@ def fxSeries() -> dict[str, tuple[str, int]]:
     dict[str, tuple[str, int]]
         ISO 4217 통화코드 → (ECOS 지표 ID, 고시 단위). 고시 단위가 100이면 그 지표 값은 100단위당 원이다.
 
+    Raises
+    ------
+    없음.
+
     Example
     -------
     >>> fxSeries()["JPY"]
     ('JPYKRW', 100)
+
+    Capabilities
+    ------------
+    _FX_SERIES dict 복사본 반환.
+    AIContext: 외화 표기 금액을 원으로 환산할 때 읽을 ECOS 지표를 정하는 진입.
+    Guide: 목록에 없는 통화는 환산하지 않는다.
+    When: 공시 표의 외화 금액을 원으로 환산할 때.
+    How: ``fxSeries().get(통화코드)``.
+    Requires: _FX_CURRENCIES 표와 USD·JPY·CNY·EUR 환율 항목.
+    See Also: getEntry · resolveId.
     """
     return dict(_FX_SERIES)
 

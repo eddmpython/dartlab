@@ -48,8 +48,11 @@ def shareCodes(stockCode: str) -> list[str]:
     return [code] + [code[:5] + suffix for suffix in _PREFERRED_SUFFIXES]
 
 
-def dailyMarketCap(stockCode: str, start: date) -> list[tuple[date, float]]:
-    """거래일마다 보통주와 우선주 시가총액의 합(원). 보통주가 거래된 날만 남긴다."""
+def dailyMarketCap(stockCode: str, start: date) -> list[tuple[date, float]] | None:
+    """거래일마다 보통주와 우선주 시가총액의 합(원). 보통주가 거래된 날만 남긴다.
+
+    시세 원본을 읽지 못하면 None 이고, 읽었지만 거래일이 없으면 빈 목록이다.
+    """
     import polars as pl
 
     from dartlab.gather.bulkData.hfBulk import loadFiltered
@@ -60,8 +63,8 @@ def dailyMarketCap(stockCode: str, start: date) -> list[tuple[date, float]]:
     try:
         df = loadFiltered(stockCodes=codes, columns=["MKTCAP"], start=start.isoformat(), adjustment="raw")
     except (OSError, RuntimeError, ValueError) as exc:
-        _log.debug("시가총액 이력 실패 %s: %s", stockCode, exc)
-        return []
+        _log.warning("시가총액 이력을 읽지 못함 %s: %s", stockCode, exc)
+        return None
     if df is None or df.is_empty() or "MKTCAP" not in df.columns:
         return []
     daily = (
@@ -201,6 +204,8 @@ def multipleHistory(company: Any, *, basePeriod: str | None = None) -> dict | No
     if basePeriod and asOf is None and re.fullmatch(r"\d{4}", str(basePeriod)):
         asOf = date(int(basePeriod), 12, 31)
     caps = dailyMarketCap(str(stockCode), min(ends) - timedelta(days=_MAX_GAP_DAYS + 5))
+    if caps is None:
+        return None
     return multiplesFromInputs(
         [str(p) for p in periods],
         list(parentProfitValues(series)),
