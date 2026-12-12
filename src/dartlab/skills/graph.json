@@ -1276,9 +1276,9 @@
     },
     {
       "id": "operation.sixActsAnalysis",
-      "title": "6 막 인과 서사 분석 절차",
+      "title": "6막 기업분석 절차",
       "category": "operation",
-      "purpose": "종목 분석을 6 막 인과 구조로 묶는 운영 절차. analysis · credit · macro · quant · industry 5 분석엔진을 story 조합기로 결합한다. AI/엔진 prompt 어디에도 모든 질문에 6 막 강제 X — 기업 분석 한정.",
+      "purpose": "c.story() 보고서의 6막(사업, 수익성, 현금, 안정성, 자본배분, 가치와 전망)을 차례로 읽고 막마다 답을 한 줄로 적어 인과로 묶는 기업분석 절차. 숫자를 읽기 전에 비지배지분, 적자 연도 비율, 기간 기준, 일회성 손익, 연결 범위의 함정을 먼저 확인한다.",
       "inDegree": 0,
       "outDegree": 8,
       "cluster": "operation",
