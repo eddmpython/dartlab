@@ -688,10 +688,14 @@ def buildActTransitions(company, *, basePeriod: str | None = None) -> dict[str, 
     if ni and ocf:
         niStr = _fmtAmtShort(ni)
         ocfStr = _fmtAmtShort(ocf)
-        ratio = ocf / ni * 100
-        transitions["2→3"] = (
-            f"{ttmLabel} 순이익 {niStr}, 영업CF {ocfStr}(순이익의 {ratio:.0f}%). 이익이 현금으로 뒷받침되는가?"
-        )
+        if ni > 0:
+            ratio = ocf / ni * 100
+            transitions["2→3"] = (
+                f"{ttmLabel} 순이익 {niStr}, 영업CF {ocfStr}(순이익의 {ratio:.0f}%). 이익이 현금으로 뒷받침되는가?"
+            )
+        else:
+            # 순손실이면 비율을 계산하지 않는다(분모가 음수라 현금을 잘 벌수록 더 작은 음수가 된다).
+            transitions["2→3"] = f"{ttmLabel} 순이익 {niStr}, 영업CF {ocfStr}. 손실은 현금이 나간 손실인가?"
 
     # 3막→4막: 현금 → 안정성
     fcf = getattr(ratios, "fcf", None) or getattr(ratios, "fcfTTM", None)

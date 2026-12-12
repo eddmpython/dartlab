@@ -497,14 +497,18 @@ def narrateCashQuality(data: dict) -> str | None:
         return None
     latest = history[0]
     ratio = latest.get("ocfToNi")
+    ocf = latest.get("ocf")
+    ni = latest.get("netIncome")
+
+    # 순손실 해는 비율을 계산하지 않는다(calcCashQuality 가 None 을 둔다). 비율 대신 영업현금의 부호를 말한다.
+    if ni is not None and ni <= 0 and ocf is not None:
+        if ocf < 0:
+            return "순손실이라 영업CF/순이익은 계산하지 않는다. 영업현금흐름도 적자다."
+        return "순손실이라 영업CF/순이익은 계산하지 않는다. 손실과 달리 영업에서는 현금이 들어온다."
     if ratio is None:
         return None
-
-    ocf = latest.get("ocf")
     if ocf is not None and ocf < 0:
         return f"영업CF/순이익 {ratio:.0f}%. 영업현금흐름이 적자다."
-    if ocf is not None and ratio < 0:
-        return f"영업CF/순이익 {ratio:.0f}%. 순손실이지만 영업에서는 현금이 들어온다."
     quality = _classify(ratio, "ocf_to_ni")
     return f"영업CF/순이익 {ratio:.0f}%. {quality}."
 

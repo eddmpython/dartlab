@@ -61,20 +61,22 @@ def _latestAnnualVal(*args, **kwargs):
     return _f(*args, **kwargs)
 
 
+# 아래 세 함수는 capital.py 가 다시 내보내지 않는다. 본체가 있는 _capitalCashflow 에서 가져와야
+# calcCapitalFlags 가 ImportError 없이 금융업 판정을 한다(2026-12-12 CJ제일제당 자금조달 섹션 실측).
 def _sign(*args, **kwargs):
-    from dartlab.analysis.financial.capital import _sign as _f
+    from dartlab.analysis.financial._capitalCashflow import _sign as _f
 
     return _f(*args, **kwargs)
 
 
 def _classifyCfPattern(*args, **kwargs):
-    from dartlab.analysis.financial.capital import _classifyCfPattern as _f
+    from dartlab.analysis.financial._capitalCashflow import _classifyCfPattern as _f
 
     return _f(*args, **kwargs)
 
 
 def _isFinancialCompany(*args, **kwargs):
-    from dartlab.analysis.financial.capital import _isFinancialCompany as _f
+    from dartlab.analysis.financial._capitalCashflow import _isFinancialCompany as _f
 
     return _f(*args, **kwargs)
 

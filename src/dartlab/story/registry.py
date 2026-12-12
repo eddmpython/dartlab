@@ -116,7 +116,9 @@ def _resolvePresetKeys(keys: set[str] | None, preset: str) -> set[str] | None:
 
     minimal (~30초): 6막 골격 블록 ~11개
     standard (기본, ~60초): minimal + 주요 분석 블록 (storyPrecedents 제외)
-    full (~113초): 전체 블록 - keys=None 유지
+    full: 전체 블록 - keys=None 유지. 2026-12-12 CJ제일제당 실측으로 18분을 넘었다.
+        종합평가(97초, 최대 커밋 4.6GB)와 신용평가(49초)가 무겁고, 연속 실행에서는
+        캐시 축출로 가치평가가 단독 36초에서 169초로 늘었다. 깊게 볼 때는 섹션 이름으로 부른다.
     """
     if keys is not None:
         return keys
@@ -491,6 +493,25 @@ def _buildFilingBlocks(company, keys, basePeriod, safe: Callable, need: Callable
         )
 
 
+def _latestTtmZpp(company) -> tuple[float, str] | None:
+    """최신 재무상태표와 최근 4분기 영업이익으로 계산한 Z''-Score 와 그 기간 이름.
+
+    보고서 머리의 안정성 등급은 이 값을 사용하고, 4막의 Z-Score 표는 결산을 마친 연도만
+    보인다. 둘을 함께 적지 않으면 머리는 위험, 본문은 회색으로 서로 다른 말을 한다.
+    """
+    from dartlab.story.narrative import _quarterKo, _ttmWindow
+
+    try:
+        score = company._finance.ratios.altmanZppScore
+    except (AttributeError, ValueError):
+        return None
+    window = _ttmWindow(company)
+    if score is None or window is None:
+        return None
+    startQ, endQ = window
+    return float(score), f"최근 4분기({_quarterKo(startQ)}~{_quarterKo(endQ)})"
+
+
 def _buildStabilityBlocks(company, keys, basePeriod, safe: Callable, need: Callable, out: dict) -> None:
     """2 부 - 안정성 (5+ 블록 - scenarioSensitivity/criticalAssumptions/improvementLevers/marketRisk 공유)."""
     if keys is not None and not (
@@ -525,7 +546,12 @@ def _buildStabilityBlocks(company, keys, basePeriod, safe: Callable, need: Calla
     if need("coverageTrend"):
         out["coverageTrend"] = safe(lambda: coverageTrendBlock(calcCoverageTrend(company, basePeriod=basePeriod)))
     if need("distressScore"):
-        out["distressScore"] = safe(lambda: distressScoreBlock(calcDistressScore(company, basePeriod=basePeriod)))
+        out["distressScore"] = safe(
+            lambda: distressScoreBlock(
+                calcDistressScore(company, basePeriod=basePeriod),
+                latestTtm=_latestTtmZpp(company) if basePeriod is None else None,
+            )
+        )
     if need("stabilityFlags"):
         out["stabilityFlags"] = safe(lambda: stabilityFlagsBlock(calcStabilityFlags(company, basePeriod=basePeriod)))
     if need("scenarioSensitivity") or need("criticalAssumptions"):

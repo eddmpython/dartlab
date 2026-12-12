@@ -398,10 +398,18 @@ def _debtMixFromMerged(scanPath: Path) -> dict[str, dict]:
     """
     scCol = "stockCode"
 
-    from dartlab.scan.io.parquet import collectScan, lazyParquet
+    from dartlab.scan.io.parquet import collectScan, lazyParquet, parquetColumns
 
+    # 아래 계산이 읽는 열만 가져온다. 합산 finance parquet 는 열이 29 개라 전부 읽으면
+    # 재무상태표 행만 남겨도 커밋 메모리가 9GB 를 넘어 Polars 가 할당 실패로 프로세스를
+    # 끝낸다(2026-12-12 실측, CJ제일제당 전체 보고서의 업종 비교 단계).
+    wanted = [scCol, "bsns_year", "sj_div", "fs_nm", "account_id", "account_nm", "thstrm_amount"]
+    present = set(parquetColumns(scanPath))
+    columns = [col for col in wanted if col in present]
     bs = collectScan(
-        lazyParquet(scanPath).filter(
+        lazyParquet(scanPath, columns=columns)
+        .select(columns)
+        .filter(
             (pl.col("sj_div") == "BS")
             & (pl.col("fs_nm").str.contains("연결") | pl.col("fs_nm").str.contains("재무제표"))
         )

@@ -245,7 +245,8 @@ def calcCashQuality(company, *, basePeriod: str | None = None) -> dict | None:
         ni = _getF2(niRow, col)
         rev = _getF2(revRow, col)
 
-        ocfToNi = ocf / ni * 100 if ni != 0 else None
+        # 순손실 해에는 계산하지 않는다(n.m.). 음수 분모라 현금을 잘 벌수록 비율이 더 작은 음수가 된다.
+        ocfToNi = ocf / ni * 100 if ni > 0 else None
         # 극단값 클램핑: ±1000% 초과는 "의미 없는 비율" → None
         if ocfToNi is not None and abs(ocfToNi) > 1000:
             ocfToNi = None

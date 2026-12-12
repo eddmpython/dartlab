@@ -145,6 +145,15 @@ def test_capitalBcReexport():
     assert callable(calcCapitalFlags)
 
 
+def test_capitalFundingHelpersResolve():
+    """자금조달 위험 신호가 쓰는 보조 함수 3개가 ImportError 없이 본체로 연결된다."""
+    from dartlab.analysis.financial import _capitalFunding
+
+    assert _capitalFunding._sign(-1.0) == "-"
+    assert _capitalFunding._classifyCfPattern("+", "-", "-").startswith("성숙형")
+    assert _capitalFunding._isFinancialCompany(object()) is False
+
+
 def test_governanceBcReexport():
     """governance.py 분리 후 BC re-export 검증."""
     from dartlab.analysis.financial.governance import (

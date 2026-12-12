@@ -6,7 +6,7 @@ select()로 IS/BS/CF 원본 계정을 가져와서
 
 from __future__ import annotations
 
-from dartlab.analysis.financial._seriesMath import _yoy
+from dartlab.analysis.financial._seriesMath import _yoy, profitTurn
 from dartlab.core.memory import memoizedCalc
 from dartlab.core.utils.helpers import MAX_RATIO_YEARS, toDictBySnakeId
 from dartlab.core.utils.helpers import annualColsFromPeriods as _annualColsFromPeriods
@@ -137,8 +137,10 @@ def calcGrowthTrend(company, *, basePeriod: str | None = None) -> dict | None:
                 "revenueYoy": _yoy(_r, _rP) if prevCol else None,
                 "operatingIncome": _o,
                 "operatingIncomeYoy": _yoy(_o, _oP) if prevCol else None,
+                "operatingIncomeTurn": profitTurn(_o, _oP),
                 "netIncome": _n,
                 "netIncomeYoy": _yoy(_n, _nP) if prevCol else None,
+                "netIncomeTurn": profitTurn(_n, _nP),
                 "totalAssets": ta.get(col),
                 "totalAssetsYoy": _yoy(ta.get(col), ta.get(prevCol)) if prevCol else None,
             }

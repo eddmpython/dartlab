@@ -339,8 +339,22 @@ def coverageTrendBlock(data: dict) -> list:
     ]
 
 
-def distressScoreBlock(data: dict) -> list:
-    """calcDistressScore 결과 → Z-Score 시계열 + 등급."""
+def _zppZone(score: float) -> str:
+    """Z'' 비금융 모형 구간. calcDistressScore 와 같은 경계다."""
+    if score > 2.6:
+        return "안전"
+    if score >= 1.1:
+        return "회색"
+    return "위험"
+
+
+def distressScoreBlock(data: dict, latestTtm: tuple[float, str] | None = None) -> list:
+    """calcDistressScore 결과 → Z-Score 시계열 + 등급.
+
+    latestTtm 은 최신 재무상태표와 최근 4분기 영업이익으로 계산한 (점수, 기간 이름)이다.
+    보고서 머리의 안정성 등급이 이 값을 사용하므로, 있으면 판정을 이 값으로 적고 표의
+    마지막 결산 연도 값을 함께 적는다.
+    """
     if not data or data.get("status") != "ok":
         return []
 
@@ -353,17 +367,29 @@ def distressScoreBlock(data: dict) -> list:
         )
     )
 
-    narration = narrateDistress(data)
-    if narration:
-        blocks.append(TextBlock(narration))
-
-    metrics = []
     latest = data.get("latestScore")
     zone = data.get("zone", "")
-    if latest is not None:
-        metrics.append(("최신 Z-Score", f"{latest:.2f}"))
-    if zone:
-        metrics.append(("판정", zone))
+    annualPeriod = (data.get("diagnosticMeta") or {}).get("selectedPeriod")
+
+    if latestTtm is not None:
+        ttmScore, ttmLabel = latestTtm
+        ttmZone = _zppZone(ttmScore)
+        text = f"{ttmLabel} 기준 Altman Z''-Score {ttmScore:.2f}, {ttmZone} 구간이다."
+        if latest is not None and annualPeriod:
+            text += f" 결산을 마친 {annualPeriod}년은 {latest:.2f}({zone})였다."
+        blocks.append(TextBlock(text))
+        metrics = [("최근 4분기 Z-Score", f"{ttmScore:.2f}"), ("판정", ttmZone)]
+        if latest is not None and annualPeriod:
+            metrics.append((f"{annualPeriod}년", f"{latest:.2f} {zone}"))
+    else:
+        narration = narrateDistress(data)
+        if narration:
+            blocks.append(TextBlock(narration))
+        metrics = []
+        if latest is not None:
+            metrics.append(("최신 Z-Score", f"{latest:.2f}"))
+        if zone:
+            metrics.append(("판정", zone))
     if metrics:
         blocks.append(MetricBlock(metrics))
 

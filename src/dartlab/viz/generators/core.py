@@ -765,16 +765,24 @@ def specLeverageTrend(history: list[dict]) -> dict | None:
 
 
 def specGrowthYoyBar(history: list[dict]) -> dict | None:
-    """매출/영업이익/순이익 YoY bar chart spec."""
+    """매출/영업이익 YoY bar chart spec. calcGrowthTrend 의 history 를 받는다.
+
+    영업이익이 적자에 걸친 해(operatingIncomeTurn)는 막대를 비운다. 증감률 크기가 직전
+    흑자 규모에 따라 아무렇게나 커져서 막대 길이가 뜻을 갖지 않는다.
+    """
     if not history:
+        return None
+    revenue = [h.get("revenueYoy") for h in history]
+    operating = [None if h.get("operatingIncomeTurn") else h.get("operatingIncomeYoy") for h in history]
+    if all(v is None for v in revenue + operating):
         return None
     periods = [h.get("period", "") for h in history]
     return {
         "chartType": "bar",
         "title": "성장률 YoY",
         "series": [
-            {"name": "매출 YoY", "data": [h.get("revenueYoY") for h in history], "color": COLORS[0], "type": "bar"},
-            {"name": "영업이익 YoY", "data": [h.get("opYoY") for h in history], "color": COLORS[1], "type": "bar"},
+            {"name": "매출 YoY", "data": revenue, "color": COLORS[0], "type": "bar"},
+            {"name": "영업이익 YoY", "data": operating, "color": COLORS[1], "type": "bar"},
         ],
         "categories": periods,
         "options": {"unit": "%"},

@@ -30,6 +30,30 @@ def _yoy(cur, prev) -> float | None:
     return round((cur - prev) / abs(prev) * 100, 2)
 
 
+def profitTurn(cur, prev) -> str | None:
+    """이익의 부호가 적자 쪽에 걸친 해의 표기. 증감률이 의미를 잃는 구간을 말로 대신한다.
+
+    흑자에서 적자로 넘어간 해의 증감률은 직전 흑자 규모에 따라 -150% 도 -900% 도 된다.
+    숫자의 크기가 아무것도 말하지 않으므로 분석 보고서는 퍼센트 대신 적자전환,
+    흑자전환, 적자지속으로 적는다. 증감률 값 자체는 ``_yoy`` 가 그대로 계산하고,
+    이 함수는 표시할 말만 돌려준다.
+
+    Returns
+    -------
+    str | None
+        "적자전환", "흑자전환", "적자지속" 가운데 하나. 둘 다 흑자이거나 값이 없으면 None.
+    """
+    if cur is None or prev is None:
+        return None
+    if prev > 0 and cur < 0:
+        return "적자전환"
+    if prev < 0 and cur > 0:
+        return "흑자전환"
+    if prev < 0 and cur < 0:
+        return "적자지속"
+    return None
+
+
 def _latestNotNone(values: list):
     """뒤에서부터 첫 non-None 값. 전부 결측이면 None.
 

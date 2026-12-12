@@ -200,6 +200,23 @@ def profitabilityFlagsBlock(flags: list[str]) -> list:
 # ── 2-2 성장성 ──
 
 
+def _profitGrowthSeries(data: dict, yoyKey: str, turnKey: str) -> list[dict]:
+    """이익 증감률 칸. 적자에 걸친 해는 퍼센트 대신 적자전환, 흑자전환, 적자지속으로 적는다.
+
+    흑자 100억이 적자 114억이 되면 증감률은 -214% 로 계산된다. 그 숫자는 직전 흑자가
+    작을수록 커질 뿐이라 읽는 사람에게 남는 것이 없다.
+    """
+    out = []
+    for h in data.get("history", []):
+        turn = h.get(turnKey)
+        yoy = h.get(yoyKey)
+        if turn is not None:
+            out.append({"period": h["period"], "value": turn})
+        elif yoy is not None:
+            out.append({"period": h["period"], "value": f"{yoy:+.1f}%"})
+    return out
+
+
 def growthTrendBlock(data: dict) -> list:
     """calcGrowthTrend 결과 → 성장률 시계열."""
     if not data:
@@ -208,8 +225,8 @@ def growthTrendBlock(data: dict) -> list:
     cols = _timelineTable(
         [
             (_extractSeries(data, "revenueYoy"), "{:+.1f}%"),
-            (_extractSeries(data, "operatingIncomeYoy"), "{:+.1f}%"),
-            (_extractSeries(data, "netIncomeYoy"), "{:+.1f}%"),
+            (_profitGrowthSeries(data, "operatingIncomeYoy", "operatingIncomeTurn"), "{}"),
+            (_profitGrowthSeries(data, "netIncomeYoy", "netIncomeTurn"), "{}"),
             (_extractSeries(data, "totalAssetsYoy"), "{:+.1f}%"),
         ],
         ["매출 성장률", "영업이익 성장률", "순이익 성장률", "자산 성장률"],

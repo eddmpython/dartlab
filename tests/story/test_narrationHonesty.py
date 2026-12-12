@@ -67,21 +67,28 @@ def testFlatMarginDoesNotContradictItself() -> None:
 
 
 def testPositiveCashFlowUnderALossIsNotCalledADeficit() -> None:
-    """순손실이라 비율이 음수인 것과 현금이 마른 것은 다른 사건이다."""
+    """순손실 해는 비율을 계산하지 않고, 현금이 들어온 것은 그대로 말한다.
 
-    text = narrateCashQuality({"history": [{"ocfToNi": -200.0, "ocf": 2.0e10}]})
+    예전에는 -200% 같은 음수 비율을 문장에 그대로 실었다. 분모가 음수라 현금을 잘 벌수록
+    비율이 더 작은 음수가 되는 숫자였다.
+    """
+
+    text = narrateCashQuality({"history": [{"ocfToNi": None, "ocf": 2.0e10, "netIncome": -1.0e10}]})
 
     assert text is not None
     assert "영업현금흐름이 적자다" not in text
+    assert "%" not in text
+    assert "계산하지 않는다" in text
 
 
 def testGenuineOperatingDeficitIsStillCalledOut() -> None:
-    """진짜 영업적자는 그대로 적자라고 말해야 한다."""
+    """진짜 영업적자는 그대로 적자라고 말해야 한다. 순이익이 흑자여도, 적자여도 같다."""
 
-    text = narrateCashQuality({"history": [{"ocfToNi": -200.0, "ocf": -2.0e10}]})
+    withProfit = narrateCashQuality({"history": [{"ocfToNi": -200.0, "ocf": -2.0e10, "netIncome": 1.0e10}]})
+    withLoss = narrateCashQuality({"history": [{"ocfToNi": None, "ocf": -2.0e10, "netIncome": -1.0e10}]})
 
-    assert text is not None
-    assert "영업현금흐름이 적자다" in text
+    assert withProfit is not None and "영업현금흐름이 적자다" in withProfit
+    assert withLoss is not None and "영업현금흐름도 적자다" in withLoss
 
 
 def testAbsentMetricsDoNotEarnAPass() -> None:
