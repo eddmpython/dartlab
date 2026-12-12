@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { companyHref, companyPageCodes, loadCompanyPageCodes } from '$lib/companyLink';
 	import Header from '$lib/components/sections/Header.svelte';
 	import Footer from '$lib/components/sections/Footer.svelte';
 	import type { PageData } from './$types';
@@ -28,6 +29,7 @@
 		if (hhi > 0) return 'var(--dl-up)';
 		return 'var(--dl-tool-ink-dim)';
 	}
+	loadCompanyPageCodes();
 </script>
 
 <svelte:head>
@@ -63,7 +65,7 @@
 				</header>
 				<div class="rank-list">
 					{#each rankings[key].entries as e, i}
-						<a href="{base}/terminal?sym={e.stockCode}" class="rank-item">
+						<a href={companyHref(e.stockCode, $companyPageCodes)} class="rank-item">
 							<div class="rank-num">{i + 1}</div>
 							<div class="rank-body">
 								<div class="rank-name">{e.corpName}</div>

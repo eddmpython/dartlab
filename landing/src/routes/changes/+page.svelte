@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { companyHref, companyPageCodes, loadCompanyPageCodes } from '$lib/companyLink';
 	import Header from '$lib/components/sections/Header.svelte';
 	import Footer from '$lib/components/sections/Footer.svelte';
 	import { base } from '$app/paths';
@@ -57,6 +58,7 @@
 		const footer = `\n\n> 출처: dartlab ${base || ''}/changes · ${data.movers.disclaimer}\n`;
 		navigator.clipboard.writeText(header + tableHead + rows + footer);
 	}
+	loadCompanyPageCodes();
 </script>
 
 <svelte:head>
@@ -144,7 +146,7 @@
 						<tr>
 							<td>
 								<div class="cell-main">
-									<a href="{base}/map?focus={e.stockCode}" class="name">{e.corpName}</a>
+									<a href={companyHref(e.stockCode, $companyPageCodes)} class="name">{e.corpName}</a>
 									<span class="code">{e.stockCode}</span>
 								</div>
 							</td>
@@ -169,7 +171,7 @@
 							</td>
 							<td class="signal">{e.signal || ''}</td>
 							<td>
-								<a href="{base}/map?focus={e.stockCode}" class="open">→ 상세</a>
+								<a href={companyHref(e.stockCode, $companyPageCodes)} class="open">→ 상세</a>
 							</td>
 						</tr>
 						{#if e.note}

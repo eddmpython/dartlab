@@ -1528,3 +1528,38 @@
 /* 시나리오 조건부 · 프리셋 칩(기준|긴축|완화) + '조건부 가정' 배지(별색=조건부 overlay 라인 톤) */
 .dlTerm .mrScenTabs { margin: 0 0 8px; }
 .dlTerm .mrScenBadge { font-family: var(--cond); font-size: 9px; font-weight: 700; letter-spacing: 0.4px; color: var(--tl-warn, #f0a93b); border: 1px solid rgba(var(--tl-warn-rgb, 240, 169, 59), 0.4); border-radius: 3px; padding: 1px 6px; white-space: nowrap; }
+
+/* 휴대폰 폭 · 세 칸을 한 줄로 두고 아래 탭으로 한 칸씩 보인다(TerminalSurface phoneTab).
+   차트·재무=가운데 칸, 분석=오른쪽 칸, 시장·공시=왼쪽 칸. 넓은 화면에서는 탭 줄을 숨긴다. */
+.dlTerm .phoneTabs { display: none; }
+@media (max-width: 767px) {
+	.dlTerm { height: 100dvh; }
+	.dlTerm main.board { grid-template-columns: minmax(0, 1fr); padding: 0; gap: 0; }
+	.dlTerm main.board > .col { display: none; padding-right: 0; }
+	.dlTerm main.board.phone-chart > .colC,
+	.dlTerm main.board.phone-analysis > .colR,
+	.dlTerm main.board.phone-market > .colL { display: flex; }
+	.dlTerm .statusBar { display: none; }
+	/* 회사 머리 칸 · 이름과 주가를 윗줄, 기간 수익률·시가총액을 아랫줄 3칸으로 접는다 */
+	.dlTerm .symHead { flex-wrap: wrap; gap: 8px 12px; padding: 8px 12px; }
+	.dlTerm .symLinks, .dlTerm .symProd { display: none; }
+	.dlTerm .symStats { flex: 1 1 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 12px; }
+	/* 등급 줄 · 칸이 잘리지 않게 4칸씩 여러 줄로 둔다 */
+	.dlTerm .gradeStrip { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+	/* 나란히 두던 두 칸은 위아래로 둔다 */
+	.dlTerm .rowSplit { grid-template-columns: minmax(0, 1fr); }
+	.dlTerm .coChip { display: none; }
+	/* 차트 도구 버튼 · 글자가 세로로 쪼개지지 않게 한 단어씩 두고 넘치면 다음 줄로 */
+	.dlTerm .chartTools { flex-wrap: wrap; margin-left: 0; }
+	.dlTerm .chartTools button, .dlTerm .chartTools a { white-space: nowrap; }
+	.dlTerm .phoneTabs {
+		display: grid; grid-template-columns: repeat(3, 1fr); flex: 0 0 auto;
+		border-top: 1px solid var(--dl-line); background: var(--dl-bg-raised);
+		padding-bottom: env(safe-area-inset-bottom);
+	}
+	.dlTerm .phoneTabs button {
+		height: 52px; border: 0; background: none; font-family: var(--dl-font-ui); font-size: 14px; font-weight: 600;
+		color: var(--dl-ink-mute); border-top: 2px solid transparent; margin-top: -1px; cursor: pointer;
+	}
+	.dlTerm .phoneTabs button.on { color: var(--dl-accent); border-top-color: var(--dl-accent); }
+}

@@ -133,6 +133,8 @@
 	}
 	// 위 줄 「더보기」 메뉴 · 바깥을 누르면 닫는다. 데이터 다운로드 창은 메뉴 밖에 두고 열림만 연결한다.
 	let moreOpen = $state(false);
+	// 휴대폰 폭(767px 이하) · 세 칸을 한 칸씩 보여 준다. 차트·재무(가운데), 분석(오른쪽), 시장·공시(왼쪽). 넓은 화면은 이 값을 쓰지 않는다.
+	let phoneTab = $state<'chart' | 'analysis' | 'market'>('chart');
 	let dataOpen = $state(false);
 	$effect(() => {
 		if (!moreOpen) return;
@@ -368,7 +370,7 @@
 		</header>
 		<DataMenu {runtime} code={co.code} corpName={co.name.kr} {lang} trigger={false} bind:open={dataOpen} />
 
-		<main class="board">
+		<main class={'board phone-' + phoneTab}>
 			<div class="col colL">
 				{#if chartCtl.btReportMode}
 					<!-- 백테스트 모드 · 좌패널 전체가 조작 패널(스코프·프리셋버튼·커스텀·검증). LeftRail(매크로·스크리너) 교체. -->
@@ -381,6 +383,12 @@
 			<div class="col colR"><RightStack {co} {lang} {hosts} repoUrl={links.repo} onPick={pick} lookupListed={eng.lookupListed} percentileIn={eng.percentileIn} {lensBundle} {lensState} /></div>
 		</main>
 
+		<!-- 휴대폰 아래 탭 · 넓은 화면에서는 CSS 로 숨긴다 -->
+		<nav class="phoneTabs" aria-label={lang === 'en' ? 'Panels' : '터미널 칸'}>
+			<button class={phoneTab === 'chart' ? 'on' : ''} onclick={() => (phoneTab = 'chart')} aria-pressed={phoneTab === 'chart'}>{lang === 'en' ? 'Chart' : '차트·재무'}</button>
+			<button class={phoneTab === 'analysis' ? 'on' : ''} onclick={() => (phoneTab = 'analysis')} aria-pressed={phoneTab === 'analysis'}>{lang === 'en' ? 'Analysis' : '분석'}</button>
+			<button class={phoneTab === 'market' ? 'on' : ''} onclick={() => (phoneTab = 'market')} aria-pressed={phoneTab === 'market'}>{lang === 'en' ? 'Market' : '시장·공시'}</button>
+		</nav>
 		<footer class="statusBar">
 			<span class="sbItem"><b class="tAmber">⌘K</b> {lang === 'en' ? 'JUMP' : '종목점프'}</span>
 			<span class="sbItem"><b class="tAmber">/</b> {lang === 'en' ? 'FOCUS' : '검색창'}</span>

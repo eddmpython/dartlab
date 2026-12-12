@@ -56,7 +56,7 @@
 	}
 
 	function href(code: string) {
-		return companyCodes.has(code) ? `${base}/company/${code}` : `${base}/terminal?sym=${code}`;
+		return companyCodes.has(code) ? `${base}/company/${code}` : `${base}/viewer/company/${code}`;
 	}
 </script>
 

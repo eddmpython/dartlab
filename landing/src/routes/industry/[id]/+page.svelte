@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { companyHref, companyPageCodes, loadCompanyPageCodes } from '$lib/companyLink';
 	import Header from '$lib/components/sections/Header.svelte';
 	import Footer from '$lib/components/sections/Footer.svelte';
 	import type { PageData } from './$types';
@@ -107,6 +108,7 @@
 			.slice(0, 20)
 	);
 
+	loadCompanyPageCodes();
 </script>
 
 <svelte:head>
@@ -211,7 +213,7 @@
 							{#each stats.topRoe.slice(0, 5) as r, i (r.stockCode)}
 								<li>
 									<span class="rank-n">{i + 1}</span>
-									<a href="{base}/map?focus={r.stockCode}" class="rank-name">{r.corpName}</a>
+									<a href={companyHref(r.stockCode, $companyPageCodes)} class="rank-name">{r.corpName}</a>
 									<span class="rank-val pos">{r.roe}%</span>
 								</li>
 							{/each}
@@ -228,7 +230,7 @@
 							{#each stats.topGrowth.slice(0, 5) as r, i (r.stockCode)}
 								<li>
 									<span class="rank-n">{i + 1}</span>
-									<a href="{base}/map?focus={r.stockCode}" class="rank-name">{r.corpName}</a>
+									<a href={companyHref(r.stockCode, $companyPageCodes)} class="rank-name">{r.corpName}</a>
 									<span class="rank-val pos">+{r.revCagr}%</span>
 								</li>
 							{/each}
@@ -245,7 +247,7 @@
 							{#each stats.riskFlags.slice(0, 5) as r, i (r.stockCode)}
 								<li>
 									<span class="rank-n">{i + 1}</span>
-									<a href="{base}/map?focus={r.stockCode}" class="rank-name">{r.corpName}</a>
+									<a href={companyHref(r.stockCode, $companyPageCodes)} class="rank-name">{r.corpName}</a>
 									<span class="rank-val neg">
 										{r.roe !== null ? `ROE ${r.roe}%` : ''}
 										{#if r.debtGrade}· {r.debtGrade}{/if}
@@ -374,7 +376,7 @@
 						<ul class="stage-list">
 							{#each (stage.nodes || []).slice(0, 8) as n}
 								<li>
-									<a href="{base}/terminal?sym={n.stockCode}" class="stage-company">
+									<a href={companyHref(n.stockCode, $companyPageCodes)} class="stage-company">
 										<span class="c-name">{n.corpName}</span>
 										<span class="c-rev">{formatRev(n.revenue)}</span>
 									</a>
@@ -408,7 +410,7 @@
 							{#each (stage.nodes || []).slice(0, 5) as n, i}
 								<li>
 									<span class="rank-num">{i + 1}</span>
-									<a href="{base}/terminal?sym={n.stockCode}" class="rank-link">
+									<a href={companyHref(n.stockCode, $companyPageCodes)} class="rank-link">
 										<span>{n.corpName}</span>
 										<span class="rank-rev">{formatRev(n.revenue)}</span>
 									</a>
@@ -442,13 +444,13 @@
 						{#each preciseEdges as e}
 							<tr>
 								<td>
-									<a href="{base}/terminal?sym={e.from}" class="e-link">
+									<a href={companyHref(e.from, $companyPageCodes)} class="e-link">
 										{nameMap[e.from] || e.from}
 									</a>
 								</td>
 								<td class="arrow">→</td>
 								<td>
-									<a href="{base}/terminal?sym={e.to}" class="e-link">
+									<a href={companyHref(e.to, $companyPageCodes)} class="e-link">
 										{nameMap[e.to] || e.to}
 									</a>
 								</td>

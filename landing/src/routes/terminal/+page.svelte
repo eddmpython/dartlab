@@ -1,7 +1,6 @@
 <script lang="ts">
 	import type { PageData } from './$types';
 	import { base } from '$app/paths';
-	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import { createEngine, TerminalSurface, type RawData } from '@dartlab/ui-surfaces/terminal';
 	import { getPublicRuntime } from '$lib/runtime/publicRuntime';
@@ -23,17 +22,10 @@
 	const eng = $derived(createEngine(data.raw as RawData));
 	const ready = $derived(!!data.raw.finance.years.length && Object.keys(data.raw.prices.data).length > 0);
 
-	// 모바일 이관 · 3패널 고밀도 터미널은 좁은 화면에서 구조적으로 못 쓴다. 같은 데이터의 단일컬럼 읽기형 /report
-	// 로 이관(데스크톱은 그대로). 클라 폭 판정이라 onMount(하이드레이션 후). replaceState=뒤로가기 루프 방지.
-	let mobileRedirect = $state(false);
+	// 휴대폰 폭은 보고서로 보내지 않고 터미널이 세 칸을 아래 탭으로 한 칸씩 보인다(TerminalSurface phoneTab).
 	// 위 줄 「기업 페이지」 · 기업 페이지가 만들어진 회사만 링크를 보인다(스캔 화면과 같은 목록).
 	let companyPages = $state<Set<string>>(new Set());
 	onMount(() => {
-		if (window.matchMedia('(max-width: 767px)').matches) {
-			mobileRedirect = true;
-			void goto(`${base}/report`, { replaceState: true });
-			return;
-		}
 		fetch(`${base}/company/codes.json`)
 			.then((r) => (r.ok ? r.json() : []))
 			.then((codes: string[]) => (companyPages = new Set(codes)))
@@ -68,9 +60,7 @@
 	/>
 </svelte:head>
 
-{#if mobileRedirect}
-	<div class="loading">모바일 · 보고서 뷰로 이동 중 …</div>
-{:else if ready}
+{#if ready}
 	<TerminalSurface {eng} {runtime} hosts={terminalHosts} links={terminalLinks} initial="005930" {cardsCodes} onOpenCards={openCards}
 		{companyHref} mapHref="{base}/map" theme={$termThemePref} onToggleTheme={toggleTermTheme} />
 {:else}

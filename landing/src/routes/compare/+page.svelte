@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { companyHref, companyPageCodes, loadCompanyPageCodes } from '$lib/companyLink';
 	import Header from '$lib/components/sections/Header.svelte';
 	import Footer from '$lib/components/sections/Footer.svelte';
 	import { onMount } from 'svelte';
@@ -194,6 +195,7 @@
 		}
 		return out;
 	}
+	loadCompanyPageCodes();
 </script>
 
 <svelte:head>
@@ -248,7 +250,7 @@
 				<div class="hero-card">
 					<div class="hero-head">
 						<h2>
-							<a href="{base}/map?focus={c.node?.id}">{c.node?.label}</a>
+							<a href={companyHref(c.node?.id, $companyPageCodes)}>{c.node?.label}</a>
 						</h2>
 						<span class="code">{c.node?.id}</span>
 					</div>
@@ -331,7 +333,7 @@
 						<ul>
 							{#each commonSuppliers as s (s.stockCode)}
 								<li>
-									<a href="{base}/map?focus={s.stockCode}">{s.corpName}</a>
+									<a href={companyHref(s.stockCode, $companyPageCodes)}>{s.corpName}</a>
 									{#if s.product}<span class="prod">· {s.product}</span>{/if}
 								</li>
 							{/each}
@@ -344,7 +346,7 @@
 						<p class="common-desc">이 회사들 모두가 판매하는 고객사 · 수요 집중 리스크.</p>
 						<ul>
 							{#each commonCustomers as c (c.stockCode)}
-								<li><a href="{base}/map?focus={c.stockCode}">{c.corpName}</a></li>
+								<li><a href={companyHref(c.stockCode, $companyPageCodes)}>{c.corpName}</a></li>
 							{/each}
 						</ul>
 					</div>
