@@ -382,6 +382,29 @@ class TestCalcMultipleBand:
         r = calcMultipleBand([], current=10.0)
         assert r is None or hasattr(r, "zone")
 
+    def test_skewedHistoryLowestIsCheap(self):
+        """이익이 0 에 가까운 분기의 큰 PER 이 섞여도 과거 최저 PER 은 저평가다.
+
+        평균 ±1σ 로 판정하면 평균 71.25, 표준편차 79.8, z -0.81 이라 현재 7 이 '적정'이 된다(SK 2026Q3 PER 2.91 사례).
+        """
+        from dartlab.macro.cycles.macroCycle import calcMultipleBand
+
+        r = calcMultipleBand([8, 9, 10, 11, 12, 150, 180, 190], current=7.0)
+        assert r is not None
+        assert r.percentile == 0.0
+        assert r.zone == "cheap"
+        assert r.median == 11.5
+
+    def test_percentileIsRankWithTiesHalved(self):
+        from dartlab.macro.cycles.macroCycle import calcMultipleBand
+
+        r = calcMultipleBand([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], current=9.0)
+        assert r is not None
+        assert r.percentile == 85.0
+        assert r.zone == "expensive"
+        mid = calcMultipleBand([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], current=5.5)
+        assert mid is not None and mid.percentile == 50.0 and mid.zone == "fair"
+
 
 class TestRateOutlook:
     def test_hike(self):

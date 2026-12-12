@@ -116,6 +116,19 @@ def testEmptyParentProfitIsEstimatedWithWarning():
     assert len(warnings) == 1
 
 
+def testNetProfitSplitAcrossNamesIsReadPerColumn():
+    """순이익이 분기마다 net_profit 과 net_income 으로 갈라져도 열마다 읽어 추정한다(현대자동차)."""
+    series = {
+        "IS": {"net_profit": [100.0, None, 100.0, 100.0], "net_income": [None, 80.0, None, None]},
+        "BS": {
+            "total_stockholders_equity": [1000.0] * 4,
+            "owners_of_parent_equity": [900.0] * 4,
+            "noncontrolling_interests_equity": [100.0] * 4,
+        },
+    }
+    assert parentProfitValues(series) == pytest.approx([90.0, 72.0, 90.0, 90.0])
+
+
 def testLatestFollowsSeriesKind():
     annual = _withNci()
     annual["IS"][PARENT_PROFIT] = [50.0, 55.0, 60.0, 65.0]

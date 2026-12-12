@@ -102,8 +102,20 @@ def fillParentProfit(series: dict | None) -> None:
 
 
 def _netProfitValues(series: dict) -> list[float | None]:
-    vals = getAnnualValues(series, "IS", "net_profit")
-    return vals or getAnnualValues(series, "IS", "net_income")
+    """열마다 연결 순이익. 열마다 net_profit 을 먼저 읽고 비었으면 net_income 을 읽는다.
+
+    공시마다 순이익 행 이름이 갈라져 있다. 현대자동차 분기 시계열은 2분기 값만 net_income 에 들어와
+    한 행만 읽으면 해마다 2분기가 비고 최근 4분기 합을 구할 수 없었다.
+    """
+    primary = list(getAnnualValues(series, "IS", "net_profit"))
+    other = getAnnualValues(series, "IS", "net_income")
+    out: list[float | None] = []
+    for i in range(max(len(primary), len(other))):
+        value = primary[i] if i < len(primary) else None
+        if value is None and i < len(other):
+            value = other[i]
+        out.append(value)
+    return out
 
 
 def _hasParentEquity(series: dict) -> bool:

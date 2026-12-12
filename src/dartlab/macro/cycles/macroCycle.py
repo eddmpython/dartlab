@@ -242,17 +242,22 @@ def interpretAssets(indicators: dict[str, float | None]) -> list[AssetSignal]:
 # ══════════════════════════════════════
 
 
+_CHEAP_PERCENTILE = 16.0
+_EXPENSIVE_PERCENTILE = 84.0
+
+
 def calcMultipleBand(
     values: list[float],
     current: float,
     metric: str = "PER",
 ) -> MultipleBand | None:
-    """멀티플 정규분포 밴드 — z-score + 백분위 + 저평가/적정/고평가 zone.
+    """멀티플 밴드. 과거 분포에서 현재 값의 순위 백분위와 저평가/적정/고평가 zone.
 
     Capabilities:
-        과거 멀티플 시계열에서 평균·표준편차를 산출하고, 현재값을 z-score 로 평가해 백분위 +
-        ±1σ 구간 zone ("cheap" | "fair" | "expensive") 을 반환. PER · PBR · EV/EBITDA 동일
-        구조로 사용 가능. 0 이하·200 초과 극단값은 자동 제외.
+        과거 멀티플 시계열에서 평균·표준편차·중앙값을 산출하고, 과거 값 가운데 현재보다 낮은 값의
+        비율을 백분위로 계산해 zone ("cheap" | "fair" | "expensive") 을 반환. 경계는 정규분포
+        ±1σ 에 해당하는 16%와 84%다. PER · PBR · EV/EBITDA 동일 구조로 사용 가능. 0 이하·200
+        이상 극단값은 자동 제외.
 
     Parameters
     ----------
@@ -266,14 +271,15 @@ def calcMultipleBand(
     Returns
     -------
     MultipleBand | None
-        metric : str — 입력 그대로
-        current : float — 현재값
-        mean : float — 과거 평균
-        std : float — 과거 표준편차
-        percentile : float — 정규분포 CDF 기반 백분위 (%)
-        zone : str — "cheap" | "fair" | "expensive"
-        zLabel : str — "저평가" | "적정" | "고평가"
-        유효값 < 5 또는 std==0 이면 None.
+        metric : str. 입력 그대로
+        current : float. 현재값
+        mean : float. 과거 평균
+        std : float. 과거 표준편차
+        percentile : float. 과거 값 가운데 현재보다 낮은 값의 비율 (%, 같은 값은 절반)
+        zone : str. "cheap" (16% 미만) | "fair" | "expensive" (84% 초과)
+        zLabel : str. "저평가" | "적정" | "고평가"
+        median : float. 과거 중앙값
+        유효값 < 5 이면 None.
 
     Raises
     ------
@@ -288,8 +294,10 @@ def calcMultipleBand(
 
     Guide
     -----
-    정규분포 가정이라 시계열이 right-skewed (예: PER) 인 경우 백분위가 약간 보수적으로 나옴.
-    극단값 (PER > 200) 자동 제외는 적자 기업의 음수 PER 같은 노이즈 차단용.
+    PER 은 이익이 0 에 가까운 분기에 수십~수백 배로 커져 평균과 표준편차가 함께 커진다. 정규분포
+    z-score 로 판정하면 과거 최저 PER 도 '적정'이 된다(SK 2026Q3 PER 2.91 은 과거 35개 분기 가운데
+    최저인데 평균 30.3, z -0.61). 그래서 판정은 순위 백분위로 하고 평균 대신 중앙값을 읽는다.
+    극단값 (PER >= 200) 자동 제외는 적자 기업의 음수 PER 같은 노이즈 차단용.
 
     SeeAlso
     -------
@@ -301,7 +309,7 @@ def calcMultipleBand(
         과거 시계열 멀티플 분포 대비 현재 위치 답변 시.
 
     How:
-        valid 필터 → mean/std → z-score → normCdf 백분위 → ±1σ zone.
+        valid 필터 → mean/std/median → 현재보다 낮은 과거 값 비율 → 16%/84% 경계 zone.
 
     Requires
     --------
@@ -320,21 +328,20 @@ def calcMultipleBand(
 
     mean = sum(valid) / len(valid)
     variance = sum((v - mean) ** 2 for v in valid) / len(valid)
-    std = math.sqrt(variance) if variance > 0 else 0.01
+    std = math.sqrt(variance)
+    ordered = sorted(valid)
+    mid = len(ordered) // 2
+    median = ordered[mid] if len(ordered) % 2 else (ordered[mid - 1] + ordered[mid]) / 2
 
-    if std == 0:
-        return None
+    # 순위 백분위: 과거 값 가운데 현재보다 낮은 값의 비율. 같은 값은 절반으로 센다.
+    below = sum(1 for v in valid if v < current)
+    same = sum(1 for v in valid if v == current)
+    percentile = (below + same / 2) / len(valid) * 100
 
-    # z-score
-    z = (current - mean) / std
-
-    # 정규분포 CDF 근사 (Abramowitz & Stegun)
-    percentile = _normCdf(z) * 100
-
-    # zone 판정 (+-1 표준편차)
-    if z < -1:
+    # zone 판정: 정규분포 ±1σ 에 해당하는 16% 와 84%
+    if percentile < _CHEAP_PERCENTILE:
         zone, zLabel = "cheap", "저평가"
-    elif z > 1:
+    elif percentile > _EXPENSIVE_PERCENTILE:
         zone, zLabel = "expensive", "고평가"
     else:
         zone, zLabel = "fair", "적정"
@@ -347,6 +354,7 @@ def calcMultipleBand(
         percentile=round(percentile, 1),
         zone=zone,
         zLabel=zLabel,
+        median=round(median, 2),
     )
 
 

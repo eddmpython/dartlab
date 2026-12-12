@@ -577,20 +577,32 @@ def valuationBandBlock(data: dict) -> list:
     for key, band in bands.items():
         m = band["metric"]
         metrics.append((f"{m} 현재", f"{band['current']:.1f}x"))
-        metrics.append((f"{m} 평균", f"{band['mean']:.1f}x (±{band['std']:.1f})"))
+        if band.get("median") is not None:
+            metrics.append((f"{m} 과거 중앙값", f"{band['median']:.1f}x"))
+        else:
+            metrics.append((f"{m} 평균", f"{band['mean']:.1f}x (±{band['std']:.1f})"))
         metrics.append((f"{m} 백분위", f"{band['percentile']:.0f}%"))
         metrics.append((f"{m} 판정", band["zoneLabel"]))
+        if band.get("firstPeriod") and band.get("lastPeriod"):
+            metrics.append(
+                (f"{m} 비교 기간", f"{band['firstPeriod']}~{band['lastPeriod']} (분기 {band.get('dataPoints', 0)}개)")
+            )
 
     metrics.append(("종합", overall))
+    if data.get("asOf"):
+        metrics.append(("현재 값 기준", f"{data['asOf']} 시가총액, {data.get('period')} 실적"))
 
-    return [
+    blocks: list = [
         HeadingBlock(
             _meta("valuationBand").label,
             level=2,
-            helper="과거 PER/PBR 정규분포에서 현재 위치. -1σ 이하=저평가, +1σ 이상=고평가",
+            helper="분기 말 시가총액(보통주+우선주)을 최근 4개 분기 지배주주 순이익과 지배주주 자본으로 나눈 과거 분포에서 현재 위치. 백분위는 과거 분기 가운데 현재보다 낮았던 비율이고 16% 미만=저평가, 84% 초과=고평가",
         ),
         MetricBlock(metrics),
     ]
+    for note in data.get("notes") or []:
+        blocks.append(TextBlock(note))
+    return blocks
 
 
 # ── Damodaran 흡수 블록들 ──

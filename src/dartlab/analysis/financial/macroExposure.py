@@ -570,28 +570,32 @@ def calcMacroSensitivity(company, *, basePeriod: str | None = None) -> dict | No
 
 
 # ══════════════════════════════════════
-# 밸류에이션밴드 — 기업 PER/PBR 정규분포 밴드
+# 밸류에이션밴드: 기업 PER/PBR 과거 분포에서 현재 위치
 # ══════════════════════════════════════
 
 
 @memoizedCalc
 def calcValuationBand(company, *, basePeriod: str | None = None) -> dict | None:
-    """PER/PBR 정규분포 밴드에서 현재 위치.
+    """과거 PER/PBR 분포에서 현재 위치.
 
     Capabilities:
-        - PER/PBR 정규분포 밴드 + 현재 위치 zone 라벨.
+        - PER/PBR 과거 분포의 중앙값, 현재 값의 순위 백분위, zone 라벨.
 
     Guide:
-        과거 분포 평균/표준편차 기준 z-score → 저평가/적정/고평가.
+        과거 분기 가운데 현재보다 낮았던 비율(percentile)이 16% 미만이면 저평가, 84% 초과면
+        고평가다. PER 평균은 이익이 0 에 가까운 분기의 큰 값에 끌려가므로 median 을 읽는다.
+        답할 때 비교 기간(firstPeriod~lastPeriod)을 함께 적는다.
 
     When:
         "지금 비싼가 싼가?" 멀티플 평가 의도 진입 시.
 
     How:
-        ratios show → PER/PBR 시계열 → calcMultipleBand → zone 합성.
+        분기 말 이전 마지막 거래일의 KRX 시가총액(보통주+우선주)을 그 분기까지 최근 4개 분기
+        지배주주 순이익과 그 분기 말 지배주주 자본으로 나눈 분기별 PER·PBR → calcMultipleBand.
+        현재 값은 마지막 거래일 시가총액과 마지막 공시 분기 실적이다(`_multipleHistory`).
 
     Requires:
-        company.panel("ratios") 반환 + PER/PBR 시계열.
+        분기 재무 시계열과 KRX 일별 시가총액(HF krx/prices). 원화로 공시하는 국내 상장사만.
 
     Raises:
         없음 (예외 시 None).
@@ -610,68 +614,58 @@ def calcValuationBand(company, *, basePeriod: str | None = None) -> dict | None:
     Returns
     -------
     dict
-        bands : dict — PER/PBR별 밴드 정보 (metric, current, mean, std, percentile, zone, zoneLabel, dataPoints)
-        overallZone : str — 종합 판정 ("저평가" | "고평가" | "부분 저평가" | "부분 고평가" | "적정")
+        bands (dict): PER/PBR별 밴드 정보 (metric, current, mean, median, std, percentile, zone,
+            zoneLabel, dataPoints, firstPeriod, lastPeriod)
+        overallZone (str): 종합 판정 ("저평가" | "고평가" | "PER·PBR 엇갈림" | "부분 저평가" |
+            "부분 고평가" | "적정")
+        asOf (str): 현재 값의 시가총액 거래일
+        period (str): 현재 값에 쓴 실적의 분기(마지막 공시 분기)
+        notes (list[str]): 적자로 PER을 빼거나 분포에서 뺀 분기 설명
     """
     import importlib
 
+    from dartlab.analysis.financial._multipleHistory import multipleHistory
+
     calcMultipleBand = importlib.import_module("dartlab.macro.cycles.macroCycle").calcMultipleBand
 
-    # ratioSeries에서 PER/PBR 과거 시계열 추출 (show 은퇴 → panel native ratios)
-    try:
-        ratios = company.panel("ratios")
-        if ratios is None:
-            return None
-    except (AttributeError, TypeError):
+    # 비율 패널은 재무제표 항목만으로 계산해 PER·PBR 줄이 없다. 분기 말 시가총액과 지배주주 실적으로 계산한다.
+    history = multipleHistory(company, basePeriod=basePeriod)
+    if history is None:
         return None
+    current = history["current"]
 
     result = {}
-
+    notes: list[str] = []
     for metric, key in [("PER", "per"), ("PBR", "pbr")]:
-        try:
-            # ratios DataFrame에서 해당 행 추출
-            if hasattr(ratios, "columns"):
-                import polars as pl
-
-                # snakeId 또는 항목으로 필터
-                row = (
-                    ratios.filter(pl.col("snakeId").str.to_lowercase() == key) if "snakeId" in ratios.columns else None
+        rows = history[key]
+        now = current.get(key)
+        if now is None:
+            if key == "per":
+                why = "적자라" if current.get("ttmProfit") is not None else "비어 있어"
+                notes.append(
+                    f"{current['period']}까지 최근 4개 분기 지배주주 순이익이 {why} PER 범위를 계산하지 않습니다."
                 )
-
-                if row is None or len(row) == 0:
-                    continue
-
-                # 기간 컬럼에서 값 추출
-                values = []
-                for col in row.columns:
-                    if col in ("snakeId", "항목", "account"):
-                        continue
-                    val = row[col][0]
-                    if val is not None:
-                        try:
-                            values.append(float(val))
-                        except (ValueError, TypeError):
-                            pass
-
-                if len(values) < 5:
-                    continue
-
-                current = values[0]  # 가장 최근
-                band = calcMultipleBand(values, current, metric)
-                if band is not None:
-                    result[key] = {
-                        "metric": band.metric,
-                        "current": band.current,
-                        "mean": band.mean,
-                        "std": band.std,
-                        "percentile": band.percentile,
-                        "zone": band.zone,
-                        "zoneLabel": band.zLabel,
-                        "dataPoints": len(values),
-                    }
-        except (KeyError, ValueError, TypeError, AttributeError) as e:
-            log.debug("밸류에이션밴드 %s 실패: %s", metric, e)
             continue
+        values = [v for _, v in rows]
+        band = calcMultipleBand(values, now, metric)
+        if band is None:
+            continue
+        result[key] = {
+            "metric": band.metric,
+            "current": round(band.current, 2),
+            "mean": band.mean,
+            "median": band.median,
+            "std": band.std,
+            "percentile": band.percentile,
+            "zone": band.zone,
+            "zoneLabel": band.zLabel,
+            # calcMultipleBand 는 0 이하와 200 이상을 빼고 분포를 만든다.
+            "dataPoints": sum(1 for v in values if 0 < v < 200),
+            "firstPeriod": rows[0][0],
+            "lastPeriod": rows[-1][0],
+        }
+    if history["lossQuarters"] and "per" in result:
+        notes.append(f"최근 4개 분기 합이 적자인 분기 {history['lossQuarters']}개는 PER 분포에서 뺐습니다.")
 
     if not result:
         return None
@@ -682,6 +676,9 @@ def calcValuationBand(company, *, basePeriod: str | None = None) -> dict | None:
         overall = "저평가"
     elif all(z == "expensive" for z in zones):
         overall = "고평가"
+    elif "cheap" in zones and "expensive" in zones:
+        # 이익 정점의 경기민감 회사는 PER 이 낮고 PBR 이 높다. 한쪽 판정으로 덮지 않는다.
+        overall = "PER·PBR 엇갈림"
     elif any(z == "cheap" for z in zones):
         overall = "부분 저평가"
     elif any(z == "expensive" for z in zones):
@@ -692,4 +689,7 @@ def calcValuationBand(company, *, basePeriod: str | None = None) -> dict | None:
     return {
         "bands": result,
         "overallZone": overall,
+        "asOf": current["date"],
+        "period": current["period"],
+        "notes": notes,
     }

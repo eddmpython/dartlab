@@ -128,7 +128,7 @@ class AssetSignal:
 
 @dataclass(frozen=True)
 class MultipleBand:
-    """멀티플 정규분포 밴드."""
+    """멀티플 밴드. percentile 은 과거 값 가운데 현재보다 낮은 값의 비율(%)이다."""
 
     metric: str
     current: float
@@ -137,6 +137,7 @@ class MultipleBand:
     percentile: float
     zone: str
     zLabel: str
+    median: float | None = None
 
 
 @dataclass(frozen=True)
