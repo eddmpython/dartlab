@@ -190,3 +190,62 @@ def test_normalize_quarter_isolates_nonstandard_accounts_with_shared_placeholder
         "용역매출": 50.0,
         "제품매출": 160.0,
     }
+
+
+def test_repair_cf_quarter_profit_replaces_three_month_value_with_year_to_date() -> None:
+    """CF 2분기 당기순이익에 IS 3개월 값이 들어 있으면 IS 누적 값으로 변경한다."""
+    from dartlab.providers.dart.finance.pivot import _normalizeQ4, _repairCfQuarterAmounts
+
+    raw = pl.DataFrame(
+        {
+            "bsns_year": ["2024"] * 4,
+            "fs_div": ["CFS"] * 4,
+            "sj_div": ["IS", "IS", "CF", "CF"],
+            "account_id": ["ifrs-full_ProfitLoss"] * 4,
+            "reprt_nm": ["1분기", "2분기", "1분기", "2분기"],
+            "thstrm_amount": ["50", "30", "50", "30"],
+            "thstrm_add_amount": ["50", "80", None, None],
+        }
+    )
+
+    repaired = _repairCfQuarterAmounts(raw)
+    cf = _normalizeQ4(repaired).filter(pl.col("sj_div") == "CF").sort("reprt_nm")
+
+    assert repaired.filter((pl.col("sj_div") == "CF") & (pl.col("reprt_nm") == "2분기"))["thstrm_amount"].item() == "80"
+    assert cf["_normalized_amount"].to_list() == [50.0, 30.0]
+
+
+def test_repair_cf_quarter_profit_keeps_cumulative_value_and_other_fs_div() -> None:
+    """CF 값이 이미 누적이거나 IS와 fs_div가 다르면 변경하지 않는다."""
+    from dartlab.providers.dart.finance.pivot import _repairCfQuarterAmounts
+
+    raw = pl.DataFrame(
+        {
+            "bsns_year": ["2024"] * 3,
+            "fs_div": ["CFS", "CFS", "OFS"],
+            "sj_div": ["IS", "CF", "CF"],
+            "account_id": ["ifrs-full_ProfitLoss"] * 3,
+            "reprt_nm": ["2분기"] * 3,
+            "thstrm_amount": ["30", "80", "30"],
+            "thstrm_add_amount": ["80", None, None],
+        }
+    )
+
+    assert _repairCfQuarterAmounts(raw)["thstrm_amount"].to_list() == ["30", "80", "30"]
+
+
+def test_fill_snake_id_gaps_joins_net_income_quarters_into_net_profit() -> None:
+    """계정 ID로 net_income에 연결된 분기를 net_profit의 빈 분기에 채운다."""
+    from dartlab.providers.dart.finance.pivot import _fillSnakeIdGaps
+
+    series = {
+        "IS": {"net_profit": [None, None, None, 100.0], "net_income": [10.0, 20.0, 30.0, None]},
+        "BS": {"noncurrent_assets": [None, 5.0], "non_current_assets": [4.0, None]},
+        "CF": {"net_profit": [None, 7.0], "net_income": [1.0, None]},
+    }
+
+    _fillSnakeIdGaps(series)
+
+    assert series["IS"]["net_profit"] == [10.0, 20.0, 30.0, 100.0]
+    assert series["BS"]["noncurrent_assets"] == [4.0, 5.0]
+    assert series["CF"]["net_profit"] == [None, 7.0]

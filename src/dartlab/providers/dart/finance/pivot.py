@@ -84,6 +84,19 @@ _SNAKE_FILL_RULES: list[tuple[str, str, str]] = [
     ("IS", "sales", "revenue"),
     ("IS", "sales", "net_sales"),
     ("BS", "retained_earnings", "unappropriated_retained_earnings_deficit"),
+    # 계정 ID와 계정명이 서로 다른 snakeId로 연결되는 합계 계정이다. 예: 기업은행은
+    # '분기연결순이익'(ID ProfitLoss → net_income)으로 1~3분기를, '당기순이익'(→ net_profit)으로
+    # 4분기를 공시한다. 합계와 같은 개념인 쌍만 둔다. 하위 계정(매입채무, 이자비용)과
+    # 현금유입액·유출액이 함께 연결되는 cash_flows_from_*_activities, '조정후당기순이익' 같은
+    # 조정 줄이 net_income으로 연결되는 CF net_profit은 넣지 않는다.
+    ("IS", "net_profit", "net_income"),
+    ("IS", "income_taxes", "income_tax_expense"),
+    ("CF", "operating_cashflow", "net_cash_flows_from_operating_activities"),
+    ("CF", "investing_cashflow", "net_cash_flows_from_investing_activities"),
+    ("CF", "financing_cashflow", "net_cash_flows_from_financing_activities"),
+    ("BS", "noncurrent_assets", "non_current_assets"),
+    ("BS", "noncurrent_liabilities", "non_current_liabilities"),
+    ("BS", "total_stockholders_equity", "total_equity"),
 ]
 
 
@@ -159,6 +172,7 @@ def _normalizeFinanceFrame(
     if df.is_empty():
         return None
 
+    df = _repairCfQuarterAmounts(df)
     df = applyCfsPriority(df, fsDivPref)
     df = _normalizeQ4(df)
 
@@ -311,6 +325,77 @@ def buildCumulative(
 
     qSeries, qPeriods = qResult
     return _aggregateCumulative(qSeries, qPeriods)
+
+
+def _repairCfQuarterAmounts(df: pl.DataFrame) -> pl.DataFrame:
+    """CF 2·3분기 당기금액에 들어간 손익계산서 3개월 값을 누적 값으로 변경한다.
+
+    DART 원본의 많은 회사가 현금흐름표 2·3분기의 당기순이익(ifrs-full_ProfitLoss) 같은
+    손익 계정 thstrm_amount에 누적이 아니라 손익계산서의 3개월 값을 넣는다(삼성전자
+    2023년 3분기 이후). 현금흐름표 금액은 누적이므로, 같은 연도·보고서·fs_div에서 같은
+    계정 ID를 가진 손익계산서 행의 3개월 값(thstrm_amount)과 같고 누적 값
+    (thstrm_add_amount)과 다르면 그 누적 값으로 변경한다. 0과 계정 ID가 없는 사내
+    계정은 대상에서 제외한다.
+
+    Args:
+        df: 연결·별도 선택 전의 DART finance frame.
+
+    Returns:
+        현금흐름표 행의 thstrm_amount를 바로잡은 frame. 필요한 컬럼이 없으면 입력 그대로.
+
+    Raises:
+        없음.
+
+    Example:
+        >>> raw = pl.DataFrame({"sj_div": ["IS", "CF"], "account_id": ["ifrs-full_ProfitLoss"] * 2,
+        ...     "bsns_year": ["2024"] * 2, "reprt_nm": ["2분기"] * 2,
+        ...     "thstrm_amount": ["30", "30"], "thstrm_add_amount": ["50", None]})
+        >>> _repairCfQuarterAmounts(raw)["thstrm_amount"].to_list()
+        ['30', '50']
+    """
+    required = {"sj_div", "account_id", "bsns_year", "reprt_nm", "thstrm_amount", "thstrm_add_amount"}
+    if not required.issubset(df.columns):
+        return df
+    keys = ["bsns_year", "reprt_nm", "account_id"] + (["fs_div"] if "fs_div" in df.columns else [])
+    midYear = pl.col("reprt_nm").is_in(["2분기", "3분기"])
+    accountId = pl.col("account_id").cast(pl.Utf8).fill_null("").str.strip_chars()
+    standardId = ~accountId.is_in(["", "-표준계정코드 미사용-"])
+    income = (
+        df.filter(pl.col("sj_div").is_in(["IS", "CIS"]) & midYear & standardId)
+        .select(
+            *keys,
+            parseAmountExpr("thstrm_amount").alias("_quarterAmount"),
+            parseAmountExpr("thstrm_add_amount").alias("_yearToDate"),
+            pl.col("thstrm_add_amount").cast(df.schema["thstrm_amount"]).alias("_yearToDateText"),
+        )
+        .filter(
+            pl.col("_quarterAmount").is_not_null()
+            & pl.col("_yearToDate").is_not_null()
+            & (pl.col("_quarterAmount") != 0)
+            & (pl.col("_quarterAmount") != pl.col("_yearToDate"))
+        )
+        .group_by(keys)
+        .agg(
+            pl.col("_quarterAmount").first(),
+            pl.col("_yearToDateText").first(),
+            pl.col("_quarterAmount").n_unique().alias("_quarterKinds"),
+            pl.col("_yearToDate").n_unique().alias("_yearToDateKinds"),
+        )
+        .filter((pl.col("_quarterKinds") == 1) & (pl.col("_yearToDateKinds") == 1))
+        .drop("_quarterKinds", "_yearToDateKinds")
+    )
+    if income.is_empty():
+        return df
+    joined = df.join(income, on=keys, how="left", maintain_order="left")
+    repair = (
+        (pl.col("sj_div") == "CF")
+        & midYear
+        & pl.col("_quarterAmount").is_not_null()
+        & (parseAmountExpr("thstrm_amount") == pl.col("_quarterAmount"))
+    )
+    return joined.with_columns(
+        pl.when(repair).then(pl.col("_yearToDateText")).otherwise(pl.col("thstrm_amount")).alias("thstrm_amount")
+    ).drop("_quarterAmount", "_yearToDateText")
 
 
 def _normalizeQ4(df: pl.DataFrame) -> pl.DataFrame:
