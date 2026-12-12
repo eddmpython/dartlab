@@ -221,7 +221,7 @@ def calcPiotroskiFactor(
         lf = loadScanParquet("finance", market)
         if lf is None:
             return None
-        snap = extractAnnualConsolidated(lf.collect(engine="streaming"))
+        snap = extractAnnualConsolidated(lf).collect(engine="streaming")
         year = _latestYear(snap)
         if year is None:
             return None
@@ -407,7 +407,7 @@ def calcPiotroskiSeries(*, market: str = "KR") -> pl.DataFrame | None:
         lf = loadScanParquet("finance", market)
         if lf is None:
             return None
-        snap = extractAnnualConsolidated(lf.collect(engine="streaming"))
+        snap = extractAnnualConsolidated(lf).collect(engine="streaming")
     except (OSError, ValueError, KeyError, AttributeError) as exc:
         log.warning("calcPiotroskiSeries 로드 실패: %s", type(exc).__name__)
         return None

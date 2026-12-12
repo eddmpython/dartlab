@@ -198,10 +198,9 @@ def icTimeSeries(
 def _loadAccount(lf: pl.LazyFrame, sj: str, account: str, year: str) -> dict[str, float]:
     """특정 계정의 전종목 금액 추출 — scanBridge 경유 DART/EDGAR 통일."""
     try:
-        full = lf.collect(engine="streaming")
+        annual = extractAnnualConsolidated(lf).collect(engine="streaming")
     except (KeyError, ValueError, TypeError, AttributeError):
         return {}
-    annual = extractAnnualConsolidated(full)
     if annual.is_empty():
         return {}
     return getAccountValue(annual, account, year=year)

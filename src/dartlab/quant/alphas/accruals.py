@@ -88,7 +88,7 @@ def calcAccrualsFactor(
         lf = loadScanParquet("finance", market)
         if lf is None:
             return None
-        snap = extractAnnualConsolidated(lf.collect(engine="streaming"))
+        snap = extractAnnualConsolidated(lf).collect(engine="streaming")
         year = _latestYear(snap)
         if year is None:
             return None

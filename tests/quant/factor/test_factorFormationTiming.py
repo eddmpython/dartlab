@@ -53,7 +53,7 @@ def testBuildFactorsSortsOnPriorYearAndEarnsFromApril(monkeypatch: pytest.Monkey
     requestedReturnYears: list[str] = []
 
     monkeypatch.setattr(owner, "loadScanParquet", lambda *_args, **_kwargs: pl.LazyFrame({"x": [1]}))
-    monkeypatch.setattr(owner, "extractAnnualConsolidated", lambda frame: pl.DataFrame({"x": [1]}))
+    monkeypatch.setattr(owner, "extractAnnualConsolidated", lambda frame: pl.LazyFrame({"x": [1]}))
     monkeypatch.setattr(owner, "_latestYear", lambda *_args, **_kwargs: "2025")
 
     def fakeMetrics(_market: str, year: str) -> dict[str, dict[str, float]]:

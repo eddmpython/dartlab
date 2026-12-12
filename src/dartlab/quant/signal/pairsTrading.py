@@ -189,11 +189,10 @@ def _getTopStocks(market: str, n: int = 5) -> list[str]:
         return []
 
     try:
-        full = lf.collect(engine="streaming")
+        annual = extractAnnualConsolidated(lf).collect(engine="streaming")
     except (KeyError, ValueError, TypeError, AttributeError):
         return []
 
-    annual = extractAnnualConsolidated(full)
     if annual.is_empty():
         return []
 
