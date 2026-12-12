@@ -131,6 +131,10 @@ def _loadAndNormalize(
         "thstrm_add_amount",
     ]
     df = loadData(stockCode, category="finance", columns=_FINANCE_COLS)
+    if not isEmptyDf(df):
+        from dartlab.providers.dart.finance.docsStatements import fillMissingStatements
+
+        df = fillMissingStatements(df, stockCode)
     return _normalizeFinanceFrame(df, fsDivPref)
 
 

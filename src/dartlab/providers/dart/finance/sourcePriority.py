@@ -1,8 +1,14 @@
 """DART 재무제표 CFS/OFS 원본 선택 정책.
 
 연결·별도 재무제표를 행 단위로 섞지 않고, 연도·분기·재무제표 시트 단위로
-하나의 원본을 선택한다. 선호 원본이 불완전하고 대체 원본의 계정 coverage가
+하나의 원본을 선택한다. 선호 원본에 그 재무제표의 합계 계정(자산총계, 순이익,
+영업활동 현금흐름)이 없고 대체 원본에는 있으며, 대체 원본의 계정 coverage가
 strict superset일 때만 시트 전체를 대체한다.
+
+계정 수만 비교하지 않는다. 별도 현금흐름표에는 연결하면 제거되는 계정(종속기업투자의
+취득·처분)이 있어 정상인 연결 시트도 별도의 부분집합이 된다. 그 분기만 별도로 대체하면
+다른 회계 실체의 값이 섞이고, 누적값 차분으로 계산하는 IS·CF 분기 값이 그 분기와 다음
+분기에서 모두 틀린다.
 """
 
 from __future__ import annotations
@@ -12,6 +18,19 @@ import logging
 import polars as pl
 
 _log = logging.getLogger(__name__)
+
+_ANCHOR_IDS = {
+    "BS": "ifrs-full_Assets",
+    "IS": "ifrs-full_ProfitLoss",
+    "CIS": "ifrs-full_ProfitLoss",
+    "CF": "ifrs-full_CashFlowsFromUsedInOperatingActivities",
+}
+_ANCHOR_NAMES = {
+    "BS": r"^자산총계",
+    "IS": r"순(?:이익|손익|손실)",
+    "CIS": r"순(?:이익|손익|손실)",
+    "CF": r"영업활동.*현금",
+}
 
 
 def applyCfsPriority(df: pl.DataFrame, pref: str) -> pl.DataFrame:
@@ -82,6 +101,8 @@ def applyCfsPriority(df: pl.DataFrame, pref: str) -> pl.DataFrame:
         source = str(row[3])
         coverageBySheet.setdefault((*sheetKey, source), set()).add(str(row[4]))
 
+    anchored = _anchoredSheets(df, groupCols, accountId, accountName, usableAmount)
+
     sourceRows = df.select([*groupCols, "fs_div"]).drop_nulls("fs_div").unique()
     sourcesBySheet: dict[tuple[str, str, str], set[str]] = {}
     for row in sourceRows.iter_rows():
@@ -100,6 +121,10 @@ def applyCfsPriority(df: pl.DataFrame, pref: str) -> pl.DataFrame:
             preferredCoverage = coverageBySheet.get((*sheetKey, pref), set())
             fallbackCoverage = coverageBySheet.get((*sheetKey, fallback), set())
             fallbackDominates = bool(fallbackCoverage) and preferredCoverage < fallbackCoverage
+            if sheetKey[2] in _ANCHOR_IDS:
+                fallbackDominates = (
+                    fallbackDominates and (*sheetKey, pref) not in anchored and (*sheetKey, fallback) in anchored
+                )
             target = fallback if fallbackDominates else pref
             if fallbackDominates:
                 _log.warning(
@@ -121,3 +146,22 @@ def applyCfsPriority(df: pl.DataFrame, pref: str) -> pl.DataFrame:
         .filter(pl.col("fs_div") == pl.col("_targetFs"))
         .drop("_targetFs")
     )
+
+
+def _anchoredSheets(
+    df: pl.DataFrame,
+    groupCols: list[str],
+    accountId: pl.Expr,
+    accountName: pl.Expr,
+    usableAmount: pl.Expr,
+) -> set[tuple[str, str, str, str]]:
+    """금액이 있는 합계 계정 행을 가진 (연도, 보고서, sj_div, fs_div) 시트."""
+    name = accountName.str.replace_all(r"\s+", "")
+    sjDiv = pl.col("sj_div").cast(pl.Utf8)
+    anchor = pl.lit(False)
+    for statement, anchorId in _ANCHOR_IDS.items():
+        anchor = anchor | (
+            (sjDiv == statement) & ((accountId == anchorId) | name.str.contains(_ANCHOR_NAMES[statement]))
+        )
+    rows = df.filter(anchor & usableAmount).select([*groupCols, "fs_div"]).drop_nulls("fs_div").unique()
+    return {tuple(str(value) for value in row) for row in rows.iter_rows()}
