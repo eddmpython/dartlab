@@ -30,6 +30,9 @@
 	const arrow = (s: string): string => (/(ris|up|상승|확장|↑)/i.test(s) ? '↑' : /(fall|down|하락|둔화|↓)/i.test(s) ? '↓' : '→');
 	const assetTone = (t: string): string => (t === 'ow' ? 'tUp' : t === 'uw' ? 'tDn' : 'tNeu');
 	const assetArrow = (t: string): string => (t === 'ow' ? '↑' : t === 'uw' ? '↓' : '·');
+	// 판정 신뢰도 · 원본 값(high/medium/low)을 화면 말로 바꾼다.
+	const CONF: Record<string, [string, string]> = { high: ['신뢰 높음', 'high'], medium: ['신뢰 보통', 'medium'], low: ['신뢰 낮음', 'low'] };
+	const confLabel = (c: string): string => { const v = CONF[String(c).toLowerCase()]; return v ? T(v[0], v[1]) : String(c); };
 </script>
 
 {#if cols.length}
@@ -39,7 +42,7 @@
 				<div class="mrColHd">{c.label}</div>
 				<div class="mrColPhaseRow">
 					<span class={'mrColPhase ' + phaseTone(c.m.phase)}>{c.m.phaseLabel || c.m.phase}</span>
-					{#if c.m.confidence}<span class="mrColConf">{c.m.confidence}</span>{/if}
+					{#if c.m.confidence}<span class="mrColConf">{confLabel(c.m.confidence)}</span>{/if}
 				</div>
 				<div class="mrColDir">
 					{#if c.m.growth}<span>{T('성장', 'G')} {arrow(c.m.growth)}</span>{/if}

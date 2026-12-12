@@ -69,7 +69,7 @@
 <div class="scrimWrap" role="presentation" onclick={onClose}>
 	<div class="scrModal lensDialog" role="dialog" aria-modal="true" tabindex="-1" aria-label={lang === 'en' ? 'Lens tensions' : '렌즈 틈 상세'} onclick={(event) => event.stopPropagation()} onkeydown={(event) => event.stopPropagation()}>
 		<div class="scrHead">
-			<span class="scrTitle">{lang === 'en' ? 'LENS GAPS' : '렌즈 간극'}</span>
+			<span class="scrTitle">{lang === 'en' ? 'MIXED SIGNALS' : '엇갈리는 신호'}</span>
 			<span class="lensDialogTarget">{bundle?.target ?? ''} · {bundle?.market ?? ''}</span>
 			<div class="lensTabs" role="tablist">
 				<button class:active={tab === 'tensions'} onclick={() => (tab = 'tensions')} role="tab" aria-selected={tab === 'tensions'}>{lang === 'en' ? 'Tensions' : '틈'}</button>

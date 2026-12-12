@@ -43,6 +43,12 @@
 	const localTerminalHref = $derived(`/analysis/${co.code}`);
 	const tcls = gradeClass; // 등급은 점 색(증감 색과 분리)
 	// 등급 칩 상단 바 색 = 등급 점과 같은 색(우수 보라 → 위험 빨강). 축 카테고리 무지개(GROUP_COLOR) 대체 · 색이 등급 *의미*를 가리키게.
+	// 한 줄 결론 · 스캔 등급 가운데 좋은 쪽(up, good)과 확인할 쪽(down, warn)을 강한 순서로 3개까지.
+	const verdict = $derived.by(() => {
+		const gs = co?.grades ?? [];
+		const pick = (tones: string[]) => tones.flatMap((t) => gs.filter((g) => g.tone === t)).slice(0, 3);
+		return { good: pick(['up', 'good']), check: pick(['down', 'warn']) };
+	});
 	const toneCol = (t: string) => (({ up: 'var(--gUp)', good: 'var(--gGood)', neutral: 'var(--gNeu)', warn: 'var(--gWarn)', down: 'var(--gDn)' }) as Record<string, string>)[t] || 'var(--gNeu)';
 	let gradeOpen = $state(false); // 스캔등급 설명 다이얼로그
 	// 차트 상태 · TerminalSurface 가 주입하면 Macro Lens 와 ECON 토글을 공유한다. 단독 사용 시 기본 인스턴스 생성.
@@ -520,6 +526,18 @@
 	</div>
 {/if}
 
+<!-- 한 줄 결론 · 처음 보는 사람이 어디부터 볼지 알 수 있게 스캔 등급의 좋은 점과 확인할 점을 먼저 보인다. -->
+{#if verdict.good.length || verdict.check.length}
+	<div class="symVerdict">
+		{#if verdict.good.length}
+			<span class="svGroup"><i>{lang === 'en' ? 'Strengths' : '좋은 점'}</i>{#each verdict.good as g (g.key)}<b class="svGood">{txc(g, lang)} {g.v}</b>{/each}</span>
+		{/if}
+		{#if verdict.check.length}
+			<span class="svGroup"><i>{lang === 'en' ? 'Check' : '확인할 점'}</i>{#each verdict.check as g (g.key)}<b class="svCheck">{txc(g, lang)} {g.v}</b>{/each}</span>
+		{/if}
+	</div>
+{/if}
+
 <!-- GRADE STRIP · 백테스트 모드에선 숨김(비-백테스트 company 컨텍스트, 하단 보고서·프리플라이트 above-fold 확보). -->
 {#if !ctl.btReportMode}
 <Panel {lang} className="eAnalysis" prov="real" title={{ kr: '스캔 등급', en: 'SCAN GRADES' }} flush>
@@ -565,12 +583,12 @@
 <!-- ★백테스트 보고서 모드 · [백테스트] 시 하단(재무+판정+DuPont)을 보고서로 스왑(차트는 위에 고정·비파괴). 끄면 재무 복귀(finBundle 유지). -->
 {#if ctl.btReportMode}
 	{#if ctl.btScope === 'universe'}
-		<Panel {lang} className="eAnalysis" prov="real" title={{ kr: '유니버스 백테스트', en: 'UNIVERSE BACKTEST' }} sub={{ kr: '횡단면 팩터 · 17년 상폐보존', en: 'cross-sectional · 17yr delisting-preserved' }} flush>
+		<Panel {lang} className="eAnalysis" prov="real" title={{ kr: '백테스트', en: 'BACKTEST' }} sub={{ kr: '전체 종목 · 상장폐지 종목 포함 17년', en: 'all stocks · 17yr incl. delisted' }} flush>
 			<UniverseBacktester lang={lang === 'en' ? 'en' : 'ko'} onClose={() => { ctl.btReportMode = false; ctl.btDockOpen = false; }} onDrillDown={(c) => onPick?.(c)} />
 		</Panel>
 	{:else if ctl.btScope === 'market'}
 		<!-- 시장(지수) 타이밍 · 지수 미선택 시 종목 결과를 '시장'으로 오도하지 않도록 명시 안내(정직: silent/오도 차단). -->
-		<Panel {lang} className="eAnalysis" prov="derived" title={{ kr: '시장 백테스트', en: 'MARKET BACKTEST' }} sub={{ kr: '지수 타이밍', en: 'index timing' }} flush>
+		<Panel {lang} className="eAnalysis" prov="derived" title={{ kr: '백테스트', en: 'BACKTEST' }} sub={{ kr: '지수 매매 시점', en: 'index timing' }} flush>
 			<div class="storyEmpty">{subject === 'index'
 				? (lang === 'en' ? 'Index selected. Index-timing backtest results are not rendered here yet · use the ‘Stock’ or ‘Universe’ scope for now.' : '지수가 선택되었습니다. 지수 타이밍 백테스트 결과는 아직 여기 표시되지 않습니다 · 지금은 ‘단일종목’ 또는 ‘유니버스’ 스코프를 이용하세요.')
 				: (lang === 'en' ? 'Index timing · pick an index from the [INDEX] button on the chart bar above. For a per-stock backtest, switch the scope to ‘Stock’.' : '지수 타이밍 · 차트 상단의 [지수] 버튼에서 지수를 선택하세요. 종목별 백테스트는 스코프를 ‘단일종목’으로 바꾸세요.')}</div>
@@ -579,7 +597,7 @@
 		<BacktestReport pf={btPf} slots={ctl.btStrategies} focus={ctl.btFocus} period={ctl.period} withCosts={ctl.btCosts} adjusted={ctl.adj} candleTs={btCandleTs} scope={ctl.btScope} fullRef={btFullRef} {lang} tearsheetOpen={ctl.btTearsheetOpen} onToggleTearsheet={() => (ctl.btTearsheetOpen = !ctl.btTearsheetOpen)} hoverTs={ctl.btCrosshairTs} onFocus={(i) => ctl.setBtFocus(i)} onFocusBar={(t) => (ctl.btHoverBar = t)} onBack={() => { ctl.btReportMode = false; ctl.btDockOpen = false; ctl.clearBtAll(); }} />
 	{:else}
 		<!-- 대기 = void 금지. 실행 전 프리플라이트(이겨야 할 선·데이터품질·비용·체결모델) + 재무 small-multiples 유지(파괴적 교체 차단). -->
-		<Panel {lang} className="eAnalysis" prov="derived" title={{ kr: '백테스트 준비', en: 'PREFLIGHT' }} sub={{ kr: '이 종목·이 창의 진실 · 실행 전', en: 'this symbol · this window' }} flush>
+		<Panel {lang} className="eAnalysis" prov="derived" title={{ kr: '백테스트', en: 'BACKTEST' }} sub={{ kr: '실행 전 점검 · 이 종목과 선택한 기간', en: 'before run · this symbol and period' }} flush>
 			{#if btPreflight}
 				<BacktestPreflight pf={btPreflight} period={ctl.period} {lang} />
 			{:else}

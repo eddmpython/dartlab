@@ -641,31 +641,29 @@
 	const homepage = $derived(corpMeta?.[co.code]?.homepage ?? null);
 	const homepageHost = $derived(homepage ? homepage.replace(/^https?:\/\//, '').replace(/\/$/, '') : '');
 	const conf = $derived(cr.healthScore >= 70 ? 'HIGH' : 'MEDIUM');
+	// 오른쪽 칸 묶음 · 보고서와 같은 5관점과 사업·공시. 맨 위 단추가 그 묶음 머리로 이동한다.
+	const SECTIONS = [
+		{ id: 'profit', kr: '수익성', en: 'Profit' },
+		{ id: 'stability', kr: '재무안정성', en: 'Stability' },
+		{ id: 'return', kr: '주주환원', en: 'Return' },
+		{ id: 'market', kr: '시장평가', en: 'Market' },
+		{ id: 'governance', kr: '지배구조', en: 'Governance' },
+		{ id: 'business', kr: '사업·공시', en: 'Filings' }
+	];
+	function jumpTo(id: string) {
+		document.getElementById('rs-' + id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+	}
 </script>
+
+<!-- 오른쪽 칸 · 보고서와 같은 5관점(수익성, 재무안정성, 주주환원, 시장평가, 지배구조)과 사업·공시 순서로 묶는다.
+     맨 위 관점 단추는 그 묶음의 첫 칸으로 이동한다. -->
+<nav class="secNav" aria-label={lang === 'en' ? 'Perspectives' : '관점'}>
+	{#each SECTIONS as s (s.id)}<button type="button" onclick={() => jumpTo(s.id)}>{lang === 'en' ? s.en : s.kr}</button>{/each}
+</nav>
 
 <LensTensionsPanel bundle={lensBundle} loadState={lensState} {lang} />
 
-<!-- RISK FLAGS · 글랜스는 점등(red/yellow)만. 헤더 '상세보기' → 점검 차원 전체 카탈로그·조건·현상태 다이얼로그.
-     포렌식 신호(감사인 독립성·단기 상환벽)도 이 패널에 흡수 · 출처만 다른 같은 조기경보라 별 패널로 나누지 않는다. -->
-<Panel {lang} className="eCredit" prov="real" title={{ kr: '리스크 경고등', en: 'RISK FLAGS' }}>
-	{#snippet right()}<span><b class="gDot gDn" title={lang === 'en' ? 'red lights' : '위험'}>{risks.filter((r) => r.lv === 'red').length + forensic.filter((f) => f.level === 'red').length}</b> <b class="gDot gWarn" title={lang === 'en' ? 'yellow lights' : '주의'}>{risks.filter((r) => r.lv === 'yellow').length + forensic.filter((f) => f.level === 'amber').length}</b></span><button class="finFullBtn" onclick={() => (riskDlgOpen = true)} title={lang === 'en' ? 'what each light checks · conditions & this company' : '각 경고등이 점검하는 조건 · 이 회사 현상태'}>{lang === 'en' ? 'detail' : '상세보기'}</button>{/snippet}
-	<div class="riskWrap">
-		{#each risks as r, i (i)}
-			<div class={'riskRow ' + r.lv}><span class={'riskDot ' + r.lv}></span><span class="riskName">{lang === 'en' ? r.en : r.kr}</span>{#if r.d}<span class="riskDetail">{r.d}</span>{/if}</div>
-		{/each}
-		{#each forensic as f (f.id)}
-			<div class={'riskRow ' + (f.level === 'red' ? 'red' : 'yellow')}><span class={'riskDot ' + (f.level === 'red' ? 'red' : 'yellow')}></span><span class="riskName">{lang === 'en' ? f.en : f.kr}</span><span class="riskDetail">{f.val}</span></div>
-		{/each}
-	</div>
-</Panel>
-
-<!-- 리스크 경고등 설명 · 점검 차원 전체 카탈로그 + 이 회사 현상태(점등/통과/판정불가) + 조건·소스. lazy: 닫혀 있으면 청크 무증가 -->
-{#if riskDlgOpen}
-	{#await import('./RiskFlagsDialog.svelte') then { default: RiskFlagsDialog }}
-		<RiskFlagsDialog {co} {lang} {forensic} onClose={() => (riskDlgOpen = false)} />
-	{/await}
-{/if}
-
+<div class="secHead" id="rs-profit">{lang === 'en' ? 'Profitability' : '수익성'}</div>
 <!-- PERCENTILE -->
 {#if pc && pc.metrics.length}
 	<Panel {lang} className="eQuant" prov="real" title={{ kr: '업종 내 백분위', en: 'INDUSTRY PERCENTILE' }} sub={{ kr: pc.industry + ' ' + pc.n + '사', en: pc.industry + ' n=' + pc.n }} flush>
@@ -683,20 +681,6 @@
 			{/each}
 		</div>
 	</Panel>
-{/if}
-
-<!-- 유니버스 교차 백분위 · 업종/시장/전체상장사 한 좌표(분포 사실만, 판정 0). lazy: 닫혀 있으면 청크 무증가 -->
-{#if pctCrossOpen}
-	{#await import('./PercentileCrossDialog.svelte') then { default: PercentileCrossDialog }}
-		<PercentileCrossDialog {co} {lang} {percentileIn} onClose={() => (pctCrossOpen = false)} />
-	{/await}
-{/if}
-
-<!-- 추정·기대 상세 · 추정 3표(시나리오 토글)+채점 트랙레코드+매크로 팬. lazy: 닫혀 있으면 청크 무증가 -->
-{#if expDetailOpen}
-	{#await import('./ExpectationDetailDialog.svelte') then { default: ExpectationDetailDialog }}
-		<ExpectationDetailDialog {co} {lang} estimates={pfEstimates} expectations={expLedger?.expectations ?? []} scores={expLedger?.scores ?? []} {scorecard} onClose={() => (expDetailOpen = false)} />
-	{/await}
 {/if}
 
 <!-- 이익 풀 · 이 회사 산업의 공정별 영업이익률·매출 (이익은 어느 단계가 버나) -->
@@ -765,7 +749,7 @@
 	{/snippet}
 	{#if expView}
 		{#if expFundTables?.y}
-			<div class="expSecHead">{lang === 'en' ? `sealed estimates · ${co.code}` : '봉인 추정 (연간)'}</div>
+			<div class="expSecHead">{lang === 'en' ? `sealed estimates · ${co.code}` : 'dartlab 예측 (연간)'}</div>
 			<table class="expTable">
 				<thead><tr><th></th>{#each expFundTables.y.periods as p (p)}<th class="r">FY{p.slice(4)}<i class="eTag">E</i></th>{/each}</tr></thead>
 				<tbody>
@@ -781,10 +765,10 @@
 				</tbody>
 			</table>
 		{:else}
-			<div class="expNote">{lang === 'en' ? 'no sealed estimate for this company' : '이 회사 봉인 추정 없음'}</div>
+			<div class="expNote">{lang === 'en' ? 'no sealed estimate for this company' : '이 회사 dartlab 예측 없음'}</div>
 		{/if}
 		{#if expFundTables?.q}
-			<div class="expSecHead">{lang === 'en' ? 'quarterly split (seasonal, sealed)' : '분기 분해 (계절성 · 봉인)'}</div>
+			<div class="expSecHead">{lang === 'en' ? 'quarterly split (seasonal, sealed)' : '분기별 예측 (계절성 반영)'}</div>
 			<table class="expTable">
 				<thead><tr><th></th>{#each expFundTables.q.periods as p (p)}<th class="r">{p.slice(2)}<i class="eTag">E</i></th>{/each}</tr></thead>
 				<tbody>
@@ -825,7 +809,7 @@
 			</div>
 		{/if}
 		{#if expView.scored.length}
-			<div class="expSecHead">{lang === 'en' ? 'arrived vs sealed band' : '도착 실제값 vs 봉인 구간'}</div>
+			<div class="expSecHead">{lang === 'en' ? 'arrived vs sealed band' : '실제 발표값과 예측 구간 비교'}</div>
 			<table class="expTable">
 				<tbody>
 					{#each expView.scored.slice(0, 3) as x (x.r.expectationId)}
@@ -840,38 +824,53 @@
 			</table>
 		{/if}
 	{:else if expLoaded}
-		<div class="expNote">{lang === 'en' ? 'no sealed estimate for this company' : '이 회사 봉인 추정 없음'}</div>
+		<div class="expNote">{lang === 'en' ? 'no sealed estimate for this company' : '이 회사 dartlab 예측 없음'}</div>
 	{:else}
 		<div class="expNote">{lang === 'en' ? 'loading …' : '불러오는 중 …'}</div>
 	{/if}
 </Panel>
 
-<!-- 인력 · 생산성 (정기보고서 임직원 현황 · 인원·급여·근속·1인당매출) -->
-{#if wfLast}
-	<Panel {lang} className="eIndustry" prov="real" title={{ kr: '인력 · 생산성', en: 'WORKFORCE' }} sub={{ kr: wfLast.year, en: wfLast.year }} flush>
-		{#snippet right()}<button class="finFullBtn" onclick={() => requestFinFull('people')} title={lang === 'en' ? 'workforce & pay timeseries (fullscreen PEOPLE tab)' : '인력·보수 시계열 · 전체화면 인력 탭'}>{lang === 'en' ? 'detail' : '상세보기'}</button>{/snippet}
-		<!-- 자기이력 1줄 · 스냅샷 격자가 못 보여주는 시간축(총원 궤적·계약직 비중 이동). 판정·형용사 0·명시 기간 라벨. -->
-		{#if wfTrend && (wfTrend.headPct != null || (wfTrend.contractFromPct != null && wfTrend.contractToPct != null && Math.abs(wfTrend.contractToPct - wfTrend.contractFromPct) >= 1))}
-			<div class="secSentBox">
-				{#if wfTrend.headPct != null}
-					<div class="secSent">▼ {lang === 'en' ? `headcount ${wfTrend.fromYear}→${wfTrend.toYear} ${sign(wfTrend.headPct, 0)}% (${wfTrend.headFrom.toLocaleString()}→${wfTrend.headTo.toLocaleString()})` : `총원 ${wfTrend.fromYear}→${wfTrend.toYear} ${sign(wfTrend.headPct, 0)}% (${wfTrend.headFrom.toLocaleString()}→${wfTrend.headTo.toLocaleString()}명)`}</div>
-				{/if}
-				{#if wfTrend.contractFromPct != null && wfTrend.contractToPct != null && Math.abs(wfTrend.contractToPct - wfTrend.contractFromPct) >= 1}
-					<div class="secSent">▼ {lang === 'en' ? `contract share ${wfTrend.contractFromPct.toFixed(0)}%→${wfTrend.contractToPct.toFixed(0)}%` : `계약직 비중 ${wfTrend.contractFromPct.toFixed(0)}%→${wfTrend.contractToPct.toFixed(0)}%`}</div>
-				{/if}
-			</div>
-		{/if}
-		<div class="factGrid">
-			<div class="factRow"><span class="factL">{lang === 'en' ? 'headcount' : '총원'}</span><span class="factV mono">{wfLast.total != null ? wfLast.total.toLocaleString() + (lang === 'en' ? '' : '명') : '·'}</span></div>
-			<div class="factRow"><span class="factL">{lang === 'en' ? 'M / F' : '남 / 여'}</span><span class="factV mono">{wfLast.male != null ? wfLast.male.toLocaleString() : '·'} / {wfLast.female != null ? wfLast.female.toLocaleString() : '·'}</span></div>
-			<div class="factRow"><span class="factL">{lang === 'en' ? 'regular : contract' : '정규 : 계약'}</span><span class="factV mono">{wfLast.regular != null ? wfLast.regular.toLocaleString() : '·'} : {wfLast.contract != null ? wfLast.contract.toLocaleString() : '·'}</span></div>
-			<div class="factRow"><span class="factL">{lang === 'en' ? 'avg salary' : '평균급여'}</span><span class="factV mono">{wfLast.avgSalary != null ? (wfLast.avgSalary / 1e8).toFixed(2) + (lang === 'en' ? ' ×0.1B' : '억') : '·'}</span></div>
-			<div class="factRow"><span class="factL">{lang === 'en' ? 'tenure' : '평균근속'}</span><span class="factV mono">{wfLast.tenure != null ? wfLast.tenure.toFixed(1) + (lang === 'en' ? 'y' : '년') : '·'}</span></div>
-			<div class="factRow"><span class="factL">{lang === 'en' ? 'rev / emp' : '1인당 매출'}</span><span class="factV mono">{revPerEmp(wfLast) != null ? revPerEmp(wfLast) + (lang === 'en' ? ' ×0.1B' : '억') : '·'}</span></div>
-		</div>
-	</Panel>
-{/if}
+<div class="secHead" id="rs-stability">{lang === 'en' ? 'Stability' : '재무안정성'}</div>
+<!-- RISK FLAGS · 글랜스는 점등(red/yellow)만. 헤더 '상세보기' → 점검 차원 전체 카탈로그·조건·현상태 다이얼로그.
+     포렌식 신호(감사인 독립성·단기 상환벽)도 이 패널에 흡수 · 출처만 다른 같은 조기경보라 별 패널로 나누지 않는다. -->
+<Panel {lang} className="eCredit" prov="real" title={{ kr: '리스크 경고등', en: 'RISK FLAGS' }}>
+	{#snippet right()}<span><b class="gDot gDn" title={lang === 'en' ? 'red lights' : '위험'}>{risks.filter((r) => r.lv === 'red').length + forensic.filter((f) => f.level === 'red').length}</b> <b class="gDot gWarn" title={lang === 'en' ? 'yellow lights' : '주의'}>{risks.filter((r) => r.lv === 'yellow').length + forensic.filter((f) => f.level === 'amber').length}</b></span><button class="finFullBtn" onclick={() => (riskDlgOpen = true)} title={lang === 'en' ? 'what each light checks · conditions & this company' : '각 경고등이 점검하는 조건 · 이 회사 현상태'}>{lang === 'en' ? 'detail' : '상세보기'}</button>{/snippet}
+	<div class="riskWrap">
+		{#each risks as r, i (i)}
+			<div class={'riskRow ' + r.lv}><span class={'riskDot ' + r.lv}></span><span class="riskName">{lang === 'en' ? r.en : r.kr}</span>{#if r.d}<span class="riskDetail">{r.d}</span>{/if}</div>
+		{/each}
+		{#each forensic as f (f.id)}
+			<div class={'riskRow ' + (f.level === 'red' ? 'red' : 'yellow')}><span class={'riskDot ' + (f.level === 'red' ? 'red' : 'yellow')}></span><span class="riskName">{lang === 'en' ? f.en : f.kr}</span><span class="riskDetail">{f.val}</span></div>
+		{/each}
+	</div>
+</Panel>
 
+<div class="rowSplit">
+	<!-- CREDIT -->
+	<Panel {lang} className="eCredit" prov="derived" title={{ kr: '신용분석', en: 'CREDIT' }} sub={{ kr: '비공식', en: 'unofficial' }} flush>
+		<div class="creditTop"><div class="creditGrade"><span class="cgVal tCredit">{cr.grade}</span><span class="cgSub">{lang === 'en' ? 'health' : '건전도'} <b class={toneClass(cr.tone)}>{cr.healthScore}</b>/100 · PD <b class="tNeu">{cr.pd}</b></span></div></div>
+		<div class="creditTracks">{#each cr.tracks as t (t.en)}<div class="ctRow"><span class="ctName">{txc(t, lang)}</span><div class="ctTrack"><div class="ctFill" style={`width:${t.score}%`}></div></div><span class="ctVal mono">{t.score}</span></div>{/each}</div>
+		<div class="creditDiv">{lang === 'en' ? `Debt ${cr.basis.debtRatio != null ? cr.basis.debtRatio.toFixed(0) + '%' : '·'}, current ${cr.basis.curr != null ? cr.basis.curr + '%' : '·'}. Heuristic dCR · not official.` : `부채비율 ${cr.basis.debtRatio != null ? cr.basis.debtRatio.toFixed(0) + '%' : '·'}, 유동비율 ${cr.basis.curr != null ? cr.basis.curr + '%' : '·'}. 휴리스틱 dCR · 공식등급 아님.`}</div>
+	</Panel>
+	<!-- CHANGES -->
+	<Panel {lang} className="eChanges" prov="derived" title={{ kr: '전년 대비 변화', en: 'YoY CHANGES' }} flush>
+		<div class="chgList">
+			{#each ch as c (c.en)}
+				{@const has = c.v != null}
+				{@const good = has && (c.invert ? c.v! < 0 : c.v! > 0)}
+				{@const w = has ? Math.min(50, (Math.abs(c.v!) / chMax) * 50) : 0}
+				<div class="chgRow">
+					<span class="chgName">{txc(c, lang)}</span>
+					<div class="chgBarWrap"><div class="chgBarMid"></div>{#if has}<div class={'chgBar ' + (c.v! >= 0 ? 'pos' : 'neg')} style={`width:${w}%;${c.v! >= 0 ? 'left:50%' : 'right:50%'};background:${good ? 'var(--up)' : 'var(--dn)'}`}></div>{/if}</div>
+					<span class={'chgVal ' + (has ? (good ? 'tUp' : 'tDn') : 'tNeu')}>{has ? sign(c.v, 1) + c.unit : '·'}</span>
+				</div>
+			{/each}
+		</div>
+		<div class="finNote">직전 사업연도 대비</div>
+	</Panel>
+</div>
+
+<div class="secHead" id="rs-return">{lang === 'en' ? 'Shareholder return' : '주주환원'}</div>
 <!-- 주주환원 (배당 + 자사주 · 정기보고서) -->
 {#if srLast}
 	<Panel {lang} className="eValuation" prov="real" title={{ kr: '주주환원', en: 'SHAREHOLDER RETURN' }} sub={{ kr: srLast.year, en: srLast.year }} flush>
@@ -900,6 +899,40 @@
 		</div>
 	</Panel>
 {/if}
+
+<div class="secHead" id="rs-market">{lang === 'en' ? 'Market' : '시장평가'}</div>
+<!-- PEERS -->
+<Panel {lang} className="eIndustry" prov="real" title={{ kr: '동종업종', en: 'INDUSTRY PEERS' }} flush>
+	{#snippet right()}<a class="lensScan" href="{base}/map?focus={co.code}" target="_blank" rel="noopener" title={lang === 'en' ? 'industry map · full ecosystem view' : '산업지도 · 업종 생태계 전체 보기'}>{lang === 'en' ? 'map ↗' : '맵 ↗'}</a>{/snippet}
+	<div class="peerList">
+		{#each peers as p (p.code)}
+			<div class={'peerRow' + (p.self ? ' self' : '')} role="button" tabindex="0" onclick={() => onPick(p.code)} onkeydown={(ev) => ev.key === 'Enter' && onPick(p.code)}>
+				<div class="peerTop">
+				<span class="peerName"><b>{p.name}</b><span class="pc">{p.code}</span></span>
+				<span class="peerBar"><span class="peerBarTrack"><span class="peerBarFill" style={`width:${((p.revenue || 0) / peerMax) * 100}%`}></span></span><span class="peerRev">{p.revenue != null ? (p.revenue / 10000).toFixed(1) + '조' : '·'}</span></span>
+				</div>
+				{#if corpMeta?.[p.code]?.product}<span class="peerProd">{corpMeta?.[p.code]?.product}</span>{/if}
+			</div>
+		{/each}
+	</div>
+</Panel>
+
+<div class="secHead" id="rs-governance">{lang === 'en' ? 'Governance' : '지배구조'}</div>
+<!-- GOVERNANCE -->
+<Panel {lang} className="eIndustry" prov="real" title={{ kr: '거버넌스 · 현금흐름', en: 'GOVERNANCE' }} flush>
+	{#if e.cfPattern}<div class="patBig"><div class="pv">{e.cfPattern}</div><div class="ps">{lang === 'en' ? 'cash-flow pattern' : '현금흐름 패턴'}{e.empCount != null ? ' · ' + e.empCount.toLocaleString() + (lang === 'en' ? ' emp' : '명') : ''}</div></div>{/if}
+	<div class="govGrid">{#each govCells as c (c.l)}<div class="govCell"><span>{c.l}</span><b class={tcls(c.t)}>{c.v}</b></div>{/each}</div>
+	<div class="cfRow">
+		{#each cfCells as c (c.l)}
+			<div class="cfCell"><span>{c.l}</span><b class={'mono ' + (c.v == null ? 'tNeu' : c.good === true ? 'tUp' : c.good === false ? 'tDn' : c.v < 0 ? 'tDn' : 'tNeu')}>{c.v == null ? '·' : (c.v >= 0 ? '+' : '') + c.v.toFixed(1) + '조'}</b></div>
+		{/each}
+	</div>
+	{#if govDeltas.length}
+		<div class="govDeltaRow">
+			{#each govDeltas as d (d.l)}<span class="govDelta"><i>{d.l}</i><b class={(d.inv ? d.v < 0 : d.v > 0) ? 'tUp' : d.v === 0 ? 'tNeu' : 'tDn'}>{sign(d.v, 1)}{d.u}</b></span>{/each}
+		</div>
+	{/if}
+</Panel>
 
 <!-- 타법인 출자 (자회사·투자 · 장부가액 상위) -->
 {#if inv && inv.rows.length}
@@ -941,11 +974,47 @@
 	</Panel>
 {/if}
 
-<!-- 출자 관계 분석 전체화면 · 성격·위계 / 가치 / 효율 3축 진단 (lazy: 닫혀 있으면 청크 무증가) -->
-{#if holdingsOpen && inv}
-	{#await import('./HoldingsDialog.svelte') then { default: HoldingsDialog }}
-		<HoldingsDialog {co} year={inv.year} rows={inv.rows} trend={invTrend} periods={invPeriods} {shareholders} shPeriods={shPeriods} {lang} {lookupListed} {onPick} onClose={() => (holdingsOpen = false)} />
-	{/await}
+<div class="secHead" id="rs-business">{lang === 'en' ? 'Business & filings' : '사업·공시'}</div>
+<!-- 공급망 (dartlab 고유 · 공급사·고객사 제품·매출비중) -->
+{#if relations && (relations.suppliers.length || relations.customers.length)}
+	<Panel {lang} className="eIndustry" prov="real" title={{ kr: '공급망 · 거래선', en: 'SUPPLY CHAIN' }} flush>
+		<div class="scWrap">
+			<div class="scCol">
+				<div class="scHd tUp">▼ {lang === 'en' ? 'SUPPLIERS' : '공급사'}</div>
+				{#each relations.suppliers as e (e.stockCode + e.product)}
+					<div class="scRow" role="button" tabindex="0" onclick={() => onPick(e.stockCode)} onkeydown={(ev) => ev.key === 'Enter' && onPick(e.stockCode)}>
+						<span class="scName"><b>{e.corpName}</b>{#if e.product}<span class="scProd">{e.product}</span>{/if}</span>
+						{#if e.ratio != null}<span class="scRatio mono">{e.ratio.toFixed(1)}%</span>{/if}
+					</div>
+				{/each}
+			</div>
+			<div class="scCol">
+				<div class="scHd tDn">▲ {lang === 'en' ? 'CUSTOMERS' : '고객사'}</div>
+				{#each relations.customers as e (e.stockCode + (e.product || ''))}
+					<div class="scRow" role="button" tabindex="0" onclick={() => onPick(e.stockCode)} onkeydown={(ev) => ev.key === 'Enter' && onPick(e.stockCode)}>
+						<span class="scName"><b>{e.corpName}</b>{#if e.product}<span class="scProd">{e.product}</span>{/if}</span>
+						{#if e.ratio != null}<span class="scRatio mono">{e.ratio.toFixed(1)}%</span>{/if}
+					</div>
+				{/each}
+			</div>
+		</div>
+	</Panel>
+{/if}
+
+<!-- 사업 서술 표 · 생산능력·원재료·매출수주 (II.사업의내용 표 격자전개). 글랜스 토픽 칩 + 상세보기. -->
+{#if bizState !== 'empty'}
+	<Panel {lang} className="eIndustry" prov="real" title={{ kr: '사업 서술 표', en: 'BUSINESS TABLES' }} flush>
+		{#snippet right()}{#if bizState === 'ready'}<button class="finFullBtn" onclick={() => (bizOpen = true)} title={lang === 'en' ? 'production · materials · sales/orders' : '생산능력 · 원재료 · 매출수주'}>{lang === 'en' ? 'detail' : '상세보기'}</button>{/if}{/snippet}
+		{#if bizState === 'idle'}
+			<div class="storyEmpty dim" role="status">{lang === 'en' ? 'scroll to load' : '스크롤하면 로드'}</div>
+		{:else if bizState === 'loading'}
+			<div class="storyEmpty" role="status" aria-busy="true">{lang === 'en' ? 'reading tables …' : '표 읽는 중 …'}</div>
+		{:else if bizState === 'error'}
+			<div class="storyEmpty" role="status">{lang === 'en' ? 'failed to load' : '불러오지 못함'}</div>
+		{:else if bizTables}
+			<div class="noteKeys">{#each bizTables as t (t.topic)}<span>{BIZ_TOPIC_KR[t.topic] ?? t.title} <b>{t.rows.length}</b></span>{/each}</div>
+		{/if}
+	</Panel>
 {/if}
 
 <!-- 정기보고서 주석 · 글랜스 한 줄(비용·부문 비중=real digest) + 상세보기(분기 시계열 다이얼로그). 정부 XBRL 직독.
@@ -983,95 +1052,31 @@
 	</Panel>
 {/if}
 
-<!-- 사업 서술 표 · 생산능력·원재료·매출수주 (II.사업의내용 표 격자전개). 글랜스 토픽 칩 + 상세보기. -->
-{#if bizState !== 'empty'}
-	<Panel {lang} className="eIndustry" prov="real" title={{ kr: '사업 서술 표', en: 'BUSINESS TABLES' }} flush>
-		{#snippet right()}{#if bizState === 'ready'}<button class="finFullBtn" onclick={() => (bizOpen = true)} title={lang === 'en' ? 'production · materials · sales/orders' : '생산능력 · 원재료 · 매출수주'}>{lang === 'en' ? 'detail' : '상세보기'}</button>{/if}{/snippet}
-		{#if bizState === 'idle'}
-			<div class="storyEmpty dim" role="status">{lang === 'en' ? 'scroll to load' : '스크롤하면 로드'}</div>
-		{:else if bizState === 'loading'}
-			<div class="storyEmpty" role="status" aria-busy="true">{lang === 'en' ? 'reading tables …' : '표 읽는 중 …'}</div>
-		{:else if bizState === 'error'}
-			<div class="storyEmpty" role="status">{lang === 'en' ? 'failed to load' : '불러오지 못함'}</div>
-		{:else if bizTables}
-			<div class="noteKeys">{#each bizTables as t (t.topic)}<span>{BIZ_TOPIC_KR[t.topic] ?? t.title} <b>{t.rows.length}</b></span>{/each}</div>
+<!-- 인력 · 생산성 (정기보고서 임직원 현황 · 인원·급여·근속·1인당매출) -->
+{#if wfLast}
+	<Panel {lang} className="eIndustry" prov="real" title={{ kr: '인력 · 생산성', en: 'WORKFORCE' }} sub={{ kr: wfLast.year, en: wfLast.year }} flush>
+		{#snippet right()}<button class="finFullBtn" onclick={() => requestFinFull('people')} title={lang === 'en' ? 'workforce & pay timeseries (fullscreen PEOPLE tab)' : '인력·보수 시계열 · 전체화면 인력 탭'}>{lang === 'en' ? 'detail' : '상세보기'}</button>{/snippet}
+		<!-- 자기이력 1줄 · 스냅샷 격자가 못 보여주는 시간축(총원 궤적·계약직 비중 이동). 판정·형용사 0·명시 기간 라벨. -->
+		{#if wfTrend && (wfTrend.headPct != null || (wfTrend.contractFromPct != null && wfTrend.contractToPct != null && Math.abs(wfTrend.contractToPct - wfTrend.contractFromPct) >= 1))}
+			<div class="secSentBox">
+				{#if wfTrend.headPct != null}
+					<div class="secSent">▼ {lang === 'en' ? `headcount ${wfTrend.fromYear}→${wfTrend.toYear} ${sign(wfTrend.headPct, 0)}% (${wfTrend.headFrom.toLocaleString()}→${wfTrend.headTo.toLocaleString()})` : `총원 ${wfTrend.fromYear}→${wfTrend.toYear} ${sign(wfTrend.headPct, 0)}% (${wfTrend.headFrom.toLocaleString()}→${wfTrend.headTo.toLocaleString()}명)`}</div>
+				{/if}
+				{#if wfTrend.contractFromPct != null && wfTrend.contractToPct != null && Math.abs(wfTrend.contractToPct - wfTrend.contractFromPct) >= 1}
+					<div class="secSent">▼ {lang === 'en' ? `contract share ${wfTrend.contractFromPct.toFixed(0)}%→${wfTrend.contractToPct.toFixed(0)}%` : `계약직 비중 ${wfTrend.contractFromPct.toFixed(0)}%→${wfTrend.contractToPct.toFixed(0)}%`}</div>
+				{/if}
+			</div>
 		{/if}
-	</Panel>
-{/if}
-
-<!-- 주석 상세 다이얼로그 (lazy) · import/마운트 실패는 {:catch} 로 가시화(과거 catch 부재 시 무표시=안 뜬 것처럼 보임). -->
-{#if dashOpen}
-	{#await import('./NotesDashboardDialog.svelte')}
-		<!-- 청크 로딩 중 · 무표시(즉시 도착) -->
-	{:then { default: NotesDashboardDialog }}
-		<NotesDashboardDialog {co} {lang} cost={noteBundle?.cost ?? null} segment={noteBundle?.segment ?? null} onClose={() => (dashOpen = false)} />
-	{:catch err}
-		<div class="scrimWrap" role="presentation" onclick={() => (dashOpen = false)}>
-			<div class="scrModal" role="dialog" aria-modal="true" tabindex="-1" aria-label={lang === 'en' ? 'notes' : '주석'} onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.key === 'Escape' && (dashOpen = false)}>
-				<div class="scrHead"><span class="scrTitle">{lang === 'en' ? 'NOTES' : '주석'}</span><button class="scrClose" onclick={() => (dashOpen = false)} aria-label="close">✕</button></div>
-				<div class="ndBody"><div class="storyEmpty">{lang === 'en' ? 'failed to open detail' : '상세 열기 실패'} · {String((err as Error)?.message ?? err)}</div></div>
-			</div>
-		</div>
-	{/await}
-{/if}
-
-<!-- 사업 서술 표 상세 (lazy) -->
-{#if bizOpen}
-	{#await import('./BusinessTablesDialog.svelte') then { default: BusinessTablesDialog }}
-		<BusinessTablesDialog {co} {lang} tables={bizTables ?? []} onClose={() => (bizOpen = false)} />
-	{/await}
-{/if}
-
-<!-- 공급망 (dartlab 고유 · 공급사·고객사 제품·매출비중) -->
-{#if relations && (relations.suppliers.length || relations.customers.length)}
-	<Panel {lang} className="eIndustry" prov="real" title={{ kr: '공급망 · 거래선', en: 'SUPPLY CHAIN' }} flush>
-		<div class="scWrap">
-			<div class="scCol">
-				<div class="scHd tUp">▼ {lang === 'en' ? 'SUPPLIERS' : '공급사'}</div>
-				{#each relations.suppliers as e (e.stockCode + e.product)}
-					<div class="scRow" role="button" tabindex="0" onclick={() => onPick(e.stockCode)} onkeydown={(ev) => ev.key === 'Enter' && onPick(e.stockCode)}>
-						<span class="scName"><b>{e.corpName}</b>{#if e.product}<span class="scProd">{e.product}</span>{/if}</span>
-						{#if e.ratio != null}<span class="scRatio mono">{e.ratio.toFixed(1)}%</span>{/if}
-					</div>
-				{/each}
-			</div>
-			<div class="scCol">
-				<div class="scHd tDn">▲ {lang === 'en' ? 'CUSTOMERS' : '고객사'}</div>
-				{#each relations.customers as e (e.stockCode + (e.product || ''))}
-					<div class="scRow" role="button" tabindex="0" onclick={() => onPick(e.stockCode)} onkeydown={(ev) => ev.key === 'Enter' && onPick(e.stockCode)}>
-						<span class="scName"><b>{e.corpName}</b>{#if e.product}<span class="scProd">{e.product}</span>{/if}</span>
-						{#if e.ratio != null}<span class="scRatio mono">{e.ratio.toFixed(1)}%</span>{/if}
-					</div>
-				{/each}
-			</div>
+		<div class="factGrid">
+			<div class="factRow"><span class="factL">{lang === 'en' ? 'headcount' : '총원'}</span><span class="factV mono">{wfLast.total != null ? wfLast.total.toLocaleString() + (lang === 'en' ? '' : '명') : '·'}</span></div>
+			<div class="factRow"><span class="factL">{lang === 'en' ? 'M / F' : '남 / 여'}</span><span class="factV mono">{wfLast.male != null ? wfLast.male.toLocaleString() : '·'} / {wfLast.female != null ? wfLast.female.toLocaleString() : '·'}</span></div>
+			<div class="factRow"><span class="factL">{lang === 'en' ? 'regular : contract' : '정규 : 계약'}</span><span class="factV mono">{wfLast.regular != null ? wfLast.regular.toLocaleString() : '·'} : {wfLast.contract != null ? wfLast.contract.toLocaleString() : '·'}</span></div>
+			<div class="factRow"><span class="factL">{lang === 'en' ? 'avg salary' : '평균급여'}</span><span class="factV mono">{wfLast.avgSalary != null ? (wfLast.avgSalary / 1e8).toFixed(2) + (lang === 'en' ? ' ×0.1B' : '억') : '·'}</span></div>
+			<div class="factRow"><span class="factL">{lang === 'en' ? 'tenure' : '평균근속'}</span><span class="factV mono">{wfLast.tenure != null ? wfLast.tenure.toFixed(1) + (lang === 'en' ? 'y' : '년') : '·'}</span></div>
+			<div class="factRow"><span class="factL">{lang === 'en' ? 'rev / emp' : '1인당 매출'}</span><span class="factV mono">{revPerEmp(wfLast) != null ? revPerEmp(wfLast) + (lang === 'en' ? ' ×0.1B' : '억') : '·'}</span></div>
 		</div>
 	</Panel>
 {/if}
-
-<div class="rowSplit">
-	<!-- CREDIT -->
-	<Panel {lang} className="eCredit" prov="derived" title={{ kr: '신용분석', en: 'CREDIT' }} sub={{ kr: '비공식', en: 'unofficial' }} flush>
-		<div class="creditTop"><div class="creditGrade"><span class="cgVal tCredit">{cr.grade}</span><span class="cgSub">{lang === 'en' ? 'health' : '건전도'} <b class={toneClass(cr.tone)}>{cr.healthScore}</b>/100 · PD <b class="tNeu">{cr.pd}</b></span></div></div>
-		<div class="creditTracks">{#each cr.tracks as t (t.en)}<div class="ctRow"><span class="ctName">{txc(t, lang)}</span><div class="ctTrack"><div class="ctFill" style={`width:${t.score}%`}></div></div><span class="ctVal mono">{t.score}</span></div>{/each}</div>
-		<div class="creditDiv">{lang === 'en' ? `Debt ${cr.basis.debtRatio != null ? cr.basis.debtRatio.toFixed(0) + '%' : '·'}, current ${cr.basis.curr != null ? cr.basis.curr + '%' : '·'}. Heuristic dCR · not official.` : `부채비율 ${cr.basis.debtRatio != null ? cr.basis.debtRatio.toFixed(0) + '%' : '·'}, 유동비율 ${cr.basis.curr != null ? cr.basis.curr + '%' : '·'}. 휴리스틱 dCR · 공식등급 아님.`}</div>
-	</Panel>
-	<!-- CHANGES -->
-	<Panel {lang} className="eChanges" prov="derived" title={{ kr: '전년 대비 변화', en: 'YoY CHANGES' }} flush>
-		<div class="chgList">
-			{#each ch as c (c.en)}
-				{@const has = c.v != null}
-				{@const good = has && (c.invert ? c.v! < 0 : c.v! > 0)}
-				{@const w = has ? Math.min(50, (Math.abs(c.v!) / chMax) * 50) : 0}
-				<div class="chgRow">
-					<span class="chgName">{txc(c, lang)}</span>
-					<div class="chgBarWrap"><div class="chgBarMid"></div>{#if has}<div class={'chgBar ' + (c.v! >= 0 ? 'pos' : 'neg')} style={`width:${w}%;${c.v! >= 0 ? 'left:50%' : 'right:50%'};background:${good ? 'var(--up)' : 'var(--dn)'}`}></div>{/if}</div>
-					<span class={'chgVal ' + (has ? (good ? 'tUp' : 'tDn') : 'tNeu')}>{has ? sign(c.v, 1) + c.unit : '·'}</span>
-				</div>
-			{/each}
-		</div>
-		<div class="finNote">직전 사업연도 대비</div>
-	</Panel>
-</div>
 
 <!-- 공시 목록 · 정기 ‖ 비정기(allFilings) 2분할. data-fdate = 주가차트 공시 dot 클릭 시 스크롤·하이라이트 대상 키(YYYYMMDD). -->
 <div class="rowSplit" bind:this={filingWrap}>
@@ -1146,39 +1151,6 @@
 </div>
 
 <div class="rowSplit">
-	<!-- PEERS -->
-	<Panel {lang} className="eIndustry" prov="real" title={{ kr: '동종업종', en: 'INDUSTRY PEERS' }} flush>
-		{#snippet right()}<a class="lensScan" href="{base}/map?focus={co.code}" target="_blank" rel="noopener" title={lang === 'en' ? 'industry map · full ecosystem view' : '산업지도 · 업종 생태계 전체 보기'}>{lang === 'en' ? 'map ↗' : '맵 ↗'}</a>{/snippet}
-		<div class="peerList">
-			{#each peers as p (p.code)}
-				<div class={'peerRow' + (p.self ? ' self' : '')} role="button" tabindex="0" onclick={() => onPick(p.code)} onkeydown={(ev) => ev.key === 'Enter' && onPick(p.code)}>
-					<div class="peerTop">
-					<span class="peerName"><b>{p.name}</b><span class="pc">{p.code}</span></span>
-					<span class="peerBar"><span class="peerBarTrack"><span class="peerBarFill" style={`width:${((p.revenue || 0) / peerMax) * 100}%`}></span></span><span class="peerRev">{p.revenue != null ? (p.revenue / 10000).toFixed(1) + '조' : '·'}</span></span>
-					</div>
-					{#if corpMeta?.[p.code]?.product}<span class="peerProd">{corpMeta?.[p.code]?.product}</span>{/if}
-				</div>
-			{/each}
-		</div>
-	</Panel>
-	<!-- GOVERNANCE -->
-	<Panel {lang} className="eIndustry" prov="real" title={{ kr: '거버넌스 · 현금흐름', en: 'GOVERNANCE' }} flush>
-		{#if e.cfPattern}<div class="patBig"><div class="pv">{e.cfPattern}</div><div class="ps">{lang === 'en' ? 'cash-flow pattern' : '현금흐름 패턴'}{e.empCount != null ? ' · ' + e.empCount.toLocaleString() + (lang === 'en' ? ' emp' : '명') : ''}</div></div>{/if}
-		<div class="govGrid">{#each govCells as c (c.l)}<div class="govCell"><span>{c.l}</span><b class={tcls(c.t)}>{c.v}</b></div>{/each}</div>
-		<div class="cfRow">
-			{#each cfCells as c (c.l)}
-				<div class="cfCell"><span>{c.l}</span><b class={'mono ' + (c.v == null ? 'tNeu' : c.good === true ? 'tUp' : c.good === false ? 'tDn' : c.v < 0 ? 'tDn' : 'tNeu')}>{c.v == null ? '·' : (c.v >= 0 ? '+' : '') + c.v.toFixed(1) + '조'}</b></div>
-			{/each}
-		</div>
-		{#if govDeltas.length}
-			<div class="govDeltaRow">
-				{#each govDeltas as d (d.l)}<span class="govDelta"><i>{d.l}</i><b class={(d.inv ? d.v < 0 : d.v > 0) ? 'tUp' : d.v === 0 ? 'tNeu' : 'tDn'}>{sign(d.v, 1)}{d.u}</b></span>{/each}
-			</div>
-		{/if}
-	</Panel>
-</div>
-
-<div class="rowSplit">
 	<!-- STORY -->
 	<Panel {lang} className="eCredit" prov="real" title={{ kr: 'DART · 스토리', en: 'DART · STORY' }} flush>
 		{#if s}
@@ -1197,6 +1169,57 @@
 			: `dartlab 파생 신용 ${cr.grade} (건전도 ${cr.healthScore}/100, PD ${cr.pd}). 영업이익률 ${co.fundamentals.opm != null ? co.fundamentals.opm.toFixed(1) + '%' : '·'}, ROE ${co.fundamentals.roe != null ? co.fundamentals.roe.toFixed(1) + '%' : '·'}, 부채비율 ${co.fundamentals.dr != null ? co.fundamentals.dr.toFixed(0) + '%' : '·'}. 모두 finance/ecosystem/prices 실데이터 산출.`}</div>
 	</Panel>
 </div>
+
+<!-- 리스크 경고등 설명 · 점검 차원 전체 카탈로그 + 이 회사 현상태(점등/통과/판정불가) + 조건·소스. lazy: 닫혀 있으면 청크 무증가 -->
+{#if riskDlgOpen}
+	{#await import('./RiskFlagsDialog.svelte') then { default: RiskFlagsDialog }}
+		<RiskFlagsDialog {co} {lang} {forensic} onClose={() => (riskDlgOpen = false)} />
+	{/await}
+{/if}
+
+<!-- 유니버스 교차 백분위 · 업종/시장/전체상장사 한 좌표(분포 사실만, 판정 0). lazy: 닫혀 있으면 청크 무증가 -->
+{#if pctCrossOpen}
+	{#await import('./PercentileCrossDialog.svelte') then { default: PercentileCrossDialog }}
+		<PercentileCrossDialog {co} {lang} {percentileIn} onClose={() => (pctCrossOpen = false)} />
+	{/await}
+{/if}
+
+<!-- 추정·기대 상세 · 추정 3표(시나리오 토글)+채점 트랙레코드+매크로 팬. lazy: 닫혀 있으면 청크 무증가 -->
+{#if expDetailOpen}
+	{#await import('./ExpectationDetailDialog.svelte') then { default: ExpectationDetailDialog }}
+		<ExpectationDetailDialog {co} {lang} estimates={pfEstimates} expectations={expLedger?.expectations ?? []} scores={expLedger?.scores ?? []} {scorecard} onClose={() => (expDetailOpen = false)} />
+	{/await}
+{/if}
+
+<!-- 출자 관계 분석 전체화면 · 성격·위계 / 가치 / 효율 3축 진단 (lazy: 닫혀 있으면 청크 무증가) -->
+{#if holdingsOpen && inv}
+	{#await import('./HoldingsDialog.svelte') then { default: HoldingsDialog }}
+		<HoldingsDialog {co} year={inv.year} rows={inv.rows} trend={invTrend} periods={invPeriods} {shareholders} shPeriods={shPeriods} {lang} {lookupListed} {onPick} onClose={() => (holdingsOpen = false)} />
+	{/await}
+{/if}
+
+<!-- 주석 상세 다이얼로그 (lazy) · import/마운트 실패는 {:catch} 로 가시화(과거 catch 부재 시 무표시=안 뜬 것처럼 보임). -->
+{#if dashOpen}
+	{#await import('./NotesDashboardDialog.svelte')}
+		<!-- 청크 로딩 중 · 무표시(즉시 도착) -->
+	{:then { default: NotesDashboardDialog }}
+		<NotesDashboardDialog {co} {lang} cost={noteBundle?.cost ?? null} segment={noteBundle?.segment ?? null} onClose={() => (dashOpen = false)} />
+	{:catch err}
+		<div class="scrimWrap" role="presentation" onclick={() => (dashOpen = false)}>
+			<div class="scrModal" role="dialog" aria-modal="true" tabindex="-1" aria-label={lang === 'en' ? 'notes' : '주석'} onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.key === 'Escape' && (dashOpen = false)}>
+				<div class="scrHead"><span class="scrTitle">{lang === 'en' ? 'NOTES' : '주석'}</span><button class="scrClose" onclick={() => (dashOpen = false)} aria-label="close">✕</button></div>
+				<div class="ndBody"><div class="storyEmpty">{lang === 'en' ? 'failed to open detail' : '상세 열기 실패'} · {String((err as Error)?.message ?? err)}</div></div>
+			</div>
+		</div>
+	{/await}
+{/if}
+
+<!-- 사업 서술 표 상세 (lazy) -->
+{#if bizOpen}
+	{#await import('./BusinessTablesDialog.svelte') then { default: BusinessTablesDialog }}
+		<BusinessTablesDialog {co} {lang} tables={bizTables ?? []} onClose={() => (bizOpen = false)} />
+	{/await}
+{/if}
 
 {#if viewerOpen}
 	<ViewerOverlay

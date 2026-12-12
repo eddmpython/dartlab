@@ -124,7 +124,7 @@
 
 <!-- 산업 sweep · 거시 깔때기 산업층(매크로→★산업→종목). 패널 = 미니 지형도(읽기 아닌 *시각화*).
      전 산업을 (수익 수준×마진 격차) 점구름으로 · 현재 산업 강조·클릭=스크리너 필터+상세. 상세는 다이얼로그. -->
-<Panel {lang} className="eIndustry" prov="real" title={{ kr: '산업 스윕', en: 'INDUSTRY SWEEP' }} sub={{ kr: '구조 · 클릭=상세', en: 'structure · click=detail' }}>
+<Panel {lang} className="eIndustry" prov="real" title={{ kr: '업종 분포', en: 'INDUSTRY MAP' }} sub={{ kr: '점을 누르면 상세', en: 'structure · click=detail' }}>
 	{#snippet right()}
 		<button class="finFullBtn" onclick={() => onIndustry?.('')} title={lang === 'en' ? 'detail · all industries' : '상세보기 · 전체 산업'}>{lang === 'en' ? 'detail' : '상세보기'}</button>
 	{/snippet}

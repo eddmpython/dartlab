@@ -150,7 +150,7 @@
 		<div class="scrHead">
 			<span class="scrTitle">{lang === 'en' ? 'ESTIMATES & EXPECTATIONS' : '추정 · 기대 상세'}</span>
 			<span class="expWho">{co.name.kr}<i>{co.code} · {co.sector.kr}</i></span>
-			<span class="expLens">{lang === 'en' ? 'sealed at issuance · scored after · library-owned view' : '발행시점 봉인 · 사후 채점 · 라이브러리 뷰'}</span>
+			<span class="expLens">{lang === 'en' ? 'sealed at issuance · scored after · library-owned view' : '발표 시점에 고정한 예측 · 실제값이 나온 다음 채점'}</span>
 			<button class="scrClose" onclick={onClose} aria-label="close">✕</button>
 		</div>
 
@@ -186,14 +186,14 @@
 					</table></div>
 					<div class="expUnit">{lang === 'en' ? 'unit: KRW trillion · bold = selected scenario · below = 25~75% band' : '단위: 조원 · 굵은 값 = 선택 시나리오 · 아래 = 25~75% 구간'}</div>
 				{:else}
-					<div class="expEmpty">{lang === 'en' ? 'no sealed estimates for this statement/period' : '이 표·기간의 봉인 추정 없음'}</div>
+					<div class="expEmpty">{lang === 'en' ? 'no sealed estimates for this statement/period' : '이 표·기간의 예측 없음'}</div>
 				{/if}
 			</section>
 
 			<div class="expTwoCol">
 				<!-- (2) 채점 트랙레코드 -->
 				<section class="expBlock">
-					<div class="expBlockHead"><span class="expBlockTitle">{lang === 'en' ? 'Track record · sealed band vs actual' : '채점 · 봉인 구간 vs 실제'}</span></div>
+					<div class="expBlockHead"><span class="expBlockTitle">{lang === 'en' ? 'Track record · sealed band vs actual' : '채점 · 예측 구간과 실제값'}</span></div>
 					{#if track.length}
 						<table class="expDlgTable compact">
 							<thead><tr><th>{lang === 'en' ? 'metric' : '지표'}</th><th>{lang === 'en' ? 'target' : '대상'}</th><th class="r">p25~p75</th><th class="r">{lang === 'en' ? 'actual' : '실제'}</th><th class="r">{lang === 'en' ? 'verdict' : '판정'}</th></tr></thead>
@@ -241,7 +241,7 @@
 						<div class="expMethodBody">
 							{lang === 'en'
 								? 'Estimates re-run the unchanged engines through forecast inputs (revenue driver → proforma cascade), sealed at issuance and never edited.'
-								: '추정은 입력(매출 드라이버 → proforma 전개)만 예측하고 엔진을 그대로 재실행한 결과입니다. 발행 순간 봉인되며 사후 수정 불가.'}
+								: '추정은 입력(매출 드라이버 → proforma 전개)만 예측하고 엔진을 그대로 재실행한 결과입니다. 발표한 예측은 나중에 수정하지 않습니다.'}
 							{#each methodNote.warns as w (w)}<span class="warnTag">{warnText(w)}</span>{/each}
 						</div>
 						{#if scorecard}

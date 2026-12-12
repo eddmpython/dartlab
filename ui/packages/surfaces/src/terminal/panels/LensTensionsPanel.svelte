@@ -45,26 +45,21 @@
 	});
 </script>
 
+<!-- 엇갈리는 신호가 실제로 있을 때만 칸을 보인다(없을 때 빈 칸을 두지 않는다). -->
+{#if loadState === 'ready' && bundle && active.length}
 <Panel
 	{lang}
 	className="eAnalysis lensTensionPanel"
 	prov="derived"
-	title={{ kr: '렌즈 간극', en: 'LENS GAPS' }}
-	sub={{ kr: '고정 규칙이 포착한 불일치 가설', en: 'mismatch hypotheses from fixed rules' }}
+	title={{ kr: '엇갈리는 신호', en: 'MIXED SIGNALS' }}
+	sub={{ kr: '분석 관점끼리 반대 방향을 가리키는 지표', en: 'perspectives pointing opposite ways' }}
 	flush
 >
 	{#snippet right()}
-		{#if loadState === 'ready'}<span class="tensionCount">{active.length} {lang === 'en' ? 'observed' : '포착'}</span>{/if}
-		<button class="finFullBtn" onclick={openDialog} disabled={loadState === 'loading'}>{lang === 'en' ? 'detail' : '상세보기'}</button>
+		<span class="tensionCount">{active.length} {lang === 'en' ? 'observed' : '포착'}</span>
+		<button class="finFullBtn" onclick={openDialog}>{lang === 'en' ? 'detail' : '상세보기'}</button>
 	{/snippet}
-	{#if loadState === 'loading'}
-		<div class="tensionMessage">{lang === 'en' ? 'Reading engine evidence...' : '엔진 근거를 읽는 중입니다.'}</div>
-	{:else if loadState === 'empty' || !bundle}
-		<div class="tensionMessage">
-			<b>{lang === 'en' ? 'Tension artifact unavailable' : '틈 결과 미발행'}</b>
-			<span>{lang === 'en' ? 'No browser inference was substituted.' : '브라우저 추론으로 대체하지 않았습니다.'}</span>
-		</div>
-	{:else}
+	{#if bundle}
 		<div class="lensStateRail" aria-label={lang === 'en' ? 'lens evidence states' : '렌즈 근거 상태'}>
 			{#each order as engine (engine)}
 				{@const product = bundle.products[engine]}
@@ -97,6 +92,7 @@
 		{/if}
 	{/if}
 </Panel>
+{/if}
 
 {#if dialogOpen && dialogTarget === bundle?.target}
 	{#await import('./LensTensionsDialog.svelte') then { default: LensTensionsDialog }}

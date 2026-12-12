@@ -1563,3 +1563,32 @@
 	}
 	.dlTerm .phoneTabs button.on { color: var(--dl-accent); border-top-color: var(--dl-accent); }
 }
+
+/* 오른쪽 칸 묶음(RightStack) · 맨 위 관점 단추 줄은 칸을 내려도 위에 붙어 있고, 묶음마다 머리 글자를 둔다. */
+.dlTerm .secNav {
+	position: sticky; top: 0; z-index: 5; display: flex; gap: 4px; padding: 6px; overflow-x: auto; scrollbar-width: none;
+	background: var(--dl-bg-base); border-bottom: 1px solid var(--bd);
+}
+.dlTerm .secNav::-webkit-scrollbar { display: none; }
+.dlTerm .secNav button {
+	flex: none; height: 26px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--bd); background: var(--dl-bg-raised);
+	font-family: var(--dl-font-ui); font-size: 12px; font-weight: 600; color: var(--dl-ink-mute); cursor: pointer; white-space: nowrap;
+}
+.dlTerm .secNav button:hover { color: var(--amber); border-color: var(--amber); }
+.dlTerm .secHead {
+	padding: 10px 4px 2px; font-family: var(--dl-font-ui); font-size: 12px; font-weight: 700; color: var(--amber);
+	scroll-margin-top: 44px;
+}
+@media (max-width: 767px) {
+	.dlTerm .secNav button { height: 32px; font-size: 13px; }
+	.dlTerm .secHead { font-size: 13px; padding: 12px 10px 4px; }
+}
+
+/* 한 줄 결론(CenterStack symVerdict) · 회사 머리 칸 바로 아래. 좋은 점은 보라, 확인할 점은 빨강 점. */
+.dlTerm .symVerdict { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 6px 10px; margin-top: -1px; border: 1px solid var(--bd); border-top: 0; background: var(--dl-bg-raised); flex: 0 0 auto; font-family: var(--dl-font-ui); }
+.dlTerm .svGroup { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.dlTerm .svGroup i { font-style: normal; font-size: 11px; font-weight: 600; color: var(--dl-ink-dim); }
+.dlTerm .svGroup b { font-size: 12.5px; font-weight: 700; color: var(--dl-ink); white-space: nowrap; }
+.dlTerm .svGroup b::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; vertical-align: 0.08em; }
+.dlTerm .svGood::before { background: var(--gUp); }
+.dlTerm .svCheck::before { background: var(--gDn); }
