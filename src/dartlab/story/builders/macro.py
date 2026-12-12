@@ -55,7 +55,7 @@ def macroEnvironmentBlock(summary: dict) -> list:
         return []
 
     overall_label = summary.get("overallLabel", "")
-    score = summary.get("score", 0)
+    score = summary.get("score")
     reasons = summary.get("reasons", []) or []
     contributions = summary.get("contributions", {}) or {}
     allocation = summary.get("allocation") or {}
@@ -63,14 +63,18 @@ def macroEnvironmentBlock(summary: dict) -> list:
     if not overall_label:
         return []
 
-    metrics = [
-        ("종합 판정", f"{overall_label} (score {score:+.1f})"),
-    ]
+    # 근거가 모자라 판정하지 못하면 score 가 None 이다. 점수 없이 판정과 이유만 보인다.
+    judged = overall_label if score is None else f"{overall_label} (score {score:+.1f})"
+    metrics = [("종합 판정", judged)]
+    blocked_reason = summary.get("blockedReason")
+    if score is None and blocked_reason:
+        metrics.append(("판정하지 못한 이유", blocked_reason))
     if reasons:
         metrics.append(("핵심 근거", ", ".join(reasons[:3])))
 
     contrib_parts = []
-    for axis, val in sorted(contributions.items(), key=lambda x: abs(x[1]), reverse=True):
+    observed = {axis: val for axis, val in contributions.items() if val is not None}
+    for axis, val in sorted(observed.items(), key=lambda x: abs(x[1]), reverse=True):
         if val != 0:
             contrib_parts.append(f"{axis} {val:+.1f}")
     if contrib_parts:

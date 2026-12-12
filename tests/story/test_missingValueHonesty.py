@@ -188,3 +188,42 @@ def testBlockMapCarriesTheFailures() -> None:
 
     assert blockMap.buildFailures == [{"code": "BLOCK_BUILD_FAILED"}]
     assert BlockMap({"growth": []}).buildFailures == []
+
+
+def _macroText(summary: dict) -> str:
+    from dartlab.story.builders.macro import macroEnvironmentBlock
+
+    return " ".join(str(block.__dict__) for block in macroEnvironmentBlock(summary))
+
+
+def testMacroVerdictWithoutScoreShowsReasonInsteadOfFailing() -> None:
+    """거시 근거가 모자라 판정하지 못하면 점수 없이 판정과 이유를 보인다.
+
+    2026-12-12 국내 거시 종합은 관측 입력 1/8 로 score 가 None 이었고, 블록이
+    score 를 숫자 서식으로 찍다가 TypeError 로 빌드 실패했다.
+    """
+
+    text = _macroText(
+        {
+            "overallLabel": "판정불가",
+            "score": None,
+            "status": "blocked",
+            "blockedReason": "핵심 매크로 근거 부족: cycle, rates",
+            "reasons": [],
+            "contributions": {"금리": None, "유동성": 0.5},
+        }
+    )
+
+    assert "판정불가" in text
+    assert "score" not in text
+    assert "핵심 매크로 근거 부족" in text
+    assert "유동성 +0.5" in text
+
+
+def testMacroVerdictWithScoreKeepsScore() -> None:
+    """점수가 있으면 판정 옆에 점수를 그대로 둔다."""
+
+    text = _macroText({"overallLabel": "우호", "score": 1.3, "contributions": {}})
+
+    assert "우호 (score +1.3)" in text
+    assert "판정하지 못한 이유" not in text
