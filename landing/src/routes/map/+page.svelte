@@ -729,8 +729,8 @@
 		}
 	}
 
-	// ── 모바일 감지 ──
-	let isMobile = $state(typeof window !== 'undefined' ? window.innerWidth < 768 : false);
+	// FloatingCard가 숨겨지는 화면에서는 회사 정보를 모바일 패널에 표시한다.
+	const isMobile = typeof window !== 'undefined' && window.matchMedia('(max-width: 768px)').matches;
 	let sidebarCollapsed = $state(false);
 
 	// ── 노드 클릭 ──

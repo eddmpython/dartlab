@@ -48,13 +48,15 @@
 		initial?: string;
 		/** 위 줄 「기업 페이지」 주소 · 셸이 기업 페이지가 있는 회사만 주소를 준다(null 이면 링크 숨김). */
 		companyHref?: (code: string) => string | null;
+		/** 터미널에서 선택한 회사를 현재 화면 주소에 반영한다. */
+		onCompanyChange?: (code: string) => void;
 		/** 위 줄 「산업지도」 주소 · 미주입이면 링크 숨김. */
 		mapHref?: string;
 		/** 지금 화면 밝기 · onToggleTheme 과 함께 주면 위 줄 오른쪽 끝에 밝은/어두운 화면 선택이 보인다(로컬 앱은 미주입). */
 		theme?: 'light' | 'dark';
 		onToggleTheme?: () => void;
 	}
-	let { eng, runtime, hosts, links, cardsCodes, onOpenCards, initial = '005930', companyHref, mapHref, theme, onToggleTheme }: Props = $props();
+	let { eng, runtime, hosts, links, cardsCodes, onOpenCards, initial = '005930', companyHref, onCompanyChange, mapHref, theme, onToggleTheme }: Props = $props();
 	// 하위 패널 전체가 useDartLabRuntime() 컨텍스트로 같은 인스턴스를 본다 (컴포넌트 init 시 1회).
 	setDartLabRuntime(runtime);
 	// base path · $app/paths 대신 runtime 환경 계약 (ui/web 셸에서도 동작)
@@ -165,6 +167,8 @@
 	});
 
 	const co = $derived(eng.buildCompany(sym));
+	// 상단과 동종업종 패널에서 동일한 회사 카드를 연다. 지도에 없는 회사는 전체 지도로 이동한다.
+	const companyMapHref = $derived(mapHref && co?.eco.id ? `${mapHref}?focus=${encodeURIComponent(co.code)}` : mapHref);
 	let lensBundle = $state<LensProductBundle | null>(null);
 	let lensState = $state<'loading' | 'ready' | 'empty'>('loading');
 	$effect(() => {
@@ -252,6 +256,7 @@
 			return;
 		}
 		sym = code;
+		onCompanyChange?.(code);
 		try { localStorage.setItem(LAST_SYM_KEY, code); } catch { /* 시크릿 모드 등 */ }
 		setFlash(code + ' · ' + built.name.kr);
 	}
@@ -326,8 +331,8 @@
 				{/if}
 				<a class="navLink" href="{base}/viewer/company/{co.code}" target="_blank" rel="noopener" title={lang === 'en' ? 'Disclosure viewer · full filing text with financial reading' : '공시뷰어 · 공시 원문·재무 읽기 전용 뷰'}>{lang === 'en' ? 'Viewer' : '공시뷰어'}</a>
 				<a class="navLink" href="{base}/report?sym={co.code}" target="_blank" rel="noopener" title={lang === 'en' ? 'Corporate analysis report · printable (PDF)' : '기업분석보고서 · 인쇄 가능 (PDF)'}>{lang === 'en' ? 'Report' : '보고서'}</a>
-				{#if mapHref}
-					<a class="navLink" href={mapHref} title={lang === 'en' ? 'Industry map · supply chain and peers' : '산업지도 · 공급망과 같은 업종 회사'}>{lang === 'en' ? 'Map' : '산업지도'}</a>
+				{#if companyMapHref}
+					<a class="navLink" href={companyMapHref} title={lang === 'en' ? 'Industry map · supply chain and peers' : '산업지도 · 공급망과 같은 업종 회사'}>{lang === 'en' ? 'Map' : '산업지도'}</a>
 				{/if}
 				<div class="moreWrap">
 					<button class={'moreBtn' + (moreOpen ? ' on' : '')} onclick={() => (moreOpen = !moreOpen)} aria-haspopup="menu" aria-expanded={moreOpen} title={lang === 'en' ? 'More' : '더보기'} aria-label={lang === 'en' ? 'More' : '더보기'}>
@@ -380,7 +385,7 @@
 				{/if}
 			</div>
 			<div class="col colC"><CenterStack {co} {lang} ctl={chartCtl} kpis={macroKpis} suggest={(q, n) => eng.suggest(q, n)} onPick={pick} {cardsCodes} {onOpenCards} /></div>
-			<div class="col colR"><RightStack {co} {lang} {hosts} repoUrl={links.repo} onPick={pick} lookupListed={eng.lookupListed} percentileIn={eng.percentileIn} {lensBundle} {lensState} /></div>
+			<div class="col colR"><RightStack {co} {lang} {hosts} {companyMapHref} repoUrl={links.repo} onPick={pick} lookupListed={eng.lookupListed} percentileIn={eng.percentileIn} {lensBundle} {lensState} /></div>
 		</main>
 
 		<!-- 휴대폰 아래 탭 · 넓은 화면에서는 CSS 로 숨긴다 -->

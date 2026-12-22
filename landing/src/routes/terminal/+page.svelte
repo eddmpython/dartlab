@@ -1,6 +1,8 @@
 <script lang="ts">
 	import type { PageData } from './$types';
+	import { replaceState } from '$app/navigation';
 	import { base } from '$app/paths';
+	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import { createEngine, TerminalSurface, type RawData } from '@dartlab/ui-surfaces/terminal';
 	import { getPublicRuntime } from '$lib/runtime/publicRuntime';
@@ -33,6 +35,13 @@
 	});
 	const companyHref = (code: string) => (companyPages.has(code) ? `${base}/company/${code}` : null);
 
+	// 산업지도에서 복귀하거나 새로고침할 때 현재 회사를 복원한다. 검색마다 방문 기록을 추가하지 않는다.
+	function onCompanyChange(code: string) {
+		const url = new URL(page.url);
+		url.searchParams.set('sym', code);
+		replaceState(url, page.state);
+	}
+
 	// 카드뉴스(편집 캐러셀) · 발간된 글 목록(회사당 N편) + 미디어(hero·표시명). 회사 네비「카드뉴스」노출 판단·다이얼로그 데이터.
 	// surface 는 cardsCodes/onOpenCards 콜백만 받고, 포스트 다이얼로그(Deck=landing 의존)는 이 셸이 오버레이로 띄운다.
 	let cardsPosts = $state<CarouselContract[]>([]);
@@ -62,7 +71,7 @@
 
 {#if ready}
 	<TerminalSurface {eng} {runtime} hosts={terminalHosts} links={terminalLinks} initial="005930" {cardsCodes} onOpenCards={openCards}
-		{companyHref} mapHref="{base}/map" theme={$termThemePref} onToggleTheme={toggleTermTheme} />
+		{companyHref} {onCompanyChange} mapHref="{base}/map" theme={$termThemePref} onToggleTheme={toggleTermTheme} />
 {:else}
 	<div class="loading">HuggingFace · dartlab-data 연결 중 …</div>
 {/if}

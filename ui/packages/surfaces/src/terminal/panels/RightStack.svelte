@@ -44,6 +44,7 @@
 		co: Company;
 		lang: Lang;
 		hosts: TerminalHosts;
+		companyMapHref?: string;
 		repoUrl: string; // 셸 brand repo URL · 공시뷰어 오버레이(임베드 이슈링크)로 관통.
 		onPick: (code: string) => void;
 		lookupListed: ListedLookup; // 피출자사명→상장 종목 해소(출자 다이얼로그 시가 환산·클릭 이동)
@@ -51,7 +52,7 @@
 		lensBundle: LensProductBundle | null;
 		lensState: 'loading' | 'ready' | 'empty';
 	}
-	let { co, lang, hosts, repoUrl, onPick, lookupListed, percentileIn, lensBundle, lensState }: Props = $props();
+	let { co, lang, hosts, companyMapHref, repoUrl, onPick, lookupListed, percentileIn, lensBundle, lensState }: Props = $props();
 	const rt = useDartLabRuntime();
 	const base = rt.env.basePath;
 
@@ -903,7 +904,7 @@
 <div class="secHead" id="rs-market">{lang === 'en' ? 'Market' : '시장평가'}</div>
 <!-- PEERS -->
 <Panel {lang} className="eIndustry" prov="real" title={{ kr: '동종업종', en: 'INDUSTRY PEERS' }} flush>
-	{#snippet right()}<a class="lensScan" href="{base}/map?focus={co.code}" target="_blank" rel="noopener" title={lang === 'en' ? 'industry map · full ecosystem view' : '산업지도 · 업종 생태계 전체 보기'}>{lang === 'en' ? 'map ↗' : '맵 ↗'}</a>{/snippet}
+	{#snippet right()}<a class="lensScan" href={companyMapHref ?? `${base}/map?focus=${co.code}`} target="_blank" rel="noopener" title={lang === 'en' ? 'industry map · full ecosystem view' : '산업지도 · 업종 생태계 전체 보기'}>{lang === 'en' ? 'map ↗' : '맵 ↗'}</a>{/snippet}
 	<div class="peerList">
 		{#each peers as p (p.code)}
 			<div class={'peerRow' + (p.self ? ' self' : '')} role="button" tabindex="0" onclick={() => onPick(p.code)} onkeydown={(ev) => ev.key === 'Enter' && onPick(p.code)}>
