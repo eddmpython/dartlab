@@ -4,6 +4,7 @@
 	import RadarChart from './RadarChart.svelte';
 	import FreshnessBadge from './FreshnessBadge.svelte';
 	import CompanyCardDeep from './CompanyCardDeep.svelte';
+	import { supplyConcentration } from '../supplyConcentration';
 
 	interface Props {
 		// ecosystem.json 노드 (기본 정보 + scan 지표 4종)
@@ -193,15 +194,8 @@
 		return { percentile, zScore, color, n: dist.n };
 	}
 
-	function hhiBucket(hhi: number | null | undefined): { label: string; color: string; pct: number } {
-		if (hhi === null || hhi === undefined) return { label: '-', color: 'var(--cc-muted)', pct: 0 };
-		// HHI 0~10000. 1500 미만 분산, 2500+ 집중
-		if (hhi >= 2500) return { label: '집중', color: 'var(--cc-bad)', pct: Math.min(100, hhi / 100) };
-		if (hhi >= 1500) return { label: '주의', color: 'var(--cc-warn)', pct: hhi / 100 };
-		return { label: '분산', color: 'var(--cc-good)', pct: hhi / 100 };
-	}
-
-	let hhiInfo = $derived(hhiBucket(supplyInsights?.hhi));
+	// 거래금액이 확인되지 않으면 null · 낮은 집중도(분산)와 구분한다
+	let concentration = $derived(supplyConcentration(supplyInsights?.hhi));
 </script>
 
 <div class="card">
@@ -518,19 +512,22 @@
 			<div class="hhi-card">
 				<div class="hhi-head">
 					<span class="hhi-label">공급 집중도</span>
-					<span class="hhi-bucket" style:color={hhiInfo.color}>
-						{hhiInfo.label}
-						{#if supplyInsights.hhi !== null && supplyInsights.hhi !== undefined}
-							· HHI {Math.round(supplyInsights.hhi)}
-						{/if}
-					</span>
+					{#if concentration}
+						<span class="hhi-bucket" style:color={concentration.color}>
+							{concentration.label} · HHI {Math.round(concentration.hhi)}
+						</span>
+					{:else}
+						<span class="hhi-missing">거래금액 자료 부족</span>
+					{/if}
 				</div>
-				<div class="gauge">
-					<div class="gauge-fill" style:width="{Math.min(100, hhiInfo.pct)}%" style:background={hhiInfo.color}></div>
-				</div>
-				<div class="hhi-note">
-					Top1 의존 <strong>{pct(supplyInsights.top1Ratio)}</strong> · Top3 <strong>{pct(supplyInsights.top3Ratio)}</strong>
-				</div>
+				{#if concentration}
+					<div class="gauge">
+						<div class="gauge-fill" style:width="{Math.min(100, concentration.hhi / 100)}%" style:background={concentration.color}></div>
+					</div>
+					<div class="hhi-note">
+						Top1 의존 <strong>{pct(supplyInsights.top1Ratio)}</strong> · Top3 <strong>{pct(supplyInsights.top3Ratio)}</strong>
+					</div>
+				{/if}
 			</div>
 
 			<div class="sup-grid">
@@ -1102,6 +1099,9 @@
 		align-items: baseline;
 		margin-bottom: 6px;
 	}
+	.hhi-head:last-child {
+		margin-bottom: 0;
+	}
 	.hhi-label {
 		font-size: 11px;
 		color: var(--dl-tool-ink-mute);
@@ -1109,6 +1109,10 @@
 	.hhi-bucket {
 		font-size: 13px;
 		font-weight: 600;
+	}
+	.hhi-missing {
+		font-size: 12px;
+		color: var(--dl-tool-ink-mute);
 	}
 	.gauge {
 		height: 6px;

@@ -227,6 +227,33 @@ class TestCalcSupplyInsightsLeafFacts:
         assert r["hhi"] == 5000.0  # 50:50
         assert r["supplierCount"] == 2
 
+    def test_supplier_without_amount_is_data_shortage(self):
+        """금액 없는 공급사는 수에는 남고 집중도는 "분산" 이 아니라 "데이터 부족" 이다."""
+        from dartlab.industry.calcs.concentration import calcSupplyInsights
+
+        edges = [self._edge("L1", "B", None)]
+        nodes = [self._node("B"), self._node("L1")]
+        r = calcSupplyInsights("B", edges, nodes)
+        assert r["supplierCount"] == 1
+        assert r["preciseEdgeCount"] == 0
+        assert r["hhi"] == 0.0
+        assert r["hhiRisk"] == "데이터 부족"
+
+    def test_observed_amounts_60_30_10(self):
+        """관측 금액 60/30/10 은 HHI 4600, Top1 60%, Top3 100%. 금액 없는 공급사는 비율에서 제외한다."""
+        from dartlab.industry.calcs.concentration import calcSupplyInsights
+
+        amounts = {"L1": 60.0, "L2": 30.0, "L3": 10.0, "L4": None}
+        edges = [self._edge(code, "B", amount) for code, amount in amounts.items()]
+        nodes = [self._node("B"), *(self._node(code) for code in amounts)]
+        r = calcSupplyInsights("B", edges, nodes)
+        assert r["supplierCount"] == 4
+        assert r["preciseEdgeCount"] == 3
+        assert r["hhi"] == 4600.0
+        assert r["hhiRisk"] == "집중"
+        assert r["top1Ratio"] == 60.0
+        assert r["top3Ratio"] == 100.0
+
 
 # ══════════════════════════════════════
 # industry/build/table_parser.py
