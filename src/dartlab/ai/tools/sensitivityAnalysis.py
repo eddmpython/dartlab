@@ -170,35 +170,10 @@ def sensitivityAnalysis(
         return ToolResult(False, f"평가 자료 부족: {stockCode}", error="series_unavailable")
     basis = result.get("basis") or {}
     sourcePeriod = basis.get("basePeriod")
-    matrix: list[list[float | None]] = [[None] * growthSteps for _ in waccValues]
-    excluded = []
-    seen: set[tuple[int, int]] = set()
-    for cell in result.get("grid") or []:
-        i, j = cell["row"], cell["col"]
-        if (
-            (i, j) in seen
-            or not (0 <= i < waccSteps and 0 <= j < growthSteps)
-            or (cell["wacc"], cell["terminalGrowth"]) != (waccValues[i], growthValues[j])
-        ):
-            return ToolResult(False, "평가 좌표가 요청과 다릅니다.", error="grid_mismatch")
-        seen.add((i, j))
-        matrix[i][j] = cell.get("perShareValue")
-        if matrix[i][j] is None:
-            excluded.append({"row": i, "col": j, "reason": cell.get("blockedReason") or "주당 가치 산출 불가"})
-    if not seen or len(seen) == len(excluded):
-        return ToolResult(
-            False,
-            result.get("blockedReason") or "계산 가능한 민감도 셀이 없습니다.",
-            error="base_fcf_failed",
-            data={
-                "basis": basis,
-                "excluded": excluded,
-                "status": "blocked",
-                "blockedReason": result.get("blockedReason"),
-            },
-        )
-    if len(seen) != waccSteps * growthSteps:
-        return ToolResult(False, "평가 좌표가 누락됐습니다.", error="grid_mismatch")
+    grid = _checkedGrid(result, waccValues, growthValues)
+    if isinstance(grid, ToolResult):
+        return grid
+    matrix, excluded = grid
 
     confidence = baseScore("forecast")
     corpName = str(getattr(company, "corpName", None) or "")
@@ -240,37 +215,22 @@ def sensitivityAnalysis(
             payload=payload,
         )
     ]
-    valid_cells = [c for row in matrix for c in row if c is not None]
-    if valid_cells:
-        refs.extend(
-            [
-                Ref(
-                    id=f"sensitivity:{stockCode}:min",
-                    kind="valueRef",
-                    title=f"{corpName or stockCode} 민감도 최솟값",
-                    source=f"sensitivity:{stockCode}:matrix",
-                    payload={
-                        "stockCode": stockCode,
-                        "period": sourcePeriod,
-                        "metric": "sensitivityMin",
-                        "value": min(valid_cells),
-                        "unit": unit,
-                    },
-                ),
-                Ref(
-                    id=f"sensitivity:{stockCode}:max",
-                    kind="valueRef",
-                    title=f"{corpName or stockCode} 민감도 최댓값",
-                    source=f"sensitivity:{stockCode}:matrix",
-                    payload={
-                        "stockCode": stockCode,
-                        "period": sourcePeriod,
-                        "metric": "sensitivityMax",
-                        "value": max(valid_cells),
-                        "unit": unit,
-                    },
-                ),
-            ]
+    low, high = _valueRange(matrix)
+    for suffix, title, value in (("min", "최솟값", low), ("max", "최댓값", high)):
+        refs.append(
+            Ref(
+                id=f"sensitivity:{stockCode}:{suffix}",
+                kind="valueRef",
+                title=f"{corpName or stockCode} 민감도 {title}",
+                source=f"sensitivity:{stockCode}:matrix",
+                payload={
+                    "stockCode": stockCode,
+                    "period": sourcePeriod,
+                    "metric": f"sensitivity{suffix.title()}",
+                    "value": value,
+                    "unit": unit,
+                },
+            )
         )
     if sourcePeriod:
         refs.append(
@@ -294,12 +254,55 @@ def sensitivityAnalysis(
     summary_parts = [f"{corpName or stockCode} 민감도 {waccSteps}x{growthSteps}"]
     if excluded:
         summary_parts.append(f"제외 {len(excluded)}개")
-    if valid_cells:
-        summary_parts.append(f"range={min(valid_cells):,.0f}~{max(valid_cells):,.0f}")
+    summary_parts.append(f"range={low:,.0f}~{high:,.0f}")
     summary_parts.append(f"WACC {waccLo:.1f}~{waccHi:.1f}%")
     summary_parts.append(f"g {growthLo:.1f}~{growthHi:.1f}%")
 
     return ToolResult(True, " · ".join(summary_parts), refs=refs, data=payload)
+
+
+def _valueRange(matrix: list[list[float | None]]) -> tuple[float, float]:
+    """좌표 검증을 완료한 표에서 유효한 셀의 범위를 계산한다."""
+    values = [value for row in matrix for value in row if value is not None]
+    return min(values), max(values)
+
+
+def _checkedGrid(
+    result: dict, waccValues: list[float], growthValues: list[float]
+) -> tuple[list[list[float | None]], list[dict]] | ToolResult:
+    """행과 열의 입력값이 일치하는지 확인하고 제외한 좌표를 보존한다."""
+    waccSteps, growthSteps = len(waccValues), len(growthValues)
+    matrix: list[list[float | None]] = [[None] * growthSteps for _ in waccValues]
+    excluded = []
+    seen: set[tuple[int, int]] = set()
+    for cell in result.get("grid") or []:
+        i, j = cell["row"], cell["col"]
+        if (
+            (i, j) in seen
+            or not (0 <= i < waccSteps and 0 <= j < growthSteps)
+            or (cell["wacc"], cell["terminalGrowth"]) != (waccValues[i], growthValues[j])
+        ):
+            return ToolResult(False, "평가 좌표가 요청과 다릅니다.", error="grid_mismatch")
+        seen.add((i, j))
+        matrix[i][j] = cell.get("perShareValue")
+        if matrix[i][j] is None:
+            excluded.append({"row": i, "col": j, "reason": cell.get("blockedReason") or "주당 가치 산출 불가"})
+    if not seen or len(seen) == len(excluded):
+        return ToolResult(
+            False,
+            result.get("blockedReason") or "계산 가능한 민감도 셀이 없습니다.",
+            error="base_fcf_failed",
+            data={
+                "basis": result.get("basis") or {},
+                "excluded": excluded,
+                "status": "blocked",
+                "blockedReason": result.get("blockedReason"),
+            },
+        )
+    if len(seen) != waccSteps * growthSteps:
+        return ToolResult(False, "평가 좌표가 누락됐습니다.", error="grid_mismatch")
+
+    return matrix, excluded
 
 
 __all__ = ["sensitivityAnalysis"]

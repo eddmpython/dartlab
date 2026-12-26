@@ -333,6 +333,54 @@ from dartlab.analysis.valuation._dcfRelative import (  # noqa: E402
 # ── DCF ──────────────────────────────────────────────
 
 
+def _dcfInputIssue(wacc: float, tg: float, projectionYears: int) -> str | None:
+    """할인율·영구성장률·전망 기간의 단위와 유효 범위를 검사한다."""
+    if isinstance(wacc, bool) or not isfinite(wacc) or wacc <= 0:
+        return "할인율은 0보다 큰 유한한 퍼센트 값이어야 합니다."
+    if isinstance(tg, bool) or not isfinite(tg) or tg >= wacc:
+        return "영구성장률은 할인율보다 작은 유한한 퍼센트 값이어야 합니다."
+    if not isinstance(projectionYears, int) or isinstance(projectionYears, bool) or projectionYears < 1:
+        return "전망 기간은 1년 이상의 정수여야 합니다."
+    return None
+
+
+def _equityBasis(series: dict, shares: int | None) -> dict:
+    """기업가치를 보통주 가치로 바꾸는 데 필요한 부채·비지배지분·주식 수 근거."""
+    netDebt, debtBasis = _resolveNetDebt(series)
+    nci = nciLatest(series)
+    if shares is not None and (isinstance(shares, bool) or not isfinite(shares) or shares <= 0):
+        shares = None
+    return {
+        "netDebt": netDebt,
+        "netDebtBasis": debtBasis,
+        "debtEvidence": getattr(series, "debtInputs", {}),
+        "nci": nci,
+        "nciBasis": "bookValue"
+        if (series.get("BS", {}).get("noncontrolling_interests_equity") or [None])[-1] is not None
+        else ("equityDifference" if nci else "assumedZero"),
+        "shares": shares,
+    }
+
+
+def _equityValues(
+    ev: float, basis: dict, currentPrice: float | None
+) -> tuple[float | None, float | None, float | None, str | None]:
+    """순차입금과 비지배지분을 한 번씩 빼고, 확인된 분모가 있을 때만 주당가치를 계산한다."""
+    if basis["netDebt"] is None:
+        reason = "순차입금 근거가 없어 주주가치·주당가치를 발행하지 않습니다."
+        if basis["netDebtBasis"] in ("overlappingDebt", "uncertainAmount"):
+            reason = "순차입금 계정의 중복 또는 금액 결손으로 주주가치·주당가치를 보류합니다."
+        elif basis["netDebtBasis"] in ("inconsistentStatement", "inconsistentFiling"):
+            reason = "순차입금 계정의 공시 판본·기간·연결 범위 또는 통화를 확인할 수 없습니다."
+        return None, None, None, reason
+    eqValue = ev - basis["netDebt"] - basis["nci"]
+    if basis["shares"] is None:
+        return eqValue, None, None, "보통주 수를 확인할 수 없어 주당가치를 발행하지 않습니다."
+    perShare = eqValue / basis["shares"]
+    mos = (perShare - currentPrice) / currentPrice * 100 if currentPrice is not None and currentPrice > 0 else None
+    return eqValue, perShare, mos, None
+
+
 def dcfValuation(
     series: dict,
     shares: Optional[int] = None,
@@ -437,23 +485,12 @@ def dcfValuation(
 
     series = series or {}
     fcfCurrent, fcfHist = _resolveBaseFcf(series, warnings)
-    netDebt, debtBasis = _resolveNetDebt(series)
-    nci = nciLatest(series)
-    if shares is not None and (isinstance(shares, bool) or not isfinite(shares) or shares <= 0):
-        shares = None
     basis = {
         "method": "dcf.gordon.v2",
         "flowBasis": "FCFF" if proformaFCF is not None else "operatingCashflowLessCapexProxy",
         "reportedFcf": _getFcfFromSeries(series),
         "baseFcf": fcfCurrent,
-        "netDebt": netDebt,
-        "netDebtBasis": debtBasis,
-        "debtEvidence": getattr(series, "debtInputs", {}),
-        "nci": nci,
-        "nciBasis": "bookValue"
-        if (series.get("BS", {}).get("noncontrolling_interests_equity") or [None])[-1] is not None
-        else ("equityDifference" if nci else "assumedZero"),
-        "shares": shares,
+        **_equityBasis(series, shares),
         "projectionYears": projectionYears,
         "wacc": wacc,
         "terminalGrowth": tg,
@@ -481,12 +518,9 @@ def dcfValuation(
             basis=basis,
         )
 
-    if isinstance(wacc, bool) or not isfinite(wacc) or wacc <= 0:
-        return unavailable("할인율은 0보다 큰 유한한 퍼센트 값이어야 합니다.")
-    if isinstance(tg, bool) or not isfinite(tg) or tg >= wacc:
-        return unavailable("영구성장률은 할인율보다 작은 유한한 퍼센트 값이어야 합니다.")
-    if not isinstance(projectionYears, int) or isinstance(projectionYears, bool) or projectionYears < 1:
-        return unavailable("전망 기간은 1년 이상의 정수여야 합니다.")
+    issue = _dcfInputIssue(wacc, tg, projectionYears)
+    if issue:
+        return unavailable(issue)
     if fcfCurrent is None or fcfCurrent <= 0:
         return unavailable(
             getattr(series, "flowBlockedReason", None)
@@ -512,29 +546,24 @@ def dcfValuation(
     pvTv = tv / (1 + wacc / 100) ** projectionYears
     ev = pvFcfs + pvTv
 
-    # 연결 FCF 로 구한 기업가치에는 비지배주주 몫이 들어 있어 지배주주 지분가치로 넘길 때 뺀다.
-    eqValue = ev - netDebt - nci if netDebt is not None else None
-    blockedReason = None
-    if netDebt is None:
-        blockedReason = "순차입금 근거가 없어 주주가치·주당가치를 발행하지 않습니다."
-        if debtBasis in ("overlappingDebt", "uncertainAmount"):
-            blockedReason = "순차입금 계정의 중복 또는 금액 결손으로 주주가치·주당가치를 보류합니다."
-        elif debtBasis in ("inconsistentStatement", "inconsistentFiling"):
-            blockedReason = "순차입금 계정의 공시 판본·기간·연결 범위 또는 통화를 확인할 수 없습니다."
-    elif shares is None:
-        blockedReason = "보통주 수를 확인할 수 없어 주당가치를 발행하지 않습니다."
+    eqValue, perShare, mos, blockedReason = _equityValues(ev, basis, currentPrice)
     if blockedReason:
         warnings.append(blockedReason)
-    perShare = eqValue / shares if eqValue is not None and shares and shares > 0 else None
-    mos = None
-    if perShare is not None and currentPrice is not None and currentPrice > 0:
-        mos = (perShare - currentPrice) / currentPrice * 100
 
+    netDebt = basis["netDebt"]
     if netDebt is None:
         exitTv, exitEv, exitPerShare, exitMult = None, None, None, None
     else:
         exitTv, exitEv, exitPerShare, exitMult = _computeExitMultipleTv(
-            series, sectorParams, initialGrowth, tg, projectionYears, wacc, pvFcfs, netDebt + nci, shares
+            series,
+            sectorParams,
+            initialGrowth,
+            tg,
+            projectionYears,
+            wacc,
+            pvFcfs,
+            netDebt + basis["nci"],
+            basis["shares"],
         )
 
     assumptions = {

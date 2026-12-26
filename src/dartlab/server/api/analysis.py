@@ -22,6 +22,35 @@ from .common import (
 router = APIRouter()
 
 
+def _dcfBlockedReason(dcf: dict, sensitivity: dict, basis: dict) -> str | None:
+    """두 계산의 공시 근거와 민감도 기준 셀이 일치하는 경우에만 주당 가치를 표시한다."""
+    reason = dcf.get("blockedReason") or sensitivity.get("blockedReason")
+    if reason:
+        return reason
+    if dcf.get("status") != "usable" or sensitivity.get("status") != "usable":
+        return "주당 가치를 계산할 수 없습니다."
+    matchingCells = [
+        cell.get("perShareValue")
+        for cell in sensitivity.get("grid") or []
+        if cell.get("wacc") == dcf.get("discountRate")
+        and cell.get("terminalGrowth") == dcf.get("terminalGrowth")
+        and cell.get("status") == "usable"
+    ]
+    if (
+        not basis.get("flowEvidence")
+        or not basis.get("flowPeriods")
+        or not basis.get("basePeriod")
+        or basis != sensitivity.get("basis")
+        or dcf.get("perShareValue") is None
+        or dcf["perShareValue"] != sensitivity.get("baseValue")
+        or dcf.get("discountRate") != sensitivity.get("baseWacc")
+        or dcf.get("terminalGrowth") != sensitivity.get("baseTerminalGrowth")
+        or matchingCells != [dcf["perShareValue"]]
+    ):
+        return "공시 근거가 부족하거나 DCF와 민감도 기준이 일치하지 않습니다."
+    return reason
+
+
 @router.get("/api/company/{code}/dcf")
 def apiCompanyDcf(code: str, request: Request, response: Response):
     """로컬 터미널에 동일 기준의 DCF와 민감도 표, 산출에 사용한 분기 원문을 제공한다."""
@@ -40,28 +69,7 @@ def apiCompanyDcf(code: str, request: Request, response: Response):
         raise HTTPException(status_code=404, detail=guideDetail(exc)) from exc
 
     basis = dcf.get("basis") or {}
-    matchingCells = [
-        cell.get("perShareValue")
-        for cell in sensitivity.get("grid") or []
-        if cell.get("wacc") == dcf.get("discountRate")
-        and cell.get("terminalGrowth") == dcf.get("terminalGrowth")
-        and cell.get("status") == "usable"
-    ]
-    reason = dcf.get("blockedReason") or sensitivity.get("blockedReason")
-    if not reason and (dcf.get("status") != "usable" or sensitivity.get("status") != "usable"):
-        reason = "주당 가치를 계산할 수 없습니다."
-    if not reason and (
-        not basis.get("flowEvidence")
-        or not basis.get("flowPeriods")
-        or not basis.get("basePeriod")
-        or basis != sensitivity.get("basis")
-        or dcf.get("perShareValue") is None
-        or dcf["perShareValue"] != sensitivity.get("baseValue")
-        or dcf.get("discountRate") != sensitivity.get("baseWacc")
-        or dcf.get("terminalGrowth") != sensitivity.get("baseTerminalGrowth")
-        or matchingCells != [dcf["perShareValue"]]
-    ):
-        reason = "공시 근거가 부족하거나 DCF와 민감도 기준이 일치하지 않습니다."
+    reason = _dcfBlockedReason(dcf, sensitivity, basis)
     return {
         "stockCode": code,
         "status": "blocked" if reason else "usable",

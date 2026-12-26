@@ -208,6 +208,42 @@ def _splitSeries(built: Any) -> tuple[dict | None, list | None]:
     return built, None
 
 
+def _replacePartialFlows(out: AnnualSeries, quarterly: dict | None, width: int) -> None:
+    """최근 네 분기에 맞는 손익·현금흐름만 합산하고 누적액이 남지 않게 한다."""
+    for sj in _FLOW_STATEMENTS:
+        rows = out.get(sj)
+        if not isinstance(rows, dict):
+            continue
+        qRows = (quarterly or {}).get(sj, {})
+        for key, vals in rows.items():
+            if not vals:
+                continue
+            replaced = list(vals)
+            qValues = qRows.get(key)
+            aligned = qValues is not None and len(qValues) == width
+            replaced[-1] = _lastFourQuarterSum(qValues) if aligned else None
+            rows[key] = replaced
+
+
+def _partialYearBasis(out: AnnualSeries, periods: list, last: str) -> dict:
+    """손익 근거를 확인해 최근 네 분기 또는 직전 결산 연도를 표시한다."""
+    income = out.get("IS", {}) if isinstance(out.get("IS"), dict) else {}
+    # 은행은 매출 계정이 없고 순이익이 net_income 에만 있는 회사가 있다(기업은행).
+    hasTtm = any(
+        (income.get(key) or [None])[-1] is not None for key in ("sales", "revenue", "net_profit", "net_income")
+    )
+    if hasTtm:
+        return {"basePeriod": last, "basis": "ttm", "label": f"{last} TTM"}
+    if not getattr(out, "flowBlockedReason", None):
+        out.flowBlockedReason = f"{last}까지의 최근 4개 분기 손익을 현금흐름과 같은 기간으로 확인할 수 없습니다."
+    previous = str(periods[-2]) if len(periods) > 1 else None
+    return {
+        "basePeriod": previous,
+        "basis": "annual",
+        "reason": f"{last}까지 최근 4개 분기 공시가 모자라 {previous or '직전'} 결산 연도 값을 씁니다.",
+    }
+
+
 def _buildValuationSeries(company: Any) -> tuple[AnnualSeries | None, dict]:
     """연간 시계열의 마지막 부분 연도 열을 최근 4분기 합(TTM)으로 교체한다.
 
@@ -247,40 +283,13 @@ def _buildValuationSeries(company: Any) -> tuple[AnnualSeries | None, dict]:
         qSeries = {**qSeries, "IS": dict(qSeries["IS"])}
         fillParentProfit(qSeries)
 
-    for sj in _FLOW_STATEMENTS:
-        rows = out.get(sj)
-        if not isinstance(rows, dict):
-            continue
-        qRows = (qSeries or {}).get(sj, {}) if sameEnd else {}
-        for key, vals in rows.items():
-            if not vals:
-                continue
-            replaced = list(vals)
-            qValues = qRows.get(key)
-            aligned = sameEnd and qValues is not None and len(qValues) == len(qPeriods)
-            replaced[-1] = _lastFourQuarterSum(qValues) if aligned else None
-            rows[key] = replaced
-
+    _replacePartialFlows(out, qSeries if sameEnd else None, len(qPeriods or []))
     if sameEnd:
         _bindFlowEvidence(out, evidenceSource, expected)
     else:
         out.flowBlockedReason = f"{last}까지 연속하는 4개 분기를 확인할 수 없습니다."
 
-    income = out.get("IS", {}) if isinstance(out.get("IS"), dict) else {}
-    # 은행은 매출 계정이 없고 순이익이 net_income 에만 있는 회사가 있다(기업은행).
-    hasTtm = any(
-        (income.get(key) or [None])[-1] is not None for key in ("sales", "revenue", "net_profit", "net_income")
-    )
-    if hasTtm:
-        return out, {"basePeriod": last, "basis": "ttm", "label": f"{last} TTM"}
-    if not getattr(out, "flowBlockedReason", None):
-        out.flowBlockedReason = f"{last}까지의 최근 4개 분기 손익을 현금흐름과 같은 기간으로 확인할 수 없습니다."
-    previous = str(periods[-2]) if len(periods) > 1 else None
-    return out, {
-        "basePeriod": previous,
-        "basis": "annual",
-        "reason": f"{last}까지 최근 4개 분기 공시가 모자라 {previous or '직전'} 결산 연도 값을 씁니다.",
-    }
+    return out, _partialYearBasis(out, periods, last)
 
 
 def _quarterlySeries(company: Any) -> dict | None:

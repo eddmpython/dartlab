@@ -132,14 +132,9 @@ def dcfValuationTool(
             error="company_not_resolved",
         )
 
-    if not isinstance(projectionYears, int) or isinstance(projectionYears, bool) or projectionYears < 1:
-        return ToolResult(False, "전망 연수는 양의 정수여야 합니다.", error="invalid_projection_years")
-    overrides = {k: v for k, v in (("wacc", wacc), ("terminalGrowth", terminalGrowthRate)) if v is not None}
-    if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in overrides.values()):
-        return ToolResult(False, "할인율과 성장률은 유한한 퍼센트 값이어야 합니다.", error="invalid_assumptions")
-    if wacc is not None and (wacc <= 0 or (terminalGrowthRate is not None and terminalGrowthRate >= wacc)):
-        return ToolResult(False, "할인율은 양수이고 영구성장률보다 커야 합니다.", error="invalid_assumptions")
-
+    overrides = _dcfOverrides(projectionYears, wacc, terminalGrowthRate)
+    if isinstance(overrides, ToolResult):
+        return overrides
     try:
         base = calcDcf(company, basePeriod=basePeriod, overrides=overrides, projectionYears=projectionYears)
     except (ArithmeticError, AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError) as exc:
@@ -169,22 +164,43 @@ def dcfValuationTool(
                 "blockedReason": base.get("blockedReason"),
             },
         )
-    sourcePeriod = basis.get("basePeriod")
     requested = ["bear", "base", "bull"] if scenarios is None else scenarios or ["base"]
     if not isinstance(requested, list) or any(name not in ("bear", "base", "bull") for name in requested):
         return ToolResult(False, "시나리오 이름을 확인하세요.", error="invalid_scenarios")
+    results, warnings = _evaluateScenarios(company, base, requested, projectionYears)
+    return _dcfResponse(stockCode, company, base, results, warnings, overrides, projectionYears)
+
+
+def _dcfOverrides(projectionYears: int, wacc: float | None, terminalGrowthRate: float | None) -> dict | ToolResult:
+    """명시한 퍼센트 값만 검증해 평가 함수에 전달한다."""
+    if not isinstance(projectionYears, int) or isinstance(projectionYears, bool) or projectionYears < 1:
+        return ToolResult(False, "전망 연수는 양의 정수여야 합니다.", error="invalid_projection_years")
+    overrides = {k: v for k, v in (("wacc", wacc), ("terminalGrowth", terminalGrowthRate)) if v is not None}
+    if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in overrides.values()):
+        return ToolResult(False, "할인율과 성장률은 유한한 퍼센트 값이어야 합니다.", error="invalid_assumptions")
+    if wacc is not None and (wacc <= 0 or (terminalGrowthRate is not None and terminalGrowthRate >= wacc)):
+        return ToolResult(False, "할인율은 양수이고 영구성장률보다 커야 합니다.", error="invalid_assumptions")
+
+    return overrides
+
+
+def _evaluateScenarios(company: Any, base: dict, requested: list[str], projectionYears: int) -> tuple[dict, list[str]]:
+    """기준 평가와 같은 전망 기간에 시나리오별 할인율과 성장률을 적용한다."""
+    from dartlab.analysis.financial.valuation import calcDcf
+
+    waccBase, tgBase = base["discountRate"], base["terminalGrowth"]
     scenarioDefs = {
         "bear": (waccBase + 1.0, max(tgBase - 0.5, 0.5)),
         "base": (waccBase, tgBase),
         "bull": (max(waccBase - 1.0, 5.0), tgBase + 0.5),
     }
     results: dict[str, dict[str, Any]] = {}
-    warnings_acc: list[str] = []
+    scenarioWarnings: list[str] = []
     for name, (dr, tg) in scenarioDefs.items():
         if name not in requested:
             continue
         if tg >= dr:
-            warnings_acc.append(f"[{name}] 영구성장률이 할인율 이상이므로 제외")
+            scenarioWarnings.append(f"[{name}] 영구성장률이 할인율 이상이므로 제외")
             continue
         try:
             result = (
@@ -197,20 +213,36 @@ def dcfValuationTool(
                 )
             )
         except (ArithmeticError, AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError) as exc:
-            warnings_acc.append(f"[{name}] 평가 실패 ({type(exc).__name__})")
+            scenarioWarnings.append(f"[{name}] 평가 실패 ({type(exc).__name__})")
             continue
         if not result or result.get("enterpriseValue") is None:
-            warnings_acc.append(f"[{name}] {(result or {}).get('blockedReason') or '계산 불가'}")
+            scenarioWarnings.append(f"[{name}] {(result or {}).get('blockedReason') or '계산 불가'}")
             continue
         results[name] = _scenarioDict(result, name)
-        warnings_acc.extend(f"[{name}] {msg}" for msg in result.get("warnings") or [])
+        scenarioWarnings.extend(f"[{name}] {msg}" for msg in result.get("warnings") or [])
 
+    return results, scenarioWarnings
+
+
+def _dcfResponse(
+    stockCode: str,
+    company: Any,
+    base: dict,
+    results: dict,
+    scenarioWarnings: list[str],
+    overrides: dict,
+    projectionYears: int,
+) -> ToolResult:
+    """동일한 평가 정보에서 표와 시나리오별 원값 참조를 생성한다."""
+    basis = base.get("basis") or {}
+    sourcePeriod = basis.get("basePeriod")
+    waccBase, tgBase = base["discountRate"], base["terminalGrowth"]
     if not results:
         return ToolResult(
             False,
             f"DCF 계산 실패. 모든 시나리오 오류: {stockCode}",
             error="dcf_all_failed",
-            data={"warnings": warnings_acc},
+            data={"warnings": scenarioWarnings},
         )
 
     # core/confidence.py SSOT — "forecast" = 30 (DCF/예측 가정 기반).
@@ -240,7 +272,7 @@ def dcfValuationTool(
             "sectorParamsSource": basis.get("sectorParamsSource"),
             "requested": overrides,
         },
-        "warnings": warnings_acc,
+        "warnings": scenarioWarnings,
         "confidence": confidence,
         "confidenceMethod": "dcf",
         "unit": unit,
