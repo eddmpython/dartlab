@@ -1,0 +1,56 @@
+views {
+  view index {
+    title '01  공시에서 분석 결과까지'
+    description '제품의 자료 흐름을 요약한다. DataHub를 통한 시뮬레이션과 분석 결과를 직접 사용하는 경로를 구분한다.'
+    include filings, gather, providers, lenses, products, report, hub, simulation, tools, mcp
+    include report with { navigateTo valuationToday }
+    include tools with { navigateTo valuationTarget }
+    include lenses with { navigateTo supplyToday }
+    autoLayout TopBottom
+  }
+
+  view valuationToday {
+    title '02  현재 가치평가의 입력 차이'
+    description '빨간 선은 분기 이력 혼용과 민감도 입력 오류다. 기준액 조정과 추정 현금흐름 적용은 서로 다른 단계다.'
+    include finance, annual, assumptions, quarterly, baseFcf, dcf, grid, fair, sensitivityTool, report, tools, mcp
+    exclude * -> * where kind is planned
+    include baseFcf with { navigateTo valuationTarget }
+    autoLayout TopBottom
+  }
+
+  view valuationTarget {
+    title '03  목표 가치평가와 근거 조회'
+    description '같은 방법과 가정으로 계산한 결과를 여러 경로에서 검증한다. dFV 종합 판정은 독립된 결과로 표시한다.'
+    include finance, annual, assumptions, baseFcf, dcf, grid, fair, projection, tools, mcp, report, terminal
+    exclude dcf -> report, grid -> report, fair -> report, dcf -> tools
+    include projection with { navigateTo conformance }
+    autoLayout TopBottom
+  }
+
+  view supplyToday {
+    title '04  현재 공급망 자료의 화면별 해석'
+    description '한 회사의 동일 자료에서 두 화면의 관측 여부와 단위 해석이 달라진다.'
+    include supply, details, display, card, comparison
+    include details with { navigateTo supplyTarget }
+    exclude * -> * where kind is planned
+    autoLayout TopBottom
+  }
+
+  view supplyTarget {
+    title '05  목표 공급망 표시와 비교'
+    description '금액 관측 여부를 먼저 확인한다. 산업별 건수는 건수로 유지하고 유효한 값끼리만 비교한다.'
+    include supply, details, display, card, comparison
+    include display with { navigateTo conformance }
+    exclude * -> * where kind is gap
+    exclude details -> display where kind is data
+    exclude display -> card where kind is data
+    autoLayout TopBottom
+  }
+
+  view conformance {
+    title '06  설계 유지와 결과 검증'
+    description '점선은 제안이다. 변경 시 새로 발생한 문제를 확인하고 정기 검사에서 전체 잔여와 미확인 항목을 대조한다.'
+    include policy, guard, rules, modelReview, parity, gate, nightly, review
+    autoLayout TopBottom
+  }
+}

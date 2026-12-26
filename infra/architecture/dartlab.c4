@@ -1,0 +1,232 @@
+// 화살표는 자료 또는 검증 근거의 전달 방향이다. Python import 허용 여부는 Guard가 판정한다.
+specification {
+  element source { notation '원자료' style { shape storage color muted } }
+  element process { notation '처리' style { color primary } }
+  element result { notation '공유 결과' style { color green } }
+  element channel { notation '조회 경로' style { color secondary } }
+  element proposal { notation '설계 제안' style { color indigo border dashed } }
+
+  relationship data { notation '현재 전달' line solid }
+  relationship gap { notation '수정 대상' color red line solid }
+  relationship planned { notation '목표 전달' color indigo line dashed }
+}
+
+model {
+  // 전체 구조를 이해하는 데 필요한 제품 경계. code는 조회 시작점이다.
+  filings = source 'DART · EDGAR' {
+    description '공시 원문과 재무제표'
+  }
+  gather = process '원자료 수집' {
+    metadata { code 'src/dartlab/gather/' }
+  }
+  providers = process '공시 정규화' {
+    description '원자료 변환과 조회'
+    metadata { code 'src/dartlab/providers/' }
+  }
+  lenses = process '기업과 시장 분석' {
+    description '재무 · 신용 · 산업 · 정량 · 거시'
+    metadata { code 'src/dartlab/synth/lensContract.py' }
+  }
+  products = result '분석 결과와 근거' {
+    description '대표 분석 축의 결과, 시점, 결손'
+    metadata { code 'src/dartlab/story/lensProducts.py' }
+  }
+  report = channel '기업분석 보고서' {
+    metadata { code 'src/dartlab/story/registry.py' }
+  }
+  hub = process 'DataHub' {
+    description '자료 목록과 조건부 조회'
+    metadata { code 'src/dartlab/dataHub/entry.py' }
+  }
+  simulation = channel '시뮬레이션' {
+    metadata { code 'src/dartlab/simulate/registry.py' }
+  }
+  tools = channel 'AI 도구' {
+    metadata { code 'src/dartlab/ai/tools/registry.py' }
+  }
+  mcp = channel 'MCP' {
+    metadata { code 'src/dartlab/mcp/protocol.py' }
+  }
+
+  filings -[data]-> gather '원문·재무'
+  gather -[data]-> providers '원자료'
+  providers -[data]-> lenses '재무 자료'
+  providers -[data]-> hub '자료 목록'
+  hub -[data]-> simulation '시점 자료'
+  lenses -[data]-> products '대표 지표'
+  products -[data]-> report '분석 근거'
+  lenses -[data]-> tools '계산 결과'
+  tools -[data]-> mcp '도구 응답'
+
+  // 가치평가. 공유할 입력은 금융 분석 모듈이 관리한다.
+  finance = source '연결 재무제표' {
+    description '기업별 분기 실적과 결산 자료'
+    metadata { code 'src/dartlab/providers/dart/finance/pivot.py' }
+  }
+  annual = process '가치평가 입력' {
+    description '결산 연간 자료와 최근 4분기 합계'
+    metadata {
+      code 'src/dartlab/analysis/financial/_valuationInputs.py'
+      entry '_buildValuationSeries'
+    }
+  }
+  assumptions = process 'DCF와 민감도 가정' {
+    description '할인율, 주식 수, 추정 현금흐름'
+    metadata { code 'src/dartlab/analysis/financial/_valuationDcf.py' }
+  }
+  quarterly = process 'AI DCF 도구' {
+    description '분기 자료를 직접 선택'
+    metadata {
+      code 'src/dartlab/ai/tools/dcfValuationTool.py'
+      entry 'dcfValuationTool'
+      targetOwner 'assumptions'
+      targetEntry 'calcDcf'
+    }
+  }
+  baseFcf = process '기준 잉여현금흐름' {
+    description '당기 값과 과거 이력 비교'
+    metadata {
+      code 'src/dartlab/analysis/valuation/_dcfInputs.py'
+      entry '_resolveBaseFcf'
+    }
+  }
+  dcf = result 'DCF 주당 가치' {
+    description '추정 현금흐름이 있으면 우선 적용'
+    metadata {
+      code 'src/dartlab/analysis/valuation/dcf.py'
+      entry 'dcfValuation'
+    }
+  }
+  grid = result '민감도 분석표' {
+    description '할인율과 영구성장률별 DCF'
+    metadata {
+      code 'src/dartlab/analysis/valuation/_dcfRelative.py'
+      entry 'sensitivityAnalysis'
+    }
+  }
+  sensitivityTool = process 'AI 민감도 도구' {
+    metadata {
+      code 'src/dartlab/ai/tools/sensitivityAnalysis.py'
+      entry 'sensitivityAnalysis'
+      targetOwner 'assumptions'
+      targetEntry 'calcSensitivity'
+    }
+  }
+  fair = result 'dFV 적정가 판정' {
+    description '대표 적정가 또는 판단 보류 사유와 범위'
+    metadata {
+      code 'src/dartlab/analysis/financial/_valuationDeepFuncs.py'
+      entry 'calcValuationSynthesis'
+    }
+  }
+  projection = proposal '평가 결과와 근거' {
+    description '질문별 계산 방법, 기준일, 가정과 출처'
+  }
+  terminal = channel '터미널' {
+    description '가치평가 조회 경로 설계 대상'
+    metadata { code 'ui/packages/surfaces/src/terminal/' }
+  }
+
+  finance -[data]-> annual '연간·분기'
+  annual -[data]-> fair '재무 입력'
+  annual -[data]-> assumptions '연간 기준'
+  assumptions -[data]-> baseFcf '연간 이력'
+  assumptions -[data]-> dcf '추정 FCF'
+  assumptions -[data]-> grid '공통 가정'
+  finance -[data]-> quarterly '분기 자료'
+  quarterly -[gap]-> baseFcf '기간 혼용'
+  baseFcf -[data]-> dcf '기준액'
+  baseFcf -[gap]-> sensitivityTool '형식 오류'
+  dcf -[data]-> report '개별 평가'
+  dcf -[data]-> tools '기본값'
+  dcf -[data]-> grid '가정별 값'
+  grid -[data]-> report '민감도'
+  fair -[data]-> report '종합 판정'
+  dcf -[planned]-> projection 'DCF'
+  grid -[planned]-> projection '민감도'
+  fair -[planned]-> projection '적정가'
+  projection -[planned]-> report '보고서'
+  projection -[planned]-> tools '수치·근거'
+  projection -[planned]-> terminal '근거 조회'
+
+  // 산업지도. 두 화면에 동일한 공급망 자료를 제공한다.
+  supply = process '공급 집중도 계산' {
+    description '전체 공급사와 양수 금액 관측을 구분'
+    metadata {
+      code 'src/dartlab/industry/calcs/concentration.py'
+      entry 'calcSupplyInsights'
+    }
+  }
+  details = result '회사별 공급망 자료' {
+    description '공급사 수, 관측 건수, 집중도와 산업별 건수'
+    metadata {
+      code 'src/dartlab/industry/build/enrichCompany.py'
+      entry 'enrichCompanyData'
+    }
+  }
+  display = process '집중도 표시 판정' {
+    metadata {
+      code 'ui/packages/surfaces/src/map/supplyConcentration.ts'
+      entry 'supplyConcentration'
+    }
+  }
+  card = channel '산업지도 회사 카드' {
+    metadata {
+      code 'ui/packages/surfaces/src/map/components/CompanyCard.svelte'
+      targetOwner 'display'
+    }
+  }
+  comparison = channel '기업 비교표' {
+    metadata {
+      code 'landing/src/routes/compare/+page.svelte'
+      targetOwner 'display'
+    }
+  }
+
+  supply -[data]-> details '관측 결과'
+  details -[data]-> display 'HHI'
+  display -[data]-> card '자료 부족'
+  details -[gap]-> comparison '결측 순위'
+  details -[gap]-> card '단위 오류'
+  details -[planned]-> display '관측·건수'
+  display -[planned]-> comparison '유효값'
+  display -[planned]-> card '표시 단위'
+
+  // 유지 절차. 기존 검사와 설계 제안을 구분한다.
+  policy = source '설계 원칙' {
+    metadata { code 'src/dartlab/skills/specs/operation/architecture.md' }
+  }
+  guard = process 'Guard Index' {
+    description '현재 계층표와 코드 참조 추출'
+    metadata { code 'tests/audit/guard/indexer.py' }
+  }
+  rules = process '구조 검사' {
+    metadata { code 'tests/audit/guard/rules.py' }
+  }
+  modelReview = proposal '설계 대조' {
+    description '변경 전후의 담당 범위와 허용 경로 비교'
+  }
+  parity = proposal '분석 재현 시험' {
+    description '공시 검산과 경로별 결과 비교'
+  }
+  gate = process 'CI Fast' {
+    metadata { code '.github/workflows/ci-fast.yml' }
+  }
+  nightly = process 'CI Nightly' {
+    metadata { code '.github/workflows/ci-nightly.yml' }
+  }
+  review = proposal '검토할 차이' {
+    description '최초 불일치, 증거, 영향 범위와 미확인 항목'
+  }
+
+  guard -[data]-> rules '코드 참조'
+  rules -[data]-> gate '필수 검사'
+  policy -[planned]-> modelReview '책임 범위'
+  rules -[planned]-> modelReview '기존 예외'
+  modelReview -[planned]-> gate '신규 위반'
+  parity -[planned]-> gate '고정 표본'
+  parity -[planned]-> nightly '실제 공시'
+  modelReview -[planned]-> nightly '전체 대조'
+  gate -[planned]-> review '변경 영향'
+  nightly -[planned]-> review '잔여·누락'
+}

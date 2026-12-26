@@ -2,6 +2,27 @@
 
 이 문서는 기여자와 엔진 개발자를 위한 내부 구조 설명이다. 사용자는 내부 레이어를 알지 않아도 `Company`, 다섯 분석 렌즈, `Story`, `Simulate`, `Ask`로 전체 조사 흐름을 완료할 수 있다.
 
+## 설계 모델 열람
+
+[LikeC4 모델](infra/architecture/dartlab.c4)과 [조회 화면 정의](infra/architecture/views.c4)에서 공시 자료의 전달 경로를 확인한다.
+`index`에서 보고서와 AI 도구를 선택하면 가치평가의 현재 구조와 목표 구조를 각각 확인할 수 있다.
+기업과 시장 분석을 선택하면 공급망 자료가 회사 카드와 비교표에 전달되는 과정을 확인할 수 있다.
+`conformance`는 기존 검사와 추가할 검사를 구분한다.
+
+화살표는 자료와 근거의 전달 방향이다. 실선은 현재 경로, 빨간 실선은 확인된 문제, 점선은 목표 경로다.
+요소의 `code`는 확인을 시작할 경로이고 `entry`는 해당 경로의 구현 심볼이다.
+`targetOwner`는 목표 책임을 담당할 요소를 지정한다. 해당 요소에 진입점이 여러 개면 `targetEntry`로 구분한다.
+목표 연결은 구현과 호출 검증이 완료될 때 현재 연결로 전환한다.
+그림에 생략한 관계의 허용 여부는 [운영 계약](src/dartlab/skills/specs/operation/architecture.md)과
+[Guard 검사](tests/audit/guard/rules.py)에서 확인한다. 설계 검토용 모델의 변경은 실행 권한이나 검사 예외를 부여하지 않는다.
+
+저장소 루트에서 다음 명령으로 검증하고 대화형 구조도를 조회한다. 도구는 개발 문서에만 사용한다.
+
+```sh
+npx --yes likec4@1.46.0 validate infra/architecture
+npx --yes likec4@1.46.0 start infra/architecture
+```
+
 ## 제품 구조와 코드 구조
 
 제품은 다음 흐름으로 설명한다.
