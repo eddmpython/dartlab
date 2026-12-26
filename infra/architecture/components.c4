@@ -1,0 +1,96 @@
+// packages는 Guard의 최상위 Python 이름, roots는 저장소 기준 경로다.
+// 제품을 구성하는 단위와 그 단위 안의 개별 계산·호출 책임(code)을 분리한다.
+model {
+  foundation = process '설정과 공통 계약' { metadata { packages 'core config' } }
+  crossSection = process '여러 회사의 지표 비교' { metadata { packages 'scan' } }
+  frames = process '공시와 시계열 결합' { metadata { packages 'frame' } }
+  lookup = process '계정과 분류 매핑' { metadata { packages 'reference' } }
+  financials = process '재무와 가치평가' { metadata { packages 'analysis' } }
+  creditRisk = process '신용위험' { metadata { packages 'credit' } }
+  markets = process '거시경제' { metadata { packages 'macro' } }
+  priceFactors = process '시세와 실적 비교' { metadata { packages 'quant' } }
+  sector = process '산업과 공급망' { metadata { packages 'industry' } }
+  pythonApi = channel 'Python 공개 진입점' {
+    metadata { packages '__root__ company composition api _aiEntries _listingDispatch help plugins productOutcome' }
+  }
+  shell = channel '명령행' { metadata { packages 'cli __main__' } }
+  graphics = channel '차트와 문서' { metadata { packages 'viz' } }
+  sharing = channel '외부 공유' { metadata { packages 'channel' } }
+  sync = process '자료 동기화' { metadata { packages 'pipeline' } }
+  localHost = channel '로컬 서버' { metadata { packages 'server' } }
+  publicApi = channel '공개 API' { metadata { packages 'webapi' } }
+
+  webApp = channel '공개 사이트' { metadata { roots 'landing/' } }
+  uiShared = process '공용 화면 지원' { metadata { roots 'ui/shared/' } }
+  uiTypes = source '화면 자료 형식' { metadata { roots 'ui/packages/contracts/' } }
+  uiStyle = source '화면 디자인' { metadata { roots 'ui/packages/design/' } }
+  uiFormat = process '표시 형식' { metadata { roots 'ui/packages/format/' } }
+  uiRuntime = process '조회와 상태' { metadata { roots 'ui/packages/runtime/' } }
+  surfaces = result '공용 화면' { metadata { roots 'ui/packages/surfaces/' } }
+  browserPython = process '브라우저 Python' { metadata { roots 'pyodide/' } }
+  workers = channel '웹 요청 중계' { metadata { roots 'infra/workers/' } }
+  notebooks = channel '실행 예제' { metadata { roots 'notebooks/' } }
+  articles = channel '콘텐츠 제작' { metadata { roots 'blog/' } }
+  diagram = source '구조와 책임' { metadata { roots 'infra/architecture/' } }
+
+  foundation -[data]-> providers '자료 계약'
+  providers -[data]-> frames '재무와 본문'
+  providers -[data]-> crossSection '여러 회사 자료'
+  providers -[data]-> financials '재무 시계열'
+  providers -[data]-> priceFactors '공시 실적'
+  lookup -[data]-> financials '계정 매핑'
+  financials -[data]-> lenses '재무'
+  creditRisk -[data]-> lenses '신용'
+  markets -[data]-> lenses '거시'
+  priceFactors -[data]-> lenses '정량'
+  sector -[data]-> lenses '산업'
+
+  gather -[data]-> sync '수집 결과'
+  sync -[data]-> shell '처리 상태'
+  products -[data]-> pythonApi '분석 묶음'
+  pythonApi -[data]-> shell '조회 결과'
+  pythonApi -[data]-> localHost '기업 자료'
+  pythonApi -[data]-> publicApi '기업 자료'
+  pythonApi -[data]-> notebooks '실행 결과'
+  pythonApi -[data]-> articles '분석 자료'
+  pythonApi -[data]-> browserPython '패키지'
+  localHost -[data]-> terminal '로컬 응답'
+  uiTypes -[data]-> uiRuntime '자료 형식'
+  uiFormat -[data]-> surfaces '표시 값'
+  uiRuntime -[data]-> surfaces '조회 결과'
+  uiStyle -[data]-> terminal '스타일'
+  uiStyle -[data]-> webApp '스타일'
+  surfaces -[data]-> terminal '구성 요소'
+  surfaces -[data]-> webApp '구성 요소'
+  uiShared -[data]-> terminal '공용 기능'
+  uiShared -[data]-> webApp '공용 기능'
+  diagram -[data]-> modelReview '책임 선언'
+}
+
+views {
+  view processing {
+    title '12  자료 처리와 분석 책임'
+    description '화살표는 자료의 전달 방향이다. 분석 축 간 직접 참조와 상위 계층 의존은 Guard로 검사한다.'
+    include foundation, providers, frames, crossSection, lookup, financials, creditRisk, markets, priceFactors, sector, lenses, products
+    include financials with { navigateTo valuationToday }
+    include sector with { navigateTo supplyTarget }
+    include products with { navigateTo endpoints }
+    autoLayout TopBottom
+  }
+  view endpoints {
+    title '13  조회와 전달 경로'
+    description '개별 조회에 필요한 자료만 전달한다. 독립된 출력과 중계 구성도 표시한다.'
+    include gather, sync, hub, simulation, products, report, pythonApi, shell, graphics, sharing, tools, mcp, localHost, publicApi, workers, browserPython, notebooks, articles, terminal
+    include terminal with { navigateTo webComponents }
+    include products with { navigateTo processing }
+    autoLayout TopBottom
+  }
+  view webComponents {
+    title '14  공용 화면과 앱'
+    description '공개 사이트와 로컬 터미널이 공용 화면을 사용한다. 공용 패키지에서 특정 앱을 참조하면 검사를 중단한다.'
+    include uiTypes, uiRuntime, uiFormat, uiStyle, surfaces, uiShared, webApp, terminal, localHost
+    include surfaces with { navigateTo supplyTarget }
+    include terminal with { navigateTo valuationTarget }
+    autoLayout TopBottom
+  }
+}

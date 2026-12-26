@@ -6,6 +6,8 @@ views {
     include report with { navigateTo valuationToday }
     include tools with { navigateTo valuationTarget }
     include lenses with { navigateTo supplyToday }
+    include providers with { navigateTo processing }
+    include hub with { navigateTo endpoints }
     autoLayout TopBottom
   }
 
@@ -53,7 +55,8 @@ views {
   view conformance {
     title '06  설계 유지와 결과 검증'
     description '변경 시 담당과 필수 표본을 검증하고 정기 검사에서 전체 구조와 공시를 대조한다.'
-    include policy, guard, rules, modelReview, parity, gate, nightly, review
+    include policy, diagram, guard, rules, modelReview, parity, gate, nightly, review
+    include diagram with { navigateTo processing }
     include review with { navigateTo changeReview }
     exclude modelReview -> review, parity -> review
     autoLayout TopBottom
@@ -87,7 +90,7 @@ views {
 
   view cashflowBasis {
     title '10  기업 잉여현금흐름에서 주당 가치까지'
-    description '추정재무제표를 사용하는 경우다. 이자 차감 후 금액을 그대로 할인하면 오차가 발생한다. 점선은 영업이익부터 검증하는 경로다.'
+    description '추정재무제표를 사용하는 경우다. 이자 차감 후 금액을 그대로 할인하면 오차가 발생한다. 영업이익부터 검증한다.'
     include forecast, fcff, assumptions, enterprise, nci, equity, shares, dcf
     include dcf with { navigateTo valuationTarget }
     exclude assumptions -> dcf

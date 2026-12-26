@@ -255,13 +255,16 @@ Unit marker 테스트는 fixture setup 이전부터 strict offline guard를 적�
 |---|---|
 | `src/dartlab/skills/measureProgress.py` | baseline 부채 · docstring backlog · pytest marker 분포 통합 시계열 |
 
-## 아키텍처 시범 검증
+## 프로젝트 아키텍처 검증
 
 `uv run --no-sync python -X utf8 tests/run.py gate architecture-pilot`으로 실행한다.
 비교 기준은 로컬 `origin/master` 또는 CI에서 고정한 `DARTLAB_ARCH_BASE`다. Node 22와 LikeC4 1.46.0을 사용한다.
 
-- 변경한 수집·제공 모듈의 지연 참조는 파일, 호출자, 대상, 심볼, 방식과 실행 시점으로 비교한다. 줄 이동은 허용하고 새 참조와 동일 예외의 사용 증가를 검출한다.
-- 영향 시험 선택 결과와 무관하게 시범 표본을 실행한다. 기준 검사기나 시험이 변경되면 기존 검사도 후보 구현에서 확인한다. 생략과 근거 누락은 실패다.
+- 최초 실행 전에 저장소 루트에서 `npm ci --workspace landing --ignore-scripts --no-audit --no-fund`로 화면 검사 의존성을 설치한다.
+- `tests/audit/guard/project.py`의 소스 범위에서 누락·중복·빈 담당을 차단한다. Git 추적 파일과 로컬 미추적 소스를 포함하고 무시 파일은 제외한다.
+- 라이브러리 전체의 상향·격리 대상 참조와 미해결 동적 호출을 파일, 호출자, 대상, 심볼, 방식과 실행 시점으로 비교한다. 줄 이동은 허용하고 새 참조와 동일 예외의 사용 증가를 차단한다. 기존 예외는 해소할 때까지 구분해 기록한다.
+- `ui`와 `landing/src`의 모듈 의존 및 모델에 선언한 Svelte 호출을 구문 분석으로 대조한다. 소스 담당 범위와 실제 호출 검증 범위를 구분한다.
+- 영향 시험 선택 결과와 무관하게 필수 표본을 실행한다. 기준 검사기나 시험이 변경되면 기존 검사도 후보 구현에서 확인한다. 생략과 근거 누락은 실패다.
 - 독립 검산의 허용 오차는 해당 합성 표본에서만 적용한다. 최초 차이가 유지돼도 다른 연도의 오차 증가를 허용하지 않는다. 수치가 일부 개선돼도 허용 오차를 초과하면 실패다.
 - 정기 검사는 Guard 전수 검사와 모델을 대조한다. 실제 자료 검산은 `tests/realData/test_analysis.py`에서 수집한 공시의 접수번호·원금액과 분기 차분 결과를 확인한다.
 

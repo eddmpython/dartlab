@@ -12,18 +12,21 @@ import sys
 import tempfile
 import xml.etree.ElementTree as ET
 from collections import Counter
-from importlib.util import resolve_name
 from pathlib import Path
 
-from guard.indexer import DYNAMIC_UNKNOWN, LAYER_OF, ModuleRecord, extractImports
-from guard.rules import L1_PEERS, checkLazyBoundaryDebt
+from guard.indexer import DYNAMIC_UNKNOWN
+from guard.project import boundaries, ownership, pythonModule
 
 ROOT = Path.cwd()
 MODEL = "infra/architecture"
 SUITE = (
     "tests/architecture/test_architecturePilot.py",
+    "tests/architecture/test_projectArchitecture.py",
     "tests/providers/dart/finance/test_flowEvidence.py",
     "tests/analysis/test_dcfArchitecture.py",
+    "tests/story/test_lensProducts.py",
+    "tests/quant/test_earningsMomentum.py",
+    "tests/quant/test_divergenceProduct.py",
     "tests/ai/test_valuationParity.py",
     "tests/server/test_companyDcf.py",
     "tests/pipeline/test_promotionEvidence.py",
@@ -44,13 +47,6 @@ def exportModel(folder: Path, output: Path) -> dict:
 def callsTarget(root: Path, path: Path, entry: str, target: str, owner: str) -> bool:
     """선언한 호출 지점을 확인한다. 실제 분기 실행과 응답은 별도 표본으로 대조한다."""
     source = path.read_text(encoding="utf-8")
-    if path.suffix == ".svelte":
-        script = source.partition("</script>")[0]
-        script = re.sub(r"/\*.*?\*/|//[^\n]*", "", script, flags=re.S)
-        return bool(
-            re.search(rf"\bimport\s*\{{[^}}]*\b{re.escape(target)}\b[^}}]*\}}", script)
-            and re.search(rf"\b{re.escape(target)}\s*\(", script)
-        )
     tree = ast.parse(source)
     module = owner.removeprefix("src/").removesuffix(".py").replace("/", ".")
 
@@ -152,42 +148,10 @@ def checkModel(root: Path, model: dict, prior: dict) -> list[str]:
             else:
                 checkEntry(key, concrete(target), name)
                 caller = root / code
-                if caller.is_file() and caller.resolve().is_relative_to(root.resolve()):
+                if caller.suffix == ".py" and caller.is_file() and caller.resolve().is_relative_to(root.resolve()):
                     if not callsTarget(root, caller, meta.get("entry", ""), name, concrete(target)):
                         errors.append(f"{key} 호출 누락: {name}")
     return errors
-
-
-def boundaries(path: str, source: str) -> Counter:
-    """기존 Guard가 판정하는 지연 참조를 호출자·심볼별로 분리한다."""
-    module = path[4:-3].replace("/", ".")
-    package = module.split(".")[1]
-    tree = ast.parse(source, filename=path)
-    symbols = {}
-    callers = {}
-
-    def visit(node: ast.AST, caller: str) -> None:
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            caller = f"{caller}.{node.name}"
-        if isinstance(node, ast.ImportFrom):
-            if node.level:
-                node.module = resolve_name("." * node.level + (node.module or ""), module.rpartition(".")[0])
-                node.level = 0
-            symbols[node.lineno] = sorted(item.name for item in node.names)
-        if isinstance(node, (ast.ImportFrom, ast.Import, ast.Call)):
-            callers[node.lineno] = caller
-        for child in ast.iter_child_nodes(node):
-            visit(child, caller)
-
-    visit(tree, "<module>")
-    result = Counter()
-    for item in extractImports(tree):
-        record = ModuleRecord(path, module, package, LAYER_OF[package], (item,))
-        if item.module != DYNAMIC_UNKNOWN and not checkLazyBoundaryDebt([record]):
-            continue
-        for name in symbols.get(item.line, [""]):
-            result[(path, callers.get(item.line), item.module, name, item.kind, item.phase)] += 1
-    return result
 
 
 def changes(reference: dict, prior: dict, candidate: dict) -> dict:
@@ -213,21 +177,55 @@ def changes(reference: dict, prior: dict, candidate: dict) -> dict:
     return states
 
 
-def checkBoundaries(base: str, files: set[str]) -> list[str]:
-    prior, candidate = Counter(), Counter()
-    paths = [p for p in files if p.endswith(".py") and any(p.startswith(f"src/dartlab/{x}/") for x in L1_PEERS)]
-    if not paths:
-        return []
-    tracked = set(git("ls-tree", "-r", "--name-only", base, "--", "src/dartlab").splitlines())
-    for path in paths:
+def projectReport(base: str, files: set[str], model: dict, modelPath: Path) -> tuple[dict, list[str]]:
+    """전수 검사하되 변경이 없는 파일의 기준 커밋은 같은 AST 결과를 재사용한다."""
+    tracked = set(git("ls-tree", "-rz", "--name-only", base, "--", "src/dartlab").split("\0"))
+    candidates = {
+        name
+        for name in git("ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0")
+        if name and (ROOT / name).is_file()
+    }
+    owners, errors = ownership(model, candidates)
+    prior, candidate, edges = Counter(), Counter(), Counter()
+    sources = {path for path in candidates if pythonModule(path)}
+    for path in sorted(sources | (files & tracked)):
+        if not pythonModule(path):
+            continue
+        current = Counter()
+        if path in sources:
+            current = boundaries(path, (ROOT / path).read_text(encoding="utf-8"), edges)
+            candidate.update(current)
         if path in tracked:
-            prior.update(boundaries(path, git("show", f"{base}:{path}")))
-        if (ROOT / path).is_file():
-            candidate.update(boundaries(path, (ROOT / path).read_text(encoding="utf-8")))
+            prior.update(current if path not in files else boundaries(path, git("show", f"{base}:{path}")))
     keys = prior.keys() | candidate.keys()
     states = changes(dict.fromkeys(keys, 0), {k: prior[k] for k in keys}, {k: candidate[k] for k in keys})
-    print("변경 파일 참조", Counter(states.values()))
-    return [f"{state} {key}" for key, state in states.items() if state in {"신규", "악화"}]
+    errors.extend(f"{state} {key}" for key, state in states.items() if state in {"신규", "악화"})
+    script = Path(__file__).with_name("uiArchitecture.mjs")
+    ui = subprocess.run(["node", str(script), "--model", str(modelPath)], stdout=subprocess.PIPE)
+    web = json.loads(ui.stdout)
+    if ui.returncode or not web["files"] or web["violations"] or web["unknowns"]:
+        errors.append(f"화면 의존 검사 실패: {web['violations']} {web['unknowns']}")
+    summary = (
+        f"담당 {len(set(owners.values()))}개, 소스 {len(owners)}개, Python {len(sources)}개, "
+        f"화면 {web['files']}개, Python 경계 {dict(Counter(states.values()))}, "
+        f"동적 대상 미확정 {sum(key[2] == DYNAMIC_UNKNOWN for key in candidate)}개"
+    )
+    print(summary, flush=True)
+    if output := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with Path(output).open("a", encoding="utf-8") as stream:
+            stream.write(f"### 설계 대조\n{summary}\n")
+    report = {
+        "base": base,
+        "candidate": git("rev-parse", "HEAD").strip(),
+        "components": Counter(owners.values()),
+        "owners": owners,
+        "pythonImports": [{"from": a, "to": b, "count": n} for (a, b), n in sorted(edges.items())],
+        "boundaries": [
+            {"scope": key, "before": prior[key], "after": candidate[key], "status": states[key]} for key in sorted(keys)
+        ],
+        "ui": web,
+    }
+    return report, errors
 
 
 def runSuite(directory: Path, targets: list[str], output: Path) -> None:
@@ -250,8 +248,8 @@ def main() -> None:
     census = "--census" in sys.argv
     base = "HEAD^" if census else os.environ.get("DARTLAB_ARCH_BASE") or "origin/master"
     base = git("rev-parse", "--verify", f"{base}^{{commit}}").strip()
-    files = set(git("diff", "--no-renames", "--name-only", base, "--").splitlines())
-    files.update(git("ls-files", "--others", "--exclude-standard", "--", "src/dartlab").splitlines())
+    files = set(git("diff", "--no-renames", "--name-only", "-z", base, "--").split("\0"))
+    files.update(git("ls-files", "-z", "--others", "--exclude-standard").split("\0"))
     print(f"구조 기준 {base}, 후보 {git('rev-parse', 'HEAD').strip()}", flush=True)
     with tempfile.TemporaryDirectory() as scratch:
         temp = Path(scratch)
@@ -264,20 +262,35 @@ def main() -> None:
                     dest.parent.mkdir(exist_ok=True, parents=True)
                     dest.write_text(git("show", f"{base}:{name}"), encoding="utf-8")
             prior = exportModel(temp / MODEL, temp / "base.json")
-        errors = checkModel(ROOT, model, prior) + checkBoundaries(base, files)
+        report, errors = projectReport(base, files, model, temp / "candidate.json")
+        errors.extend(checkModel(ROOT, model, prior))
+        frozen = "--baseline" in sys.argv
+        output = (
+            sys.argv[sys.argv.index("--report") + 1] if "--report" in sys.argv else os.getenv("DARTLAB_ARCH_REPORT")
+        )
+        if output and not frozen:
+            Path(output).write_text(
+                json.dumps(report | {"errors": errors}, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
         if errors:
             raise SystemExit("\n".join(errors))
+        subprocess.run(["node", "--test", str(Path(__file__).with_name("uiArchitecture.test.mjs"))], check=True)
         if census:
             return
-        frozen = "--baseline" in sys.argv
         if not frozen:
             runSuite(ROOT, list(SUITE), temp / "candidate.xml")
         runner = "tests/audit/architecturePilot.py"
         if not frozen and git("ls-tree", base, "--", runner):
             # 검사기 변경 시 기준 판본의 전체 시험을 후보 엔진에 실행한다.
-            if {runner, "tests/run.py"} & files or any(path.startswith("tests/audit/guard/") for path in files):
-                for name in git("ls-tree", "-r", "--name-only", base, "--", runner, "tests/audit/guard").splitlines():
-                    if name.endswith(".py"):
+            checkers = (
+                runner,
+                "tests/audit/guard/",
+                "tests/audit/uiArchitecture.mjs",
+                "tests/audit/uiArchitecture.test.mjs",
+            )
+            if any(path.startswith((*checkers, "tests/run.py")) for path in files):
+                for name in git("ls-tree", "-r", "--name-only", base, "--", *checkers).splitlines():
+                    if name.endswith((".py", ".mjs")):
                         dest = temp / name
                         dest.parent.mkdir(exist_ok=True, parents=True)
                         dest.write_text(git("show", f"{base}:{name}"), encoding="utf-8")

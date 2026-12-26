@@ -854,7 +854,7 @@ def _changedFilesForImpact(base: str) -> list[str] | None:
     if valid.returncode != 0:
         return None
     diff = subprocess.run(
-        ["git", "diff", "--name-only", f"{base}...HEAD"],
+        ["git", "diff", "--no-renames", "--name-only", "-z", f"{base}...HEAD"],
         cwd=REPO_ROOT,
         capture_output=True,
         text=True,
@@ -862,7 +862,7 @@ def _changedFilesForImpact(base: str) -> list[str] | None:
     )
     if diff.returncode != 0:
         return None
-    return [line.strip() for line in diff.stdout.splitlines() if line.strip()]
+    return [path for path in diff.stdout.split("\0") if path]
 
 
 def runImpactedPytest(*, pythonVersion: str, base: str | None, forceFull: bool, quick: bool = False) -> int:

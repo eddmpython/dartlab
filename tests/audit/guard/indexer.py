@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 from dataclasses import asdict, dataclass
 from functools import lru_cache
+from importlib.util import resolve_name
 from pathlib import Path
 from typing import Any
 
@@ -143,7 +144,7 @@ def indexFile(repoRoot: Path, srcRoot: Path, pyFile: Path) -> ModuleRecord | Non
         tree = ast.parse(source, filename=str(pyFile))
     except (OSError, UnicodeDecodeError, SyntaxError) as exc:
         raise GuardIndexError(f"source index 실패: {pyFile}: {type(exc).__name__}: {exc}") from exc
-    imports = tuple(extractImports(tree))
+    imports = tuple(extractImports(tree, package=packageFor(module, pyFile)))
     relPath = pyFile.relative_to(repoRoot).as_posix()
     return ModuleRecord(
         path=relPath,
@@ -166,7 +167,12 @@ def moduleNameFor(srcRoot: Path, pyFile: Path) -> str | None:
     return ".".join(["dartlab", *parts])
 
 
-def extractImports(tree: ast.Module) -> list[ImportRecord]:
+def packageFor(module: str, path: Path) -> str:
+    """__init__ 모듈에서는 현재 패키지가 상대 경로의 기준이다."""
+    return module if path.name == "__init__.py" else module.rpartition(".")[0]
+
+
+def extractImports(tree: ast.Module, *, package: str = "") -> list[ImportRecord]:
     """AST에서 정적·동적 ``dartlab.*`` import를 한 번에 추출한다.
 
     ``importlib.import_module``/``__import__`` 리터럴과
@@ -177,7 +183,7 @@ def extractImports(tree: ast.Module) -> list[ImportRecord]:
     topLevelIds = topLevelNodeIds(tree)
     typeOnlyIds = typeCheckingNodeIds(tree)
     for node in ast.walk(tree):
-        for module in importNames(node):
+        for module in importNames(node, package):
             topPackage = topPackageFor(module)
             if topPackage is None:
                 continue
@@ -194,6 +200,7 @@ def extractImports(tree: ast.Module) -> list[ImportRecord]:
     records.extend(
         extractDynamicImports(
             tree,
+            package=package,
             topLevelIds=topLevelIds,
             typeOnlyIds=typeOnlyIds,
         )
@@ -201,20 +208,26 @@ def extractImports(tree: ast.Module) -> list[ImportRecord]:
     return records
 
 
-def importNames(node: ast.AST) -> list[str]:
+def importNames(node: ast.AST, package: str = "") -> list[str]:
     """Import/ImportFrom 노드에서 import module name을 반환한다."""
     if isinstance(node, ast.Import):
         return [alias.name for alias in node.names]
     if isinstance(node, ast.ImportFrom):
-        if node.module is None or node.level != 0:
-            return []
-        return [node.module]
+        module = node.module or ""
+        if node.level:
+            if not package:
+                return []
+            module = resolve_name("." * node.level + module, package)
+        if module == "dartlab" and package:
+            return [f"dartlab.{alias.name}" if alias.name in LAYER_OF else module for alias in node.names]
+        return [module]
     return []
 
 
 def extractDynamicImports(
     tree: ast.Module,
     *,
+    package: str = "",
     topLevelIds: set[int] | None = None,
     typeOnlyIds: set[int] | None = None,
 ) -> list[ImportRecord]:
@@ -223,7 +236,7 @@ def extractDynamicImports(
         topLevelIds = topLevelNodeIds(tree)
     if typeOnlyIds is None:
         typeOnlyIds = typeCheckingNodeIds(tree)
-    importlibAliases, importModuleAliases, discoverAliases, callerImportAliases = importAliases(tree)
+    importlibAliases, importModuleAliases, discoverAliases, callerImportAliases = importAliases(tree, package)
     constants = moduleStringConstants(tree)
     callerOwnedIds = callerOwnedNodeIds(tree)
     records = declarativeBootstrapRecords(tree, constants)
@@ -258,7 +271,15 @@ def extractDynamicImports(
             continue
         if not isDynamicImportCall(callName, importlibAliases, importModuleAliases):
             continue
-        values = expressionStrings(node.args[0], constants) if node.args else ()
+        kwargs = {kw.arg: kw.value for kw in node.keywords}
+        name = node.args[0] if node.args else kwargs.get("name")
+        values = expressionStrings(name, constants) if name else ()
+        if any(value.startswith(".") for value in values):
+            anchor = node.args[1] if len(node.args) > 1 else kwargs.get("package")
+            bases = expressionStrings(anchor, constants) if anchor else ()
+            if isinstance(anchor, ast.Name) and anchor.id == "__package__" and package:
+                bases = (package,)
+            values = tuple(resolve_name(value, bases[0]) if len(bases) == 1 else DYNAMIC_UNKNOWN for value in values)
         records.extend(
             dynamicRecords(
                 values or (DYNAMIC_UNKNOWN,),
@@ -306,7 +327,7 @@ def declarativeBootstrapRecords(
     return records
 
 
-def importAliases(tree: ast.Module) -> tuple[set[str], set[str], set[str], set[str]]:
+def importAliases(tree: ast.Module, package: str = "") -> tuple[set[str], set[str], set[str], set[str]]:
     """현재 모듈에서 실제 importlib/discoverOnce 호출 alias를 수집한다."""
     importlibAliases: set[str] = set()
     importModuleAliases: set[str] = set()
@@ -322,7 +343,7 @@ def importAliases(tree: ast.Module) -> tuple[set[str], set[str], set[str], set[s
                 for alias in node.names:
                     if alias.name == "import_module":
                         importModuleAliases.add(alias.asname or alias.name)
-            elif node.module == "dartlab.core.pluginDiscovery":
+            elif "dartlab.core.pluginDiscovery" in importNames(node, package):
                 for alias in node.names:
                     if alias.name == "discoverOnce":
                         discoverAliases.add(alias.asname or alias.name)
@@ -555,11 +576,30 @@ def selectImpactedTestTargets(
         "uv.lock",
         "tests/conftest.py",
         "tests/run.py",
+        "src/dartlab/synth/lensContract.py",
         "src/dartlab/__init__.py",
         "src/dartlab/_aiEntries.py",
         "src/dartlab/_listingDispatch.py",
     }
-    if any(path in fullTriggers or path.startswith("tests/fixtures/") for path in normalized):
+    if any(
+        path in fullTriggers
+        or path.startswith(
+            (
+                "tests/fixtures/",
+                "tests/audit/guard/",
+                "tests/audit/architecturePilot.py",
+                "tests/audit/uiArchitecture",
+                "infra/architecture/",
+            )
+        )
+        or (
+            records is None
+            and path.startswith("src/dartlab/")
+            and path.endswith(".py")
+            and not (repoRoot / path).is_file()
+        )
+        for path in normalized
+    ):
         return {
             "mode": "full",
             "targets": ["tests/"],

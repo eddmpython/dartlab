@@ -296,7 +296,9 @@ Skill 은 운영자·사용자·사용자가 명시적으로 위임한 AI 가 �
 
 ## 설계와 코드의 대조
 
-`infra/architecture/dartlab.c4`의 파일 담당은 하나다. 폴더는 탐색 시작점이며 하위 파일의 책임을 대신하지 않는다.
+`infra/architecture/*.c4`에서 구성 단위의 담당은 Guard 최상위 패키지 이름(`packages`) 또는 저장소 기준 디렉터리(`roots`)로 선언한다.
+모든 검사 대상 소스는 한 구성 단위에 속한다. Python 계층은 Guard Index, 화면 패키지 간 의존은 각 패키지의 선언을 따른다.
+구성 단위 내부의 계산·조회 함수는 `code`로 파일 담당을 한 번 지정한다. 이 필드의 폴더는 탐색 시작점이다.
 같은 파일의 다른 함수는 `implementedBy`로 직접 연결한다. `targetOwner`는 호출 대상이고 실제 호출의 증거는 실행 시험이다.
 모델의 자료 전달 관계와 Guard의 참조 허용 관계는 별개다. 검사 방법은 [테스트 운영](/skills/operation.testing)을 따른다.
 

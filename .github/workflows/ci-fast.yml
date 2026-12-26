@@ -82,6 +82,8 @@ jobs:
           - gate: architecture-l0-l15
           - gate: architecture-pilot
             fetch-depth: '0'
+            artifact_name: architecture-report
+            artifact_path: architecture-report.json
           - gate: typecheck
           - gate: smoke
             artifact_name: product-smoke-quick
@@ -124,11 +126,12 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-      - name: 공급망 표시 시험
+      - name: 공급망 표시와 시장 뉴스 시험
         if: matrix.gate == 'architecture-pilot'
         run: |
-          npm ci --workspace landing --ignore-scripts --no-audit --no-fund
+          npm ci --workspace landing --workspace @dartlab/ui-runtime --ignore-scripts --no-audit --no-fund
           npm --workspace landing test -- supplyConcentration.test.ts
+          npm --workspace @dartlab/ui-runtime test -- marketNews.test.ts
       # T13-5 — pip wheel cache (의존 설치 시간 단축, 평균 30-60 percent)
       - name: Cache pip wheels
         uses: actions/cache@v5
@@ -149,6 +152,7 @@ jobs:
       - name: Run ${{ matrix.gate }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }} @ ${{ needs.baseline.outputs.sha }}
         env:
           DARTLAB_ARCH_BASE: ${{ needs.baseline.outputs.sha }}
+          DARTLAB_ARCH_REPORT: ${{ matrix.gate == 'architecture-pilot' && matrix.artifact_path || '' }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: python -X utf8 tests/run.py gate ${{ matrix.gate }} ${{ matrix.shard && format('--shard {0}', matrix.shard) || '' }}
       - name: Upload artifact

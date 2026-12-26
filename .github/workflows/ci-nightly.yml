@@ -54,6 +54,9 @@ jobs:
         if: matrix.gate == 'guard-full-census'
         with:
           node-version: "22"
+      - name: Install UI architecture dependencies
+        if: matrix.gate == 'guard-full-census'
+        run: npm ci --workspace landing --ignore-scripts --no-audit --no-fund
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"

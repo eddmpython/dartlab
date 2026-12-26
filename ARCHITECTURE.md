@@ -4,12 +4,15 @@
 
 ## 설계 모델 열람
 
-[LikeC4 모델](infra/architecture/dartlab.c4)과 [조회 화면 정의](infra/architecture/views.c4)에서 공시 자료의 전달 경로를 확인한다.
+[구성 단위](infra/architecture/components.c4)와 [계산·조회 모델](infra/architecture/dartlab.c4)을 함께 열어
+[구조도](infra/architecture/views.c4)에서 공시 자료의 전달 경로를 확인한다.
 대화형 구조도에서 요소 위에 마우스 포인터를 두고 확대 아이콘을 선택하면 연결된 상세 화면으로 이동한다.
 구조도는 자료의 전달 방향을 표시한다. 연결선 자체가 Python import를 허용하지는 않는다.
 
 | 검토할 질문 | 구조도 이동 경로 | 실행 근거 |
 |---|---|---|
+| 새 소스의 담당과 계층은 명확한가? | 공시 정규화 → `processing` → `endpoints` | [소스 담당과 Python 의존 검사](tests/audit/guard/project.py) |
+| 공용 화면이 특정 앱에 의존하는가? | DataHub → 터미널 → `webComponents` | [화면 의존과 호출 검사](tests/audit/uiArchitecture.mjs) |
 | 두 누적액을 차감할 수 있는가? | 보고서 → 공시 재무 시계열 → `sourceReview` | [분기 차분과 정정](tests/providers/dart/finance/test_flowEvidence.py) |
 | 이자와 비지배지분을 한 번씩만 반영했는가? | AI 도구 → 기업 잉여현금흐름 → `cashflowBasis` | [독립 검산](tests/analysis/test_dcfArchitecture.py) |
 | 보고서와 AI가 같은 주당 가치를 반환하는가? | `valuationToday` → `valuationTarget` | [등록 도구와 MCP 실행](tests/ai/test_valuationParity.py) |
@@ -18,7 +21,8 @@
 
 ## 구조와 동작을 함께 변경하는 방법
 
-1. 담당 파일을 이동하면 [모델](infra/architecture/dartlab.c4)의 `code`를 변경한다. 디렉터리는 탐색 경로다.
+1. Python 최상위 모듈은 `packages`, 그 외 소스 경로는 `roots`로 담당을 지정한다.
+   세부 계산 파일을 이동하면 [모델](infra/architecture/dartlab.c4)의 `code`를 변경한다. 디렉터리는 탐색 경로다.
    같은 파일의 다른 함수는 `implementedBy`로 파일 담당 요소를 직접 참조하고 `entry`에 함수 이름을 지정한다.
 2. `targetOwner`와 `targetEntry`로 조회 경로가 호출해야 하는 함수를 명시한다.
    [구조 검사](tests/audit/architecturePilot.py)는 담당과 함수 존재 여부를, 실행 시험은 실제 입력과 결과를 검증한다.
@@ -31,11 +35,15 @@
 `DARTLAB_LIKEC4`에 해당 패키지의 `bin/likec4.mjs` 경로를 지정할 수 있다.
 
 ```sh
+npm ci --workspace landing --ignore-scripts --no-audit --no-fund
 uv run --no-sync python -X utf8 tests/run.py gate architecture-pilot
 npx --yes likec4@1.46.0 start infra/architecture
 ```
 
-검증 범위와 자료가 부족할 때의 처리는 [운영 계약](src/dartlab/skills/specs/operation/architecture.md)을 따른다.
+CI Fast의 `architecture-report`에서 파일 담당, 모듈 의존과 함수별 예외를 확인한다.
+로컬에서는 `uv run --no-sync python -X utf8 tests/audit/architecturePilot.py --census --report <저장할 JSON 경로>`를 실행한다.
+정기 대조의 기준은 직전 커밋이다. 상세한 [검증 범위](src/dartlab/skills/specs/operation/testing.md)와
+[운영 계약](src/dartlab/skills/specs/operation/architecture.md)을 따른다.
 
 ## 제품 구조와 코드 구조
 

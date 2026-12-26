@@ -15,35 +15,64 @@ model {
     description '공시 원문과 재무제표'
   }
   gather = process '원자료 수집' {
-    metadata { code 'src/dartlab/gather/' }
+    metadata {
+      code 'src/dartlab/gather/'
+      packages 'gather'
+    }
   }
   providers = process '공시 정규화' {
     description '원자료 변환과 조회'
-    metadata { code 'src/dartlab/providers/' }
+    metadata {
+      code 'src/dartlab/providers/'
+      packages 'providers'
+    }
   }
   lenses = process '기업과 시장 분석' {
     description '재무 · 신용 · 산업 · 정량 · 거시'
-    metadata { code 'src/dartlab/synth/lensContract.py' }
+    metadata {
+      code 'src/dartlab/synth/lensContract.py'
+      entry 'validateRequestedLens'
+      packages 'synth'
+    }
   }
   products = result '분석 결과와 근거' {
     description '대표 분석 축의 결과, 시점, 결손'
-    metadata { code 'src/dartlab/story/lensProducts.py' }
+    metadata {
+      code 'src/dartlab/story/lensProducts.py'
+      entry '_callEngine'
+      targetOwner 'lenses'
+    }
   }
   report = channel '기업분석 보고서' {
-    metadata { code 'src/dartlab/story/registry.py' }
+    metadata {
+      code 'src/dartlab/story/registry.py'
+      packages 'story'
+    }
   }
   hub = process 'DataHub' {
     description '자료 목록과 조건부 조회'
-    metadata { code 'src/dartlab/dataHub/entry.py' }
+    metadata {
+      code 'src/dartlab/dataHub/entry.py'
+      packages 'dataHub data'
+    }
   }
   simulation = channel '시뮬레이션' {
-    metadata { code 'src/dartlab/simulate/registry.py' }
+    metadata {
+      code 'src/dartlab/simulate/registry.py'
+      packages 'simulate'
+    }
   }
   tools = channel 'AI 도구' {
-    metadata { code 'src/dartlab/ai/tools/registry.py' }
+    metadata {
+      code 'src/dartlab/ai/tools/registry.py'
+      packages 'ai'
+    }
   }
   mcp = channel 'MCP' {
-    metadata { code 'src/dartlab/mcp/protocol.py' }
+    metadata {
+      code 'src/dartlab/mcp/protocol.py'
+      packages 'mcp'
+    }
   }
 
   filings -[data]-> gather '원문·재무'
@@ -130,7 +159,10 @@ model {
   }
   terminal = channel '터미널' {
     description '로컬 터미널의 DCF 근거 조회'
-    metadata { code 'ui/apps/local/src/lib/shell/DcfDialog.svelte' }
+    metadata {
+      code 'ui/apps/local/src/lib/shell/DcfDialog.svelte'
+      roots 'ui/apps/local/'
+    }
   }
 
   finance -[data]-> annual '연간·분기'
@@ -300,11 +332,17 @@ model {
 
   // 유지 절차. 구조 대조와 실행 시험을 구분한다.
   policy = source '설계 원칙' {
-    metadata { code 'src/dartlab/skills/specs/operation/architecture.md' }
+    metadata {
+      code 'src/dartlab/skills/specs/operation/architecture.md'
+      packages 'skills'
+    }
   }
   guard = process 'Guard Index' {
     description '현재 계층표와 코드 참조 추출'
-    metadata { code 'tests/audit/guard/indexer.py' }
+    metadata {
+      code 'tests/audit/guard/indexer.py'
+      roots 'tests/'
+    }
   }
   rules = process '구조 검사' {
     metadata { code 'tests/audit/guard/rules.py' }
@@ -324,7 +362,10 @@ model {
     description '공시 검산과 경로별 결과 비교'
   }
   gate = process 'CI Fast' {
-    metadata { code '.github/workflows/ci-fast.yml' }
+    metadata {
+      code '.github/workflows/ci-fast.yml'
+      roots '.github/'
+    }
   }
   nightly = process 'CI Nightly' {
     metadata { code '.github/workflows/ci-nightly.yml' }
@@ -381,7 +422,10 @@ model {
     description '기준·후보 커밋, 실행 회차, 검사 증거'
   }
   verifyPush = process '전송 직전 대조' {
-    metadata { code '.githooks/pre-push' }
+    metadata {
+      code '.githooks/pre-push'
+      roots '.githooks/'
+    }
     description '대상 브랜치와 두 커밋 모두 확인'
   }
   retry = result '재검사' {

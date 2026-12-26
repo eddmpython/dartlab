@@ -1,0 +1,82 @@
+"""패키지 누락, 공유 코드의 의존 역전, 변경 영향 누락을 검출한다."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path.cwd() / "tests/audit"))
+from guard.indexer import LAYER_OF, ROOT_FACADE, selectImpactedTestTargets  # noqa: E402
+from guard.project import boundaries, ownership  # noqa: E402
+
+pytestmark = pytest.mark.unit
+
+
+def testEverySourceHasOneDeclaredOwner():
+    packages = list(LAYER_OF) + [ROOT_FACADE]
+    model = {
+        "elements": {
+            "library": {"metadata": {"packages": " ".join(packages)}},
+            "client": {"metadata": {"roots": "ui/"}},
+        }
+    }
+    files = {f"src/dartlab/{name}/a.py" for name in LAYER_OF} | {"src/dartlab/__init__.py", "ui/local/test.svelte"}
+    owners, errors = ownership(model, files)
+    assert not errors
+    assert set(owners) == files
+    assert not ownership(model, files | {"notes.md"})[1]
+    for path in ("src/dartlab/orphan/entry.py", "app/view.ts", "infra/a.c4", ".github/workflows/check.yml"):
+        assert ownership(model, files | {path})[1]
+    assert ownership(model, files - {"src/dartlab/core/a.py"})[1]
+    for scope in ({"roots": "ui/local/"}, {"roots": "ui/"}, {"packages": "core"}, {"packages": "coree"}):
+        overlap = model["elements"] | {"duplicate": {"metadata": scope}}
+        assert ownership({"elements": overlap}, files)[1]
+
+
+@pytest.mark.parametrize(
+    ("package", "statement"),
+    [
+        ("core", "from .. import Company"),
+        ("providers", "from dartlab import gather"),
+        (
+            "providers",
+            "from ..core.pluginDiscovery import discoverOnce as plugins\n    plugins(__name__, ('dartlab.macro',))",
+        ),
+        ("synth", "from ..frame import series"),
+        ("credit", "from dartlab import config, analysis"),
+        ("industry", "from importlib import import_module as load\n    load('..quant', __package__)"),
+        ("dataHub", "from importlib import import_module as load\n    load(name='.simulate', package='dartlab')"),
+        ("story", "import dartlab.server"),
+        ("ai", "importlib.import_module(name)"),
+    ],
+)
+def testHierarchyAcrossPackages(package, statement):
+    path = f"src/dartlab/{package}/__init__.py"
+    code = "import importlib\ndef evaluate(name):\n    " + statement
+    original = boundaries(path, code)
+    assert sum(original.values()) == 1
+    assert original == boundaries(path, "\n" + code)
+    assert boundaries(path, code.replace("evaluate", "other")) - original
+
+
+def testChangeOfTargetInSameFunction():
+    path = "src/dartlab/analysis/financial/a.py"
+    assert not boundaries(path, "from ... import config\nfrom ..financial import x")
+    code = "def read():\n    from ...server import old"
+    assert boundaries(path, code.replace("old", "new")) - boundaries(path, code)
+    dynamic = "from importlib import import_module\nimport_module(target)"
+    assert boundaries(path, dynamic.replace("target", "other")) - boundaries(path, dynamic)
+    assert not boundaries("src/dartlab/ai/tools/a.py", "from ...analysis import financial")
+
+
+def testDeletedSourceAndSharedRulesTriggerFullSuite(tmp_path):
+    for path in (
+        "src/dartlab/core/removed.py",
+        "tests/audit/guard/project.py",
+        "infra/architecture/views.c4",
+        "tests/audit/uiArchitecture.mjs",
+        "src/dartlab/synth/lensContract.py",
+    ):
+        assert selectImpactedTestTargets(tmp_path, [path])["mode"] == "full"
