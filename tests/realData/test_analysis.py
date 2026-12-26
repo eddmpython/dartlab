@@ -43,33 +43,48 @@ class TestAnalysisEngine:
 @pytest.mark.realData
 @pytest.mark.integration
 @pytest.mark.parametrize("code", ["005930", "000660"])
-def testCashFlowReceipts(code):
+@pytest.mark.parametrize("source", ["installed", "published"])
+def testCashFlowReceipts(code, source, tmp_path):
     """같은 회사의 연속 네 분기를 원문 누적액 두 개까지 역추적한다."""
-    from dartlab.core.dataLoader import _dataDir, resolveShardPath
+    from dartlab.core.dataLoader import _dataDir, _download, resolveShardPath
     from dartlab.providers.dart.finance.frameTimeseries import buildTimeseriesFromFrame
     from dartlab.providers.dart.finance.pivot import buildTimeseries
 
-    # 정기 검증 대상은 가장 최근 결산을 포함한 고정 기간이다. 새 판본의 누적액도 독립 검산한다.
-    assert buildTimeseries(code)
-    raw = pl.read_parquet(resolveShardPath(_dataDir("finance"), code))
-    series, periods = buildTimeseriesFromFrame(raw, stockCode=code)
-    for period in ("2025-Q4", "2026-Q1", "2026-Q2", "2026-Q3"):
+    # CI에 포함된 두 종목의 공통 결산 연도와 공개 자료의 시범 기간을 각각 고정한다.
+    # 누락된 분기는 실패로 처리하고 공개 자료는 별도 경로에서 검증한다.
+    if source == "published":
+        path = tmp_path / f"{code}.parquet"
+        _download(code, path, "finance")
+        raw = pl.read_parquet(path)
+        series, periods = buildTimeseriesFromFrame(raw, stockCode=code)
+        required = ("2025-Q4", "2026-Q1", "2026-Q2", "2026-Q3")
+    else:
+        series, periods = buildTimeseries(code)
+        raw = pl.read_parquet(resolveShardPath(_dataDir("finance"), code))
+        required = ("2025-Q1", "2025-Q2", "2025-Q3", "2025-Q4")
+    reportCodes = ("11013", "11012", "11014", "11011")
+    for period in required:
+        assert period in series.flowEvidence, (code, source, period, periods[-4:])
         for key in ("operating_cashflow", "purchase_of_property_plant_and_equipment"):
             row = series.flowEvidence[period][key]
             operands = row["operands"]
             assert len(operands) == (1 if period.endswith("Q1") else 2)
             amounts = []
-            for ref in operands:
+            for offset, ref in enumerate(operands):
                 assert (ref["stockCode"], ref["fsDiv"], ref["currency"]) == (code, "CFS", "KRW")
-                source = raw.filter(
+                quarter = int(period[-1]) - offset
+                assert ref["period"] == f"{period[:4]}-Q{quarter}"
+                original = raw.filter(
                     (pl.col("rcept_no") == ref["rceptNo"])
+                    & (pl.col("bsns_year").cast(pl.String) == period[:4])
+                    & (pl.col("reprt_code") == reportCodes[quarter - 1])
                     & (pl.col("fs_div") == "CFS")
                     & (pl.col("sj_div") == "CF")
                     & (pl.col("account_id") == ref["accountId"])
                     & (pl.col("account_nm") == ref["accountNm"])
                 )
-                assert source.height == 1 and source["currency"][0] == "KRW"
-                amount = int(source["thstrm_amount"][0])
+                assert original.height == 1 and original["currency"][0] == "KRW"
+                amount = int(original["thstrm_amount"][0])
                 assert amount == ref["amount"]
                 amounts.append(amount)
             assert amounts[0] - sum(amounts[1:]) == row["value"] == series["CF"][key][periods.index(period)]
