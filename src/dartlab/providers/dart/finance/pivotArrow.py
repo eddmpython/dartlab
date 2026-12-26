@@ -127,6 +127,7 @@ _RESULT_SCHEMA = {
     "snake_id": pl.Utf8,
     "period_key": pl.Utf8,
     "amount": pl.Float64,
+    "_ingestion_order": pl.Int64,
 }
 
 
@@ -166,7 +167,7 @@ def _runDuckdbPivot(augmented: pl.DataFrame) -> "pl.DataFrame":
                     ) AS rn
                 FROM tagged
             )
-            SELECT sj_div_norm, snake_id, period_key, amount
+            SELECT sj_div_norm, snake_id, period_key, amount, _ingestion_order
             FROM ranked
             WHERE rn = 1
         """)
@@ -220,7 +221,10 @@ def pivotToSeriesArrow(
 
     periodIdx = {p: i for i, p in enumerate(periods)}
     nPeriods = len(periods)
-    result: dict[str, dict[str, list[float | None]]] = {"BS": {}, "IS": {}, "CF": {}}
+    from dartlab.providers.dart.finance.flowEvidence import _FLOW_IDS, _FinanceSeries
+
+    result = _FinanceSeries()
+    sources = {}
 
     # 결과 long → wide dict. iter 회수 = wide cell 수 (구 코드의 long row 수보다 작음).
     if selected.height > 0:
@@ -228,6 +232,7 @@ def pivotToSeriesArrow(
         snakeCol = selected.get_column("snake_id").to_list()
         periodCol = selected.get_column("period_key").to_list()
         amountCol = selected.get_column("amount").to_list()
+        indices = selected.get_column("_ingestion_order")
         for i in range(selected.height):
             sj = sjCol[i]
             if sj not in result:
@@ -243,6 +248,8 @@ def pivotToSeriesArrow(
                 row = [None] * nPeriods
                 target[snake] = row
             row[idx] = amountCol[i]
+            if sj == "CF" and snake in _FLOW_IDS:
+                sources[pKey, snake] = indices[i]
 
     # mapping 로그 — 구 코드와 같은 형식 (parity).
     totalRows = df.height
@@ -267,4 +274,5 @@ def pivotToSeriesArrow(
         ]
         mappingLedger.append(records, stockCode=stockCode)
 
+    result._attach(df, sources, stockCode)
     return result

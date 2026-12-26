@@ -124,6 +124,13 @@ def testMergeFillsGapQuarterWithXbrlAccountIdentity():
     assert bs["ifrs-full_CashAndCashEquivalents"]["account_nm"] == "현금및현금성자산"
     cf = {r["account_id"]: r["thstrm_amount"] for r in added.filter(pl.col("sj_div") == "CF").iter_rows(named=True)}
     assert cf["ifrs-full_CashFlowsFromUsedInOperatingActivities"] == "-7000000"
+    from dartlab.providers.dart.finance.frameTimeseries import buildTimeseriesFromFrame
+
+    series, _ = buildTimeseriesFromFrame(merged)
+    origin = series.flowEvidence["2024-Q1"]["operating_cashflow"]["operands"][0]
+    assert origin["rceptNo"] == "20240515000001"
+    assert origin["rawAmount"] == -7 and origin["multiplier"] == 1_000_000
+    assert origin["amount"] == -7_000_000 and origin["currency"] == "KRW"
     income = {r["account_id"]: r for r in added.filter(pl.col("sj_div") == "CIS").iter_rows(named=True)}
     profit = income["ifrs-full_ProfitLoss"]
     assert profit["thstrm_amount"] == profit["thstrm_add_amount"] == "4000000"

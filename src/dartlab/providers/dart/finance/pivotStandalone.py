@@ -52,7 +52,8 @@ def repairCfQuarterAmounts(df: pl.DataFrame) -> pl.DataFrame:
     required = {"sj_div", "account_id", "bsns_year", "reprt_nm", "thstrm_amount", "thstrm_add_amount"}
     if not required.issubset(df.columns):
         return df
-    keys = ["bsns_year", "reprt_nm", "account_id"] + (["fs_div"] if "fs_div" in df.columns else [])
+    keys = ["bsns_year", "reprt_nm", "account_id"]
+    keys.extend(col for col in ("fs_div", "currency", "rcept_no") if col in df.columns)
     midYear = pl.col("reprt_nm").is_in(["2분기", "3분기"])
     accountId = pl.col("account_id").cast(pl.Utf8).fill_null("").str.strip_chars()
     standardId = ~accountId.is_in(["", "-표준계정코드 미사용-"])
@@ -280,7 +281,9 @@ def _normalizeQ4(df: pl.DataFrame) -> pl.DataFrame:
         df = df.with_columns(accountId.alias("_accountIdentity"))
 
     df = _linkRenamedAccounts(df)
+    # 연결이 없는 분기에 별도를 표시하더라도 두 기준의 누적액을 차감할 수 없다.
     groupKey = ["bsns_year", "sj_div", "_accountIdentity"]
+    groupKey.extend(col for col in ("fs_div", "currency") if col in df.columns)
     # 같은 계열·분기에 행이 둘 이상이면 원본 순서를 유지해야 피벗이 매번 같은 행을 선택한다.
     df = df.sort(groupKey + ["_qOrd"], maintain_order=True)
 
@@ -304,6 +307,7 @@ def _normalizeQ4(df: pl.DataFrame) -> pl.DataFrame:
         pl.col("thstrm_amount").shift(1).over(groupKey).alias("_previousAmountCandidate"),
     )  # polars-streaming-unsupported: over
     df = df.with_columns(
+        (pl.col("_prevQOrd") == pl.col("_qOrd") - 1).fill_null(False).alias("_hasPrior"),
         pl.when(pl.col("_prevQOrd") == pl.col("_qOrd") - 1)
         .then(pl.col("_previousAddCandidate"))
         .otherwise(None)

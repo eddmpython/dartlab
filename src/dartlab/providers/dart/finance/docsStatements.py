@@ -29,6 +29,11 @@ _STATEMENT_DIVS = ("BS", "IS", "CIS", "CF")
 _QUARTERS = {"1분기": 1, "2분기": 2, "3분기": 3, "4분기": 4}
 _NONSTANDARD_ID = "-표준계정코드 미사용-"
 _OUTPUT_COLS = (
+    "rcept_no",
+    "currency",
+    "_docScale",
+    "_docRaw",
+    "_docLabel",
     "sj_div",
     "fs_div",
     "account_id",
@@ -407,6 +412,9 @@ def _statementsForPeriod(leafRows: pl.DataFrame, year: int, quarter: int) -> dic
         blocks = leafRows.filter(pl.col("rceptNo") == rcept).sort("blockOrder")
         statements = _parseFiling(blocks["contentRaw"].to_list(), year, endMonth, quarter)
         if "BS" in statements:
+            for lines in statements.values():
+                for line in lines:
+                    line["rcept_no"] = rcept
             return statements
     return {}
 
@@ -586,6 +594,9 @@ def _tableLines(grid: dict, kind: str, scale: int, quarter: int) -> list[dict]:
         if value is None:
             continue
         line = {"key": key, "label": _displayLabel(raw), "value": value * scale, "attribution": None}
+        line["rawAmount"] = value
+        line["scale"] = scale
+        line["rawLabel"] = raw
         if kind == "IS" and attributionSection in _ATTRIBUTION_IDS and "지배" in key:
             line["attribution"] = _ATTRIBUTION_IDS[attributionSection][1 if "비지배" in key else 0]
         if kind == "IS" and threeMonth is not None and quarter in (2, 3):
@@ -703,6 +714,9 @@ def _financeRows(
                 accountNm = _ATTRIBUTION_NAMES[accountId]
             if accountId != _NONSTANDARD_ID and (kind, accountId) in idNames:
                 accountNm, detail, sjDiv = idNames[(kind, accountId)]
+            elif kind == "CF" and accountId == "ifrs-full_CashFlowsFromUsedInOperatingActivities":
+                # 공백을 제거한 문서 표제가 영업 유입·유출 하위 계정으로 매핑되지 않도록 합계 이름 사용.
+                accountNm = "영업활동현금흐름"
         emitted = (sjDiv, accountId, accountNm if accountId == _NONSTANDARD_ID else "")
         if emitted in seen:
             continue
@@ -726,6 +740,11 @@ def _financeRows(
                 "reprt_nm": reprt,
                 "thstrm_amount": thstrm,
                 "thstrm_add_amount": added,
+                "rcept_no": line.get("rcept_no"),
+                "currency": "KRW",
+                "_docScale": str(line["scale"]),
+                "_docRaw": str(line["rawAmount"]),
+                "_docLabel": line["rawLabel"],
             }
         )
     return rows

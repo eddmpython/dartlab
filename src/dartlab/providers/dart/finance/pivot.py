@@ -38,6 +38,12 @@ from dartlab.core.accounts import mappingLedger
 from dartlab.core.polarsUtil import isEmptyDf
 from dartlab.core.utils.ordering import sortSeries
 from dartlab.core.utils.period import extractYear, formatPeriod, parsePeriod
+from dartlab.providers.dart.finance.flowEvidence import (
+    _FLOW_IDS,
+    _FinanceSeries,
+    _selectFilingVersions,
+    _sourceRevision,
+)
 from dartlab.providers.dart.finance.mapper import AccountMapper
 from dartlab.providers.dart.finance.pivotStandalone import QUARTER_ORDER, _normalizeQ4, repairCfQuarterAmounts
 from dartlab.providers.dart.finance.sourcePriority import applyCfsPriority
@@ -126,11 +132,15 @@ def _fillSnakeIdGaps(
 def _loadAndNormalize(
     stockCode: str,
     fsDivPref: str = "CFS",
+    asOf: str | None = None,
 ) -> tuple[pl.DataFrame, list[str]] | None:
     """finance parquet → 정규화된 DataFrame + periods (내부용)."""
     from dartlab.core.dataLoader import loadData
 
     _FINANCE_COLS = [
+        "rcept_no",
+        "rcept_dt",
+        "currency",
         "sj_div",
         "fs_div",
         "account_id",
@@ -142,16 +152,18 @@ def _loadAndNormalize(
         "thstrm_add_amount",
     ]
     df = loadData(stockCode, category="finance", columns=_FINANCE_COLS)
-    if not isEmptyDf(df):
+    # 과거 조회에 최신 panel 보완 자료가 유입되지 않도록 공개일이 있는 원천만 사용한다.
+    if not isEmptyDf(df) and asOf is None:
         from dartlab.providers.dart.finance.docsStatements import fillMissingStatements
 
         df = fillMissingStatements(df, stockCode)
-    return _normalizeFinanceFrame(df, fsDivPref)
+    return _normalizeFinanceFrame(df, fsDivPref, asOf)
 
 
 def _normalizeFinanceFrame(
     df: pl.DataFrame,
     fsDivPref: str = "CFS",
+    asOf: str | None = None,
 ) -> tuple[pl.DataFrame, list[str]] | None:
     """이미 읽은 DART finance frame을 분기 피벗 직전 형태로 정규화한다."""
 
@@ -167,11 +179,14 @@ def _normalizeFinanceFrame(
 
     # 2015년 제외 — Q4(사업보고서)만 존재하여 standalone 변환 불가
     df = df.filter(pl.col("bsns_year") != "2015")
+    df = _selectFilingVersions(df, asOf)
     if df.is_empty():
         return None
 
     df = repairCfQuarterAmounts(df)
     df = applyCfsPriority(df, fsDivPref)
+    if df.is_empty():
+        return None
     df = _normalizeQ4(df)
 
     periods = _buildPeriods(df)
@@ -181,6 +196,8 @@ def _normalizeFinanceFrame(
 def buildTimeseries(
     stockCode: str,
     fsDivPref: str = "CFS",
+    *,
+    asOf: str | None = None,
 ) -> tuple[dict[str, dict[str, list[float | None]]], list[str]] | None:
     """finance parquet → 분기별 standalone 시계열 — DART 정규화 본진.
 
@@ -188,14 +205,13 @@ def buildTimeseries(
     본 함수가 ``thstrm_add_amount`` 차분으로 **분기 standalone** 으로 변환.
     BS 는 시점 잔액 그대로, SCE 는 별도 ``buildSceMatrix`` 가 2-tier pivot.
 
-    캐시: ``@lru_cache(maxsize=8)`` — 종목 × fsDiv 조합 8 LRU. 같은 process 안 반복
-    호출 시 1 회만 매핑. 결과는 작은 dict (~수 MB). 무효화 = parquet 갱신 시
-    ``clearFinanceCache()`` 또는 server 재기동.
+    종목·연결 구분·기준일·자료 파일 버전별로 최근 여덟 결과를 보관한다.
 
     Args:
         stockCode: 종목코드 (6 자리, 예: ``"005930"``). 정규화 (strip) 후 cache key.
         fsDivPref: ``"CFS"`` (연결재무제표 우선) 또는 ``"OFS"`` (별도). CFS 부재 시
             OFS fallback 자동. 공시 형식 변경 회사는 caller 가 명시 권장.
+        asOf: 접수일 기준 상한(YYYY-MM-DD 또는 YYYYMMDD). 지정 시 원천 공시만 사용한다.
 
     Returns:
         tuple — ``(series, periods)`` 또는 None.
@@ -206,7 +222,7 @@ def buildTimeseries(
         - ``periods``: ``["2019-Q1", "2019-Q2", ..., "2025-Q4"]`` (정렬, 결측 없음).
 
     Raises:
-        없음. 데이터 부재 / parquet 부재 시 None 반환 (예외 X).
+        ValueError: 기준일이 잘못된 경우.
 
     Example:
         >>> series, periods = buildTimeseries("005930")
@@ -219,7 +235,7 @@ def buildTimeseries(
     fsDivPref = str(fsDivPref).strip() or "CFS"
     loader = dataLoader.loadData
     loaderFingerprint = _loaderFingerprint(loader)
-    return _buildTimeseriesCached(stockCode, fsDivPref, loaderFingerprint)
+    return _buildTimeseriesCached(stockCode, fsDivPref, loaderFingerprint, asOf, _sourceRevision(stockCode))
 
 
 @functools.lru_cache(maxsize=8)
@@ -227,16 +243,19 @@ def _buildTimeseriesCached(
     stockCode: str,
     fsDivPref: str,
     loadDataFingerprint: tuple[int, str, str, str, int, int],
+    asOf: str | None,
+    sourceRevision: tuple,
 ) -> tuple[dict[str, dict[str, list[float | None]]], list[str]] | None:
-    _ = loadDataFingerprint
-    return _buildTimeseriesUncached(stockCode, fsDivPref)
+    _ = loadDataFingerprint, sourceRevision
+    return _buildTimeseriesUncached(stockCode, fsDivPref, asOf)
 
 
 def _buildTimeseriesUncached(
     stockCode: str,
     fsDivPref: str,
+    asOf: str | None = None,
 ) -> tuple[dict[str, dict[str, list[float | None]]], list[str]] | None:
-    result = _loadAndNormalize(stockCode, fsDivPref)
+    result = _loadAndNormalize(stockCode, fsDivPref, asOf)
     if result is None:
         return None
     df, periods = result
@@ -262,6 +281,8 @@ def clearFinanceCache() -> None:
 def buildAnnual(
     stockCode: str,
     fsDivPref: str = "CFS",
+    *,
+    asOf: str | None = None,
 ) -> tuple[dict[str, dict[str, list[float | None]]], list[str]] | None:
     """finance parquet → 연도별 시계열.
 
@@ -271,6 +292,7 @@ def buildAnnual(
     Args:
         stockCode: 종목코드 (예: ``"005930"``).
         fsDivPref: ``"CFS"`` (연결) 또는 ``"OFS"`` (별도).
+        asOf: 접수일 기준 상한.
 
     Returns:
         ``(series, years)`` 또는 None.
@@ -279,12 +301,12 @@ def buildAnnual(
         - ``years = ["2016", "2017", ..., "2024"]``
 
     Raises:
-        없음 (데이터 부재 시 None 반환).
+        ValueError: 기준일이 잘못된 경우.
 
     Example:
         >>> series, years = buildAnnual("005930")
     """
-    qResult = buildTimeseries(stockCode, fsDivPref)
+    qResult = buildTimeseries(stockCode, fsDivPref, asOf=asOf)
     if qResult is None:
         return None
 
@@ -295,6 +317,8 @@ def buildAnnual(
 def buildCumulative(
     stockCode: str,
     fsDivPref: str = "CFS",
+    *,
+    asOf: str | None = None,
 ) -> tuple[dict[str, dict[str, list[float | None]]], list[str]] | None:
     """finance parquet → 분기별 누적 시계열.
 
@@ -304,6 +328,7 @@ def buildCumulative(
     Args:
         stockCode: 종목코드 (예: ``"005930"``).
         fsDivPref: ``"CFS"`` (연결) 또는 ``"OFS"`` (별도).
+        asOf: 접수일 기준 상한.
 
     Returns:
         ``(series, periods)`` 또는 None.
@@ -312,12 +337,12 @@ def buildCumulative(
         - ``periods = ["2016-Q1", "2016-Q2", ..., "2024-Q4"]``
 
     Raises:
-        없음 (데이터 부재 시 None 반환).
+        ValueError: 기준일이 잘못된 경우.
 
     Example:
         >>> series, periods = buildCumulative("005930")
     """
-    qResult = buildTimeseries(stockCode, fsDivPref)
+    qResult = buildTimeseries(stockCode, fsDivPref, asOf=asOf)
     if qResult is None:
         return None
 
@@ -468,11 +493,8 @@ def _pivotToSeriesLegacy(
     periodIdx = {p: i for i, p in enumerate(periods)}
     nPeriods = len(periods)
 
-    result: dict[str, dict[str, list[float | None]]] = {
-        "BS": {},
-        "IS": {},
-        "CF": {},
-    }
+    result = _FinanceSeries()
+    sources = {}
     # (sjDiv, snakeId, idx) → 현재 저장된 값의 우선순위
     priorityTrack: dict[tuple[str, str, int], int] = {}
 
@@ -482,7 +504,7 @@ def _pivotToSeriesLegacy(
     # ledger 옵트인 — 미매핑 한 건당 (accountId, accountNm, sjDiv) 기준 누적.
     ledgerKeys: dict[tuple[str, str, str], int] = {}
 
-    for row in df.iter_rows(named=True):
+    for sourceIndex, row in enumerate(df.iter_rows(named=True)):
         sjDiv = row.get("sj_div", "")
         if sjDiv == "CIS":
             sjDiv = "IS"
@@ -527,13 +549,13 @@ def _pivotToSeriesLegacy(
         slotKey = (sjDiv, snakeId, idx)
         existingPriority = priorityTrack.get(slotKey)
 
-        if target[snakeId][idx] is None:
+        if existingPriority is None or (
+            amount is not None and (target[snakeId][idx] is None or priority < existingPriority)
+        ):
             target[snakeId][idx] = amount
             priorityTrack[slotKey] = priority
-        elif existingPriority is None or priority < existingPriority:
-            # 더 우선순위 높은 account_id 발견 → 덮어쓰기
-            target[snakeId][idx] = amount
-            priorityTrack[slotKey] = priority
+            if sjDiv == "CF" and snakeId in _FLOW_IDS:
+                sources[pKey, snakeId] = sourceIndex
 
     if unmappedAccounts:
         nonstdRows = sum(unmappedAccounts.values()) - unmappedRows
@@ -563,6 +585,7 @@ def _pivotToSeriesLegacy(
         ]
         mappingLedger.append(records, stockCode=stockCode)
 
+    result._attach(df, sources, stockCode)
     _fillSnakeIdGaps(result)
     sortSeries(result)
     return result
@@ -609,7 +632,7 @@ def _aggregateAnnual(
             maxQ = max(quarterIndices)
             yearLabels.append(f"{y}Q{maxQ}")
 
-    result: dict[str, dict[str, list[float | None]]] = {"BS": {}, "IS": {}, "CF": {}}
+    result = _FinanceSeries(qSeries)
 
     for sjDiv in qSeries:
         for snakeId, vals in qSeries[sjDiv].items():
@@ -644,7 +667,7 @@ def _aggregateCumulative(
         year, quarter = parsePeriod(p)
         quarterIndicesByYear.setdefault(year, {})[quarter] = i
 
-    result: dict[str, dict[str, list[float | None]]] = {"BS": {}, "IS": {}, "CF": {}}
+    result = _FinanceSeries(qSeries)
     nPeriods = len(qPeriods)
 
     for sjDiv in qSeries:
