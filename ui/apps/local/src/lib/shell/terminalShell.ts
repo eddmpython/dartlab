@@ -2,8 +2,10 @@
 // hosts = null → ViewerOverlay 가 viewer 포트 URL(iframe /analysis/[code]/viewer)을 쓴다. 컴포넌트 임베드는
 // 단계-6(viewer surface 추출) 후 검토 — 그때 viewerStudio 로더를 채운다.
 import { DARTLAB_BRAND_LINKS, type TerminalHosts } from '@dartlab/ui-surfaces/terminal';
+import DcfDialog from './DcfDialog.svelte';
 
 export const localHosts: TerminalHosts = {
+	dcfDialog: DcfDialog,
 	viewerStudio: null,
 	financeDialog: null
 };

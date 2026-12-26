@@ -23,6 +23,8 @@ export interface FinanceDialogHostProps {
 }
 
 export interface TerminalHosts {
+	/** 로컬 셸에서만 제공하는 DCF 평가와 공시 근거. */
+	dcfDialog?: Component<{ code: string; corpName: string; onclose: () => void }>;
 	/** 공시뷰어 본체(ViewerStudio) lazy 로더 · null 이면 ViewerOverlay 는 URL(iframe) 경로만 지원. */
 	viewerStudio: (() => Promise<{ default: Component<ViewerStudioHostProps> }>) | null;
 	/** 정량 재무제표 모달(FinanceDialog) lazy 로더 · null 이면 열화 안내 모달. */

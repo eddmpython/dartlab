@@ -7,6 +7,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 
+from ..security import _isExposedMode, _isLocalTransport
 from ..services.companyApi import (
     getCompany,
     safeTopicLabel,
@@ -19,6 +20,70 @@ from .common import (
 )
 
 router = APIRouter()
+
+
+@router.get("/api/company/{code}/dcf")
+def apiCompanyDcf(code: str, request: Request, response: Response):
+    """로컬 터미널에 동일 기준의 DCF와 민감도 표, 산출에 사용한 분기 원문을 제공한다."""
+    if _isExposedMode() or not _isLocalTransport(request.scope):
+        raise HTTPException(status_code=403, detail="로컬 터미널 전용입니다.")
+    if not _re.fullmatch("[0-9]{6}", code):
+        raise HTTPException(status_code=422, detail="국내 종목코드 6자리가 필요합니다.")
+    from dartlab.analysis.financial.valuation import calcDcf, calcSensitivity
+
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        company = getCompany(code)
+        dcf = calcDcf(company) or {}
+        sensitivity = calcSensitivity(company) or {}
+    except HANDLED_API_ERRORS as exc:
+        raise HTTPException(status_code=404, detail=guideDetail(exc)) from exc
+
+    basis = dcf.get("basis") or {}
+    matchingCells = [
+        cell.get("perShareValue")
+        for cell in sensitivity.get("grid") or []
+        if cell.get("wacc") == dcf.get("discountRate")
+        and cell.get("terminalGrowth") == dcf.get("terminalGrowth")
+        and cell.get("status") == "usable"
+    ]
+    reason = dcf.get("blockedReason") or sensitivity.get("blockedReason")
+    if not reason and (dcf.get("status") != "usable" or sensitivity.get("status") != "usable"):
+        reason = "주당 가치를 계산할 수 없습니다."
+    if not reason and (
+        not basis.get("flowEvidence")
+        or not basis.get("flowPeriods")
+        or not basis.get("basePeriod")
+        or basis != sensitivity.get("basis")
+        or dcf.get("perShareValue") is None
+        or dcf["perShareValue"] != sensitivity.get("baseValue")
+        or dcf.get("discountRate") != sensitivity.get("baseWacc")
+        or dcf.get("terminalGrowth") != sensitivity.get("baseTerminalGrowth")
+        or matchingCells != [dcf["perShareValue"]]
+    ):
+        reason = "공시 근거가 부족하거나 DCF와 민감도 기준이 일치하지 않습니다."
+    return {
+        "stockCode": code,
+        "status": "blocked" if reason else "usable",
+        "blockedReason": reason,
+        "currency": dcf.get("currency"),
+        "basis": {
+            "basePeriod": basis.get("basePeriod"),
+            "basis": basis.get("basis"),
+            "flowPeriods": basis.get("flowPeriods"),
+            "flowEvidence": basis.get("flowEvidence"),
+            "sharesInput": basis.get("sharesInput"),
+            "netDebt": basis.get("netDebt"),
+            "netDebtBasis": basis.get("netDebtBasis"),
+            "debtEvidence": basis.get("debtEvidence") if basis.get("netDebtBasis") == "filing" else None,
+            "waccSource": basis.get("waccSource"),
+            "waccEvidence": basis.get("waccEvidence"),
+        },
+        "perShareValue": None if reason else dcf["perShareValue"],
+        "discountRate": dcf.get("discountRate"),
+        "terminalGrowth": dcf.get("terminalGrowth"),
+        "grid": [] if reason else sensitivity["grid"],
+    }
 
 
 def _panelTextWide(company):

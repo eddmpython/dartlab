@@ -4,6 +4,7 @@
 	import { KR_INDEX_PRESETS } from '@dartlab/ui-contracts'; // 지수 기본값(코스피) · picker 칩은 ChartMenus 가 렌더
 	import { useDartLabRuntime } from '@dartlab/ui-runtime';
 	import type { Company, Lang, Tone, Num } from '../lib/types';
+	import type { TerminalHosts } from '../lib/hosts';
 	import Panel from '../ui/Panel.svelte';
 	import PriceChart from '../charts/PriceChart.svelte';
 	import { ChartCtl, ECON_MAX, PERIOD_N } from '../charts/chartState.svelte'; // 차트 상태 SSOT · CenterStack 소유(상단 macro 마퀴가 econ 토글 공유)
@@ -24,6 +25,7 @@
 	import { watchlist } from '../lib/watchlist.svelte'; // 공시 워치 · 종목코드 왼쪽 ☆ 토글(좌측 패널과 공유)
 
 	interface Props {
+		DcfDialog?: TerminalHosts['dcfDialog'];
 		co: Company;
 		lang: Lang;
 		ctl?: ChartCtl;
@@ -37,7 +39,8 @@
 		cardsCodes?: Set<string>;
 		onOpenCards?: (code: string) => void;
 	}
-	let { co, lang, ctl = new ChartCtl(), kpis = [], suggest, onPick, onCoMovers, cardsCodes, onOpenCards }: Props = $props();
+	let { co, lang, ctl = new ChartCtl(), kpis = [], suggest, onPick, onCoMovers, cardsCodes, onOpenCards, DcfDialog }: Props = $props();
+	let dcfOpen = $state(false);
 	const rt = useDartLabRuntime();
 	const localViewerHref = $derived(rt.viewer.urlForCompany(co.code));
 	const localTerminalHref = $derived(`/analysis/${co.code}`);
@@ -541,7 +544,14 @@
 <!-- GRADE STRIP · 백테스트 모드에선 숨김(비-백테스트 company 컨텍스트, 하단 보고서·프리플라이트 above-fold 확보). -->
 {#if !ctl.btReportMode}
 <Panel {lang} className="eAnalysis" prov="real" title={{ kr: '스캔 등급', en: 'SCAN GRADES' }} flush>
-	{#snippet right()}<button class="finFullBtn" onclick={() => (gradeOpen = true)} title={lang === 'en' ? 'analysis detail' : '분석 내용'}>{lang === 'en' ? 'detail' : '상세보기'}</button>{/snippet}
+	{#snippet right()}
+		{#if DcfDialog && rt.finance.dcf && /^\d{6}$/.test(co.code)}
+			<button type="button" data-qa="terminal-dcf" onclick={() => (dcfOpen = true)} aria-haspopup="dialog">
+				{lang === 'en' ? 'DCF inputs' : 'DCF 근거'}
+			</button>
+		{/if}
+		<button class="finFullBtn" onclick={() => (gradeOpen = true)} title={lang === 'en' ? 'analysis detail' : '분석 내용'}>{lang === 'en' ? 'detail' : '상세보기'}</button>
+	{/snippet}
 	<div class="ecoMeta">{#each meta as m (m.l)}<div class="em"><span>{m.l}</span><b>{m.v}</b></div>{/each}</div>
 	<div class="gradeStrip" style={`grid-template-columns:repeat(${co.grades.length || 1},minmax(0,1fr))`}>
 		{#each co.grades as g (g.key)}
@@ -554,6 +564,9 @@
 </Panel>
 {/if}
 {#if gradeOpen}<GradeExplainDialog {co} {lang} onClose={() => (gradeOpen = false)} />{/if}
+{#if dcfOpen && DcfDialog}
+	<DcfDialog code={co.code} corpName={co.name.kr} onclose={() => (dcfOpen = false)} />
+{/if}
 
 <!-- 주가 캔들(일별 실데이터·멀티 보조지표) · 메인 히어로. 재무는 아래 전용 섹션. -->
 <Panel {lang} className="eQuant" prov="real"

@@ -1,143 +1,30 @@
-"""DCFValuation tool — Damodaran DCF 내재가치 밴드 (bear/base/bull) 자율 호출 도구.
-
-내부 자산 100% 재사용 — ``analysis.valuation.dcf.dcfValuation`` 3 회 호출 (base/bull/bear).
-discountRate ± 100bps + terminalGrowth ± 50bps 표준 변형
-(``analysis.forecast._forecastScenario`` 패턴 모방).
-
-신뢰도 30 (dcf method) — 가정 다중 누적. UI 답변 본문에 [conf:30] 인용 권장.
-
-graph 회귀 방지: agent.py 본체·노드 추가 0. LLM 자율 호출 도구.
-
-마스터 플랜 트랙 1 PR-1 (cryptic-discovering-kettle.md).
-"""
+"""보고서와 동일한 평가 함수로 DCF 시나리오를 조회한다."""
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from dartlab.ai.contracts import Ref
 from dartlab.core.confidence import baseScore
 from dartlab.core.market import detectMarket
 
-from .companyMetrics import companyMetrics
 from .companyResolve import resolveCompanyOrNone
 from .types import ToolResult
-
-_DEFAULT_SECTOR = {
-    "discountRate": 10.0,
-    "growthRate": 3.0,
-    "perMultiple": 15,
-    "pbrMultiple": 1.2,
-    "evEbitdaMultiple": 8,
-    "label": "기타",
-}
-
-
-def _resolveSectorParams(company: Any) -> tuple[Any, str]:
-    """Company → (SectorParams, source). 실패 시 기본값 + source="default".
-
-    source 는 "company"(회사 섹터 해소) 또는 "default"(할인율 10%, 성장 3% 기본값).
-    예전에는 기본값 대체가 무언이었고 label "기타" 가 실재 섹터명과 겹쳐 소비자가
-    해소 실패를 알 수 없었다. 대체 여부를 값과 함께 반환해 결과에 표기한다.
-    """
-    from dartlab.frame.sector import SectorParams
-
-    if company is not None:
-        try:
-            sp = getattr(company, "sectorParams", None)
-            if sp is not None:
-                return sp, "company"
-        except Exception:  # noqa: BLE001
-            pass
-        try:
-            sp = getattr(company, "sector", None)
-            if sp is not None and hasattr(sp, "discountRate"):
-                return sp, "company"
-        except Exception:  # noqa: BLE001
-            pass
-    return SectorParams(**_DEFAULT_SECTOR), "default"
-
-
-def _resolveSeries(company: Any) -> dict | None:
-    """Company → 재무 시계열 dict (BS/IS/CF). 실패 시 None.
-
-    예전에는 `company.finance.timeseries` 를 읽었다. `finance` 는 표면에서 빠진 이름이라
-    늘 None 이었고, 호출부가 그 자리에서 곧바로 "series_unavailable" 로 끝냈다. 그래서
-    이 도구가 어느 회사에서도 결과를 못 냈다. 회사가 이미 갖고 있는 finance 빌드를 쓴다.
-    """
-    if company is None:
-        return None
-    build = getattr(company, "_getFinanceBuild", None)
-    if build is None:
-        return None
-    try:
-        pair = build("q")
-    except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError):
-        return None
-    if not pair:
-        return None
-    series = pair[0]
-    return series if isinstance(series, dict) and series else None
-
-
-def _resolveShares(company: Any) -> int | None:
-    """Company → 발행주식수. 실패 시 None.
-
-    옛 구현은 `sharesOutstanding` · `shares` · `totalShares` 세 이름을 차례로 봤는데 셋 다
-    표면에 없어서 늘 None 이었다. 지금은 조회 primitive 에 위임한다.
-    """
-    if company is None:
-        return None
-    from dartlab.analysis.financial._companyLookup import _getSharesOutstanding
-
-    return _getSharesOutstanding(company)
-
-
-def _resolveCurrentPrice(company: Any) -> float | None:
-    """Company → 현재 주가. 실패 시 None.
-
-    옛 구현은 `currentPrice` · `price` 두 이름을 봤는데 둘 다 표면에 없어서 늘 None 이었다.
-    지금 공급원은 공개 계약 `dartlab.gather("price", 종목코드)` 의 종가 마지막 값이다.
-    """
-    if company is None:
-        return None
-    code = getattr(company, "stockCode", "")
-    if not code:
-        return None
-    try:
-        import dartlab
-
-        rows = dartlab.gather("price", code)
-    except (ImportError, AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError):
-        return None
-    if rows is None or getattr(rows, "height", 0) == 0 or "close" not in getattr(rows, "columns", []):
-        return None
-    last = rows["close"][-1]
-    return float(last) if last is not None else None
-
-
-def _companyWacc(company: Any, sp: Any) -> float:
-    """보고서 DCF 와 같은 회사 할인율(%). 구하지 못하면 업종 기본 할인율이다."""
-    from dartlab.analysis.financial.companyWacc import resolveCompanyWacc
-
-    resolved = resolveCompanyWacc(company)
-    if resolved and resolved.get("wacc"):
-        return float(resolved["wacc"])
-    return float(getattr(sp, "discountRate", 10.0))
 
 
 def _scenarioDict(dcf: Any, name: str) -> dict[str, Any]:
     """DCFResult → 시나리오 요약 dict (8 키)."""
-    return {
-        "scenario": name,
-        "discountRate": getattr(dcf, "discountRate", None),
-        "growthRateInitial": getattr(dcf, "growthRateInitial", None),
-        "terminalGrowth": getattr(dcf, "terminalGrowth", None),
-        "enterpriseValue": getattr(dcf, "enterpriseValue", None),
-        "equityValue": getattr(dcf, "equityValue", None),
-        "perShareValue": getattr(dcf, "perShareValue", None),
-        "marginOfSafety": getattr(dcf, "marginOfSafety", None),
-    }
+    fields = (
+        "discountRate",
+        "growthRateInitial",
+        "terminalGrowth",
+        "enterpriseValue",
+        "equityValue",
+        "perShareValue",
+        "marginOfSafety",
+    )
+    return {"scenario": name, **{k: dcf.get(k) if isinstance(dcf, dict) else getattr(dcf, k, None) for k in fields}}
 
 
 def dcfValuationTool(
@@ -146,6 +33,7 @@ def dcfValuationTool(
     terminalGrowthRate: float | None = None,
     projectionYears: int = 5,
     scenarios: list[str] | None = None,
+    basePeriod: str | None = None,
 ) -> ToolResult:
     """단일 종목 DCF 내재가치 — bear/base/bull 3 시나리오.
 
@@ -165,6 +53,8 @@ def dcfValuationTool(
         영구성장률 (%). None 시 ``min(sectorGrowth, 3.0)``.
     projectionYears : int
         초기 고성장 구간 (년). 기본 5.
+    basePeriod : str | None
+        과거 시점의 공시와 시세를 고정할 수 없으면 해당 평가를 보류한다.
     scenarios : list[str] | None
         ``["bear", "base", "bull"]`` 중 선택. 기본 전체.
 
@@ -189,28 +79,27 @@ def dcfValuationTool(
 
     Guide
     -----
-        Company.finance.timeseries 추출 실패 시 series_unavailable error. 발행주식수
+        재무 입력이 없으면 series_unavailable 오류를 반환한다. 유통 보통주 수가
         없으면 perShareValue None — equityValue 만 활용.
 
     SeeAlso
     -------
-        - analysis.valuation.dcf.dcfValuation : 본 도구가 호출하는 본체
+        - analysis.financial.valuation.calcDcf : 보고서 공통 계산
         - analysis.forecast._forecastScenario : 동일 패턴 base/bull/bear
         - SensitivityAnalysis tool : WACC × growth grid
 
     Requires
     --------
-        company.finance.timeseries (BS/IS/CF 최소 3 년).
+        공통 평가 입력의 BS, IS, CF와 주식총수 공시.
 
     AIContext
     ---------
-        "삼성전자 적정가격", "AAPL 내재가치", "DCF 평가", "공정가치 알려줘" 같은
-        질문에 본 도구 호출. wacc / terminalGrowthRate 사용자 명시 시 override.
+        개별 DCF 평가를 요청할 때 호출한다. 종합 적정가 판정은 dFV를 사용한다.
 
     LLM Specifications
     ------------------
         AntiPatterns:
-            - wacc=0 or terminalGrowthRate ≥ wacc — DCF 가정 위반 (자동 보정되나 신뢰도 0).
+            - 할인율이 0 이하이거나 영구성장률이 할인율 이상이면 오류를 반환한다.
             - scenarios=[] — 빈 list 시 base 만 fallback.
         OutputSchema:
             scenarios[name] = {scenario, discountRate, growthRateInitial,
@@ -221,12 +110,12 @@ def dcfValuationTool(
         Freshness:
             분기 결산 발표 후 갱신. 연 4 회.
         Dataflow:
-            stockCode → Company → series + sectorParams → dcfValuation × 3
+            stockCode → Company → calcDcf × 3
             → valueRef × 3 + tableRef.
         TargetMarkets:
             KR (DART) · US (EDGAR). JP (EDINET) 미가용.
     """
-    from dartlab.analysis.valuation.dcf import dcfValuation
+    from dartlab.analysis.financial.valuation import calcDcf
 
     if not stockCode:
         return ToolResult(
@@ -243,65 +132,83 @@ def dcfValuationTool(
             error="company_not_resolved",
         )
 
-    series = _resolveSeries(company)
-    if not series:
+    if not isinstance(projectionYears, int) or isinstance(projectionYears, bool) or projectionYears < 1:
+        return ToolResult(False, "전망 연수는 양의 정수여야 합니다.", error="invalid_projection_years")
+    overrides = {k: v for k, v in (("wacc", wacc), ("terminalGrowth", terminalGrowthRate)) if v is not None}
+    if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in overrides.values()):
+        return ToolResult(False, "할인율과 성장률은 유한한 퍼센트 값이어야 합니다.", error="invalid_assumptions")
+    if wacc is not None and (wacc <= 0 or (terminalGrowthRate is not None and terminalGrowthRate >= wacc)):
+        return ToolResult(False, "할인율은 양수이고 영구성장률보다 커야 합니다.", error="invalid_assumptions")
+
+    try:
+        base = calcDcf(company, basePeriod=basePeriod, overrides=overrides, projectionYears=projectionYears)
+    except (ArithmeticError, AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError) as exc:
+        return ToolResult(False, f"DCF 평가 실패 ({type(exc).__name__})", error="dcf_all_failed")
+    if not base:
+        return ToolResult(False, f"평가 자료 부족: {stockCode}", error="series_unavailable")
+    basis = base.get("basis") or {}
+    waccBase, tgBase = base.get("discountRate"), base.get("terminalGrowth")
+    if (
+        base.get("enterpriseValue") is None
+        or waccBase is None
+        or tgBase is None
+        or any(
+            not math.isclose(v, actual)
+            for v, actual in ((wacc, waccBase), (terminalGrowthRate, tgBase))
+            if v is not None
+        )
+    ):
         return ToolResult(
             False,
-            f"finance.timeseries 추출 실패: {stockCode}",
-            error="series_unavailable",
+            base.get("blockedReason") or "요청한 조건으로 평가할 수 없습니다.",
+            error="dcf_all_failed",
+            data={
+                "basis": basis,
+                "warnings": base.get("warnings", []),
+                "status": "blocked",
+                "blockedReason": base.get("blockedReason"),
+            },
         )
-
-    sp, sectorParamsSource = _resolveSectorParams(company)
-    shares = _resolveShares(company)
-    currentPrice = _resolveCurrentPrice(company)
-    sourcePeriods = companyMetrics(company).get("sourcePeriods") or {}
-    sourcePeriod = sourcePeriods.get("IS") or sourcePeriods.get("BS")
-
-    waccBase = float(wacc) if wacc is not None else _companyWacc(company, sp)
-    sectorGrowth = float(getattr(sp, "growthRate", 3.0))
-    tgBase = float(terminalGrowthRate) if terminalGrowthRate is not None else min(sectorGrowth, 3.0)
-
-    requested = list(scenarios) if scenarios else ["bear", "base", "bull"]
-    requested = [s for s in requested if s in ("bear", "base", "bull")] or ["base"]
-
+    sourcePeriod = basis.get("basePeriod")
+    requested = ["bear", "base", "bull"] if scenarios is None else scenarios or ["base"]
+    if not isinstance(requested, list) or any(name not in ("bear", "base", "bull") for name in requested):
+        return ToolResult(False, "시나리오 이름을 확인하세요.", error="invalid_scenarios")
     scenarioDefs = {
         "bear": (waccBase + 1.0, max(tgBase - 0.5, 0.5)),
         "base": (waccBase, tgBase),
         "bull": (max(waccBase - 1.0, 5.0), tgBase + 0.5),
     }
-
     results: dict[str, dict[str, Any]] = {}
     warnings_acc: list[str] = []
-    if sectorParamsSource == "default":
-        warnings_acc.append(
-            "sector 파라미터 미해소: 기본값(할인율 10%, 성장 3%) 사용. sectorLabel '기타'는 대체 라벨이다."
-        )
-    for name in ("bear", "base", "bull"):
+    for name, (dr, tg) in scenarioDefs.items():
         if name not in requested:
             continue
-        dr, tg = scenarioDefs[name]
-        try:
-            dcf = dcfValuation(
-                series,
-                shares=shares,
-                sectorParams=sp,
-                currentPrice=currentPrice,
-                discountRate=dr,
-                terminalGrowth=tg,
-                projectionYears=projectionYears,
-            )
-        except Exception as exc:  # noqa: BLE001
-            warnings_acc.append(f"{name} scenario 계산 실패: {type(exc).__name__}")
+        if tg >= dr:
+            warnings_acc.append(f"[{name}] 영구성장률이 할인율 이상이므로 제외")
             continue
-        results[name] = _scenarioDict(dcf, name)
-        warns = getattr(dcf, "warnings", None) or []
-        for w in warns:
-            warnings_acc.append(f"[{name}] {w}")
+        try:
+            result = (
+                base
+                if name == "base"
+                else calcDcf(
+                    company,
+                    overrides={"wacc": dr, "terminalGrowth": tg},
+                    projectionYears=projectionYears,
+                )
+            )
+        except (ArithmeticError, AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError) as exc:
+            warnings_acc.append(f"[{name}] 평가 실패 ({type(exc).__name__})")
+            continue
+        if not result or result.get("enterpriseValue") is None:
+            warnings_acc.append(f"[{name}] {(result or {}).get('blockedReason') or '계산 불가'}")
+            continue
+        results[name] = _scenarioDict(result, name)
+        warnings_acc.extend(f"[{name}] {msg}" for msg in result.get("warnings") or [])
 
     if not results:
         return ToolResult(
             False,
-            f"DCF 계산 실패 — 모든 시나리오 오류: {stockCode}",
+            f"DCF 계산 실패. 모든 시나리오 오류: {stockCode}",
             error="dcf_all_failed",
             data={"warnings": warnings_acc},
         )
@@ -310,12 +217,15 @@ def dcfValuationTool(
     # "dcf" subtype 라벨은 confidenceMethod 에만 노출, 점수는 forecast 사용.
     confidence = baseScore("forecast")
     corpName = str(getattr(company, "corpName", None) or "")
-    unit = "KRW" if detectMarket(stockCode) == "KR" else "USD"
+    unit = base.get("currency") or ("KRW" if detectMarket(stockCode) == "KR" else "USD")
 
     payload: dict[str, Any] = {
         "stockCode": stockCode,
         "corpName": corpName,
-        "currentPrice": currentPrice,
+        "currentPrice": base.get("currentPrice"),
+        "basis": basis,
+        "status": base.get("status"),
+        "blockedReason": base.get("blockedReason"),
         "scenarios": results,
         # tableRef의 bounded evidence projection은 rows/rowCount를 보존한다. 시나리오
         # dict만 두면 실제 계산 결과가 저장 경계에서 사라져 빈 표로 오판된다.
@@ -325,16 +235,17 @@ def dcfValuationTool(
             "waccBase": waccBase,
             "terminalGrowthRateBase": tgBase,
             "projectionYears": projectionYears,
-            "shares": shares,
-            "sectorLabel": getattr(sp, "label", None),
-            "sectorParamsSource": sectorParamsSource,
+            "shares": basis.get("shares"),
+            "sectorLabel": basis.get("sectorLabel"),
+            "sectorParamsSource": basis.get("sectorParamsSource"),
+            "requested": overrides,
         },
         "warnings": warnings_acc,
         "confidence": confidence,
         "confidenceMethod": "dcf",
         "unit": unit,
         "period": sourcePeriod,
-        "sourcePeriods": sourcePeriods,
+        "sourcePeriods": {"valuation": sourcePeriod},
     }
 
     refs: list[Ref] = []

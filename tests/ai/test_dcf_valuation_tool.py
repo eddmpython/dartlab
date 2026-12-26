@@ -112,64 +112,13 @@ def test_dcfValuation_confidence_uses_forecast_method() -> None:
     assert baseScore("forecast") == 30
 
 
-# ── 입력 해석기: 살아 있는 공급원을 보는가 ──
+def testCompanySharesFallback():
+    """공시가 없는 회사의 일반 재무 조회와 DCF 주당 평가를 구분한다."""
+    from types import SimpleNamespace
 
+    from dartlab.analysis.financial._companyLookup import _getSharesOutstanding
 
-class _ContractCompany:
-    """DCF 입력 세 갈래를 계약/내부 공급원으로만 제공하는 Company 대역."""
-
-    stockCode = "999999"
-    corpName = "테스트기업"
-
-    def _getFinanceBuild(self, period: str = "q", fsDivPref: str = "CFS"):
-        return ({"IS": {"sales": [1.0]}, "BS": {"total_assets": [2.0]}, "CF": {}}, ["2025Q4"])
-
-    def __init__(self) -> None:
-        # 주식수 공급원은 회사 자기 정기보고서다. 시장 전체를 훑는 capital 축이 아니다.
-        self._profileAccessor = type("Profile", (), {"sharesOutstanding": 1000})()
-
-
-def test_resolveSeries_usesFinanceBuild() -> None:
-    """재무 시계열은 회사의 finance 빌드에서 나온다.
-
-    예전에는 `company.finance.timeseries` 를 읽었다. `finance` 는 표면에서 빠진 이름이라
-    늘 None 이었고, 호출부가 곧바로 series_unavailable 로 끝내서 이 도구가 어느 회사에서도
-    결과를 못 냈다.
-    """
-    from dartlab.ai.tools.dcfValuationTool import _resolveSeries
-
-    series = _resolveSeries(_ContractCompany())
-
-    assert series and set(series) >= {"IS", "BS"}
-
-
-def test_resolveShares_usesCompanyOwnReport() -> None:
-    """발행주식수는 회사 자기 정기보고서에서 나온다.
-
-    옛 세 후보 이름(sharesOutstanding · shares · totalShares)은 전부 표면에 없었다. 한때
-    ``capital`` 축을 거쳤는데 그 축은 전종목 스캔이라 회사당 8 초에 시장 프레임을 통째로
-    메모리에 올린다. 한 회사의 주식수를 알자고 시장을 훑을 이유가 없다.
-    """
-    from dartlab.ai.tools.dcfValuationTool import _resolveShares
-
-    assert _resolveShares(_ContractCompany()) == 1000
-
-
-def test_resolveShares_withoutProfileIsNone() -> None:
-    """공급원이 없으면 None. 0 이나 추정치로 메우지 않는다."""
-    from dartlab.ai.tools.dcfValuationTool import _resolveShares
-
-    assert _resolveShares(object()) is None
-    assert _resolveShares(None) is None
-
-
-def test_resolveCurrentPrice_usesGatherContract(monkeypatch) -> None:
-    """현재 주가는 공개 계약 `dartlab.gather("price", 코드)` 에서 나온다."""
-    import polars as pl
-
-    import dartlab
-    from dartlab.ai.tools.dcfValuationTool import _resolveCurrentPrice
-
-    monkeypatch.setattr(dartlab, "gather", lambda axis, code: pl.DataFrame({"close": [100.0, 220.0]}))
-
-    assert _resolveCurrentPrice(_ContractCompany()) == 220.0
+    company = SimpleNamespace(_profileAccessor=SimpleNamespace(sharesOutstanding=1000))
+    assert _getSharesOutstanding(company) == 1000
+    assert _getSharesOutstanding(object()) is None
+    assert _getSharesOutstanding(None) is None

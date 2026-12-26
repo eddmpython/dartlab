@@ -5,6 +5,7 @@
 // map 만 단계-8 throw 게이트(search 는 단계-8 createSearchPort 배선 완료 · 공개 어댑터와 동일 코어·경로).
 import type {
 	DartLabRuntime,
+	DcfSnapshot,
 	FinancePort,
 	NavigationPort,
 	RuntimeEnvironment
@@ -18,7 +19,7 @@ import { createReportSource } from '../public/sources/reportSource';
 import { createServiceRegistry } from '../../services/serviceRegistry';
 import { exportServiceRegistration } from '../../services/exportCommand';
 import { localExportPort } from './sources/exportSource';
-import { createLocalApi } from './api/localApi';
+import { createLocalApi, type LocalApi } from './api/localApi';
 import { notWiredYet } from './fetchJson';
 import type { ClientPanelInit, CompanyMeta, LocalCaches, PriceEventsPayload } from './localTypes';
 import { localAiPort } from './sources/aiSource';
@@ -42,8 +43,11 @@ export interface LocalRuntimeOptions {
 // 터미널 재무 번들의 SSOT 는 발행 HF parquet(dart/finance/{code}.parquet) 이다 · 로컬 /api 엔드포인트가
 // 아니라 macro 포트와 동일하게 공개 HF 소스를 공유한다(곧 "로컬이 깃헙페이지 자산을 공유"하는 공통 배선).
 // 28 표준계정 정규화·10 카드 계산이 financeSource 한곳에 있어 공개/로컬이 동일 결과 · silent fallback 아닌 단일 경로.
-function localFinancePort(core: DataCore): FinancePort {
-	return { bundle: (code, scope) => loadTerminalFinance(core, code, scope) };
+function localFinancePort(core: DataCore, api: LocalApi): FinancePort {
+	return {
+		bundle: (code, scope) => loadTerminalFinance(core, code, scope),
+		dcf: (code) => api.getJson<DcfSnapshot>(`/api/company/${encodeURIComponent(code)}/dcf`)
+	};
 }
 
 export function createLocalRuntime(options: LocalRuntimeOptions): DartLabRuntime {
@@ -72,7 +76,7 @@ export function createLocalRuntime(options: LocalRuntimeOptions): DartLabRuntime
 		filing: localFilingPort(api, caches, dataCore),
 		// 뉴스 = private 라 브라우저 직독 불가 → 퍼블릭 워커(/news) 포트 그대로 재사용(price 와 동일 "공유 자산").
 		news: publicNewsPort(dataCore),
-		finance: localFinancePort(dataCore),
+		finance: localFinancePort(dataCore, api),
 		viewer: localViewerPort(),
 		macro: createHfMacroPort(dataCore),
 		expectations: createExpectationPort(dataCore),

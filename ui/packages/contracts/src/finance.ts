@@ -59,7 +59,48 @@ export interface TerminalFinanceBundle {
 	filedDates: Record<string, string>; // `${year}-${q}` → 접수일 YYYYMMDD (정정 중 최초)
 }
 
+export interface DcfFlow {
+	value: number | null;
+	fsDiv: string;
+	currency: string;
+	operands: { period: string; rceptNo: string | null; priorRceptNo?: string | null; amount: number | null }[];
+}
+
+export interface DcfSnapshot {
+	stockCode: string;
+	status: 'usable' | 'blocked';
+	blockedReason: string | null;
+	perShareValue: number | null;
+	currency: string;
+	discountRate: number | null;
+	terminalGrowth: number | null;
+	basis: {
+		basePeriod: string | null;
+		basis: string | null;
+		flowPeriods: string[] | null;
+		flowEvidence: Record<string, Record<string, DcfFlow>> | null;
+		sharesInput: { value: number; period: string | null; rceptNo?: string; shareClass?: string } | null;
+		waccSource: string | null;
+		waccEvidence: {
+			marketCap: number | null; beta: number | null; betaSource: string | null;
+			betaR2: number | null; isStale: boolean | null; wacc: number;
+			totalDebt: number | null; debtSource: string | null;
+		} | null;
+		netDebt: number | null;
+		netDebtBasis: string | null;
+		debtEvidence: Record<string, {
+			accountNm: string; period: string; amount: number | null; rceptNo: string | null;
+		}> | null;
+	};
+	grid: {
+		row: number; col: number; wacc: number; terminalGrowth: number;
+		status: string; perShareValue: number | null; blockedReason: string | null;
+	}[];
+}
+
 export interface FinancePort {
 	/** 재무 번들 — 미존재 회사/무데이터는 null. scope 미지정 = 최신 데이터가 있는 범위 자동 선택. */
 	bundle(code: string, scope?: FinScope): Promise<TerminalFinanceBundle | null>;
+	/** 로컬 Python 엔진의 단일 회사 DCF와 공시 근거. 명시적으로 열 때만 계산한다. */
+	dcf?(code: string): Promise<DcfSnapshot | null>;
 }
