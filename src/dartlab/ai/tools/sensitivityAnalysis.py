@@ -17,6 +17,7 @@ from dartlab.core.confidence import baseScore
 from dartlab.core.market import detectMarket
 
 from .companyResolve import resolveCompanyOrNone
+from .dcfValuationTool import _valuationRefPrefix
 from .types import ToolResult
 
 _DEFAULT_WACC_RANGE = (8.0, 12.0, 5)  # min, max, steps
@@ -206,9 +207,19 @@ def sensitivityAnalysis(
         "sourcePeriods": {"valuation": sourcePeriod},
     }
 
+    prefix = _valuationRefPrefix(
+        "sensitivity",
+        stockCode,
+        waccRange is not None or growthRange is not None or projectionYears != 5,
+        sourcePeriod,
+        projectionYears,
+        waccValues,
+        growthValues,
+        matrix,
+    )
     refs: list[Ref] = [
         Ref(
-            id=f"sensitivity:{stockCode}:matrix",
+            id=f"{prefix}:matrix",
             kind="tableRef",
             title=f"{corpName or stockCode} DCF 민감도 {waccSteps}x{growthSteps}",
             source="sensitivityAnalysis",
@@ -219,10 +230,10 @@ def sensitivityAnalysis(
     for suffix, title, value in (("min", "최솟값", low), ("max", "최댓값", high)):
         refs.append(
             Ref(
-                id=f"sensitivity:{stockCode}:{suffix}",
+                id=f"{prefix}:{suffix}",
                 kind="valueRef",
                 title=f"{corpName or stockCode} 민감도 {title}",
-                source=f"sensitivity:{stockCode}:matrix",
+                source=f"{prefix}:matrix",
                 payload={
                     "stockCode": stockCode,
                     "period": sourcePeriod,
@@ -235,16 +246,16 @@ def sensitivityAnalysis(
     if sourcePeriod:
         refs.append(
             Ref(
-                id=f"sensitivity:{stockCode}:date:{sourcePeriod}",
+                id=f"{prefix}:date:{sourcePeriod}",
                 kind="dateRef",
                 title=f"{corpName or stockCode} 민감도 기준시점",
-                source=f"sensitivity:{stockCode}:matrix",
+                source=f"{prefix}:matrix",
                 payload={"stockCode": stockCode, "period": sourcePeriod},
             )
         )
     refs.append(
         Ref(
-            id=f"sensitivity:{stockCode}:execution",
+            id=f"{prefix}:execution",
             kind="executionRef",
             title=f"{corpName or stockCode} 민감도 실행 영수증",
             source="sensitivityAnalysis",

@@ -179,6 +179,59 @@ def testInvalidCellsAndInputs(company):
     assert not executeTool("DCFValuation", {"stockCode": company.stockCode, "wacc": 4, "terminalGrowthRate": 4})["ok"]
 
 
+def testLowRateScenarioBounds(company):
+    request = {"stockCode": company.stockCode, "wacc": 4.0, "terminalGrowthRate": 0.0}
+    response = executeTool("DCFValuation", request)
+    assert response["ok"], response
+    scenarios = response["data"]["scenarios"]
+    assert {name: (row["discountRate"], row["terminalGrowth"]) for name, row in scenarios.items()} == {
+        "bear": (5, -0.5),
+        "base": (4, 0),
+        "bull": (3, 0.5),
+    }
+    low, base, high = [scenarios[name]["perShareValue"] for name in ("bear", "base", "bull")]
+    assert low < base < high
+    assert f"range={low:,.0f}~{high:,.0f}" in response["summary"]
+
+    limited = executeTool("DCFValuation", request | {"wacc": 1.0})
+    assert limited["ok"], limited
+    assert set(limited["data"]["scenarios"]) == {"bear", "base"}
+    assert any("[bull]" in msg for msg in limited["data"]["warnings"])
+
+
+@pytest.mark.parametrize(
+    ("name", "prefix", "options"),
+    [
+        ("DCFValuation", "dcf", [{"wacc": 8}, {"wacc": 9}, {"wacc": 9, "terminalGrowthRate": 1}]),
+        (
+            "SensitivityAnalysis",
+            "sensitivity",
+            [{"waccRange": [8, 10, 3]}, {"waccRange": [9, 11, 3]}, {"growthRange": [1, 3, 3]}],
+        ),
+    ],
+)
+def testDifferentAssumptionsKeepSeparateCitations(company, name, prefix, options):
+    from dartlab.ai.agent import _appendRuntimeEvidenceRefs
+
+    evidence = []
+    for params in [{}, *options, options[0] | {"projectionYears": 7}]:
+        request = {"stockCode": company.stockCode, **params}
+        response = executeTool(name, request)
+        assert response["ok"], response
+        refs = response["refs"]
+        table = next(ref["id"] for ref in refs if ref["kind"] == "tableRef")
+        if not params:
+            assert table == f"{prefix}:{company.stockCode}:matrix"
+        assert next(ref["source"] for ref in refs if ref["kind"] == "dateRef") == table
+        if prefix == "sensitivity":
+            assert all(ref["source"] == table for ref in refs if ref["kind"] == "valueRef")
+        expected = len(evidence) + len(refs)
+        _appendRuntimeEvidenceRefs(evidence, refs)
+        assert len(evidence) == expected
+        _appendRuntimeEvidenceRefs(evidence, executeAskWorkbenchTool(name, request)["refs"])
+        assert len(evidence) == expected
+
+
 @pytest.mark.parametrize("name", ["DCFValuation", "SensitivityAnalysis"])
 def testHistoricalRequestMustNotReturnTodaysPrice(company, name):
     result = executeAskWorkbenchTool(name, {"stockCode": company.stockCode, "basePeriod": "2024"})

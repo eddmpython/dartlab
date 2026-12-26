@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 from typing import Any
 
@@ -11,6 +13,15 @@ from dartlab.core.market import detectMarket
 
 from .companyResolve import resolveCompanyOrNone
 from .types import ToolResult
+
+
+def _valuationRefPrefix(tool: str, stockCode: str, custom: bool, *inputs: Any) -> str:
+    """기본 조회의 인용 ID는 유지하고 다른 평가 조건은 별도 표와 값으로 보존한다."""
+    prefix = f"{tool}:{stockCode}"
+    if not custom:
+        return prefix
+    encoded = json.dumps(inputs, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return f"{prefix}:{hashlib.blake2b(encoded, digest_size=10).hexdigest()}"
 
 
 def _scenarioDict(dcf: Any, name: str) -> dict[str, Any]:
@@ -190,14 +201,17 @@ def _evaluateScenarios(company: Any, base: dict, requested: list[str], projectio
 
     waccBase, tgBase = base["discountRate"], base["terminalGrowth"]
     scenarioDefs = {
-        "bear": (waccBase + 1.0, max(tgBase - 0.5, 0.5)),
+        "bear": (waccBase + 1.0, tgBase - 0.5),
         "base": (waccBase, tgBase),
-        "bull": (max(waccBase - 1.0, 5.0), tgBase + 0.5),
+        "bull": (waccBase - 1.0, tgBase + 0.5),
     }
     results: dict[str, dict[str, Any]] = {}
     scenarioWarnings: list[str] = []
     for name, (dr, tg) in scenarioDefs.items():
         if name not in requested:
+            continue
+        if dr <= 0:
+            scenarioWarnings.append(f"[{name}] 할인율이 0 이하이므로 제외")
             continue
         if tg >= dr:
             scenarioWarnings.append(f"[{name}] 영구성장률이 할인율 이상이므로 제외")
@@ -280,13 +294,23 @@ def _dcfResponse(
         "sourcePeriods": {"valuation": sourcePeriod},
     }
 
+    prefix = _valuationRefPrefix(
+        "dcf",
+        stockCode,
+        bool(overrides) or projectionYears != 5 or len(results) != 3,
+        sourcePeriod,
+        projectionYears,
+        waccBase,
+        tgBase,
+        results,
+    )
     refs: list[Ref] = []
     for name, s in results.items():
         if s.get("perShareValue") is None:
             continue
         refs.append(
             Ref(
-                id=f"dcf:{stockCode}:{name}",
+                id=f"{prefix}:{name}",
                 kind="valueRef",
                 title=f"{corpName or stockCode} DCF {name}",
                 source="dcfValuation",
@@ -307,24 +331,23 @@ def _dcfResponse(
 
     refs.append(
         Ref(
-            id=f"dcf:{stockCode}:matrix",
+            id=f"{prefix}:matrix",
             kind="tableRef",
             title=f"{corpName or stockCode} DCF 시나리오 매트릭스 ({len(results)} 종)",
             source="dcfValuation",
             payload=payload,
         )
     )
-    refs.extend(_dcfPeriodExecutionRefs(stockCode, corpName, sourcePeriod))
+    refs.extend(_dcfPeriodExecutionRefs(stockCode, corpName, sourcePeriod, prefix))
 
     perBase = results.get("base", {}).get("perShareValue")
-    perBear = results.get("bear", {}).get("perShareValue")
-    perBull = results.get("bull", {}).get("perShareValue")
+    values = [s["perShareValue"] for s in results.values() if s.get("perShareValue") is not None]
     mosBase = results.get("base", {}).get("marginOfSafety")
     parts = [f"{corpName or stockCode} DCF"]
     if perBase is not None:
         parts.append(f"base={perBase:,.0f}")
-    if perBear is not None and perBull is not None:
-        parts.append(f"range={perBear:,.0f}~{perBull:,.0f}")
+    if len(values) >= 2:
+        parts.append(f"range={min(values):,.0f}~{max(values):,.0f}")
     if mosBase is not None:
         parts.append(f"MoS={mosBase:+.1f}%")
 
@@ -336,22 +359,22 @@ def _scenarioRows(results: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
     return [dict(results[name]) for name in ("bear", "base", "bull") if name in results]
 
 
-def _dcfPeriodExecutionRefs(stockCode: str, corpName: str, period: Any) -> list[Ref]:
+def _dcfPeriodExecutionRefs(stockCode: str, corpName: str, period: Any, prefix: str) -> list[Ref]:
     """DCF 산출물의 기준시점과 실행 영수증을 공통 형식으로 만든다."""
     refs: list[Ref] = []
     if period:
         refs.append(
             Ref(
-                id=f"dcf:{stockCode}:date:{period}",
+                id=f"{prefix}:date:{period}",
                 kind="dateRef",
                 title=f"{corpName or stockCode} DCF 기준시점",
-                source=f"dcf:{stockCode}:matrix",
+                source=f"{prefix}:matrix",
                 payload={"stockCode": stockCode, "period": period},
             )
         )
     refs.append(
         Ref(
-            id=f"dcf:{stockCode}:execution",
+            id=f"{prefix}:execution",
             kind="executionRef",
             title=f"{corpName or stockCode} DCF 실행 영수증",
             source="dcfValuation",
