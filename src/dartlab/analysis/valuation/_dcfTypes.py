@@ -43,6 +43,7 @@ class DCFResult:
     blockedReason: str | None = None
 
     DISCLAIMER: str = "본 분석은 투자 참고용이며 투자 권유가 아닙니다."
+    basis: dict = field(default_factory=dict)
 
     def __repr__(self) -> str:
         c = self.currency
@@ -185,6 +186,9 @@ class SensitivityResult:
     baseWacc: float
     baseTerminalGrowth: float
     baseValue: Optional[float]
+    basis: dict = field(default_factory=dict)
+    status: str = "usable"
+    blockedReason: str | None = None
 
 
 __all__ = [

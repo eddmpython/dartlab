@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+from math import isclose, isfinite
 from typing import Any
 
 from dartlab.core.utils.calc import reinvestmentIdentity
@@ -194,10 +195,15 @@ def _ruleGrowthEquation(
         checks["impliedReinvestRate"] = round(implied, 4)
 
 
-def _ruleDiscountRateMatch(primaryModel: Any, waccPct: float | None, checks: dict[str, Any]) -> None:
+def _ruleDiscountRateMatch(
+    primaryModel: Any,
+    waccPct: float | None,
+    checks: dict[str, Any],
+    valuation: dict | None = None,
+) -> None:
     """규칙 3: 할인율 매칭 (FCFF 는 WACC, FCFE/DDM/RIM 은 Ke).
 
-    실제 비교는 dFV.py 가 담당하므로 여기서는 checks 초기화만 한다.
+    평가액에 적용한 할인율과 현금흐름 귀속을 확인할 수 없으면 미확인으로 남긴다.
 
     Parameters
     ----------
@@ -208,13 +214,21 @@ def _ruleDiscountRateMatch(primaryModel: Any, waccPct: float | None, checks: dic
     checks : dict
         누적 구조. 제자리 변경.
     """
-    checks["discountRateMatch"] = True
-    if primaryModel:
-        pm = str(primaryModel).lower()
-        if pm in ("fcfe", "ddm", "rim") and waccPct is not None:
-            # 이 모델들은 Ke 로 할인해야 하므로 WACC 가 아니라 Ke 가 제공되어야 함.
-            # valuation dict 에 ke 가 별도 표기된 경우만 경고 (정보성).
-            pass  # 실제 비교는 dFV.py 에서 담당. 여기서는 명시적 경고만 스킵
+    checks["discountRateMatch"] = None
+    result = valuation or {}
+    basis = result.get("basis") or {}
+    if not isinstance(basis, dict) or result.get("status") in ("blocked", "unavailable"):
+        return
+    flow = str(basis.get("flowBasis") or primaryModel).lower()
+    if flow == "fcff":
+        expected = waccPct if waccPct is not None else basis.get("wacc")
+    elif flow in ("fcfe", "ddm", "rim"):
+        expected = result.get("ke", basis.get("ke"))
+    else:
+        return
+    actual = result.get("discountRate")
+    if all(isinstance(value, (int, float)) and isfinite(value) for value in (expected, actual)):
+        checks["discountRateMatch"] = actual > 0 and isclose(actual, expected, rel_tol=1e-10)
 
 
 def _ruleTerminalValueShare(terminalValueShare: Any, flags: list[dict], checks: dict[str, Any]) -> None:

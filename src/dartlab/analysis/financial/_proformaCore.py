@@ -638,6 +638,11 @@ def buildProforma(
 
         yr.ocf = yr.net_income + yr.depreciation - delta_nwc
         yr.fcf = yr.ocf + yr.capex  # capex는 음수
+        # WACC에 대응하는 영업현금흐름은 이자를 차감하기 전 영업이익에서 출발한다.
+        # 적자 때 즉시 세금 환급을 가정하지 않는 손익계산서 규칙을 그대로 적용한다.
+        yr.operating_tax = max(yr.operating_income, 0.0) * ratios.effective_tax_rate / 100
+        yr.delta_nwc = delta_nwc
+        yr.fcff = yr.operating_income - yr.operating_tax + yr.depreciation + yr.capex - delta_nwc
         delta_debt = (yr.short_term_debt + yr.long_term_debt) - (prev_stb + prev_ltb)
         yr.financing_cf = delta_debt - yr.dividends
         yr.net_cash_change = yr.ocf + yr.capex + yr.financing_cf

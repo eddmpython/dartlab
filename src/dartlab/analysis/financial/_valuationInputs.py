@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import logging
 import re
+from copy import copy, deepcopy
+from math import isclose
 from typing import Any
 
-from dartlab.analysis.financial._companyLookup import _getSectorParams, _getSharesOutstanding
+from dartlab.analysis.financial._companyLookup import _getSectorParams, _getSharesOutstandingInput
 from dartlab.core.utils.extract import AnnualSeries
 from dartlab.gather.types import isOptionalSourceError
 
@@ -147,7 +149,40 @@ def _fetchPriceContext(company: Any) -> dict | None:
 
 _PARTIAL_YEAR = re.compile(r"(\d{4})Q([1-3])")
 _FLOW_STATEMENTS = ("IS", "CF")
-_VALUATION_SERIES_KEY = "_valuationSeries_v1"
+_VALUATION_SERIES_KEY = "_valuationSeries_v2"
+_DCF_FLOWS = ("operating_cashflow", "purchase_of_property_plant_and_equipment")
+
+
+def _flowPeriods(year: int, quarter: int) -> list[str]:
+    """기준 분기까지 연속하는 네 분기의 회계 기간."""
+    end = year * 4 + quarter
+    return [f"{i // 4}-Q{i % 4 + 1}" for i in range(end - 4, end)]
+
+
+def _bindFlowEvidence(out: AnnualSeries, source: dict | None, periods: list[str]) -> None:
+    """같은 시계열의 원문과 분기 합을 고정한다. 다른 범위·통화를 섞으면 DCF를 보류한다."""
+    out.flowPeriods = periods
+    out.debtInputs = deepcopy(getattr(source, "debtEvidence", {}).get(periods[-1], {}))
+    evidence = getattr(source, "flowEvidence", None)
+    if not evidence:
+        return
+    out.flowEvidence = deepcopy({p: evidence.get(p, {}) for p in periods})
+    scopes = set()
+    for key in _DCF_FLOWS:
+        amounts = []
+        for period in periods:
+            entry = out.flowEvidence[period].get(key) or {}
+            if entry.get("value") is None:
+                out.flowBlockedReason = f"{period} {key}의 분기 금액 근거가 부족합니다."
+                return
+            scopes.add((entry.get("fsDiv"), entry.get("currency")))
+            amounts.append(entry["value"])
+        value = (out.get("CF", {}).get(key) or [None])[-1]
+        if value is None or not isclose(sum(amounts), value, rel_tol=1e-12, abs_tol=1e-6):
+            out.flowBlockedReason = f"{key}의 분기 합계와 평가 기간 금액이 일치하지 않습니다."
+            return
+    if len(scopes) != 1 or not all(next(iter(scopes))):
+        out.flowBlockedReason = "영업현금흐름과 설비투자의 연결 범위 또는 통화가 일치하지 않습니다."
 
 
 def _lastFourQuarterSum(vals: list | None) -> float | None:
@@ -192,13 +227,17 @@ def _buildValuationSeries(company: Any) -> tuple[AnnualSeries | None, dict]:
     last = str(periods[-1]) if periods else None
     partial = _PARTIAL_YEAR.fullmatch(last) if last else None
     if partial is None:
+        if last and re.fullmatch(r"\d{4}", last):
+            _bindFlowEvidence(out, series, _flowPeriods(int(last), 4))
         return out, {"basePeriod": last, "basis": "annual"}
 
     try:
         qSeries, qPeriods = _splitSeries(company._buildFinanceSeries(freq="Q"))
     except (ValueError, KeyError, AttributeError):
         qSeries, qPeriods = None, None
-    sameEnd = bool(qSeries) and bool(qPeriods) and str(qPeriods[-1]) == f"{partial.group(1)}-Q{partial.group(2)}"
+    expected = _flowPeriods(int(partial.group(1)), int(partial.group(2)))
+    sameEnd = bool(qSeries) and bool(qPeriods) and list(qPeriods[-4:]) == expected
+    evidenceSource = qSeries
     if sameEnd and isinstance(qSeries.get("IS"), dict):
         # 분기마다 다른 이름으로 들어온 지배주주 순이익을 한 행으로 모아야 4분기 합이 나온다.
         qSeries = {**qSeries, "IS": dict(qSeries["IS"])}
@@ -213,8 +252,15 @@ def _buildValuationSeries(company: Any) -> tuple[AnnualSeries | None, dict]:
             if not vals:
                 continue
             replaced = list(vals)
-            replaced[-1] = _lastFourQuarterSum(qRows.get(key)) if sameEnd else None
+            qValues = qRows.get(key)
+            aligned = sameEnd and qValues is not None and len(qValues) == len(qPeriods)
+            replaced[-1] = _lastFourQuarterSum(qValues) if aligned else None
             rows[key] = replaced
+
+    if sameEnd:
+        _bindFlowEvidence(out, evidenceSource, expected)
+    else:
+        out.flowBlockedReason = f"{last}까지 연속하는 4개 분기를 확인할 수 없습니다."
 
     income = out.get("IS", {}) if isinstance(out.get("IS"), dict) else {}
     # 은행은 매출 계정이 없고 순이익이 net_income 에만 있는 회사가 있다(기업은행).
@@ -223,6 +269,8 @@ def _buildValuationSeries(company: Any) -> tuple[AnnualSeries | None, dict]:
     )
     if hasTtm:
         return out, {"basePeriod": last, "basis": "ttm", "label": f"{last} TTM"}
+    if not getattr(out, "flowBlockedReason", None):
+        out.flowBlockedReason = f"{last}까지의 최근 4개 분기 손익을 현금흐름과 같은 기간으로 확인할 수 없습니다."
     previous = str(periods[-2]) if len(periods) > 1 else None
     return out, {
         "basePeriod": previous,
@@ -269,7 +317,12 @@ def _getSeriesAndShares(company: Any) -> tuple[dict | None, int | None, str]:
     # 예전에는 company.profile.sharesOutstanding 을 읽었다. profile 은 Company 표면에
     # 없어서 늘 건너뛰고 아래 시총 나누기 추정으로만 갔다. 공시된 주식수가 있으면 그것이
     # 먼저다.
-    shares = _getSharesOutstanding(company)
+    sharesInput = _getSharesOutstandingInput(company)
+    shares = sharesInput["value"] if sharesInput else None
+    # 평가 실행별 입력은 캐시된 연간 시계열을 변경하지 않고 함께 전달한다.
+    series = copy(series)
+    series.sharesInput = sharesInput
+    series.valuationBasis = _basis
 
     if shares is None:
         price = _fetchPriceContext(company)

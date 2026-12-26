@@ -110,26 +110,33 @@ def dcfValuationBlock(data: dict) -> list:
         ),
     ]
     # 적정가는 dFV 하나다. 단일 모델 값은 '주당 가치' 로 쓰고 현재가 대비 안전마진을 내지 않는다.
+    if data.get("blockedReason"):
+        blocks.append(TextBlock(data["blockedReason"], style="dim"))
+        if data.get("enterpriseValue") is None:
+            return blocks
     metrics = []
     if data.get("perShareValue") is not None:
         metrics.append(("DCF 주당 가치", f"{data['perShareValue']:,.0f}"))
     if data.get("currentPrice") is not None:
         metrics.append(("현재가", f"{data['currentPrice']:,.0f}"))
     if data.get("discountRate") is not None:
-        metrics.append(("할인율", f"{data['discountRate']:.1f}%"))
+        metrics.append(("할인율", f"{data['discountRate']}%"))
     if data.get("terminalGrowth") is not None:
-        metrics.append(("영구성장률", f"{data['terminalGrowth']:.1f}%"))
+        metrics.append(("영구성장률", f"{data['terminalGrowth']}%"))
     if metrics:
         blocks.append(MetricBlock(metrics))
 
     # FCF 추정 테이블
     projections = data.get("fcfProjections", [])
     if projections:
-        rows = [{"연차": f"Y{i + 1}", "FCF(조원)": round(v / 1e12, 1)} for i, v in enumerate(projections)]
-        blocks.append(TableBlock("FCF 추정", pl.DataFrame(rows)))
+        flow = (data.get("basis") or {}).get("flowBasis")
+        label = "FCFF" if flow == "FCFF" else "FCF 대용치" if flow else "FCF"
+        rows = [{"연차": f"Y{i + 1}", f"{label}(조원)": round(v / 1e12, 1)} for i, v in enumerate(projections)]
+        blocks.append(TableBlock(f"{label} 추정", pl.DataFrame(rows)))
 
     for w in data.get("warnings", []):
-        blocks.append(TextBlock(f"-- {w}", style="dim"))
+        if w != data.get("blockedReason"):
+            blocks.append(TextBlock(f"-- {w}", style="dim"))
     return blocks
 
 
@@ -404,22 +411,26 @@ def sensitivityBlock(data: dict) -> list:
         ),
     ]
 
+    if data.get("blockedReason"):
+        blocks.append(TextBlock(data["blockedReason"], style="dim"))
     grid = data.get("grid", [])
     if not grid:
         return blocks
 
-    # 피벗: 행=WACC, 열=성장률
-    waccVals = sorted({g["wacc"] for g in grid})
-    growthVals = sorted({g["terminalGrowth"] for g in grid})
+    from dartlab.story.blocks import ChartBlock
+    from dartlab.viz.generators import specSensitivityHeatmap
 
-    lookup = {(g["wacc"], g["terminalGrowth"]): g.get("perShareValue") for g in grid}
+    # 표와 히트맵의 축·표시 정밀도·결측 위치를 동일하게 유지한다.
+    hm = specSensitivityHeatmap(grid)
+    if not hm:
+        return blocks
 
     rows = []
-    for wacc in waccVals:
-        row: dict = {"WACC": f"{wacc:.1f}%"}
-        for tg in growthVals:
-            val = lookup.get((wacc, tg))
-            colName = f"g={tg:.1f}%"
+    for index, label in enumerate(hm["categories"]):
+        row: dict = {"WACC": label}
+        for column in hm["series"]:
+            val = column["data"][index]
+            colName = f"g={column['name']}"
             row[colName] = f"{val:,.0f}원" if val is not None else "-"
         rows.append(row)
 
@@ -430,30 +441,17 @@ def sensitivityBlock(data: dict) -> list:
     if baseVal is not None:
         blocks.append(MetricBlock([("기준 DCF 주당 가치", f"{baseVal:,.0f}원")]))
 
-    # heatmap ChartBlock
-    if grid:
-        from dartlab.story.blocks import ChartBlock
-        from dartlab.viz.generators import specSensitivityHeatmap
-
-        hm_grid = [
-            {"wacc": g["wacc"], "g": g.get("terminalGrowth", 0), "fairValue": g.get("perShareValue")} for g in grid
-        ]
-        hm = specSensitivityHeatmap(hm_grid)
-        if hm:
-            blocks.append(ChartBlock(spec=hm))
-
-        # 자동 문장: 편차 범위
-        vals = [g.get("perShareValue") for g in grid if g.get("perShareValue") is not None]
-        if vals and baseVal:
-            min_v, max_v = min(vals), max(vals)
-            pct_range = (max_v - min_v) / baseVal * 100 if baseVal > 0 else 0
-            label = "높음" if pct_range > 80 else "보통" if pct_range > 40 else "낮음"
-            blocks.append(
-                TextBlock(
-                    f"가정 민감도: DCF 주당 가치 편차 {pct_range:.0f}% ({label}). "
-                    f"가정 변화에 가치가 크게 흔들리{'면 주의' if label == '높음' else '지 않음'}"
-                )
+    blocks.append(ChartBlock(spec=hm))
+    vals = [g.get("perShareValue") for g in grid if g.get("perShareValue") is not None]
+    if vals and baseVal and baseVal > 0:
+        pctRange = (max(vals) - min(vals)) / baseVal * 100
+        label = "높음" if pctRange > 80 else "보통" if pctRange > 40 else "낮음"
+        blocks.append(
+            TextBlock(
+                f"가정 민감도: DCF 주당 가치 편차 {pctRange:.0f}% ({label}). "
+                f"가정 변화에 가치가 크게 흔들리{'면 주의' if label == '높음' else '지 않음'}"
             )
+        )
     return blocks
 
 

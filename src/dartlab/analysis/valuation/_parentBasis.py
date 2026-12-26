@@ -206,13 +206,12 @@ def parentProfitLatest(series: dict, warnings: list[str] | None = None) -> float
 
 def nciLatest(series: dict) -> float:
     """최근 비지배지분 장부가. 기업가치에서 지배주주 지분가치로 넘어갈 때 뺀다. 없으면 0."""
-    if not _hasParentEquity(series):
-        return 0.0
-    nci = getLatest(series, "BS", "noncontrolling_interests_equity")
+    rows = series.get("BS", {})
+    nci = (rows.get("noncontrolling_interests_equity") or [None])[-1]
     if nci is not None:
         return float(nci)
-    total = getLatest(series, "BS", "total_stockholders_equity")
-    parent = getLatest(series, "BS", "owners_of_parent_equity")
+    total = (rows.get("total_stockholders_equity") or [None])[-1]
+    parent = (rows.get("owners_of_parent_equity") or [None])[-1]
     if total is not None and parent is not None and total > parent:
         return float(total - parent)
     return 0.0

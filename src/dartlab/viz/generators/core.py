@@ -663,32 +663,52 @@ def specPeerRadar(peerData: dict) -> dict | None:
     }
 
 
+def _rateLabels(values: list[float]) -> list[str]:
+    """서로 다른 원값이 구분되는 최소 소수 자릿수를 사용한다."""
+    for decimals in range(1, 13):
+        labels = [f"{value:.{decimals}f}%" for value in values]
+        if len(set(labels)) == len(set(values)):
+            break
+    else:
+        labels = [f"{value}%" for value in values]
+    # 요청 축 자체에 중복이 있는 경우에도 표의 열 이름이 겹치지 않게 한다.
+    return [f"{text} ({i + 1})" if labels.count(text) > 1 else text for i, text in enumerate(labels)]
+
+
 def specSensitivityHeatmap(grid: list[dict]) -> dict | None:
     """DCF 민감도 히트맵 spec.
 
-    grid: sensitivityAnalysis 반환 list[{wacc, g, fairValue}].
+    grid: sensitivityAnalysis의 원본 행·열·금액 또는 종전 wacc/g/fairValue 목록.
     """
     if not grid:
         return None
-    waccs = sorted({r["wacc"] for r in grid})
-    gs = sorted({r["g"] for r in grid})
-    matrix = []
-    for g_val in gs:
-        row = []
-        for w_val in waccs:
-            fv = next((r["fairValue"] for r in grid if r["wacc"] == w_val and r["g"] == g_val), None)
-            row.append(fv)
-        matrix.append(row)
+    rates, growths, amounts = {}, {}, {}
+    for cell in grid:
+        wacc = cell["wacc"]
+        growth = cell.get("terminalGrowth", cell.get("g"))
+        row, col = cell.get("row", wacc), cell.get("col", growth)
+        rates[row], growths[col] = wacc, growth
+        amounts[row, col] = cell.get("perShareValue", cell.get("fairValue"))
+    rows, cols = sorted(rates), sorted(growths)
+    waccs = [rates[i] for i in rows]
+    gs = [growths[j] for j in cols]
+    growthLabels = _rateLabels(gs)
+    matrix = [[amounts.get((i, j)) for i in rows] for j in cols]
 
     return {
         "chartType": "heatmap",
         "title": "DCF 민감도 (WACC × 성장률)",
-        "series": [{"name": f"{g:.1f}%", "data": row} for g, row in zip(gs, matrix, strict=False)],
-        "categories": [f"{w:.1f}%" for w in waccs],
-        "options": {"unit": "원", "yLabels": [f"{g:.1f}%" for g in gs]},
+        "series": [{"name": label, "data": row} for label, row in zip(growthLabels, matrix, strict=True)],
+        "categories": _rateLabels(waccs),
+        "options": {"unit": "원", "yLabels": growthLabels},
         "purpose": "valuation",
         "evidenceIds": ["valuation:sensitivity"],
-        "meta": {"source": "core/finance/dcf::sensitivityAnalysis", "statement": "PRICE"},
+        "meta": {
+            "source": "analysis/valuation/dcf::sensitivityAnalysis",
+            "statement": "PRICE",
+            "waccValues": waccs,
+            "growthValues": gs,
+        },
         "evidenceBinding": chartEvidenceBinding(
             stockCode="",
             source="valuation",

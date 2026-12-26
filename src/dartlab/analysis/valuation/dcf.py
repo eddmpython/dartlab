@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from math import isfinite
 from typing import Optional
 
 from dartlab.analysis.valuation._dcfDdm import _annualDividends, ddmValuation
@@ -19,6 +20,7 @@ from dartlab.analysis.valuation._dcfInputs import (
     _normalizedEarnings,
     _projectFcf,
     _resolveBaseFcf,
+    _resolveNetDebt,
 )
 from dartlab.analysis.valuation._dcfTypes import (
     DCFResult,
@@ -340,7 +342,7 @@ def dcfValuation(
     terminalGrowth: Optional[float] = None,
     projectionYears: int = 5,
     currency: str = "KRW",
-    proformaFCF: Optional[list[float]] = None,
+    proformaFCF: Optional[list[float | None]] = None,
 ) -> DCFResult:
     """2-Stage DCF 밸류에이션 — FCF 프로젝션 + Terminal Value → 주당 가치.
 
@@ -411,8 +413,7 @@ def dcfValuation(
 
     LLM Specifications:
         AntiPatterns:
-            - terminalGrowth 4%+ 입력 금지 (실질 GDP 성장률 초과 = Gordon
-              가정 위반). 자동 조정되지만 warning 발생.
+            - 영구성장률은 할인율보다 낮아야 하며 두 값 모두 퍼센트 단위다.
             - shares 미지정 시 perShareValue=None — currentPrice 와 비교 불가.
             - currentPrice 가 distressed (실가치 대비 -50%+) 인 회사에서
               marginOfSafety 가 비정상 (500%+) → DCF 가정 자체 의심.
@@ -430,17 +431,38 @@ def dcfValuation(
     """
     warnings: list[str] = []
 
-    wacc = discountRate or (sectorParams.discountRate if sectorParams else 10.0)
+    wacc = discountRate if discountRate is not None else (sectorParams.discountRate if sectorParams else 10.0)
     sectorGrowth = sectorParams.growthRate if sectorParams else 3.0
     tg = terminalGrowth if terminalGrowth is not None else min(sectorGrowth, 3.0)
 
-    if wacc <= tg:
-        tg = max(wacc - 2.0, 1.0)
-        warnings.append(f"영구성장률이 할인율 이상이어서 {tg:.1f}%로 조정")
-
+    series = series or {}
     fcfCurrent, fcfHist = _resolveBaseFcf(series, warnings)
+    netDebt, debtBasis = _resolveNetDebt(series)
+    nci = nciLatest(series)
+    if shares is not None and (isinstance(shares, bool) or not isfinite(shares) or shares <= 0):
+        shares = None
+    basis = {
+        "method": "dcf.gordon.v2",
+        "flowBasis": "FCFF" if proformaFCF is not None else "operatingCashflowLessCapexProxy",
+        "reportedFcf": _getFcfFromSeries(series),
+        "baseFcf": fcfCurrent,
+        "netDebt": netDebt,
+        "netDebtBasis": debtBasis,
+        "debtEvidence": getattr(series, "debtInputs", {}),
+        "nci": nci,
+        "nciBasis": "bookValue"
+        if (series.get("BS", {}).get("noncontrolling_interests_equity") or [None])[-1] is not None
+        else ("equityDifference" if nci else "assumedZero"),
+        "shares": shares,
+        "projectionYears": projectionYears,
+        "wacc": wacc,
+        "terminalGrowth": tg,
+        "rateUnit": "percent",
+        "currency": currency,
+    }
 
-    if fcfCurrent is None or fcfCurrent <= 0:
+    def unavailable(reason: str) -> DCFResult:
+        """필수 입력이 부족하면 계산 근거와 보류 사유만 제공한다."""
         return DCFResult(
             fcfHistorical=fcfHist,
             fcfProjections=[],
@@ -452,10 +474,23 @@ def dcfValuation(
             growthRateInitial=0,
             terminalGrowth=tg,
             marginOfSafety=None,
-            warnings=warnings + ["FCF 데이터 부족으로 DCF 적용 불가"],
+            warnings=warnings if reason in warnings else warnings + [reason],
             currency=currency,
             status="unavailable",
-            blockedReason="FCF를 산출할 CAPEX·영업현금흐름 근거가 충분하지 않습니다.",
+            blockedReason=reason,
+            basis=basis,
+        )
+
+    if isinstance(wacc, bool) or not isfinite(wacc) or wacc <= 0:
+        return unavailable("할인율은 0보다 큰 유한한 퍼센트 값이어야 합니다.")
+    if isinstance(tg, bool) or not isfinite(tg) or tg >= wacc:
+        return unavailable("영구성장률은 할인율보다 작은 유한한 퍼센트 값이어야 합니다.")
+    if not isinstance(projectionYears, int) or isinstance(projectionYears, bool) or projectionYears < 1:
+        return unavailable("전망 기간은 1년 이상의 정수여야 합니다.")
+    if fcfCurrent is None or fcfCurrent <= 0:
+        return unavailable(
+            getattr(series, "flowBlockedReason", None)
+            or "같은 기간의 CAPEX·영업현금흐름으로 기준 FCF를 확인할 수 없습니다."
         )
 
     revCagr = getRevenueGrowth3Y(series)
@@ -466,6 +501,10 @@ def dcfValuation(
         warnings.append("매출 3Y CAGR 미확인 → 섹터 평균 성장률 적용")
 
     projections = _projectFcf(fcfCurrent, initialGrowth, tg, projectionYears, proformaFCF, warnings)
+    if not projections:
+        return unavailable(warnings[-1])
+    if proformaFCF is None:
+        warnings.append("기업 잉여현금흐름 전망이 없어 영업현금흐름과 설비투자에 기초한 대용치를 씁니다.")
 
     finalFcf = projections[-1]
     tv = finalFcf * (1 + tg / 100) / (wacc / 100 - tg / 100)
@@ -473,12 +512,19 @@ def dcfValuation(
     pvTv = tv / (1 + wacc / 100) ** projectionYears
     ev = pvFcfs + pvTv
 
-    netDebt = _getNetDebt(series)
     # 연결 FCF 로 구한 기업가치에는 비지배주주 몫이 들어 있어 지배주주 지분가치로 넘길 때 뺀다.
-    nci = nciLatest(series)
     eqValue = ev - netDebt - nci if netDebt is not None else None
+    blockedReason = None
     if netDebt is None:
-        warnings.append("차입금 또는 현금 근거가 없어 주주가치·주당가치 발행 차단")
+        blockedReason = "순차입금 근거가 없어 주주가치·주당가치를 발행하지 않습니다."
+        if debtBasis in ("overlappingDebt", "uncertainAmount"):
+            blockedReason = "순차입금 계정의 중복 또는 금액 결손으로 주주가치·주당가치를 보류합니다."
+        elif debtBasis in ("inconsistentStatement", "inconsistentFiling"):
+            blockedReason = "순차입금 계정의 공시 판본·기간·연결 범위 또는 통화를 확인할 수 없습니다."
+    elif shares is None:
+        blockedReason = "보통주 수를 확인할 수 없어 주당가치를 발행하지 않습니다."
+    if blockedReason:
+        warnings.append(blockedReason)
     perShare = eqValue / shares if eqValue is not None and shares and shares > 0 else None
     mos = None
     if perShare is not None and currentPrice is not None and currentPrice > 0:
@@ -492,9 +538,9 @@ def dcfValuation(
         )
 
     assumptions = {
-        "할인율": f"{wacc:.1f}%",
+        "할인율": f"{wacc}%",
         "초기성장률": f"{initialGrowth:.1f}%",
-        "영구성장률": f"{tg:.1f}%",
+        "영구성장률": f"{tg}%",
         "예측기간": f"{projectionYears}년",
         "순차입금": fmtBig(netDebt, currency) if netDebt is not None else "미확인",
         "기준FCF": fmtBig(fcfCurrent, currency),
@@ -519,8 +565,9 @@ def dcfValuation(
         assumptions=assumptions,
         warnings=warnings,
         currency=currency,
-        status="usable" if netDebt is not None else "partial",
-        blockedReason=None if netDebt is not None else "순차입금 근거가 없어 주주가치·주당가치를 발행하지 않습니다.",
+        status="partial" if blockedReason else "usable",
+        blockedReason=blockedReason,
+        basis=basis,
     )
 
 

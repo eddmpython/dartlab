@@ -121,6 +121,9 @@ class ProFormaYear:
 
     # 검증
     bs_balanced: bool = True
+    operating_tax: float = 0
+    delta_nwc: float = 0
+    fcff: float = 0
 
 
 @dataclass

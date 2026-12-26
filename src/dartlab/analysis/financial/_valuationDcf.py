@@ -13,18 +13,76 @@ from dartlab.analysis.financial._valuationInputs import (
 from dartlab.core.memory import memoizedCalc
 
 
-def _proformaFcf(company: Any, basePeriod: str | None) -> list[float] | None:
-    """추정재무제표의 연도별 FCF 를 돌려준다. calcDcf 와 calcSensitivity 가 같은 FCF 를 쓰게 한다."""
+class _FcffPath(list):
+    """같은 추정재무제표에서 얻은 연도별 FCFF와 산출 근거."""
+
+    def __init__(self, years: list[dict]):
+        self.years = years
+        for offset, year in enumerate(sorted(years, key=lambda row: row["yearOffset"]), 1):
+            if self and year["yearOffset"] == offset - 1:
+                self[-1] = None
+                break
+            if year["yearOffset"] != offset:
+                # 중복 또는 누락된 연도를 앞당기거나 연장하지 않는다.
+                self.append(None)
+                break
+            self.append(year.get("fcff"))
+
+
+def _proformaFcf(company: Any, basePeriod: str | None) -> list[float | None] | None:
+    """이자 차감 후 FCF와 구별한 기업 잉여현금흐름을 연도 순으로 전달한다."""
     try:
         from dartlab.analysis.financial.forecastCalcs import calcProFormaHighlights
 
         pf = calcProFormaHighlights(company, basePeriod=basePeriod)
         if not pf or not pf.get("years"):
             return None
-        fcf = [yr["fcf"] for yr in pf["years"] if yr.get("fcf") is not None]
     except (ImportError, AttributeError, ValueError, TypeError, KeyError):
         return None
-    return fcf or None
+    if any(type(year.get("yearOffset")) is not int for year in pf["years"]):
+        return [None]
+    return _FcffPath(pf["years"])
+
+
+def _dcfInputs(company: Any, basePeriod: str | None, projectionYears: int, overrides: dict) -> tuple:
+    """단일 평가와 민감도가 같은 공시·전망·할인율을 사용하도록 한 번에 읽는다."""
+    from dartlab.analysis.financial.companyWacc import resolveCompanyWacc
+    from dartlab.synth.overrides import applyOverride
+
+    series, shares, currency = _getSeriesAndShares(company)
+    sp = _getSectorParams(company)
+    price = _fetchPriceContext(company)
+    resolved = resolveCompanyWacc(company)
+    wacc = applyOverride(resolved["wacc"] if resolved else None, "wacc", overrides)
+    forecast = _proformaFcf(company, basePeriod)
+    sharesInput = getattr(series, "sharesInput", None)
+    if hasattr(series, "sharesInput") and currency == "KRW" and not (sharesInput or {}).get("method"):
+        # 시가총액 역산이나 자기주식 포함 여부가 불분명한 발행주식 수로 나누지 않는다.
+        shares = None
+    kwargs = {
+        "shares": shares,
+        "sectorParams": sp,
+        "currentPrice": price.get("currentPrice") if price else None,
+        "currency": currency,
+        "discountRate": wacc,
+        "proformaFCF": forecast,
+        "projectionYears": projectionYears,
+    }
+    source = "company.sectorParams" if sp is not None else "dcf.default"
+    basis = {
+        "basePeriod": basePeriod,
+        **getattr(series, "valuationBasis", {}),
+        "flowPeriods": getattr(series, "flowPeriods", []),
+        "flowEvidence": getattr(series, "flowEvidence", {}),
+        "sharesInput": sharesInput,
+        "sharesSource": (sharesInput or {}).get("source"),
+        "sectorLabel": getattr(sp, "label", None),
+        "sectorParamsSource": source,
+        "waccSource": "override" if "wacc" in overrides else ("companyWacc" if resolved else source),
+        "terminalGrowthSource": "override" if "terminalGrowth" in overrides else source,
+        "forecast": getattr(forecast, "years", []),
+    }
+    return series, kwargs, basis
 
 
 @memoizedCalc
@@ -33,13 +91,16 @@ def calcDcf(
     *,
     basePeriod: str | None = None,
     overrides: dict | None = None,
+    projectionYears: int = 5,
 ) -> dict | None:
     """DCF (현금흐름 할인) 밸류에이션.
 
     Parameters
     ----------
     overrides : dict | None
-        AI/사용자 가정 override. wacc, terminalGrowth 키 지원.
+        AI/사용자 가정 override. wacc, terminalGrowth 모두 퍼센트 단위.
+    projectionYears : int
+        전망 연수. 기본 5년.
 
     Returns
     -------
@@ -97,38 +158,15 @@ def calcDcf(
         return historicalBlock
 
     from dartlab.analysis.valuation.dcf import dcfValuation
-    from dartlab.synth.overrides import applyOverride
 
     ov = overrides or {}
-
-    series, shares, currency = _getSeriesAndShares(company)
-    sp = _getSectorParams(company)
-    price = _fetchPriceContext(company)
-    currentPrice = price["currentPrice"] if price else None
-    marketCap = price["marketCap"] if price else None
-
-    from dartlab.analysis.financial.companyWacc import resolveCompanyWacc
-
-    resolved = resolveCompanyWacc(company)
-    wacc = resolved["wacc"] if resolved else None
-    wacc = applyOverride(wacc, "wacc", ov)
-
-    pfFCF = _proformaFcf(company, basePeriod)
-
-    tg_override = ov.get("terminalGrowth")
-    dcf_kwargs: dict[str, Any] = {
-        "shares": shares,
-        "sectorParams": sp,
-        "currentPrice": currentPrice,
-        "currency": currency,
-        "discountRate": wacc,
-        "proformaFCF": pfFCF,
-    }
-    if tg_override is not None:
-        dcf_kwargs["terminalGrowth"] = tg_override * 100 if tg_override <= 1 else tg_override
-
-    result = dcfValuation(series, **dcf_kwargs)
+    series, kwargs, basis = _dcfInputs(company, basePeriod, projectionYears, ov)
+    result = dcfValuation(series, terminalGrowth=ov.get("terminalGrowth"), **kwargs)
     out: dict[str, Any] = {
+        "basis": {**basis, **result.basis},
+        "status": result.status,
+        "blockedReason": result.blockedReason,
+        "terminalValue": result.terminalValue,
         "perShareValue": result.perShareValue,
         "enterpriseValue": result.enterpriseValue,
         "equityValue": result.equityValue,
@@ -143,8 +181,8 @@ def calcDcf(
         "exitMultiplePerShare": result.exitMultiplePerShare,
         "assumptions": result.assumptions,
         "warnings": result.warnings,
-        "currentPrice": currentPrice,
-        "currency": currency,
+        "currentPrice": kwargs["currentPrice"],
+        "currency": kwargs["currency"],
     }
     if ov:
         out["overrideApplied"] = {k: v for k, v in ov.items() if k in ("wacc", "terminalGrowth")}
@@ -342,13 +380,27 @@ def calcRelativeValuation(company: Any, *, basePeriod: str | None = None) -> dic
 
 
 @memoizedCalc
-def calcSensitivity(company: Any, *, basePeriod: str | None = None) -> dict | None:
+def calcSensitivity(
+    company: Any,
+    *,
+    basePeriod: str | None = None,
+    waccValues: list[float] | None = None,
+    growthValues: list[float] | None = None,
+    projectionYears: int = 5,
+) -> dict | None:
     """WACC x 영구성장률 민감도 그리드.
+
+    Parameters
+    ----------
+    waccValues, growthValues : list[float] | None
+        퍼센트 단위의 할인율과 영구성장률. 두 축의 순서와 길이를 유지한다.
+    projectionYears : int
+        전망 연수. 기본 5년.
 
     Returns
     -------
     dict
-        grid : list[list[float]] — WACC x 영구성장률 주가 그리드 (원)
+        grid : list[dict] — 행·열 좌표, 할인율, 성장률, 주당가치, 제외 사유
         baseWacc : float — 기준 WACC (%)
         baseTerminalGrowth : float — 기준 영구성장률 (%)
         baseValue : float — 기준 주가 (원)
@@ -389,33 +441,21 @@ def calcSensitivity(company: Any, *, basePeriod: str | None = None) -> dict | No
     if historicalBlock is not None:
         return historicalBlock
 
-    from dartlab.analysis.financial.companyWacc import resolveCompanyWacc
     from dartlab.analysis.valuation.dcf import sensitivityAnalysis
 
-    series, shares, currency = _getSeriesAndShares(company)
-    sp = _getSectorParams(company)
-    price = _fetchPriceContext(company)
-    currentPrice = price["currentPrice"] if price else None
-    resolved = resolveCompanyWacc(company)
-
-    # 기준 셀이 calcDcf 와 같은 할인율, 같은 FCF 로 계산되게 한다.
-    result = sensitivityAnalysis(
-        series,
-        shares=shares,
-        sectorParams=sp,
-        currentPrice=currentPrice,
-        currency=currency,
-        discountRate=resolved["wacc"] if resolved else None,
-        proformaFCF=_proformaFcf(company, basePeriod),
-    )
+    series, kwargs, basis = _dcfInputs(company, basePeriod, projectionYears, {})
+    result = sensitivityAnalysis(series, waccValues=waccValues, growthValues=growthValues, **kwargs)
     if result is None:
         return None
 
     return {
         "grid": result.grid,
+        "basis": {**basis, **getattr(result, "basis", {})},
+        "status": getattr(result, "status", "usable"),
+        "blockedReason": getattr(result, "blockedReason", None),
         "baseWacc": result.baseWacc,
         "baseTerminalGrowth": result.baseTerminalGrowth,
         "baseValue": result.baseValue,
-        "currentPrice": currentPrice,
-        "currency": currency,
+        "currentPrice": kwargs["currentPrice"],
+        "currency": kwargs["currency"],
     }

@@ -34,7 +34,8 @@ def calcProFormaHighlights(company: Any, *, basePeriod: str | None = None) -> di
             operatingIncome : float — 영업이익 (원)
             netIncome : float — 순이익 (원)
             ebitda : float — EBITDA (원)
-            fcf : float — 잉여현금흐름 (원)
+            fcf : float — 이자 차감 후 영업현금흐름에서 투자액을 뺀 금액 (원)
+            fcff : float — 세후 영업이익에서 계산한 기업 잉여현금흐름 (원)
         warnings : list[str] — 경고 메시지
         disclaimer : str — 면책 문구
 
@@ -43,7 +44,7 @@ def calcProFormaHighlights(company: Any, *, basePeriod: str | None = None) -> di
         - WACC + 연도별 yearOffset 메타
 
     Guide:
-        DCF 입력의 표준. years 의 FCF 가 DCF intrinsicValue 산출에 사용.
+        DCF는 years의 fcff에 WACC를 적용한다. fcf는 추정 현금흐름표에 쓴다.
 
     When:
         Story pro-forma 박스 + AI 전망 IS 답변.
@@ -107,6 +108,12 @@ def calcProFormaHighlights(company: Any, *, basePeriod: str | None = None) -> di
                 "netIncome": p.net_income,
                 "ebitda": p.ebitda,
                 "fcf": p.fcf,
+                "fcff": p.fcff,
+                "operatingTax": p.operating_tax,
+                "interestExpense": p.interest_expense,
+                "depreciation": p.depreciation,
+                "capex": p.capex,
+                "deltaNwc": p.delta_nwc,
             }
         )
 

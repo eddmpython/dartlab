@@ -61,6 +61,30 @@ def _periodEndDate(basePeriod: str) -> str | None:
 _COMMON_SHARE_LABELS = ("보통주", "의결권있는보통주")
 
 
+def _reportedCommonShares(row: dict) -> dict | None:
+    """유통 보통주가 없을 때에만 같은 행의 발행 보통주에서 자기주식을 뺀다."""
+    issued, treasury, outstanding = (row.get(key) for key in ("istc_totqy", "tesstk_co", "distb_stock_co"))
+    known = [q for q in (issued, treasury, outstanding) if q is not None]
+    if any(not q.is_integer() or q < 0 for q in known):
+        return None
+    result = {"period": row.get("stlm_dt"), "source": "report.stockTotal"}
+    if row.get("rcept_no"):
+        result["rceptNo"] = str(row["rcept_no"])
+    if outstanding is not None:
+        if issued is not None and (outstanding > issued or (treasury is not None and issued - treasury != outstanding)):
+            return None
+        result["method"] = "distb_stock_co"
+    elif issued is not None and treasury is not None:
+        outstanding = issued - treasury
+        result["method"] = "istc_totqy-tesstk_co"
+    else:
+        # 옛 양식에서 확인할 수 있는 발행주식 수는 기존 호출자에게만 제공한다.
+        return {**result, "value": int(issued)} if issued and issued > 0 else None
+    if outstanding <= 0:
+        return None
+    return {**result, "value": int(outstanding), "issued": issued, "treasury": treasury, "shareClass": "common"}
+
+
 def _getSharesOutstandingInput(company: Any, basePeriod: str | None = None) -> dict | None:
     """공시된 보통주 수와 실제 선택한 보고 기간을 함께 얻는다.
 
@@ -72,27 +96,30 @@ def _getSharesOutstandingInput(company: Any, basePeriod: str | None = None) -> d
 
         report = getattr(company, "_report", None)
         df = report.extract("stockTotal") if report is not None else None
-        if df is not None and len(df) > 0 and "se" in df.columns and "istc_totqy" in df.columns:
+        if (
+            df is not None
+            and len(df) > 0
+            and "se" in df.columns
+            and {"istc_totqy", "distb_stock_co"}.intersection(df.columns)
+        ):
             label = pl.col("se").cast(pl.Utf8).str.replace_all(r"\s+", "")
-            qty = pl.col("istc_totqy").cast(pl.Utf8).str.replace_all(",", "").cast(pl.Float64, strict=False)
-            common = df.filter(label.is_in(list(_COMMON_SHARE_LABELS))).with_columns(qty.alias("istc_totqy"))
-            common = common.filter(pl.col("istc_totqy").is_not_null() & (pl.col("istc_totqy") > 0))
+            quantities = [key for key in ("istc_totqy", "tesstk_co", "distb_stock_co") if key in df.columns]
+            common = df.filter(label.is_in(list(_COMMON_SHARE_LABELS))).with_columns(
+                pl.col(quantities).cast(pl.Utf8).str.replace_all(",", "").cast(pl.Float64, strict=False)
+            )
+            common = common.filter(pl.any_horizontal(pl.col([q for q in quantities if q != "tesstk_co"]).is_not_null()))
             period_end = _periodEndDate(basePeriod) if basePeriod else None
             if basePeriod is not None and period_end is None:
                 return None
-            if period_end and "stlm_dt" in common.columns:
+            if period_end and "stlm_dt" not in common.columns:
+                return None
+            if period_end:
                 common = common.filter(pl.col("stlm_dt") <= period_end)
             if len(common) > 0:
-                if "stlm_dt" in common.columns:
-                    common = common.sort("stlm_dt", descending=True)
-                value = common["istc_totqy"][0]
-                if value is not None and float(value) > 0:
-                    period = common["stlm_dt"][0] if "stlm_dt" in common.columns else None
-                    return {
-                        "value": int(float(value)),
-                        "period": period,
-                        "source": "report.stockTotal",
-                    }
+                order = [name for name in ("stlm_dt", "rcept_no") if name in common.columns]
+                if order:
+                    common = common.sort(order, descending=True, nulls_last=True)
+                return _reportedCommonShares(common.row(0, named=True))
     except (AttributeError, KeyError, IndexError, OSError, RuntimeError, TypeError, ValueError):
         pass
 
@@ -118,9 +145,8 @@ def _getSharesOutstanding(company: Any, basePeriod: str | None = None) -> int | 
     도구)이 각자 주식수를 구하고 있었다. 옛 이름 ``company.profile.sharesOutstanding`` 은
     표면에 없어 넷 다 늘 None 이었다.
 
-    공급원은 회사 자기 정기보고서의 주식총수 현황이고 값 컬럼은 ``istc_totqy`` (발행주식의
-    총수) 다. 이름이 비슷한 ``isu_stock_totqy`` 는 정관상 발행할 주식의 총수, 곧 수권주식수라
-    실제 발행량의 서너 배다.
+    주식총수 현황의 유통 보통주 수를 우선한다. 발행 보통주 수만 공시된 옛 양식은
+    그 값을 유지하며, 자기주식 제외를 확인해야 하는 DCF에서는 주당가치를 보류한다.
 
     한때 ``capital`` 축을 거쳤는데 그 축은 전종목 스캔이라 회사당 8 초가 들고 시장 프레임을
     통째로 메모리에 올린다. 한 회사의 주식수를 알자고 시장을 훑을 이유가 없다.

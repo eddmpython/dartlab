@@ -154,7 +154,15 @@ def calcCashFlowConsistency(
 
     _ruleTerminalGrowthBounded(terminalGrowthPct, rfPct, flags, checks)
     _ruleGrowthEquation(growthRatePct, roicPct, reinvestmentRatePct, flags, checks)
-    _ruleDiscountRateMatch(primaryModel, waccPct, checks)
+    _ruleDiscountRateMatch(primaryModel, waccPct, checks, valuation)
+    if checks["discountRateMatch"] is False:
+        flags.append(
+            {
+                "rule": "discount_rate_match",
+                "severity": "critical",
+                "message": "현금흐름의 귀속과 실제 적용한 할인율이 일치하지 않습니다.",
+            }
+        )
     _ruleTerminalValueShare(terminalValueShare, flags, checks)
     _ruleSingleModel(modelsUsed, flags)
     _ruleTaxConsistency(effectiveTaxRatePct, marginalTax, flags, checks)

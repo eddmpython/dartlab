@@ -11,6 +11,7 @@ dcf.py 의 god module 분리 일환. public 7 valuation 함수가 import 로 호
 
 from __future__ import annotations
 
+from math import isfinite
 from typing import Optional
 
 from dartlab.analysis.valuation._parentBasis import parentEquityValues, parentProfitLatest, parentProfitValues
@@ -21,23 +22,75 @@ from dartlab.frame.sector import SectorParams
 
 def _getFcfFromSeries(series: dict, annual: bool = False) -> Optional[float]:
     """FCF = 영업CF - CAPEX."""
-    flow = getLatest if annual else getTTM
-    ocf = flow(series, "CF", "operating_cashflow")
-    capex = flow(series, "CF", "purchase_of_property_plant_and_equipment")
-    if ocf is None or capex is None:
+    if not series or getattr(series, "flowBlockedReason", None):
+        return None
+    keys = ("operating_cashflow", "purchase_of_property_plant_and_equipment")
+    flows = [getAnnualValues(series, "CF", key) for key in keys]
+    if not flows[0] or len(flows[0]) != len(flows[1]):
+        return None
+    if annual:
+        ocf, capex = (values[-1] for values in flows)
+    else:
+        ocf, capex = (getTTM(series, "CF", key, maxTrailingNones=0) for key in keys)
+    if ocf is None or capex is None or not isfinite(ocf) or not isfinite(capex):
         return None
     return ocf - abs(capex)
 
 
+def _filingNetDebt(entries: dict, period: str) -> tuple[float | None, str] | None:
+    """동일 명칭으로 매핑되는 유동·비유동 차입금을 기말 원문 ID로 구분한다."""
+    cash = "ifrs-full_CashAndCashEquivalents"
+    current = "ifrs-full_CurrentBorrowingsAndCurrentPortionOfNoncurrentBorrowings"
+    short = "dart_CurrentLoansReceived"
+    portion = "ifrs-full_CurrentPortionOfLongtermBorrowings"
+    long = {"ifrs-full_LongtermBorrowings", "ifrs-full_NoncurrentPortionOfNoncurrentLoansReceived"}
+    other = {
+        "ifrs-full_NoncurrentPortionOfNoncurrentBondsIssued",
+        "ifrs-full_CurrentLeaseLiabilities",
+        "ifrs-full_NoncurrentLeaseLiabilities",
+    }
+    known = entries.keys() & ({cash, current, short, portion} | long | other)
+    if (current in known and known & {short, portion}) or len(known & long) > 1:
+        return None, "overlappingDebt"
+    if not (known & {current, short} and known & long):
+        # 다른 양식의 일부 계정만으로 전체 부채를 다시 구성하지 않는다.
+        return None
+    if cash not in known:
+        return None, "missingCash"
+    receipts = set()
+    for key in known:
+        item = entries[key]
+        amount = item.get("amount")
+        if item.get("reason") or amount is None or not isfinite(amount):
+            return None, "uncertainAmount"
+        if item.get("period") != period or item.get("currency") != "KRW" or item.get("fsDiv") != "CFS":
+            return None, "inconsistentStatement"
+        receipts.add(item.get("rceptNo"))
+    if len(receipts) != 1 or None in receipts:
+        return None, "inconsistentFiling"
+    debt = sum(entries[key]["amount"] for key in sorted(known - {cash}))
+    return debt - entries[cash]["amount"], "filing"
+
+
+def _resolveNetDebt(series: dict) -> tuple[float | None, str]:
+    """유동·비유동 구분이 확인되는 원문을 우선하고, 나머지는 기존 기말 계정을 쓴다."""
+    if getattr(series, "debtInputs", None):
+        resolved = _filingNetDebt(series.debtInputs, series.flowPeriods[-1])
+        if resolved is not None:
+            return resolved
+    keys = ("shortterm_borrowings", "longterm_borrowings", "debentures", "cash_and_cash_equivalents")
+    rows = [getAnnualValues(series, "BS", key) for key in keys]
+    if len({len(row) for row in rows if row}) != 1:
+        return None, "missingBalance"
+    stb, ltb, bonds, cash = (row[-1] if row and row[-1] is not None and isfinite(row[-1]) else None for row in rows)
+    if cash is None or all(value is None for value in (stb, ltb, bonds)):
+        return None, "missingBalance"
+    return (stb or 0) + (ltb or 0) + (bonds or 0) - cash, "balanceSheet"
+
+
 def _getNetDebt(series: dict) -> float | None:
     """순차입금 = 총차입금 - 현금."""
-    stb = getLatest(series, "BS", "shortterm_borrowings")
-    ltb = getLatest(series, "BS", "longterm_borrowings")
-    bonds = getLatest(series, "BS", "debentures")
-    cash = getLatest(series, "BS", "cash_and_cash_equivalents")
-    if cash is None or all(value is None for value in (stb, ltb, bonds)):
-        return None
-    return (stb or 0) + (ltb or 0) + (bonds or 0) - cash
+    return _resolveNetDebt(series)[0]
 
 
 def _fcfHistory(series: dict) -> list[Optional[float]]:
@@ -116,10 +169,10 @@ def _resolveBaseFcf(series: dict, warnings: list[str]) -> tuple[float | None, li
     """기준 FCF 결정: series → mid-cycle → OCF fallback → normalized earnings."""
     fcfCurrent = _getFcfFromSeries(series)
     fcfHist = _fcfHistory(series)
-    capexCurrent = getTTM(series, "CF", "purchase_of_property_plant_and_equipment")
-    capexHistory = getAnnualValues(series, "CF", "purchase_of_property_plant_and_equipment")
-    if capexCurrent is None and not any(value is not None for value in capexHistory):
-        warnings.append("CAPEX 근거가 없어 FCF 및 DCF 발행 차단")
+    if fcfCurrent is None:
+        warnings.append(
+            getattr(series, "flowBlockedReason", None) or "같은 기간의 CAPEX·영업현금흐름 근거가 부족합니다."
+        )
         return None, fcfHist
     fcfCurrent = _normalizeBaseFcf(series, fcfCurrent, fcfHist, warnings)
     if fcfCurrent is None or fcfCurrent <= 0:
@@ -134,17 +187,25 @@ def _projectFcf(
     initialGrowth: float,
     tg: float,
     projectionYears: int,
-    proformaFCF: list[float] | None,
+    proformaFCF: list[float | None] | None,
     warnings: list[str],
 ) -> list[float]:
     """Pro Forma 우선 → 아니면 (initialGrowth → tg) blend 로 FCF 시계열 예측."""
-    if proformaFCF and len(proformaFCF) > 0:
-        pf = [float(f) for f in proformaFCF if f is not None and float(f) != 0]
-        if pf:
+    if proformaFCF is not None:
+        pf: list[float] = []
+        for year, amount in enumerate(proformaFCF[:projectionYears], 1):
+            if amount is None or not isfinite(amount):
+                warnings.append(f"전망 {year}년 차의 기업 잉여현금흐름(FCFF)을 확인할 수 없습니다.")
+                return []
+            pf.append(float(amount))
+        if not pf:
+            warnings.append("추정재무제표에 FCFF 전망이 없습니다.")
+            return []
+        if len(pf) < projectionYears:
+            warnings.append(f"전망 {len(pf)}년 이후 FCFF에 영구성장률을 적용합니다.")
             while len(pf) < projectionYears:
                 pf.append(pf[-1] * (1 + tg / 100))
-            warnings.append(f"추정재무제표(Pro Forma) 기반 FCF 사용 ({len(proformaFCF)}년 원본 + 연장)")
-            return pf[:projectionYears]
+        return pf
 
     projections: list[float] = []
     prevFcf = fcfCurrent

@@ -49,7 +49,8 @@ class TestAnalystTypes:
         r = repr(report)
         assert "삼성전자" in r
         assert "250,000" in r
-        assert "매수" in r
+        assert report.opinion == "매수"
+        assert "매수" not in r
 
     def test_classify_opinion(self):
         assert _classifyOpinion(0.50) == "강력매수"

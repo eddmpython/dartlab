@@ -413,6 +413,9 @@ def sensitivityAnalysis(
     steps: int = 5,
     discountRate: Optional[float] = None,
     proformaFCF: Optional[list] = None,
+    waccValues: list[float] | None = None,
+    growthValues: list[float] | None = None,
+    projectionYears: int = 5,
 ) -> SensitivityResult | None:
     """WACC x 영구성장률 민감도 그리드.
 
@@ -421,7 +424,7 @@ def sensitivityAnalysis(
 
     Capabilities:
         - WACC × terminalGrowth 2D 그리드 (steps × steps) DCF 재계산
-        - WACC ≤ TG 또는 WACC ≤ 0 인 셀 자동 skip
+        - 계산할 수 없는 셀의 위치와 사유 보존
         - base 결과 동시 반환 (베이스 vs 그리드 비교)
 
     Parameters
@@ -438,7 +441,11 @@ def sensitivityAnalysis(
     discountRate : float | None
         기준 WACC (%). None 이면 sectorParams 의 할인율.
     proformaFCF : list | None
-        추정재무제표 FCF. ``dcfValuation`` 에 그대로 넘긴다.
+        추정재무제표 FCFF. ``dcfValuation`` 에 그대로 넘긴다.
+    waccValues, growthValues : list[float] | None
+        할인율과 영구성장률의 퍼센트 값. 지정한 각 축의 순서와 길이를 유지한다.
+    projectionYears : int
+        전망 연수. 기준 평가와 모든 셀에 같은 값을 적용한다.
 
     Returns
     -------
@@ -451,7 +458,7 @@ def sensitivityAnalysis(
         >>> len(r.grid)
 
     Guide:
-        steps=5 → 5×5=25 셀. 일부 셀은 wacc≤TG 로 skip 될 수 있음.
+        steps=5이면 기본 25셀이다. 할인율이 영구성장률 이하면 평가액을 비워 둔다.
 
     When:
         밸류에이션 보고서의 sensitivity 표/heatmap 시각화 시.
@@ -474,44 +481,44 @@ def sensitivityAnalysis(
     """
     from dartlab.analysis.valuation.dcf import dcfValuation
 
-    baseDcf = dcfValuation(
-        series,
-        shares=shares,
-        sectorParams=sectorParams,
-        currentPrice=currentPrice,
-        currency=currency,
-        discountRate=discountRate,
-        proformaFCF=proformaFCF,
-    )
+    def evaluate(wacc: float | None, growth: float | None):
+        """표 전체에서 기간과 원문을 유지하고 할인율과 성장률만 변경한다."""
+        return dcfValuation(
+            series,
+            shares=shares,
+            sectorParams=sectorParams,
+            currentPrice=currentPrice,
+            currency=currency,
+            discountRate=wacc,
+            terminalGrowth=growth,
+            proformaFCF=proformaFCF,
+            projectionYears=projectionYears,
+        )
+
+    def axis(center: float, spread: float) -> list[float]:
+        """기준값을 중심으로 동일한 간격의 축을 생성한다."""
+        if steps == 1:
+            return [center]
+        return [center + (2 * i - steps + 1) * spread / (steps - 1) for i in range(steps)]
+
+    baseDcf = evaluate(discountRate, None)
     baseWacc = baseDcf.discountRate
     baseTg = baseDcf.terminalGrowth
 
     grid: list[dict] = []
-    waccStep = waccRange * 2 / (steps - 1) if steps > 1 else 0
-    growthStep = growthRange * 2 / (steps - 1) if steps > 1 else 0
-
-    for wi in range(steps):
-        wacc = baseWacc - waccRange + wi * waccStep
-        if wacc <= 0:
-            continue
-        for gi in range(steps):
-            tg = baseTg - growthRange + gi * growthStep
-            if tg >= wacc:
-                continue
-            result = dcfValuation(
-                series,
-                shares=shares,
-                sectorParams=sectorParams,
-                discountRate=wacc,
-                terminalGrowth=tg,
-                currentPrice=currentPrice,
-                currency=currency,
-                proformaFCF=proformaFCF,
-            )
+    rates = waccValues if waccValues is not None else axis(baseWacc, waccRange)
+    growths = growthValues if growthValues is not None else axis(baseTg, growthRange)
+    for wi, wacc in enumerate(rates):
+        for gi, tg in enumerate(growths):
+            result = baseDcf if (wacc, tg) == (baseWacc, baseTg) else evaluate(wacc, tg)
             grid.append(
                 {
-                    "wacc": round(wacc, 1),
-                    "terminalGrowth": round(tg, 1),
+                    "row": wi,
+                    "col": gi,
+                    "wacc": wacc,
+                    "terminalGrowth": tg,
+                    "status": getattr(result, "status", "usable"),
+                    "blockedReason": getattr(result, "blockedReason", None),
                     "perShareValue": result.perShareValue,
                     "enterpriseValue": result.enterpriseValue,
                 }
@@ -522,4 +529,7 @@ def sensitivityAnalysis(
         baseWacc=baseWacc,
         baseTerminalGrowth=baseTg,
         baseValue=baseDcf.perShareValue,
+        status=getattr(baseDcf, "status", "usable"),
+        blockedReason=getattr(baseDcf, "blockedReason", None),
+        basis=getattr(baseDcf, "basis", {}),
     )
