@@ -91,7 +91,8 @@ def patch_market_data(monkeypatch):
     def _patcher(stockClose, market="KR", with_flow=True):
         import importlib
 
-        _gather_entry = importlib.import_module("dartlab.gather.entry")
+        from dartlab.core.gatherProvider import requireGatherProvider
+
         _benchmark_mod = importlib.import_module("dartlab.quant.benchmark.data")
         _mc_mod = importlib.import_module("dartlab.quant.regime.marketContext")
 
@@ -106,17 +107,19 @@ def patch_market_data(monkeypatch):
         def _fake_fetch_benchmark(code, **kwargs):
             return bm_df
 
-        class _FakeGather:
-            def __call__(self, axis, *args, **kwargs):
-                if axis == "macro":
-                    return macroDf
-                if axis == "flow":
-                    return flow_df if flow_df is not None else pl.DataFrame()
-                raise ValueError(f"unknown axis: {axis}")
+        def _fake_entry(self, axis, stockCode=None, **kwargs):
+            if axis == "macro":
+                assert kwargs["market"] == market
+                return macroDf
+            if axis == "flow":
+                assert market == "KR" and stockCode
+                return flow_df if flow_df is not None else pl.DataFrame()
+            pytest.fail(f"예상하지 않은 조회 축 {axis}")
 
         monkeypatch.setattr(_mc_mod, "fetchOhlcv", _fake_fetch_ohlcv)
         monkeypatch.setattr(_benchmark_mod, "fetchBenchmarkOhlcv", _fake_fetch_benchmark)
-        monkeypatch.setattr(_gather_entry, "GatherEntry", lambda: _FakeGather())
+        # 등록된 제공자가 사용하는 진입점에서 대체해야 모듈 로드 순서와 무관하게 외부 호출을 막는다.
+        monkeypatch.setattr(type(requireGatherProvider()), "entry", _fake_entry)
         return stockDf, bm_df, macroDf, flow_df
 
     return _patcher
@@ -211,11 +214,23 @@ class TestCalcMarketContext:
     def test_flow_metrics_present(self, patch_market_data):
         from dartlab.quant.regime.marketContext import calcMarketContext
 
-        patch_market_data(_trending_close(n=250), market="KR", with_flow=True)
+        _, _, _, flow = patch_market_data(_trending_close(n=250), market="KR", with_flow=True)
         r = calcMarketContext("005930", market="KR")
         assert r.get("flowAvailable") is True
-        assert "smartMoneyNet60d" in r
-        assert "flowMomentum20d" in r
+        assert r["flowNObs"] == flow.height
+        smart = flow["foreignNet"] + flow["institutionNet"]
+        assert r["smartMoneyNet60d"] == round(smart.tail(60).sum(), 0)
+        assert r["flowMomentum20d"] == round(smart.tail(20).sum(), 0)
+
+    def test_empty_kr_flow_preserves_other_metrics(self, patch_market_data):
+        from dartlab.quant.regime.marketContext import calcMarketContext
+
+        patch_market_data(_trending_close(n=250), market="KR", with_flow=False)
+        r = calcMarketContext("005930", market="KR")
+        assert r["flowAvailable"] is False
+        assert "smartMoneyNet60d" not in r and "flowMomentum20d" not in r
+        assert r["macroSource"] == "wide"
+        assert "marketBeta" in r and "usdkrwBeta" in r
 
     def test_flow_unavailable_for_us(self, patch_market_data):
         from dartlab.quant.regime.marketContext import calcMarketContext
@@ -279,8 +294,9 @@ class TestAxisRegistry:
         import dartlab
 
         patch_market_data(_trending_close(n=250), market="KR")
-        r = dartlab.quant("marketContext", "TEST_DISPATCH", market="KR")
+        r = dartlab.quant("marketContext", "005930", market="KR")
         assert "error" not in r
         # 한글 alias
-        r2 = dartlab.quant("시장맥락", "TEST_DISPATCH", market="KR")
+        r2 = dartlab.quant("시장맥락", "005930", market="KR")
+        assert r2["market"] == r["market"] == "KR"
         assert r2["lookbackDays"] == r["lookbackDays"]

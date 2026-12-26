@@ -16,12 +16,16 @@ resolver 예외는 문구 전체를 code 로 썼다. code 공간이 무한해지
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import polars as pl
 import pytest
 
 from dartlab.dataHub.catalog import universe as universeModule
 from dartlab.dataHub.contracts import DataQuery, DataRequest, UniverseSelection
 from dartlab.dataHub.execution import executeDataQuery
+from dartlab.providers import universe as providerUniverse
+from dartlab.providers.dataProduct import DATA_PRODUCT_DESCRIPTOR
 
 pytestmark = [pytest.mark.unit]
 
@@ -91,19 +95,38 @@ def testPartialRunStillReturnsItsRowsAndReceipts(monkeypatch: pytest.MonkeyPatch
     assert len(result.executionReceipts) > 0
 
 
+def _installResolver(monkeypatch: pytest.MonkeyPatch, resolver) -> None:
+    """실제 등록표와 소유권 검사를 거치고 시장 조회 함수만 교체한다."""
+    monkeypatch.setattr(universeModule, "discoverOwnerProviders", lambda: ((DATA_PRODUCT_DESCRIPTOR,), ()))
+    monkeypatch.setattr(providerUniverse, "listedEquityUniverse", resolver)
+
+
+def testResolverRejectsUnownedModuleBeforeImport(monkeypatch: pytest.MonkeyPatch) -> None:
+    """허용 경로와 접두사가 같은 외부 모듈도 불러오지 않는다."""
+    spec = {"module": "dartlab.providers.universeExtra", "attribute": "listedEquityUniverse"}
+    monkeypatch.setattr(universeModule, "importlib", SimpleNamespace(import_module=pytest.fail))
+
+    frame, gap = universeModule._callResolver(spec, UniverseSelection(markets=("KR",)), "KR")
+
+    assert frame is None
+    assert gap is not None and gap.systemic
+    assert gap.code == "UNIVERSE_RESOLUTION_FAILED"
+    assert "ValueError" in gap.message and spec["module"] in gap.message
+
+
 def testBrokenResolverIsSystemic(monkeypatch: pytest.MonkeyPatch) -> None:
     """시장 전체가 안 나오는 사건은 한 종목의 결손과 등급이 다르다."""
 
     def _badSchema(**kwargs):
         return pl.DataFrame({"wrongColumn": ["005930"]})
 
-    monkeypatch.setattr(universeModule, "_resolverSpec", lambda *a, **k: {"module": "x", "attribute": "y"})
-    monkeypatch.setattr(universeModule.importlib, "import_module", lambda name: type("M", (), {"y": _badSchema}))
+    _installResolver(monkeypatch, _badSchema)
 
     _resolved, gap = universeModule._loadMembership(UniverseSelection(markets=("KR",)), "KR")
 
     assert gap is not None
     assert gap.systemic is True
+    assert "resolver schema" in gap.message
 
 
 def testResolverExceptionTextDoesNotBecomeTheCode(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -112,8 +135,7 @@ def testResolverExceptionTextDoesNotBecomeTheCode(monkeypatch: pytest.MonkeyPatc
     def _boom(**kwargs):
         raise ValueError("UNIVERSE_MARKET_UNSUPPORTED: C:/some/local/path.parquet 가 없습니다")
 
-    monkeypatch.setattr(universeModule, "_resolverSpec", lambda *a, **k: {"module": "x", "attribute": "y"})
-    monkeypatch.setattr(universeModule.importlib, "import_module", lambda name: type("M", (), {"y": _boom}))
+    _installResolver(monkeypatch, _boom)
 
     _resolved, gap = universeModule._loadMembership(UniverseSelection(markets=("KR",)), "KR")
 
@@ -129,10 +151,10 @@ def testUnknownResolverFailureFallsBackToTheFixedCode(monkeypatch: pytest.Monkey
     def _boom(**kwargs):
         raise RuntimeError("무슨 일인지 모를 실패: 자세한 사정")
 
-    monkeypatch.setattr(universeModule, "_resolverSpec", lambda *a, **k: {"module": "x", "attribute": "y"})
-    monkeypatch.setattr(universeModule.importlib, "import_module", lambda name: type("M", (), {"y": _boom}))
+    _installResolver(monkeypatch, _boom)
 
     _resolved, gap = universeModule._loadMembership(UniverseSelection(markets=("KR",)), "KR")
 
     assert gap is not None
     assert gap.code == "UNIVERSE_RESOLUTION_FAILED"
+    assert "무슨 일인지 모를 실패" in gap.message

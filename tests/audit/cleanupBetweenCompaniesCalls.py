@@ -27,7 +27,7 @@ _SCAN_ROOTS = ("src/dartlab",)
 
 _LOOP_VAR_HINTS = ("code", "ticker", "cik", "stock")  # 변수명 substring
 _LOOP_ITER_HINTS = ("Codes", "codes", "Tickers", "tickers", "ciks")  # iterator 이름 substring
-_HEAVY_CALLS = ("loadData", "Company", "_buildFinanceSeries")  # 회사별 무거운 호출
+_HEAVY_CALLS = ("Company", "openCompany", "loadData", "_buildFinanceSeries")
 
 
 class _AuditVisitor(ast.NodeVisitor):
@@ -36,11 +36,24 @@ class _AuditVisitor(ast.NodeVisitor):
     def __init__(self, rel: str) -> None:
         self.rel = rel
         self.violations: list[str] = []
+        self.factories: set[str] = set()
+
+    def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
+        if node.module == "dartlab.core.companyAccess" and not node.level:
+            self.factories.update(a.asname or a.name for a in node.names if a.name == "openCompany")
+
+    def visit_FunctionDef(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
+        outer = self.factories.copy()
+        self.generic_visit(node)
+        self.factories = outer
+
+    visit_AsyncFunctionDef = visit_FunctionDef
 
     def visit_For(self, node: ast.For) -> None:
+        # 조건부 조회에서 반복문 내부에 선언하는 지연 import도 확인한다.
+        self.generic_visit(node)
         if self._isCompanyLoop(node) and self._hasHeavyCall(node) and not self._hasCleanup(node):
             self.violations.append(f"{self.rel}:{node.lineno}")
-        self.generic_visit(node)
 
     def _isCompanyLoop(self, node: ast.For) -> bool:
         # target 변수명 hint
@@ -63,7 +76,7 @@ class _AuditVisitor(ast.NodeVisitor):
         for child in ast.walk(node):
             if isinstance(child, ast.Call):
                 callee = child.func
-                if isinstance(callee, ast.Name) and callee.id in _HEAVY_CALLS:
+                if isinstance(callee, ast.Name) and (callee.id in _HEAVY_CALLS or callee.id in self.factories):
                     return True
                 if isinstance(callee, ast.Attribute) and callee.attr in _HEAVY_CALLS:
                     return True
@@ -77,17 +90,13 @@ class _AuditVisitor(ast.NodeVisitor):
                     return True
                 if isinstance(callee, ast.Attribute) and callee.attr == "cleanupBetweenCompanies":
                     return True
-                # with Company(...) as c: 패턴 — __exit__ 가 자동 호출 (룰 11)
-                if isinstance(callee, ast.Name) and callee.id == "Company":
-                    # with 안에서 호출되는지 확인
-                    pass
-        # with statement 안 Company 사용도 안전
+        # 공개 Company와 주입된 openCompany는 동일한 __exit__에서 캐시를 정리한다.
         for child in ast.walk(node):
             if isinstance(child, ast.With):
                 for item in child.items:
                     if isinstance(item.context_expr, ast.Call):
                         f = item.context_expr.func
-                        if isinstance(f, ast.Name) and f.id == "Company":
+                        if isinstance(f, ast.Name) and (f.id == "Company" or f.id in self.factories):
                             return True
                         if isinstance(f, ast.Attribute) and f.attr == "Company":
                             return True

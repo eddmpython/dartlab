@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from typing import Any, cast
 
 import polars as pl
@@ -5376,7 +5377,7 @@ class Company:
         stream: bool = False,
         reflect: bool = False,
         **kwargs,
-    ) -> str:
+    ) -> str | Iterator[Any]:
         """LLM에게 이 기업에 대해 질문.
 
         Capabilities:

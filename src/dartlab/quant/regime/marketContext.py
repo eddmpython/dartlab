@@ -398,7 +398,7 @@ def calcMarketContext(
     result["macroSource"] = macro_source
     if wide_error is not None:
         result["macroWideErrorType"] = wide_error  # 진단용 (singleFallback 성공해도 wide 실패 사유 보존)
-    if not isEmptyDf(macroDf):
+    if macroDf is not None and not isEmptyDf(macroDf):
         macro_betas = _macroBetaSet(stockDf, macroDf, macroVars)
         result.update(macro_betas)
         result["macroVarsUsed"] = list(macroVars)

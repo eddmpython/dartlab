@@ -78,6 +78,20 @@ def test_no_violation_when_with_company_used():
     assert violations == []
 
 
+def test_injected_company_requires_cleanup():
+    """회사 생성만으로는 정리를 보장할 수 없으며 with 범위가 필요하다."""
+    source = """
+    from dartlab.core.companyAccess import openCompany
+    def update(codes):
+        for code in codes:
+            company = openCompany(code)
+    """
+    assert len(_runVisitor(source)) == 1
+    managed = source.replace("company = openCompany(code)", "with openCompany(code) as company: company.panel('IS')")
+    assert _runVisitor(managed) == []
+    assert len(_runVisitor(managed.replace("dartlab.core.companyAccess", "unrelated"))) == 1
+
+
 def test_no_violation_when_lazy_company_context_used():
     """lazy 공개 진입점의 context manager 도 __exit__ cleanup 으로 인정."""
     src = """

@@ -7,8 +7,9 @@ L0는 Protocol과 registry만 소유한다. 이 모듈이 구체 gather/provider
 from __future__ import annotations
 
 import importlib
+import logging
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import TYPE_CHECKING, Any, Literal
 
 from dartlab.core.pluginDiscovery import registerBootstrap, registerExports, validateOwnedModule
@@ -16,7 +17,7 @@ from dartlab.core.pluginDiscovery import registerBootstrap, registerExports, val
 if TYPE_CHECKING:
     import polars as pl
 
-    from dartlab.core.protocols import CompanyProtocol
+    from dartlab.core.companyAccess import CompanyInput
 
 _CONFIGURED = False
 _LOCK = threading.Lock()
@@ -57,8 +58,9 @@ def _capabilityBootstrap() -> None:
         """실행 환경에서 조회할 수 있는 공개 심볼만 전달한다."""
         for name in dartlab.__all__:
             try:
-                obj = getattr(dartlab, name, None)
+                obj = getattr(dartlab, name)
             except (ImportError, AttributeError):
+                logging.getLogger(__name__).debug("공개 심볼 조회 실패: %s", name, exc_info=True)
                 continue
             if obj is not None:
                 yield name, obj
@@ -90,7 +92,14 @@ def _companyAccessBootstrap() -> None:
     import dartlab
     from dartlab.core.companyAccess import register
 
-    register(lambda code: dartlab.Company(code), lambda *args, **kwargs: dartlab.listing(*args, **kwargs))
+    def resolve(name: Literal["Company", "listing"]) -> Callable[..., Any]:
+        """호출 시점에 공개 진입점을 해석해 지연 로딩과 등록 이후의 교체를 보존한다."""
+        target = getattr(dartlab, name)
+        if not callable(target):
+            raise TypeError(f"호출할 수 없는 회사 진입점: {name}")
+        return target
+
+    register(lambda code: resolve("Company")(code), lambda *args, **kwargs: resolve("listing")(*args, **kwargs))
 
 
 def _moduleBootstrap(*moduleNames: str) -> Callable[[], None]:
@@ -160,7 +169,7 @@ class _CompanyServices:
 
         return SelectResult(frame, topic, metadata)
 
-    def analysis(self, company: CompanyProtocol, axis: str | None, sub: str | None, **kwargs: Any) -> Any:
+    def analysis(self, company: CompanyInput, axis: str | None, sub: str | None, **kwargs: Any) -> Any:
         """무인자 목록 조회와 회사에 대한 단일 분석을 구분한다."""
         from dartlab.analysis.financial import Analysis
 
@@ -173,7 +182,7 @@ class _CompanyServices:
 
     def credit(
         self,
-        company: CompanyProtocol,
+        company: CompanyInput,
         *,
         axis: str | None,
         detail: bool,
@@ -194,7 +203,7 @@ class _CompanyServices:
 
     def quant(
         self,
-        company: CompanyProtocol,
+        company: CompanyInput,
         market: Literal["KR", "US"],
         axis: Any,
         options: dict[str, Any],
@@ -228,20 +237,20 @@ class _CompanyServices:
         return result
 
     def macro(
-        self, company: CompanyProtocol, axis: Any, target: Any, *, market: Literal["KR", "US"], **kwargs: Any
+        self, company: CompanyInput, axis: Any, target: Any, *, market: Literal["KR", "US"], **kwargs: Any
     ) -> Any:
         """회사의 시장을 유지해 거시 지표를 조회한다."""
         from dartlab.macro import Macro
 
         return Macro()(axis, target, market=market, company=company, **kwargs)
 
-    def reportModel(self, company: CompanyProtocol, perspective: str, *, basePeriod: str | None) -> dict:
+    def reportModel(self, company: CompanyInput, perspective: str, *, basePeriod: str | None) -> dict:
         """선택한 분석 관점으로 보고서 자료를 조립한다."""
         from dartlab.story.report import buildReportModel
 
         return buildReportModel(company, perspective, basePeriod=basePeriod)
 
-    def story(self, company: CompanyProtocol, *, reportType: str | None, **kwargs: Any) -> Any:
+    def story(self, company: CompanyInput, *, reportType: str | None, **kwargs: Any) -> Any:
         """보고서 형식 인자를 검증한 후 유형별 생성기를 호출한다."""
         from dartlab.story.registry import buildStory
 
@@ -251,7 +260,7 @@ class _CompanyServices:
             kwargs["type"] = reportType
         return buildStory(company, **kwargs)
 
-    def validateStory(self, company: CompanyProtocol) -> dict:
+    def validateStory(self, company: CompanyInput) -> dict:
         """세 가지 검증을 실행하고 규칙에서 보고한 경고 수준을 반영한다."""
         from dartlab.analysis.financial.storyValidation import (
             calcPlausibilityBand,
@@ -270,25 +279,25 @@ class _CompanyServices:
             "overall": severity if severity in ("warn", "critical") else "info",
         }
 
-    def causalWeights(self, company: CompanyProtocol) -> list[dict]:
+    def causalWeights(self, company: CompanyInput) -> list[dict]:
         """서술 근거에서 인과 경로별 가중치를 구한다."""
         from dartlab.story.narrative import buildCausalWeights
 
         return buildCausalWeights(company, {})
 
-    def valuationImpact(self, company: CompanyProtocol) -> dict:
+    def valuationImpact(self, company: CompanyInput) -> dict:
         """같은 인과 경로의 가중치를 가치 변화로 환산한다."""
         from dartlab.story.narrative import buildValuationImpact
 
         return buildValuationImpact(self.causalWeights(company))
 
-    def storyTree(self, company: CompanyProtocol, *, basePeriod: str | None) -> dict:
+    def storyTree(self, company: CompanyInput, *, basePeriod: str | None) -> dict:
         """주어진 기준 시점의 시나리오 트리를 생성한다."""
         from dartlab.story.storyTree import buildStoryTree
 
         return buildStoryTree(company, basePeriod=basePeriod)
 
-    def narrativeDiff(self, company: CompanyProtocol, *, claims: list[str] | None) -> list[dict]:
+    def narrativeDiff(self, company: CompanyInput, *, claims: list[str] | None) -> list[dict]:
         """회사 서술에서 지정한 주장의 변화를 측정한다."""
         from dartlab.story.narrativeDiff import computeImpact
 
@@ -296,7 +305,7 @@ class _CompanyServices:
 
     def simulate(
         self,
-        company: CompanyProtocol,
+        company: CompanyInput,
         axis: str,
         *,
         scenario: str | dict | None,
@@ -328,13 +337,13 @@ class _CompanyServices:
             overrides=driverOverrides or None,
         )
 
-    def industry(self, company: CompanyProtocol, *, detail: bool) -> dict:
+    def industry(self, company: CompanyInput, *, detail: bool) -> dict:
         """요청한 범위만 산업 지표로 조립한다."""
         from dartlab.industry.calcs.companyCalcs import companyIndustryResult
 
         return companyIndustryResult(company, detail=detail)
 
-    def audit(self, company: CompanyProtocol) -> Any:
+    def audit(self, company: CompanyInput) -> Any:
         """감사 이상 징후를 분석한다."""
         from dartlab.analysis.financial.insight.pipeline import analyzeAudit
 
@@ -346,14 +355,14 @@ class _CompanyServices:
 
         return getRank(stockCode)
 
-    def watch(self, company: CompanyProtocol, *, topic: str | None) -> pl.DataFrame | None:
+    def watch(self, company: CompanyInput, *, topic: str | None) -> pl.DataFrame | None:
         """공시 변경이 감지되면 결과를 표로 변환한다."""
         from dartlab.scan.watch.scanner import scanCompany
 
         result = scanCompany(company, topic=topic)
         return None if result is None else result.toDataframe()
 
-    def ask(self, question: str, *, stockCode: str, **kwargs: Any) -> str:
+    def ask(self, question: str, *, stockCode: str, **kwargs: Any) -> str | Iterator[Any]:
         """지정한 종목을 질문의 대상으로 전달한다."""
         from dartlab.ai.kernel import ask
 

@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import importlib
 import inspect
+from collections.abc import Callable
 from typing import Any
 
 import polars as pl
@@ -35,6 +36,15 @@ from dartlab.analysis.financial._registry import (
 from dartlab.core.pluginDiscovery import validateOwnedModule
 
 _REGISTERED_CALCS = frozenset((calc.module, calc.fn) for entry in _AXIS_REGISTRY.values() for calc in entry.calcs)
+
+
+def _resolveCalc(calc: _CalcEntry) -> Callable[..., Any]:
+    """분석 축에 등록된 모듈과 함수의 조합만 실행 대상으로 해석한다."""
+    if (calc.module, calc.fn) not in _REGISTERED_CALCS:
+        raise ValueError(f"등록되지 않은 호출 대상: {calc.module}.{calc.fn}")
+    mod = importlib.import_module(validateOwnedModule(calc.module, "dartlab.analysis"))
+    return getattr(mod, calc.fn)
+
 
 # ── axis warm-up - calc 간 공유 accessor 선제 빌드 ──
 
@@ -444,10 +454,7 @@ class Analysis:
         calculationErrors: dict[str, str] = {}
         for calc in entry.calcs:
             try:
-                if (calc.module, calc.fn) not in _REGISTERED_CALCS:
-                    raise ValueError(f"등록되지 않은 호출 대상: {calc.module}.{calc.fn}")
-                mod = importlib.import_module(validateOwnedModule(calc.module, "dartlab.analysis"))
-                fn = getattr(mod, calc.fn)
+                fn = _resolveCalc(calc)
                 kw: dict[str, Any] = {}
                 if _acceptsBasePeriod(fn):
                     kw["basePeriod"] = basePeriod

@@ -170,4 +170,7 @@ def simulate(
             f"simulate 는 현재 KR(DART) 전용입니다 - '{code}' (market={market!r}) 은(는) 지원하지 "
             "않습니다. US 매크로 프리셋 합류 전까지 차단."
         )
-    return company.simulate(axis, scenario=scenario, horizon=horizon, asOf=asOf, overrides=overrides)
+    simulate = getattr(company, "simulate", None)
+    if not callable(simulate):
+        raise TypeError(f"회사에 시뮬레이션 구현이 없습니다: {code}")
+    return simulate(axis, scenario=scenario, horizon=horizon, asOf=asOf, overrides=overrides)

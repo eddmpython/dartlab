@@ -23,6 +23,20 @@ def testCompanyServiceContract() -> None:
     assert getCompanyServices() is services
 
 
+def testCompanyAccessResolvesAtCallTime(monkeypatch) -> None:
+    """회사를 최초 조회한 후에도 현재 등록된 공개 진입점을 사용한다."""
+    import dartlab
+    from dartlab.core.companyAccess import listing, openCompany
+
+    monkeypatch.setattr(dartlab, "Company", lambda code: ("KR", code))
+    assert openCompany("005930") == ("KR", "005930")
+    monkeypatch.setattr(dartlab, "Company", lambda code: ("US", code))
+    assert openCompany("AAPL") == ("US", "AAPL")
+    monkeypatch.setattr(dartlab, "listing", None)
+    with pytest.raises(TypeError, match="listing"):
+        listing()
+
+
 @pytest.mark.parametrize(("provider", "code"), [(DartCompany, "005930"), (EdgarCompany, "AAPL")])
 def testAskUsesCompanyCode(monkeypatch, provider, code) -> None:
     getCompanyServices()
@@ -33,6 +47,10 @@ def testAskUsesCompanyCode(monkeypatch, provider, code) -> None:
     ask.assert_called_once_with(
         "최근 매출은?", stockCode=code, provider="local", model=None, stream=False, reflect=True
     )
+    chunks = iter(("매출", " 증가"))
+    ask.return_value = chunks
+    assert provider.ask(company, "매출 증감은?", stream=True) is chunks
+    assert ask.call_args.kwargs["stream"] is True
 
 
 @pytest.mark.parametrize(("provider", "market"), [(DartCompany, "KR"), (EdgarCompany, "US")])

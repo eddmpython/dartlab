@@ -6,6 +6,7 @@ Provider는 원자료와 회사별 캐시를 관리한다. 엔진 선택과 조�
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from typing import TYPE_CHECKING, Any, Literal, Protocol, runtime_checkable
 
 from dartlab.core.pluginDiscovery import bootstrap
@@ -13,7 +14,7 @@ from dartlab.core.pluginDiscovery import bootstrap
 if TYPE_CHECKING:
     import polars as pl
 
-    from dartlab.core.protocols import CompanyProtocol
+    from dartlab.core.companyAccess import CompanyInput
 
 
 @runtime_checkable
@@ -24,13 +25,13 @@ class CompanyServices(Protocol):
         """필터링된 표에 주제와 회사 정보를 붙인다."""
         ...
 
-    def analysis(self, company: CompanyProtocol, axis: str | None, sub: str | None, **kwargs: Any) -> Any:
+    def analysis(self, company: CompanyInput, axis: str | None, sub: str | None, **kwargs: Any) -> Any:
         """재무 분석 목록 또는 지정한 항목을 반환한다."""
         ...
 
     def credit(
         self,
-        company: CompanyProtocol,
+        company: CompanyInput,
         *,
         axis: str | None,
         detail: bool,
@@ -42,7 +43,7 @@ class CompanyServices(Protocol):
 
     def quant(
         self,
-        company: CompanyProtocol,
+        company: CompanyInput,
         market: Literal["KR", "US"],
         axis: Any,
         options: dict[str, Any],
@@ -53,42 +54,42 @@ class CompanyServices(Protocol):
         ...
 
     def macro(
-        self, company: CompanyProtocol, axis: Any, target: Any, *, market: Literal["KR", "US"], **kwargs: Any
+        self, company: CompanyInput, axis: Any, target: Any, *, market: Literal["KR", "US"], **kwargs: Any
     ) -> Any:
         """회사의 시장에 맞게 거시 지표를 조회한다."""
         ...
 
-    def reportModel(self, company: CompanyProtocol, perspective: str, *, basePeriod: str | None) -> dict:
+    def reportModel(self, company: CompanyInput, perspective: str, *, basePeriod: str | None) -> dict:
         """보고서에 필요한 자료를 모은다."""
         ...
 
-    def story(self, company: CompanyProtocol, *, reportType: str | None, **kwargs: Any) -> Any:
+    def story(self, company: CompanyInput, *, reportType: str | None, **kwargs: Any) -> Any:
         """요청한 형식의 보고서를 생성한다."""
         ...
 
-    def validateStory(self, company: CompanyProtocol) -> dict:
+    def validateStory(self, company: CompanyInput) -> dict:
         """보고서의 가정과 규칙을 검증한다."""
         ...
 
-    def causalWeights(self, company: CompanyProtocol) -> list[dict]:
+    def causalWeights(self, company: CompanyInput) -> list[dict]:
         """인과 경로별 가중치를 계산한다."""
         ...
 
-    def valuationImpact(self, company: CompanyProtocol) -> dict:
+    def valuationImpact(self, company: CompanyInput) -> dict:
         """인과 경로에 따른 가치 변화를 계산한다."""
         ...
 
-    def storyTree(self, company: CompanyProtocol, *, basePeriod: str | None) -> dict:
+    def storyTree(self, company: CompanyInput, *, basePeriod: str | None) -> dict:
         """기준 시점별 시나리오 트리를 생성한다."""
         ...
 
-    def narrativeDiff(self, company: CompanyProtocol, *, claims: list[str] | None) -> list[dict]:
+    def narrativeDiff(self, company: CompanyInput, *, claims: list[str] | None) -> list[dict]:
         """서술 변화가 미치는 영향을 계산한다."""
         ...
 
     def simulate(
         self,
-        company: CompanyProtocol,
+        company: CompanyInput,
         axis: str,
         *,
         scenario: str | dict | None,
@@ -99,11 +100,11 @@ class CompanyServices(Protocol):
         """시나리오를 실행하거나 전략을 비교한다."""
         ...
 
-    def industry(self, company: CompanyProtocol, *, detail: bool) -> dict:
+    def industry(self, company: CompanyInput, *, detail: bool) -> dict:
         """회사의 산업 내 위치를 계산한다."""
         ...
 
-    def audit(self, company: CompanyProtocol) -> Any:
+    def audit(self, company: CompanyInput) -> Any:
         """회사의 감사 관련 이상 징후를 확인한다."""
         ...
 
@@ -111,11 +112,11 @@ class CompanyServices(Protocol):
         """회사 순위 스냅샷을 조회한다."""
         ...
 
-    def watch(self, company: CompanyProtocol, *, topic: str | None) -> pl.DataFrame | None:
+    def watch(self, company: CompanyInput, *, topic: str | None) -> pl.DataFrame | None:
         """공시 변경 내역을 표로 반환한다."""
         ...
 
-    def ask(self, question: str, *, stockCode: str, **kwargs: Any) -> str:
+    def ask(self, question: str, *, stockCode: str, **kwargs: Any) -> str | Iterator[Any]:
         """회사에 관한 질문을 전달한다."""
         ...
 

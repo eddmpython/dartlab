@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import re
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, cast
 
@@ -3611,7 +3612,7 @@ class Company:
         stream: bool = False,
         reflect: bool = False,
         **kwargs,
-    ) -> str:
+    ) -> str | Iterator[Any]:
         """LLM에게 이 기업에 대해 질문 - 엔진 계산 결과 기반 AI 해석.
 
         Capabilities:
