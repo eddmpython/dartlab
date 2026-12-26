@@ -52,14 +52,14 @@ model {
     }
   }
   pythonApi -[data]-> wiring '내장 구현'
-  wiring -[data]-> bootstraps '계약별 초기화 함수'
-  bootstraps -[data]-> companyBindings '조회와 계산'
-  bootstraps -[data]-> chartBindings '차트 생성과 출력'
-  bootstraps -[data]-> engineBindings '엔진 호출체'
-  companyBindings -[data]-> providers '공개 메서드 구현'
-  chartBindings -[data]-> report '그림과 문자 차트'
-  engineBindings -[data]-> hub '실행과 재개'
-  productBindings -[data]-> hub '검증된 실행 모듈'
+  wiring -[data]-> bootstraps '함수 등록'
+  bootstraps -[data]-> companyBindings '회사 조회'
+  bootstraps -[data]-> chartBindings '차트 생성'
+  bootstraps -[data]-> engineBindings '엔진 호출'
+  companyBindings -[data]-> providers '분석 구현'
+  chartBindings -[data]-> report '차트 출력'
+  engineBindings -[data]-> hub '작업 실행'
+  productBindings -[data]-> hub '모듈 검증'
 
   shell = channel '명령행' { metadata { packages 'cli __main__' } }
   graphics = channel '차트와 문서' { metadata { packages 'viz' } }

@@ -41,7 +41,13 @@ uv run --no-sync python -X utf8 tests/run.py gate architecture-pilot
 npx --yes likec4@1.46.0 start infra/architecture
 ```
 
-CI Fast의 `architecture-report`에서 파일 담당, 모듈 의존과 함수별 경계 변경를 확인한다.
+구현 연결도만 이미지로 확인하려면 Playwright의 Chromium을 설치한 환경에서 다음 명령을 실행한다.
+
+```sh
+npx --yes likec4@1.46.0 export png --flat -f implementationBindings --light -o "${TMPDIR:-/tmp}/dartlab-architecture" infra/architecture
+```
+
+CI Fast의 `architecture-report`에서 파일 담당, 모듈 의존과 함수별 경계 변경을 확인한다.
 로컬에서는 `uv run --no-sync python -X utf8 tests/audit/architecturePilot.py --census --report <저장할 JSON 경로>`를 실행한다.
 정기 대조의 기준은 직전 커밋이다. 상세한 [검증 범위](src/dartlab/skills/specs/operation/testing.md)와
 [운영 계약](src/dartlab/skills/specs/operation/architecture.md)을 따른다.
