@@ -12,6 +12,7 @@
 | 검토할 질문 | 구조도 이동 경로 | 실행 근거 |
 |---|---|---|
 | 새 소스의 담당과 계층은 명확한가? | 공시 정규화 → `processing` → `endpoints` | [소스 담당과 Python 의존 검사](tests/audit/guard/project.py) |
+| 회사 분석과 보고서에 실제 구현을 어떻게 연결하는가? | Python 공개 진입점 → [`implementationBindings`](infra/architecture/components.c4) | [회사 실행](tests/architecture/testCompanyServices.py)과 [자료 소유자 검증](tests/architecture/test_productBindings.py) |
 | 공용 화면이 특정 앱에 의존하는가? | DataHub → 터미널 → `webComponents` | [화면 의존과 호출 검사](tests/audit/uiArchitecture.mjs) |
 | 두 누적액을 차감할 수 있는가? | 보고서 → 공시 재무 시계열 → `sourceReview` | [분기 차분과 정정](tests/providers/dart/finance/test_flowEvidence.py) |
 | 이자와 비지배지분을 한 번씩만 반영했는가? | AI 도구 → 기업 잉여현금흐름 → `cashflowBasis` | [독립 검산](tests/analysis/test_dcfArchitecture.py) |
@@ -27,7 +28,7 @@
 2. `targetOwner`와 `targetEntry`로 조회 경로가 호출해야 하는 함수를 명시한다.
    [구조 검사](tests/audit/architecturePilot.py)는 담당과 함수 존재 여부를, 실행 시험은 실제 입력과 결과를 검증한다.
    [Guard](tests/audit/guard/rules.py)의 계층 규칙은 독립적으로 유지한다.
-3. 후보와 기준 커밋의 차이를 확인한다. 예외를 다른 함수에서 사용하거나 필수 근거가 누락되면 반영을 중단한다.
+3. 후보와 기준 커밋의 차이를 확인한다. 상향 참조, 격리 위반, 미확정 동적 호출이나 필수 근거 누락이 있으면 반영을 중단한다.
    기준을 변경하려면 이전 시험도 새 구현에서 통과하는지 확인한다. 원격 기준이 이동하면 새 기준으로 재검사한다.
 
 저장소 루트에서 Node 22와 Python 개발 환경을 사용한다. 로컬 기준은 `origin/master`이며
@@ -40,7 +41,7 @@ uv run --no-sync python -X utf8 tests/run.py gate architecture-pilot
 npx --yes likec4@1.46.0 start infra/architecture
 ```
 
-CI Fast의 `architecture-report`에서 파일 담당, 모듈 의존과 함수별 예외를 확인한다.
+CI Fast의 `architecture-report`에서 파일 담당, 모듈 의존과 함수별 경계 변경를 확인한다.
 로컬에서는 `uv run --no-sync python -X utf8 tests/audit/architecturePilot.py --census --report <저장할 JSON 경로>`를 실행한다.
 정기 대조의 기준은 직전 커밋이다. 상세한 [검증 범위](src/dartlab/skills/specs/operation/testing.md)와
 [운영 계약](src/dartlab/skills/specs/operation/architecture.md)을 따른다.

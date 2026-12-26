@@ -106,7 +106,7 @@ testUniverse:
 | L0 | `core` | L0 primitive 만: logger·env·types·memory·polarsUtil·formatting·constants·protocols·naming·utils·cache·di·credentials·dualAccess·palette·**accounts**·**ratios** + DIP Protocol (disclosureFetcher·gatherProvider·financeDocAccessor·listingResolver). 상위 import 금지. **`accounts`** = 계정 정규화 단일 SSOT (DART 12단계 + EDGAR tag + 라벨 cascade + snakeId alias). **`ratios`** = DART/EDGAR가 같은 정규화 시계열에 적용하는 순수 재무비율 공식 SSOT. 두 provider가 공유해야 하는 데이터 기반 primitive만 L0에 둔다. |
 | **L1 (ETL 스테이지 분할)** | `gather` · `providers` | **gather = Extract** (모든 외부 네트워크 fetch → raw: DART OpenAPI·EDGAR/SEC client·키풀·submissions/facts/docs/bulk/universe/FTS). **providers = Transform(raw→parquet build) + Load(parquet→DataFrame read)** — HTTP 클라이언트 import 0 ([tests/architecture/test_providers_no_network.py](https://github.com/eddmpython/dartlab/blob/master/tests/architecture/test_providers_no_network.py) 강제). core 만 import, **gather ↛ providers 상호 import 금지**. EDINET 은 별도 제3 규제기관(API 통신 불가). |
 | **L1.5 (가공 4 형제)** | `scan` · `frame` · `synth` · `reference` | raw 생산 0, 책임 분리 가공기. core·L1 만 import. **4 형제끼리 cross import 금지** ([tests/architecture/test_l15_no_cross_import.py](https://github.com/eddmpython/dartlab/blob/master/tests/architecture/test_l15_no_cross_import.py) 강제). 책임: scan=횡단면 (한 metric × 다수 회사), frame=raw 결합 (panel/시계열 view — `disclosureDiff` 등 동일 회사 N-1 vs N 보고서 sentence-level diff 포함), synth=분석 후처리·매칭·시나리오, reference=정적 JSON 룩업+매핑 엔진 |
-| **L2 분석엔진 (5)** | `analysis` · `credit` · `macro` · `quant` · `industry` | 단일 도메인 분석. core·L1.5 만 import. L1 직접 import 는 L1.5 에 없는 raw 가 필요할 때만 예외. **다른 L2 직접 import 금지** (도메인 격리 + 순환참조 방지) |
+| **L2 분석엔진 (5)** | `analysis` · `credit` · `macro` · `quant` · `industry` | 단일 도메인 분석. core와 L1.5를 사용한다. L1.5가 제공하지 않는 기존 원자료는 providers에서 조회한다. 수집 구현은 직접 호출하지 않는다. **다른 L2 직접 import 금지** (도메인 격리 + 순환참조 방지) |
 | **L2.5 데이터 플랫폼** | `dataHub` | L1, L1.5, L2 owner의 metadata와 공개 callable을 자동 발견해 catalog, bounded query, typed projection, PIT gate, lineage를 제공. source와 계산을 복제하지 않는다. `simulate`, `story`, `ai` 역참조 금지 |
 | **L3 조합기와 시뮬레이터** | `story` · `simulate` | story는 하위 결과를 보고서로 조합한다. simulate는 `dataHub` snapshot을 소비해 조건부 경로를 계산한다. 둘 다 dataHub보다 위에 있고 dataHub가 이들을 import하지 않는다 |
 | L4 소비자 | `ai` · `mcp` | dartlab 라이브러리 직접 호출 — AI 자율 추론 + tool 사용 (ai) · 외부 LLM 진입 (mcp). 엔진 결과를 의심·검증·재계산 |
@@ -118,15 +118,31 @@ import 정책 (P-CORE B 정리 결과):
 2. **L1 cross import 금지 (ETL 단방향)**: gather ↛ providers AND providers ↛ gather ([tests/architecture/test_l1_no_cross_import.py](https://github.com/eddmpython/dartlab/blob/master/tests/architecture/test_l1_no_cross_import.py)). 두 L1 의 통신 채널은 셋뿐 — **(a) 디스크 raw artifact, (b) core DIP Protocol seam** (`core.dartClient`/`dartBuild`/`edgarClient`/`edgarBuild` — gather/providers 가 import 시점에 register, 소비자는 core 경유로 위임 호출), **(c) sink-layer orchestration** (`pipeline`·`cli`·`.github/scripts/sync/*` — gather fetch + providers build + HF upload 조합). 정본은 in-library **`dartlab.pipeline`**(L4 sink, `runStage`/`runPipeline`) — 로컬 `dartlab sync` 와 CI `python -m dartlab.pipeline` 가 동일 SSOT 호출. 옛 `.github/scripts/sync/*` 는 점진적으로 그 stage 로 흡수 — **edgar/allFilings/dartZip/edgarPanel·macro 는 in-library 흡수 완료(스크립트 = thin shim·로직 중복 0), 잔여 dart/news 는 전환기 stage 가 동형 호출(`runScript`)**. providers build 가 gather fetch 를 트리거해야 하면 core seam 으로 위임(예: `convertQuarterlyToParquets` zip 부재 시 `core.edgarClient.downloadQuarterlyDataset`). 정공이지 우회 아님.
 3. **L1.5 4 형제 cross import 금지**: scan ↛ frame ↛ synth ↛ reference ([tests/architecture/test_l15_no_cross_import.py](https://github.com/eddmpython/dartlab/blob/master/tests/architecture/test_l15_no_cross_import.py)). core 잡동사니화 재발 방지.
 4. **L1.5 진입 룰**: 새 모듈 추가 시 ≥ 2 분석엔진이 같은 형태로 사용해야 함 ([tests/architecture/test_l15_entry_rule.py](https://github.com/eddmpython/dartlab/blob/master/tests/architecture/test_l15_entry_rule.py)). 1 개만 쓰면 그 분석엔진 owner.
-5. **core L0 only**: core/ 가 상위 계층 import 금지 ([tests/architecture/test_core_l0_only.py](https://github.com/eddmpython/dartlab/blob/master/tests/architecture/test_core_l0_only.py)). di.py 만 lazy import 예외.
+5. **core L0 only**: core/ 가 상위 계층 import 금지 ([tests/architecture/test_core_l0_only.py](https://github.com/eddmpython/dartlab/blob/master/tests/architecture/test_core_l0_only.py)). 지연 호출도 동일하게 검사한다. 구체 구현은 `composition.configureBuiltins`에서 등록한다.
 6. **양방향 cycle 절대금지**: `tests/audit/cycleScan.py` CI 강제 (양방향 2-cycle + 3+ 모듈 cycle 검출).
-7. story 가 다중 L2 소비 책임 잔존 (조합기) — 그러나 단방향 sibling import 도 도메인적 자연 의존이면 허용.
+7. story가 여러 L2 엔진의 결과를 조합한다. L2 엔진 간에는 단방향 참조도 금지한다.
 8. **별도빌드 금지**: 모든 외부 데이터 수집과 빌드는 owner SSOT를 경유한다. 수집은 `gather`, provider transform/load는 `providers`, 횡단 prebuild는 `scan`, orchestration은 `pipeline`이 소유한다. `dataHub`는 이 로직을 재구현하지 않고 catalog와 query로 연합한다. `.github/scripts/{sync,meta}/*`도 owner 공개 함수에 위임한다.
+
+### 실행 시 구현 연결
+
+[구현 연결도](https://github.com/eddmpython/dartlab/blob/master/infra/architecture/components.c4)의 `implementationBindings`에서 계약과 실행 방향을 확인한다. `composition.configureBuiltins`는 내장 구현의 초기화 함수를 등록한다. `core.pluginDiscovery.bootstrap`은 해당 기능을 처음 사용할 때 실행하고, 실패하면 다음 요청에서 재시도한다.
+
+| 요청 | 계약 | 구현 책임 |
+|---|---|---|
+| 회사 생성과 종목 검색 | `core.companyAccess` | 공개 팩토리와 상장 목록에서 시장을 판별한다. |
+| 회사의 분석 메서드 | `core.companyServices` | DART와 EDGAR는 공개 메서드를 유지한다. `composition`에서 분석 서비스를 조합한다. |
+| 횡단면과 서술 자료 | `core.scanAccess`, `core.narrativeAccess` | 조회와 계산은 각 자료 공급자가 수행한다. |
+| 차트와 보고서 | `story.charts` | 보고서는 지표와 순서를 결정하고 차트 생성과 출력은 `viz`가 담당한다. |
+| 공개 기능과 등록 자료 | `reference.capability.sources`, `dataHub.engineAccess` | 공개 기능의 목록과 자료 공급자의 선언을 조회하고, 실행과 재개에 같은 엔진을 사용한다. |
+| 레시피 평가 | `skills.recipeAccess` | 승인된 평가 함수만 주입한다. AI와 Company 구현은 서로 직접 참조하지 않는다. |
+
+공급자의 이전 공개 이름은 `registerExports`에서 구현을 연결한다. 외부 플러그인은 등록된 진입점을 확인하고 `validateExternalModule`로 내부 경로와 상대 경로를 거부한다. 내부 동적 호출은 `validateOwnedModule`의 허용 범위를 import 인자에서 확인한다. 전체 `dartlab` 범위는 공개 진입 계층에서만 사용할 수 있다. 호출부가 패키지를 선언해도 계층과 격리 규칙은 그대로 적용된다.
 
 ### DartLab DataHub 경계
 
 - 각 L1, L1.5, L2 owner는 자기 package의 `dataProduct.py`에 plain metadata mapping만 선언한다. lower owner가 `dartlab.dataHub`를 import하면 계층 역전이다.
 - `dataHub`는 중앙 엔진 이름 목록을 소유하지 않는다. owner provider를 발견해 registry와 callable asset을 derived catalog로 만든다.
+- `catalog.targets.assetModule`은 설치된 소유자의 모듈·속성 쌍과 버전 근거(`sourceModules`)를 구분한다. 독립 실행 모듈은 전체 모듈 이름과 등록 소유자가 일치하는 외부 모듈에 한한다.
 - public axis는 `catalog`, `query` 둘뿐이다. factor, records, graph, narrative, resource는 query projection이다.
 - `dataHub`는 source owner나 계산 owner가 아니다. 직접 parquet reader, Company loop, simulate, story, AI import를 금지한다.
 - `simulate`는 `dataHub`를 소비할 수 있고 data snapshot, contract hash, lineage, receipt를 결과에 보존한다. 반대 방향은 금지한다.
@@ -174,24 +190,30 @@ python -X utf8 tests/audit/dartlabGuard.py strict --scope l0-l15 --providers dar
 | `quant` | 가격·팩터·전략의 정량 신호와 백테스트는 | 가격·수급·공시 텍스트·포트폴리오 |
 | `industry` | 이 종목이 밸류체인 어느 공정·peer 그룹에 속하는가 | 산업 분류 + 공정 매핑 + lifecycle |
 
-### L2 단방향 의존성 그래프 (허용 + 추적)
+### L2 엔진 간 의존성 경계
 
-| 화살표 | SSOT 위치 | 사용 사례 |
+5개 엔진은 다른 L2 엔진과 수집 구현인 `gather`를 정적·동적으로 불러오지 않는다. 시세와 종목 정보는 등록된 자료 접근 계약으로 요청한다. 여러 엔진의 결과가 필요한 경우 상위 호출자가 결과를 전달하거나 story가 조합한다. 두 엔진 이상이 사용하는 순수 계산은 L1.5 synth에서 정의한다.
+
+| 공통 계산 | 구현 모듈 | 공개 경로를 유지하는 엔진 |
 |---|---|---|
-| analysis → industry | industry.Sector / SectorParams | 재무 분석이 산업 분류·peer 사용 |
-| analysis → macro | macro.scenario / riskPremiums | proforma·forecast 가 ERP·시나리오 탄성 사용 |
-| credit → industry | industry.Sector | chsFeatures 가 산업별 default rate 보정 |
-| macro → credit | credit.crisisDetector / excessBondPremium / creditCycle | crisis 감지가 spread 사용 |
+| 한국어 재무상태표 차입금 합산 | `synth.borrowings` | analysis, credit |
+| 멀티플 백분위와 결과 타입 | `synth.multipleBand` | analysis, macro |
+| 금융위기 판정, 신용 사이클, 초과 채권 프리미엄 | `synth.distress.detectors`, `creditCycleDetect`, `excessBondPremium` | credit, macro |
 
-**금지**: 위 화살표의 역방향 import (양방향 cycle). `tests/audit/cycleScan.py` CI 강제.
+회사 생성과 상장 목록 조회는 `core.companyAccess` 계약으로 요청하고, 기준일 이전 종가는 `synth.marketDataAccess.fetchOhlcv`에서 조회한다. 하위 계층은 공개 진입 모듈을 직접 불러오지 않는다.
 
-분석엔진 ↔ 분석엔진 cycle 발생 시 해소 패턴 4 가지:
-1. 호출자 inversion (호출 측이 결과 미리 전달)
-2. 공통 logic 을 core/calcs 강등 (외부 L2 의존 0 + 순수 함수 + ≥ 2 엔진 사용)
-3. story 위임 (조합 책임)
-4. importlib 동적 호출 (cycleScan 의 AST 검사 우회 — analysis ↔ credit 잔존 cycle 에 적용)
+동적 호출은 모듈과 함수의 등록 쌍을 먼저 검사하고 `validateOwnedModule`로 소유 패키지를 확인한다. 등록표에 없는 대상을 import하지 않는다.
 
-> **동적 import 가드 (debt-honesty P1-7)** — 위 pattern-4 importlib 는 정적 AST 가드를 우회한다(설계상). `test_l2_no_cross_import`·`test_l15_no_cross_import` 의 `*_no_new_dynamic_cross_import` 가 `import_module("dartlab.X")` 문자열 import 를 탐지해 baseline(`_baselines/l2DynamicImport.json`·`l15DynamicImport.json`) 대비 *신규* 동적 cross 만 차단한다(ratchet). L2 baseline 5 = 위 sanctioned cycle-break(analysis→macro §172 + credit→macro·analysis pattern-4). **L1.5 baseline 3(synth→frame/scan)은 sanctioned 아닌 추적 부채** — pattern-4 는 L2 전용이라 L1.5 형제 cross 엔 sanction 이 없다. 해소 = 호출자 inversion(L2 가 sector params·scan 데이터를 synth 에 주입).
+| 호출 위치 | 등록표 | 허용하는 패키지 |
+|---|---|---|
+| 재무 분석 축 | `analysis.financial._registry._AXIS_REGISTRY` | `dartlab.analysis` |
+| 재무 종합평가 | `analysis.financial.representative._COMPONENTS` | `dartlab.analysis.financial` |
+| 가치평가 호환 경로 | `analysis.valuation.analyst._LAZY_MAP` | `dartlab.analysis` |
+| 거시 분석 축과 속성 호출 | `macro._AXIS_REGISTRY` | `dartlab.macro` |
+| 정량 분석 축 | `quant._registry._AXIS_REGISTRY` | `dartlab.quant` |
+| 산업별 비교용 횡단면 표 | `industry.calcs.sectorTables._SOURCES` | `dartlab.scan` |
+
+`tests/architecture/test_l2_no_cross_import.py`는 L2 상호 참조와 예외 등록을 차단한다. `tests/architecture/test_l2_dispatch.py`는 등록된 대상의 소유권, 미등록 호출 차단, 기존 경로의 계산 결과를 확인한다.
 
 ### 명명 alias 금지 (operation.philosophy §5)
 
