@@ -7,7 +7,7 @@ from collections import Counter
 from pathlib import Path
 
 from guard.indexer import DYNAMIC_UNKNOWN, LAYER_OF, ROOT_FACADE, extractImports, importNames, moduleNameFor, packageFor
-from guard.rules import L1_PEERS, L2_PEERS, L15_PEERS
+from guard.rules import L1_PEERS, L2_PEERS, L4_INDEPENDENT, L15_PEERS
 
 SOURCE = Path("src/dartlab")
 SUFFIXES = frozenset(
@@ -71,9 +71,13 @@ def restricted(owner: str, target: str | None) -> bool:
     """기존 계층과 형제 경계를 재사용한다. 미해결 대상도 별도로 비교한다."""
     if not target or target not in LAYER_OF and target != ROOT_FACADE:
         return True
+    if owner in L2_PEERS and target == "gather":
+        return True
     if LAYER_OF.get(owner, 4) < LAYER_OF.get(target, 4):
         return True
-    return owner != target and any({owner, target} <= peers for peers in (L1_PEERS, L15_PEERS, L2_PEERS))
+    return owner != target and any(
+        {owner, target} <= peers for peers in (L1_PEERS, L15_PEERS, L2_PEERS, L4_INDEPENDENT)
+    )
 
 
 def boundaries(path: str, source: str, edges: Counter | None = None) -> Counter:

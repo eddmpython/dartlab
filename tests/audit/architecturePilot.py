@@ -199,7 +199,7 @@ def projectReport(base: str, files: set[str], model: dict, modelPath: Path) -> t
             prior.update(current if path not in files else boundaries(path, git("show", f"{base}:{path}")))
     keys = prior.keys() | candidate.keys()
     states = changes(dict.fromkeys(keys, 0), {k: prior[k] for k in keys}, {k: candidate[k] for k in keys})
-    errors.extend(f"{state} {key}" for key, state in states.items() if state in {"신규", "악화"})
+    errors.extend(f"{states[key]} {key}" for key in candidate)
     script = Path(__file__).with_name("uiArchitecture.mjs")
     ui = subprocess.run(["node", str(script), "--model", str(modelPath)], stdout=subprocess.PIPE)
     web = json.loads(ui.stdout)

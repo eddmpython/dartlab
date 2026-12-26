@@ -454,8 +454,7 @@ dev = [
 [tool.importlinter]
 root_package = "dartlab"
 
-# F4 강행 - contract 활성화 + 핵심 chain link 8 곳 importlib 변환.
-# 잔존 위반 은 후속 0.10.x 에서 점진 inversion. 본 phase 는 가드 활성 + 기반 정리.
+# 계층과 격리 계약은 Guard와 import-linter에서 각각 검증한다.
 # CI fast 의 lint-imports step 은 continue-on-error(`|| pass`) - *의도된 advisory* (숨은 fail 아님).
 # 레이어 단방향의 blocking SSOT = `tests/audit/dartlabGuard.py`(architecture-l0-l15 게이트, strict) +
 # `cycleScan.py` + `tests/architecture/test_l2|l15_no_cross_import`(P1-7 에서 importlib 동적 import
@@ -474,7 +473,7 @@ layers = [
     "dartlab.gather",
     "dartlab.core",
 ]
-exhaustive = false  # L2 5 엔진은 이 contract 에서 무시 (sibling 단방향 허용)
+exhaustive = false  # L2 형제 격리는 Guard에서 별도로 검사한다.
 ignore_imports = []  # 후속 정리 - 진행하며 한 줄씩 비움
 
 # ── Contract 1b: L0~L1.5 완료 게이트 전용 (tests/architecture 와 동일 범위)
@@ -512,9 +511,9 @@ forbidden_modules = [
 allow_indirect_imports = true
 ignore_imports = []
 
-# ── Contract 3: L2 가 하위 (L1.5/L1) 우회 import 금지 - L2 는 L0 만 직접 import (direct only)
+# 수집 구현을 직접 참조하지 않는다. 횡단면 조회는 아래 공개 경로로 제한한다.
 [[tool.importlinter.contracts]]
-name = "L2 must not import L1.5/L1"
+name = "L2 uses registered data access and explicit scan consumers"
 type = "forbidden"
 source_modules = [
     "dartlab.analysis",
@@ -528,27 +527,12 @@ forbidden_modules = [
     "dartlab.gather",
 ]
 allow_indirect_imports = true
-# 빌더/raw 데이터 접근 예외 - CLAUDE.md 표 "L1 직접 import 는 L1.5 에 없는 raw 가 필요할 때만 예외" 에 해당.
-# industry/build 산업지도 빌더, quant alphas/factor/benchmark/screen/regime/signal 의 HF bulk + krx listing
-# 등 raw 데이터 접근. frame/synth facade 확장 별도 트랙으로 점진 이전.
+# 횡단면과 지분 관계를 조회하는 기존 scan 소비만 유지한다.
 ignore_imports = [
     "dartlab.industry.build.delta -> dartlab.scan.io.parquet",
     "dartlab.industry.build.edges -> dartlab.scan.network.scanner",
     "dartlab.industry.build.edges -> dartlab.scan.network.edges",
-    "dartlab.quant.alphas.bab -> dartlab.gather.bulkData.hfBulk",
-    "dartlab.quant.alphas.fundamentalMomentum -> dartlab.gather.bulkData.hfBulk",
-    "dartlab.quant.factor.build -> dartlab.gather.bulkData.hfBulk",
-    "dartlab.quant.factor.ranking -> dartlab.gather.bulkData.hfBulk",
-    "dartlab.quant.factor.value -> dartlab.gather.bulkData.hfBulk",
-    "dartlab.quant.regime.marketContext -> dartlab.gather.entry",
-    "dartlab.quant.screen._extendedCache -> dartlab.gather.entry",
-    "dartlab.quant.screen._extendedCache -> dartlab.gather.infra.http",
-    "dartlab.quant.screen._extendedCache -> dartlab.gather.sources.price",
-    "dartlab.quant.screen.preset -> dartlab.gather.krx.listing",
-    "dartlab.quant.signal.flow -> dartlab.gather.entry",
     "dartlab.analysis.valuation.fitness -> dartlab.scan.builders.kr.extended",
-    # _signalsCorporate: Scan facade + invest-edge raw 접근 (L2→L1.5 합법, CLAUDE.md 허용).
-    # Contract 3(L2 는 L0 만 직접) 가 facade 접근까지 과엄격 flag - 기존 예외와 동류. (debt-honesty P1-6)
     "dartlab.analysis.financial._signalsCorporate -> dartlab.scan",
     "dartlab.analysis.financial._signalsCorporate -> dartlab.scan.network.edges",
 ]

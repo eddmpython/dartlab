@@ -11,8 +11,56 @@ model {
   priceFactors = process '시세와 실적 비교' { metadata { packages 'quant' } }
   sector = process '산업과 공급망' { metadata { packages 'industry' } }
   pythonApi = channel 'Python 공개 진입점' {
-    metadata { packages '__root__ company composition api _aiEntries _listingDispatch help plugins productOutcome' }
+    metadata { packages '__root__ company api _aiEntries _listingDispatch help plugins productOutcome' }
   }
+  wiring = process '구현 등록' {
+    metadata {
+      packages 'composition'
+      code 'src/dartlab/composition.py'
+      entry 'configureBuiltins'
+      targetOwner 'bootstraps'
+    }
+  }
+  bootstraps = process '지연 초기화' {
+    metadata {
+      code 'src/dartlab/core/pluginDiscovery.py'
+      entry 'registerBootstrap'
+    }
+  }
+  companyBindings = process '회사 분석 계약' {
+    metadata {
+      code 'src/dartlab/core/companyServices.py'
+      entry 'getCompanyServices'
+    }
+  }
+  chartBindings = process '보고서 차트 계약' {
+    metadata {
+      code 'src/dartlab/story/charts.py'
+      entry 'getStoryCharts'
+    }
+  }
+  engineBindings = process '공개 엔진 조회' {
+    metadata {
+      code 'src/dartlab/dataHub/engineAccess.py'
+      entry 'resolveEngine'
+    }
+  }
+  productBindings = process '등록된 실행 대상 대조' {
+    metadata {
+      code 'src/dartlab/dataHub/catalog/targets.py'
+      entry 'assetModule'
+    }
+  }
+  pythonApi -[data]-> wiring '내장 구현'
+  wiring -[data]-> bootstraps '계약별 초기화 함수'
+  bootstraps -[data]-> companyBindings '조회와 계산'
+  bootstraps -[data]-> chartBindings '차트 생성과 출력'
+  bootstraps -[data]-> engineBindings '엔진 호출체'
+  companyBindings -[data]-> providers '공개 메서드 구현'
+  chartBindings -[data]-> report '그림과 문자 차트'
+  engineBindings -[data]-> hub '실행과 재개'
+  productBindings -[data]-> hub '검증된 실행 모듈'
+
   shell = channel '명령행' { metadata { packages 'cli __main__' } }
   graphics = channel '차트와 문서' { metadata { packages 'viz' } }
   sharing = channel '외부 공유' { metadata { packages 'channel' } }
@@ -68,6 +116,13 @@ model {
 }
 
 views {
+  view implementationBindings {
+    title '15  실행 시 구현 연결'
+    description '공개 진입점에서 최초 사용 시 실행할 함수를 등록한다. 각 소유자는 계약으로 구현을 요청한다. DataHub는 등록된 실행 모듈과 속성을 대조한다.'
+    include pythonApi, wiring, bootstraps, companyBindings, chartBindings, engineBindings, productBindings, providers, report, hub
+    include pythonApi with { navigateTo endpoints }
+    autoLayout TopBottom
+  }
   view processing {
     title '12  자료 처리와 분석 책임'
     description '화살표는 자료의 전달 방향이다. 분석 축 간 직접 참조와 상위 계층 의존은 Guard로 검사한다.'
@@ -81,6 +136,7 @@ views {
     title '13  조회와 전달 경로'
     description '개별 조회에 필요한 자료만 전달한다. 독립된 출력과 중계 구성도 표시한다.'
     include gather, sync, hub, simulation, products, report, pythonApi, shell, graphics, sharing, tools, mcp, localHost, publicApi, workers, browserPython, notebooks, articles, terminal
+    include pythonApi with { navigateTo implementationBindings }
     include terminal with { navigateTo webComponents }
     include products with { navigateTo processing }
     autoLayout TopBottom

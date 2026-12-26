@@ -81,8 +81,8 @@ def lazy(target):
     assert all(item.isTopLevel == (item.phase == EAGER_PHASE) for item in dynamic)
 
 
-def testCoreBoundaryAllowsOnlyApprovedCallerOwnedGenericLoader() -> None:
-    """L0 concrete 대상과 임의 caller-owned 표식을 막고 승인된 generic loader만 허용한다."""
+def testCoreBoundaryRequiresResolvedTargets() -> None:
+    """L0에서 호출자 소유 표식이 있어도 미검증 경로를 차단한다."""
     record = ModuleRecord(
         path="src/dartlab/core/example.py",
         module="dartlab.core.example",
@@ -147,7 +147,7 @@ def testCoreBoundaryAllowsOnlyApprovedCallerOwnedGenericLoader() -> None:
             ),
         ),
     )
-    assert checkCoreImportBoundary([approved]) == []
+    assert [item.rule for item in checkCoreImportBoundary([approved])] == ["architecture.coreUnresolvedDynamicImport"]
 
 
 def testGuardIndexFailsClosedOnMalformedSource(tmp_path: Path) -> None:
@@ -318,15 +318,8 @@ def testDartlabGuardStrictJson() -> None:
     assert payload["summary"]["status"] == "pass"
     active = payload["baseline"]["activeKnownViolations"]
     protected = payload["baseline"]["protectedCompanyFacadeDebt"]
-    expectedActiveKeys = {
-        "architecture.lazyUpperImport:lazy:src/dartlab/gather/accessors.py:company",
-        "architecture.lazyUpperImport:lazy:src/dartlab/providers/dart/builder/scanAggregator.py:scan",
-        "architecture.lazyUpperImport:lazy:src/dartlab/providers/dart/finance/scanAccount.py:scan",
-        "architecture.lazyUpperImport:lazy:src/dartlab/providers/edgar/finance/terminalStmt.py:viz",
-    }
-    assert {item["baselineKey"] for item in active} == expectedActiveKeys
-    assert payload["summary"]["activeKnownDebt"] == len(active)
-    assert payload["summary"]["protectedCompanyFacadeDebt"] == len(protected)
-    assert protected
-    assert all("/company.py" not in item["path"] for item in active)
-    assert all(item["path"].endswith("/company.py") for item in protected)
+    assert active == protected == []
+    assert payload["summary"]["activeKnownDebt"] == 0
+    assert payload["summary"]["protectedCompanyFacadeDebt"] == 0
+    assert not payload["baseline"]["staleKnown"]
+    assert not payload["baseline"]["staleProtectedCompanyFacadeDebt"]

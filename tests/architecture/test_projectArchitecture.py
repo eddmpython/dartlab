@@ -38,6 +38,16 @@ def testValidatedTargetsStillObeyLayers():
     assert boundaries(path, "import importlib\nimportlib." + own)
 
 
+def testExternalContractCannotBecomeRelativeImport():
+    path = "src/dartlab/analysis/check.py"
+    start = (
+        "from dartlab.core.pluginDiscovery import validateExternalModule\n__import__(validateExternalModule('quant')"
+    )
+    assert not boundaries(path, start + ", level=0)")
+    for options in (", globals(), locals(), (), 2)", ", level=2)", ", level=depth)", ", **options)", ", *args)"):
+        assert boundaries(path, start + options)
+
+
 def testEverySourceHasOneDeclaredOwner():
     packages = list(LAYER_OF) + [ROOT_FACADE]
     model = {
@@ -73,6 +83,9 @@ def testEverySourceHasOneDeclaredOwner():
         ("industry", "from importlib import import_module as load\n    load('..quant', __package__)"),
         ("dataHub", "from importlib import import_module as load\n    load(name='.simulate', package='dartlab')"),
         ("story", "import dartlab.server"),
+        ("ai", "from dartlab.company import Company"),
+        ("company", "from dartlab.ai import ask"),
+        ("macro", "import dartlab.gather.entry"),
         ("ai", "importlib.import_module(name)"),
     ],
 )

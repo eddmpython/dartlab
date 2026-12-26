@@ -332,7 +332,13 @@ def extractDynamicImports(
         values = expressionStrings(name, constants) if name else ()
         if not values:
             values = _checkedTargets(name, validators)
-        if any(value.startswith(".") for value in values):
+        if callName == "__import__":
+            # builtin은 모듈 이름과 별도의 level 인자로 상대 경로를 해석한다.
+            level = node.args[4] if len(node.args) >= 5 else kwargs.get("level")
+            absolute = level is None or (isinstance(level, ast.Constant) and level.value == 0)
+            if not absolute or None in kwargs or any(isinstance(arg, ast.Starred) for arg in node.args):
+                values = (DYNAMIC_UNKNOWN,)
+        elif any(value.startswith(".") for value in values):
             anchor = node.args[1] if len(node.args) > 1 else kwargs.get("package")
             bases = expressionStrings(anchor, constants) if anchor else ()
             if isinstance(anchor, ast.Name) and anchor.id == "__package__" and package:

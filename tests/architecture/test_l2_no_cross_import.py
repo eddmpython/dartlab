@@ -104,18 +104,8 @@ def test_l2_no_cross_import() -> None:
 
 
 def test_l2_no_new_dynamic_cross_import() -> None:
-    """L2 importlib 동적 cross — 신규 0 (sanctioned §172/pattern-4 는 baseline 동결).
-
-    baseline(``l2DynamicImport.json``) = analysis→macro(§172 허용방향) +
-    credit→macro·credit→analysis(§181 pattern-4 cycle-break). 전부 sanctioned cycle-break라
-    유지하되, *새* 동적 cross 는 차단 — 정적 가드가 못 보던 사각을 ratchet 으로 메운다.
-    """
+    """L2 형제의 동적 참조를 예외 없이 차단한다."""
     _assertRealSourceRoot()
-    current = set(_dynamicCrossViolations(L2_PEERS))
-    baseline = _loadDynamicBaseline("l2DynamicImport.json")
-    new = sorted(current - baseline)
-    assert not new, (
-        "L2 신규 importlib 동적 cross (정적 가드 사각):\n"
-        + "\n".join(new)
-        + "\n→ §172 허용방향/pattern-4 cycle-break 면 architecture.md 등재 후 baseline 갱신, 아니면 해소."
-    )
+    assert not _loadDynamicBaseline("l2DynamicImport.json"), "L2 동적 참조 예외 등록 금지"
+    violations = _dynamicCrossViolations(L2_PEERS)
+    assert not violations, "L2 동적 참조 위반:\n" + "\n".join(violations)

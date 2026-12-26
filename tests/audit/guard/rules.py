@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Any
 
 from guard.indexer import (
-    CALLER_OWNED_IMPORT,
     DYNAMIC_UNKNOWN,
     EAGER_PHASE,
     LAYER_OF,
@@ -21,10 +20,7 @@ from guard.indexer import (
 L1_PEERS = {"gather", "providers"}
 L15_PEERS = {"scan", "frame", "synth", "reference"}
 L2_PEERS = {"analysis", "macro", "quant", "industry", "credit"}
-CORE_CALLER_OWNED_DYNAMIC_FILES = {
-    "src/dartlab/core/pluginDiscovery.py",
-    "src/dartlab/core/plugins.py",
-}
+L4_INDEPENDENT = {"ai", "company"}
 PROVIDER_COMPANY_FILES = {
     "src/dartlab/providers/dart/company.py": "dart",
     "src/dartlab/providers/edgar/company.py": "edgar",
@@ -240,16 +236,15 @@ def checkCoreImportBoundary(records: list[ModuleRecord]) -> list[Violation]:
             continue
         for importRecord in record.imports:
             if importRecord.module == DYNAMIC_UNKNOWN:
-                if importRecord.kind != CALLER_OWNED_IMPORT or record.path not in CORE_CALLER_OWNED_DYNAMIC_FILES:
-                    violations.append(
-                        makeViolation(
-                            "architecture.coreUnresolvedDynamicImport",
-                            record.path,
-                            importRecord.line,
-                            "core has unresolved dynamic import target",
-                            importKind=importRecord.kind,
-                        )
+                violations.append(
+                    makeViolation(
+                        "architecture.coreUnresolvedDynamicImport",
+                        record.path,
+                        importRecord.line,
+                        "core has unresolved dynamic import target",
+                        importKind=importRecord.kind,
                     )
+                )
                 continue
             target = importRecord.topPackage
             targetLayer = LAYER_OF.get(target) if target is not None else None
