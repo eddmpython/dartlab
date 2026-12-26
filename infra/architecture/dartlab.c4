@@ -12,7 +12,7 @@ specification {
 }
 
 model {
-  // 전체 구조를 이해하는 데 필요한 제품 경계. code는 조회 시작점이다.
+  // code가 파일이면 모델 안에서 담당은 하나다. 디렉터리는 탐색 시작점이다.
   filings = source 'DART · EDGAR' {
     description '공시 원문과 재무제표'
   }
@@ -59,8 +59,8 @@ model {
   tools -[data]-> mcp '도구 응답'
 
   // 가치평가. 공유할 입력은 금융 분석 모듈이 관리한다.
-  finance = source '연결 재무제표' {
-    description '기업별 분기 실적과 결산 자료'
+  finance = source '공시 재무 시계열' {
+    description '연결 우선, 시트별 별도 대체 가능'
     metadata { code 'src/dartlab/providers/dart/finance/pivot.py' }
   }
   annual = process '가치평가 입력' {
@@ -160,14 +160,14 @@ model {
   estimateValues = process '금액 목록 변환' {
     description '연도 정보와 결측 항목 제외'
     metadata {
-      code 'src/dartlab/analysis/financial/_valuationDcf.py'
+      implementedBy 'assumptions'
       entry '_proformaFcf'
     }
   }
   forecastYears = process '전망 기간 적용' {
     description '0원 제외 후 부족한 기간 연장'
     metadata {
-      code 'src/dartlab/analysis/valuation/_dcfInputs.py'
+      implementedBy 'baseFcf'
       entry '_projectFcf'
     }
   }
@@ -178,7 +178,75 @@ model {
   estimateValues -[gap]-> forecastYears '0원 제외'
   forecastYears -[data]-> dcf '전망액'
   estimates -[planned]-> datedEstimates '연도 유지'
-  datedEstimates -[planned]-> dcf '검증한 값'
+
+  // 원문 선택과 차분. 금액과 근거를 함께 유지한다.
+  sheetChoice = process '재무제표 선택' {
+    description '시트별 연결·별도 선택'
+    metadata {
+      code 'src/dartlab/providers/dart/finance/sourcePriority.py'
+      entry 'applyCfsPriority'
+    }
+  }
+  quarterDiff = process '누적액 차분' {
+    description '계정과 직전 분기 확인'
+    metadata {
+      code 'src/dartlab/providers/dart/finance/pivotStandalone.py'
+      entry '_normalizeQ4'
+    }
+  }
+  selectedFacts = proposal '시점별 공시 원값' {
+    description '접수번호, 가용일, 연결·별도, 단위'
+  }
+  matchedFlows = proposal '비교 가능한 분기 실적' {
+    description '차분 근거와 계정별 기간 일치 확인'
+  }
+  filings -[data]-> sheetChoice '재무 자료'
+  sheetChoice -[gap]-> quarterDiff '기준 혼합'
+  quarterDiff -[data]-> finance '분기 금액'
+  filings -[planned]-> selectedFacts '판본 선택'
+  selectedFacts -[planned]-> matchedFlows '양쪽 원문'
+  matchedFlows -[planned]-> annual '동일 기간'
+
+  // FCFF 경로에서만 WACC를 사용한다. 금액의 귀속과 연도를 먼저 확인한다.
+  forecast = process '추정재무제표' {
+    description '이자비용 반영 후 순이익에서 출발'
+    metadata {
+      code 'src/dartlab/analysis/financial/_proformaCore.py'
+      entry 'buildProforma'
+    }
+  }
+  fcff = proposal '기업 잉여현금흐름' {
+    description '영업이익부터 연도별 FCFF 검산'
+  }
+  enterprise = proposal '영업가치' {
+    description 'FCFF와 잔존가치를 WACC로 할인'
+  }
+  equity = proposal '지배주주 보통주 가치' {
+    description '비영업자산과 타 권리자 몫 조정'
+  }
+  nci = process '비지배지분' {
+    metadata {
+      code 'src/dartlab/analysis/valuation/_parentBasis.py'
+      entry 'nciLatest'
+    }
+  }
+  shares = process '주식 수와 출처' {
+    metadata {
+      code 'src/dartlab/analysis/financial/_companyLookup.py'
+      entry '_getSharesOutstandingInput'
+    }
+  }
+  forecast -[data]-> estimates '전망액'
+  forecast -[gap]-> dcf '이자 차감'
+  forecast -[planned]-> fcff '영업 기준'
+  datedEstimates -[planned]-> fcff '연도 확인'
+  baseFcf -[planned]-> fcff '기준 검증'
+  assumptions -[planned]-> enterprise '가정'
+  fcff -[planned]-> enterprise 'FCFF'
+  enterprise -[planned]-> equity '현재가치'
+  nci -[planned]-> equity '귀속 검증'
+  equity -[planned]-> dcf '분자'
+  shares -[planned]-> dcf '분모'
 
   // 산업지도. 두 화면에 동일한 공급망 자료를 제공한다.
   supply = process '공급 집중도 계산' {
@@ -282,4 +350,35 @@ model {
   modelReview -[planned]-> review '신규·잔여·해소'
   parity -[planned]-> review '계산 차이'
   review -[planned]-> disposition '검사 근거'
+
+  // 자동·수동 경로가 같은 기준과 후보를 검증한다.
+  autoPush = process 'CI 자동 반영' {
+    metadata {
+      code '.github/scripts/ops/advanceMaster.py'
+      entry 'main'
+    }
+  }
+  manualPush = process '로컬 반영' {
+    metadata { code 'tests/push.sh' }
+  }
+  proof = proposal '검사 결과와 적용 범위' {
+    description '기준·후보 커밋, 실행 회차, 검사 증거'
+  }
+  verifyPush = proposal '전송 직전 대조' {
+    description '대상 브랜치와 두 커밋 모두 확인'
+  }
+  retry = proposal '재검사' {
+    description '새 기준에서 검사 범위부터 재산정'
+  }
+  advance = proposal 'master 반영' {
+    description '일반 push 후 원격 커밋 확인'
+  }
+  referenceRevision -[planned]-> proof '기준'
+  candidateRevision -[planned]-> proof '후보'
+  disposition -[planned]-> proof '판정'
+  proof -[planned]-> verifyPush '증거'
+  autoPush -[planned]-> verifyPush '전송 쌍'
+  manualPush -[planned]-> verifyPush '전송 쌍'
+  verifyPush -[planned]-> retry '기준 변경'
+  verifyPush -[planned]-> advance '일치·통과'
 }

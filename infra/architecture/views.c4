@@ -13,18 +13,22 @@ views {
     title '02  현재 가치평가의 입력 차이'
     description '빨간 선은 분기 이력 혼용과 민감도 입력 오류다. 기준액 조정과 추정 현금흐름 적용은 서로 다른 단계다.'
     include finance, annual, assumptions, quarterly, baseFcf, dcf, grid, fair, sensitivityTool, report, tools, mcp
-    exclude * -> * where kind is planned
+    include finance with { navigateTo sourceReview }
     include baseFcf with { navigateTo valuationTarget }
     include assumptions with { navigateTo forecastReview }
+    exclude * -> * where kind is planned
     autoLayout TopBottom
   }
 
   view valuationTarget {
     title '03  목표 가치평가와 근거 조회'
     description '같은 방법과 가정으로 계산한 결과를 여러 경로에서 검증한다. dFV 종합 판정은 독립된 결과로 표시한다.'
-    include finance, annual, assumptions, baseFcf, dcf, grid, fair, projection, tools, mcp, report, terminal
-    exclude dcf -> report, grid -> report, fair -> report, dcf -> tools
+    include matchedFlows, annual, assumptions, baseFcf, fcff, enterprise, equity, shares, dcf, grid, fair, projection, tools, mcp, report, terminal
+    include matchedFlows with { navigateTo sourceReview }
+    include fcff with { navigateTo cashflowBasis }
     include projection with { navigateTo conformance }
+    exclude dcf -> report, grid -> report, fair -> report, dcf -> tools
+    exclude assumptions -> dcf, baseFcf -> dcf
     autoLayout TopBottom
   }
 
@@ -62,15 +66,42 @@ views {
     description '기준 커밋에서 확정한 범위를 유지한다. 구조와 계산을 각각 검증하고 필수 근거가 누락되면 판정을 보류한다.'
     include referenceRevision, candidateRevision, independentCheck, modelReview, parity, review, disposition
     include independentCheck with { navigateTo forecastReview }
-    include disposition with { navigateTo conformance }
+    include disposition with { navigateTo promotion }
     autoLayout TopBottom
   }
 
   view forecastReview {
     title '08  추정 현금흐름의 연도 보존'
     description '현재 경로는 결측과 0원을 서로 다른 단계에서 제외한다. 제안 경로는 연도를 유지하고 각 금액과 상태를 검증한다.'
-    include estimates, estimateValues, forecastYears, datedEstimates, dcf
+    include estimates, estimateValues, forecastYears, datedEstimates, fcff, dcf
+    include fcff with { navigateTo cashflowBasis }
     include dcf with { navigateTo valuationToday }
+    autoLayout TopBottom
+  }
+
+  view sourceReview {
+    title '09  공시 판본과 분기 실적의 검증'
+    description '국내 공시의 누적액 차감 전 양쪽 원문의 연결·별도 구분을 확인한다. 최근 4분기는 계정별 분기까지 대조한다.'
+    include filings, sheetChoice, quarterDiff, finance, selectedFacts, matchedFlows, annual
+    include annual with { navigateTo valuationTarget }
+    autoLayout TopBottom
+  }
+
+  view cashflowBasis {
+    title '10  기업 잉여현금흐름에서 주당 가치까지'
+    description '추정재무제표를 사용하는 경우다. 이자 차감 후 금액을 그대로 할인하면 오차가 발생한다. 점선은 영업이익부터 검증하는 경로다.'
+    include forecast, fcff, assumptions, enterprise, nci, equity, shares, dcf
+    include dcf with { navigateTo valuationTarget }
+    exclude assumptions -> dcf
+    autoLayout TopBottom
+  }
+
+  view promotion {
+    title '11  여러 세션의 변경을 반영하는 조건'
+    description '자동·로컬 반영 모두 검사한 커밋 쌍과 실제 전송 쌍을 비교한다. 기준이 변경되면 재검사하고 증거가 부족하면 보류한다.'
+    include referenceRevision, candidateRevision, disposition, proof, autoPush, manualPush, verifyPush, retry, advance
+    include retry with { navigateTo changeReview }
+    include advance with { navigateTo conformance }
     autoLayout TopBottom
   }
 }
