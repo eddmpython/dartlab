@@ -224,6 +224,59 @@ def importNames(node: ast.AST, package: str = "") -> list[str]:
     return []
 
 
+def _validatorBindings(tree: ast.Module) -> set[str]:
+    """폴백, 동명 함수, 매개변수로 대체한 검사는 신뢰하지 않는다."""
+    expected = {"validateOwnedModule", "validateExternalModule"}
+    imports = {
+        alias
+        for statement in tree.body
+        if isinstance(statement, ast.ImportFrom)
+        and statement.level == 0
+        and statement.module in {"dartlab.core.pluginDiscovery", "dartlab.core.modulePath"}
+        for alias in statement.names
+        if alias.asname is None and alias.name in expected
+    }
+    if not imports:
+        return set()
+    valid = {alias.name for alias in imports}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and not isinstance(node.ctx, ast.Load):
+            valid.discard(node.id)
+        elif isinstance(node, ast.arg):
+            valid.discard(node.arg)
+        elif isinstance(node, ast.alias) and node not in imports:
+            if node.name == "*":
+                return set()
+            valid.discard(node.asname or node.name.split(".")[0])
+        elif isinstance(
+            node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.ExceptHandler, ast.MatchAs, ast.MatchStar)
+        ):
+            if node.name:
+                valid.discard(node.name)
+        elif isinstance(node, ast.MatchMapping) and node.rest:
+            valid.discard(node.rest)
+    return valid
+
+
+def _checkedTargets(argument: ast.expr | None, validators: set[str]) -> tuple[str, ...]:
+    """런타임 검증을 통과할 수 있는 패키지 각각을 실제 계층 규칙에 전달한다."""
+    if not isinstance(argument, ast.Call) or not isinstance(argument.func, ast.Name):
+        return ()
+    name = argument.func.id
+    if name not in validators or argument.keywords or not argument.args or isinstance(argument.args[0], ast.Starred):
+        return ()
+    if name == "validateExternalModule" and len(argument.args) == 1:
+        return ("<external-plugin>",)
+    if name != "validateOwnedModule":
+        return ()
+    targets = []
+    for arg in argument.args[1:]:
+        if not isinstance(arg, ast.Constant) or not isinstance(arg.value, str) or topPackageFor(arg.value) is None:
+            return ()
+        targets.append(arg.value)
+    return tuple(targets)
+
+
 def extractDynamicImports(
     tree: ast.Module,
     *,
@@ -238,6 +291,7 @@ def extractDynamicImports(
         typeOnlyIds = typeCheckingNodeIds(tree)
     importlibAliases, importModuleAliases, discoverAliases, callerImportAliases = importAliases(tree, package)
     constants = moduleStringConstants(tree)
+    validators = _validatorBindings(tree)
     callerOwnedIds = callerOwnedNodeIds(tree)
     records = declarativeBootstrapRecords(tree, constants)
 
@@ -259,6 +313,8 @@ def extractDynamicImports(
             continue
         if callName in callerImportAliases:
             values = expressionStrings(node.args[0], constants) if node.args else ()
+            if not values and node.args:
+                values = _checkedTargets(node.args[0], validators)
             records.extend(
                 dynamicRecords(
                     values or (DYNAMIC_UNKNOWN,),
@@ -274,6 +330,8 @@ def extractDynamicImports(
         kwargs = {kw.arg: kw.value for kw in node.keywords}
         name = node.args[0] if node.args else kwargs.get("name")
         values = expressionStrings(name, constants) if name else ()
+        if not values:
+            values = _checkedTargets(name, validators)
         if any(value.startswith(".") for value in values):
             anchor = node.args[1] if len(node.args) > 1 else kwargs.get("package")
             bases = expressionStrings(anchor, constants) if anchor else ()

@@ -12,6 +12,8 @@ import threading
 from collections.abc import Callable, Mapping
 from typing import Any, TypeVar
 
+from dartlab.core.modulePath import validateExternalModule, validateOwnedModule
+
 _BOOTSTRAPS: dict[str, Callable[[], None]] = {}
 _COMPLETED: set[str] = set()
 _IN_PROGRESS: dict[str, int] = {}
@@ -120,4 +122,6 @@ __all__ = [
     "lazyAttribute",
     "registerBootstrap",
     "resetBootstrapState",
+    "validateExternalModule",
+    "validateOwnedModule",
 ]

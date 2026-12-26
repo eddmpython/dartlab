@@ -13,9 +13,23 @@ from dartlab.core.pluginDiscovery import (
     importCallerModule,
     lazyAttribute,
     registerBootstrap,
+    validateExternalModule,
+    validateOwnedModule,
 )
 
 pytestmark = [pytest.mark.unit]
+
+
+def testOwnedAndExternalModuleContracts():
+    assert validateOwnedModule("dartlab.scan", "dartlab.scan") == "dartlab.scan"
+    assert validateOwnedModule("dartlab.scan.axis", "dartlab.core", "dartlab.scan") == "dartlab.scan.axis"
+    for invalid in ("dartlab.scanner", "dartlab.scan..ai", ".scan", "os", "dartlab.ai", "dartlab.scan/../ai"):
+        with pytest.raises(ValueError):
+            validateOwnedModule(invalid, "dartlab.scan")
+    assert validateExternalModule("dartlab_extension.client") == "dartlab_extension.client"
+    for invalid in ("dartlab", "dartlab.ai", ".core", ""):
+        with pytest.raises(ValueError):
+            validateExternalModule(invalid)
 
 
 @pytest.fixture(autouse=True)

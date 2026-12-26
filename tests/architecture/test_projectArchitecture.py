@@ -14,6 +14,30 @@ from guard.project import boundaries, ownership  # noqa: E402
 pytestmark = pytest.mark.unit
 
 
+def testValidatedTargetsStillObeyLayers():
+    code = (
+        "from importlib import import_module\n"
+        "from dartlab.core.pluginDiscovery import validateOwnedModule, validateExternalModule\n"
+    )
+    path = "src/dartlab/analysis/check.py"
+    own = "import_module(validateOwnedModule(path, 'dartlab.analysis'))"
+    assert not boundaries(path, code + own)
+    assert not boundaries(path, code + "import_module(validateExternalModule(path))")
+    mixed = "import_module(validateOwnedModule(path, 'dartlab.core', 'dartlab.quant', 'dartlab.server'))"
+    assert {case[2] for case in boundaries(path, code + mixed)} == {"dartlab.quant", "dartlab.server"}
+    for expression in (
+        "import_module(validateOwnedModule(path, other))",
+        "import_module(validateOwnedModule(path, 'dartlab'))",
+        "import_module(validateOwnedModule(path, *packages))",
+        "validateOwnedModule = str\n" + own,
+        "def run(validateOwnedModule):\n    " + own,
+        "import_module(fake.validateExternalModule(path))",
+        "import_module(validateExternalModule(path) + suffix)",
+    ):
+        assert boundaries(path, code + expression)
+    assert boundaries(path, "import importlib\nimportlib." + own)
+
+
 def testEverySourceHasOneDeclaredOwner():
     packages = list(LAYER_OF) + [ROOT_FACADE]
     model = {
