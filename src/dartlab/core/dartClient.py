@@ -139,7 +139,7 @@ def openDart(*args: Any, **kwargs: Any) -> Any:
 
 def dartHtmlToText(*args: Any, **kwargs: Any) -> Any:
     """DART 공시 HTML → text normalize — gather/dart 위임. Requires: gather.dart. Raises: 없음. Example: >>> dartHtmlToText(html)  # doctest: +SKIP"""
-    return _call("collector", "_htmlToText", *args, **kwargs)
+    return _call("viewerPage", "htmlToText", *args, **kwargs)
 
 
 def collectMissing(*args: Any, **kwargs: Any) -> Any:

@@ -25,6 +25,8 @@ import polars as pl
 
 from dartlab.core.memory import lookupCache
 from dartlab.core.polarsUtil import isEmptyDf
+from dartlab.core.scanAccess import COMPANY_AXES as _SCAN_AXES
+from dartlab.core.scanAccess import getScanAccess
 
 if TYPE_CHECKING:
     from dartlab.providers.dart.company import Company
@@ -44,11 +46,7 @@ def _marketGraph() -> tuple[dict, dict]:
     순환출자 49). 회사별로 다시 만들 이유가 없다. 로컬 parquet 를 읽어 만드는 순수
     계산이라 결과를 프로세스 안에 들고 있어도 되며 굽는 산출물은 남기지 않는다.
     """
-    import importlib
-
-    network = importlib.import_module("dartlab.scan.network")
-    data = network.buildGraph(verbose=False)
-    return data, network.exportFull(data)
+    return getScanAccess().graph()
 
 
 def _ensureNetwork(company: Company) -> tuple[dict, dict] | None:
@@ -98,22 +96,11 @@ def buildNetworkEgo(company: Company, *, hops: int = 1) -> dict | None:
     AIContext:
         관계망 질문의 JSON 응답 source. 서버 ``/api/company/{code}/network`` 가 소비.
     """
-    import importlib
-
     result = _ensureNetwork(company)
     if result is None:
         return None
     data, full = result
-    exportEgo = importlib.import_module("dartlab.scan.network").exportEgo
-    return exportEgo(data, full, company.stockCode, hops=hops)
-
-
-_SCAN_AXES: dict[str, tuple[str, str]] = {
-    "governance": ("dartlab.scan.governance", "scanGovernance"),
-    "workforce": ("dartlab.scan.workforce", "scanWorkforce"),
-    "capital": ("dartlab.scan.capital", "scanCapital"),
-    "debt": ("dartlab.scan.debt", "scanDebt"),
-}
+    return getScanAccess().ego(data, full, company.stockCode, hops)
 
 
 def _ensureScanAxis(company: Company, axis: str) -> pl.DataFrame | None:
@@ -128,13 +115,12 @@ def _ensureScanAxis(company: Company, axis: str) -> pl.DataFrame | None:
     한 회사 값 하나가 필요할 뿐이라면 시장 전체를 훑지 않는 길을 먼저 찾아라. 발행주식수가
     그런 경우였고 회사 자기 정기보고서로 옮겨 8 초가 0.03 초가 됐다.
     """
+    if axis not in _SCAN_AXES:
+        raise KeyError(axis)
     key = f"_{axis}"
     cacheHit, val = lookupCache(company._cache, key)
     if not cacheHit:
-        import importlib
-
-        module, fn = _SCAN_AXES[axis]
-        val = getattr(importlib.import_module(module), fn)(verbose=False)
+        val = getScanAccess().axis(axis)
         company._cache[key] = val
     return val
 
@@ -233,15 +219,11 @@ def companyScanView(company: Company, df: pl.DataFrame | None, view: str | None)
 
 def _scanMarketSummary(df: pl.DataFrame) -> pl.DataFrame:
     """시장별 요약 통계."""
-    import importlib
-
-    loadListing = importlib.import_module("dartlab.scan.io.parquet").loadListing
-    _, _, _, listing_meta = loadListing()
-    code_to_market = {code: meta.get("market", "") for code, meta in listing_meta.items()}
+    codeToMarket = getScanAccess().markets()
     codeCol = "종목코드" if "종목코드" in df.columns else "stockCode"
     df_with_market = df.with_columns(
         pl.col(codeCol)
-        .replace_strict(code_to_market, default="미분류")
+        .replace_strict(codeToMarket, default="미분류")
         .replace("", "미분류")
         .fill_null("미분류")
         .alias("시장")
@@ -340,12 +322,9 @@ def buildScanNetwork(company: Company, view: str | None = None, *, hops: int = 1
     group = data["code_to_group"].get(code, company.corpName or code)
 
     if view is None:
-        import importlib
-
-        exportEgo = importlib.import_module("dartlab.scan.network").exportEgo
         from dartlab.core.htmlRenderer import getHtmlRenderer
 
-        ego = exportEgo(data, full, code, hops=hops)
+        ego = getScanAccess().ego(data, full, code, hops)
         center_name = data["code_to_name"].get(code, code)
         renderer = getHtmlRenderer()
         if renderer is None:
@@ -450,10 +429,7 @@ def _networkCycles(data: dict, code: str) -> pl.DataFrame:
 
 def _networkPeers(data: dict, full: dict, code: str, *, hops: int = 1) -> pl.DataFrame:
     """이 회사 중심 서브그래프 (ego 뷰) → DataFrame."""
-    import importlib
-
-    exportEgo = importlib.import_module("dartlab.scan.network").exportEgo
-    ego = exportEgo(data, full, code, hops=hops)
+    ego = getScanAccess().ego(data, full, code, hops)
     rows = []
     for n in ego["nodes"]:
         if n["type"] != "company":

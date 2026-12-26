@@ -322,9 +322,11 @@ def calcRanking(
     market_caps: dict[str, float] = {}
     if market == "KR":
         try:
-            from dartlab.gather.bulkData.hfBulk import loadFiltered
+            from dartlab.core.di import getQuantAccessor
 
-            mc_long = loadFiltered(start=f"{year}-12-25", end=f"{year}-12-31", adjustment="raw", asof=asof)
+            mc_long = getQuantAccessor().fetchUniverseBulk(
+                start=f"{year}-12-25", end=f"{year}-12-31", adjustment="raw", asof=asof
+            )
             if mc_long is not None and not mc_long.is_empty():
                 latest = (
                     mc_long.sort("BAS_DD", descending=True)

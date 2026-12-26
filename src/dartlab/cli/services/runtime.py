@@ -5,11 +5,12 @@ from __future__ import annotations
 from importlib import import_module
 
 from dartlab.cli.context import CommandSpec
+from dartlab.core.pluginDiscovery import validateOwnedModule
 
 
 def loadCommandModule(spec: CommandSpec):
     """커맨드 스펙에 해당하는 모듈을 동적 로드."""
-    return import_module(spec.import_path)
+    return import_module(validateOwnedModule(spec.import_path, "dartlab.cli.commands"))
 
 
 def configureDartlab():

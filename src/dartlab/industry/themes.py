@@ -99,7 +99,7 @@ def _stockThemes(code: str) -> pl.DataFrame:
     if not code:
         return pl.DataFrame([], schema=_DOSSIER_SCHEMA)
 
-    from dartlab._listingDispatch import listing as _listing
+    from dartlab.core.companyAccess import listing as _listing
 
     df = _listing()
     # 컬럼이 있어도 목록이 비면 dtype 이 Null 이라 str 비교가 그 자리에서 TypeError 를 낸다(브라우저).

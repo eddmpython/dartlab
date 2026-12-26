@@ -153,8 +153,8 @@ def test_wacc_resolver_threads_base_period(monkeypatch):
 
 def test_historical_price_does_not_fall_forward_to_latest(monkeypatch):
     """기준 기간 가격이 없으면 최신 가격을 쓰지 않고 None을 반환한다."""
-    import dartlab
     from dartlab.analysis.valuation._dFVCalcs import _getCurrentPrice
+    from dartlab.synth import marketDataAccess
 
     prices = pl.DataFrame(
         {
@@ -162,7 +162,7 @@ def test_historical_price_does_not_fall_forward_to_latest(monkeypatch):
             "close": [100.0, 999.0],
         }
     )
-    monkeypatch.setattr(dartlab, "gather", lambda *_args: prices)
+    monkeypatch.setattr(marketDataAccess, "fetchOhlcv", lambda code: prices if code == "000000" else None)
     company = type("Company", (), {"stockCode": "000000"})()
 
     assert _getCurrentPrice(company, basePeriod="2025Q1") == 100.0

@@ -15,6 +15,7 @@ from typing import Any
 
 import polars as pl
 
+from dartlab.core.pluginDiscovery import validateOwnedModule
 from dartlab.scan.rename import _enrichWithKorean
 from dartlab.scan.router import (
     _AXIS_REGISTRY,
@@ -413,7 +414,9 @@ class Scan:
                 raise RuntimeError(f"scan 축 '{resolved}'의 US dispatcher가 등록되지 않았습니다.")
         else:
             # lazy import + 호출
-            mod = importlib.import_module(entry.module)
+            mod = importlib.import_module(
+                validateOwnedModule(entry.module, "dartlab.scan", "dartlab.providers.dart.finance.scanAccount")
+            )
             fn = getattr(mod, entry.fn)
             result = fn(**callKwargs)
 
@@ -637,7 +640,9 @@ class Scan:
     def _listForAxis(self, axis: str, entry: _AxisEntry) -> pl.DataFrame | list:
         """target 필수 축의 가용 목록 반환."""
         if entry.listModule and entry.listFn:
-            mod = importlib.import_module(entry.listModule)
+            mod = importlib.import_module(
+                validateOwnedModule(entry.listModule, "dartlab.scan", "dartlab.providers.dart.finance.scanAccount")
+            )
             fn = getattr(mod, entry.listFn)
             result = fn()
             if isinstance(result, list) and result and isinstance(result[0], dict):

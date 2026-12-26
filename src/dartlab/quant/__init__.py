@@ -27,6 +27,7 @@ from typing import Any
 import polars as pl
 
 from dartlab.core.market import isKrStockCode
+from dartlab.core.pluginDiscovery import validateOwnedModule
 from dartlab.quant.signal.analyzer import enrichWithIndicators, technicalVerdict
 
 __all__ = ["Quant", "enrichWithIndicators", "technicalVerdict"]
@@ -40,6 +41,8 @@ from dartlab.quant._registry import (
     _OLD_METRICS,
     _AxisEntry,
 )
+
+_REGISTERED_AXES = frozenset((entry.module, entry.fn) for entry in _AXIS_REGISTRY.values())
 
 # ── 축 해석 ──────────────────────────────────────────────
 
@@ -307,7 +310,9 @@ class Quant:
             stockCode = [stockCode]
 
         # lazy import + 호출
-        mod = importlib.import_module(entry.module)
+        if (entry.module, entry.fn) not in _REGISTERED_AXES:
+            raise ValueError(f"등록되지 않은 호출 대상: {entry.module}.{entry.fn}")
+        mod = importlib.import_module(validateOwnedModule(entry.module, "dartlab.quant"))
         fn = getattr(mod, entry.fn)
 
         if entry.multiStock:

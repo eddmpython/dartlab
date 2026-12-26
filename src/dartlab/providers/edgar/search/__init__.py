@@ -23,20 +23,11 @@ NOTE: SEC efts.sec.gov fetch 본체는 gather/edgar/search 로 이관(수집 일
 
 from __future__ import annotations
 
-from dartlab.core.pluginDiscovery import lazyAttribute
-
-# NOTE: search/fetchHits/iterHits 는 아래 ``__getattr__`` 로 런타임 lazy 재노출
-# (``_LAZY`` 문자열 importlib) — providers↛gather 단방향 유지 위해 static import 는 두지 않는다.
+from dartlab.core.pluginDiscovery import compatibilityAttribute
 
 __all__ = ["search", "fetchHits", "iterHits"]
 
-_LAZY = {
-    "search": "dartlab.gather.edgar.search",
-    "fetchHits": "dartlab.gather.edgar.search",
-    "iterHits": "dartlab.gather.edgar.search",
-}
-
 
 def __getattr__(name: str):
-    """lazy re-export — SEC FTS fetch 를 접근 시점에만 gather 에서 import."""
-    return lazyAttribute(__name__, _LAZY, name)
+    """기존 공개 이름의 구현을 첫 접근 시 조회한다."""
+    return compatibilityAttribute(__name__, name, __all__)

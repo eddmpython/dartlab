@@ -9,8 +9,8 @@ from math import isclose
 from typing import Any
 
 from dartlab.analysis.financial._companyLookup import _getSectorParams, _getSharesOutstandingInput
+from dartlab.core.sourceErrors import isOptionalSourceError
 from dartlab.core.utils.extract import AnnualSeries
-from dartlab.gather.types import isOptionalSourceError
 
 log = logging.getLogger(__name__)
 
@@ -114,20 +114,9 @@ def _fetchPriceContext(company: Any) -> dict | None:
 
     result = None
     try:
-        from dartlab.gather.types import GatherError
-    except ImportError:  # gather 미탑재 환경: 가격 컨텍스트 자체가 불가
-        if cache is not None:
-            cache[_KEY] = None
-        return None
-    try:
-        import asyncio
+        from dartlab.core.di import getAnalysisInputs
 
-        from dartlab.gather.infra.http import runAsync
-        from dartlab.gather.sources.price import _freshMarketQuote, fetch
-
-        snapshot = _freshMarketQuote(stockCode, "KR")
-        if snapshot is None:
-            snapshot = runAsync(asyncio.wait_for(fetch(stockCode, market="KR"), timeout=_PRICE_FETCH_TIMEOUT_SEC))
+        snapshot = getAnalysisInputs().fetchMarketQuote(stockCode, market="KR", timeout=_PRICE_FETCH_TIMEOUT_SEC)
         if snapshot is not None:
             result = {
                 "currentPrice": snapshot.current,
@@ -138,9 +127,6 @@ def _fetchPriceContext(company: Any) -> dict | None:
                 "priceSource": getattr(snapshot, "source", None),
                 "fetchedAt": getattr(snapshot, "fetched_at", None),
             }
-    except (ImportError, OSError, RuntimeError, AttributeError, GatherError):
-        # TimeoutError 는 OSError 계열이라 상한 초과도 여기로 강등된다.
-        log.debug("price fetch 실패: %s", stockCode)
     except Exception as exc:
         if not isOptionalSourceError(exc):
             raise

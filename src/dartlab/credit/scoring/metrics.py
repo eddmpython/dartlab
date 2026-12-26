@@ -1,34 +1,15 @@
 """7축 신용분석 정량 지표 산출.
 
 모든 지표를 company.select() / company.notes / company.panel()에서
-직접 산출한다. 다른 analysis calc 함수는 호출하지 않으며,
-공유 헬퍼만 ``analysis/financial/_helpers`` 에서 가져온다 (SSOT).
+직접 산출한다. 한국어 차입금 합산은 synth와 공유한다.
 """
 
 from __future__ import annotations
-
-import importlib
 
 from dartlab.core.utils.helpers import (
     annualColsFromPeriods,
     toDictBySnakeId,
 )
-
-
-def _sumBorrowingsKorean(*args, **kwargs):
-    """analysis.financial.accountSums.sumBorrowingsKorean lazy 호출.
-
-    cycle 회피: credit ↔ analysis 양방향 cycle 차단 (analysis 가 credit 도 호출).
-    importlib 동적 import 라 cycleScan/import-linter 가 못 잡음. 단방향 정책 통과.
-    """
-    mod = importlib.import_module("dartlab.analysis.financial.accountSums")
-    return mod.sumBorrowingsKorean(*args, **kwargs)
-
-
-# 본 모듈 안에서 sumBorrowingsKorean 이름으로 호출하는 코드의 BC 유지.
-sumBorrowingsKorean = _sumBorrowingsKorean
-
-
 from dartlab.credit.scoring._metricsArithmetic import (
     _cv,
     _div,
@@ -45,6 +26,7 @@ from dartlab.credit.scoring._metricsFetchers import (
     _fetchRank,
     _fetchSegmentComposition,
 )
+from dartlab.synth.borrowings import sumBorrowingsKorean
 
 # SSOT 위임: _toDict / _annualCols 는 analysis/_helpers 의 함수와 동일 로직.
 # 호환을 위한 alias — 신규 코드는 toDictBySnakeId / annualColsFromPeriods 직접 호출.
@@ -298,7 +280,7 @@ def calcAllMetrics(company, *, basePeriod: str | None = None) -> dict | None:
         curLiab = cl.get(col)
         cashVal = cash.get(col)
 
-        # 차입금 분리/통합 fallback 위임 (analysis/_revenueComposition::sumBorrowingsKorean)
+        # 차입금 분리/통합 fallback 위임 (synth.borrowings.sumBorrowingsKorean)
         stBorrow, ltBorrow, totalBorrowing = sumBorrowingsKorean(bsData, col)
 
         revenue, opIncome, netIncome, depreciation, ocfVal, capexVal, ie = _flowValues(

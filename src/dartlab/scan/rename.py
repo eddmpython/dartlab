@@ -87,8 +87,7 @@ def _enrichWithKorean(df: pl.DataFrame) -> pl.DataFrame:
     # 종목명 매핑
     if "stockCode" in df.columns and "corpName" not in df.columns:
         try:
-            # F5: root facade 우회 → _listingDispatch 직접 (정공법 D + submodule 명 충돌 회피)
-            from dartlab._listingDispatch import listing as _listing
+            from dartlab.core.companyAccess import listing as _listing
 
             listing = _listing()
             # 상장사 목록을 못 받는 환경(브라우저/pyodide 는 KRX 로 못 나간다)에서는 0 행 프레임이 온다.

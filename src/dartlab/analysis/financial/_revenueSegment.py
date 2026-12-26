@@ -107,7 +107,7 @@ def calcCompanyProfile(company, *, basePeriod: str | None = None) -> dict | None
             pass
     else:
         try:
-            from dartlab._listingDispatch import listing as _listing
+            from dartlab.core.companyAccess import listing as _listing
 
             listing = _listing()
             stockCode = getattr(company, "stockCode", "")

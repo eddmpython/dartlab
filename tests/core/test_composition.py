@@ -46,16 +46,28 @@ def testModuleBootstrapPreservesOrderAndPropagatesFailure(monkeypatch: pytest.Mo
 
     def load(moduleName: str):
         loaded.append(moduleName)
-        if moduleName == "broken":
+        if moduleName == "dartlab.broken":
             raise ImportError("broken implementation")
         return object()
 
     monkeypatch.setattr(composition.importlib, "import_module", load)
-    callback = composition._moduleBootstrap("first", "broken", "never")
+    callback = composition._moduleBootstrap("dartlab.first", "dartlab.broken", "dartlab.never")
 
     with pytest.raises(ImportError, match="broken implementation"):
         callback()
-    assert loaded == ["first", "broken"]
+    assert loaded == ["dartlab.first", "dartlab.broken"]
+
+
+@pytest.mark.parametrize("moduleName", ["first", "dartlabExtra.fetch", ".dartlab.fetch"])
+def testModuleBootstrapRejectsExternalNameBeforeImport(moduleName: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """내부 모듈과 접두사가 같은 외부 모듈과 상대 경로는 불러오지 않는다."""
+    loaded: list[str] = []
+    monkeypatch.setattr(composition.importlib, "import_module", loaded.append)
+    callback = composition._moduleBootstrap(moduleName)
+
+    with pytest.raises(ValueError):
+        callback()
+    assert loaded == []
 
 
 def testFactoryBootstrapCanRecreateDefaultAfterReset() -> None:

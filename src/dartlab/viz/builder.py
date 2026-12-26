@@ -22,6 +22,7 @@ import importlib
 from datetime import datetime, timezone
 from typing import Any
 
+from dartlab.core.pluginDiscovery import validateOwnedModule
 from dartlab.viz.adapterPlans import ADAPTER_PLANS, ALWAYS, NORM_ADAPTERS
 from dartlab.viz.catalog import CATALOG
 from dartlab.viz.data import _cache, normalize, ratios, statements  # noqa: F401 — _cache.getCompany + normalize 호환
@@ -138,7 +139,7 @@ def _analysisCallSeries(spec: dict[str, Any], stockCode: str, periods: list[str]
     if not moduleName or not fnName:
         return None
     try:
-        mod = importlib.import_module(f"dartlab.analysis.{moduleName}")
+        mod = importlib.import_module(validateOwnedModule(f"dartlab.analysis.{moduleName}", "dartlab.analysis"))
     except ImportError:
         return None
     fn = getattr(mod, fnName, None)
@@ -217,7 +218,9 @@ def _resolveLegacyCall(topic: str, stockCode: str, useTtm: bool = False) -> tupl
     company = _cache.getCompany(stockCode)
     if topic.startswith(_ANALYSIS_PREFIX):
         moduleName = topic[len(_ANALYSIS_PREFIX) :]
-        mod = importlib.import_module(f"dartlab.analysis.financial.{moduleName}")
+        mod = importlib.import_module(
+            validateOwnedModule(f"dartlab.analysis.financial.{moduleName}", "dartlab.analysis")
+        )
         return "analysis", company, mod
     if topic == "ratios":
         norm = _selectNorm(company, useTtm)

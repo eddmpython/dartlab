@@ -263,13 +263,14 @@ def _forensicsMemo(args: dict[str, Any]) -> ToolResult:
         import polars as pl
 
         import dartlab
+        from dartlab.core.companyAccess import openCompany
         from dartlab.synth.evidenceForensics import buildEvidenceForensicsMemo
     except Exception as exc:  # noqa: BLE001
         return ToolResult(False, f"forensics helper import 실패: {type(exc).__name__}", error="import_failed")
 
     try:
         with _quietForensicsExecution():
-            company = dartlab.Company(target)
+            company = openCompany(target)
     except Exception as exc:  # noqa: BLE001
         return ToolResult(False, f"{target} Company 객체 생성 실패: {type(exc).__name__}", error="company_failed")
 

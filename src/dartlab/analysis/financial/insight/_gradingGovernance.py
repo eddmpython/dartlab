@@ -25,10 +25,10 @@ from dartlab.analysis.financial.insight._gradingScales import _scoreToGrade
 from dartlab.analysis.financial.insight.types import Flag, InsightResult
 
 if TYPE_CHECKING:
-    from dartlab.company import Company
+    from dartlab.core.protocols import RawProviderCompanyProtocol
 
 
-def _analyzeGovernanceFromSections(company: Company) -> InsightResult:
+def _analyzeGovernanceFromSections(company: RawProviderCompanyProtocol) -> InsightResult:
     """report가 없을 때 sections 기반 governance 분석 (EDGAR 등).
 
     Parameters
@@ -92,7 +92,7 @@ def _analyzeGovernanceFromSections(company: Company) -> InsightResult:
     return InsightResult(grade, summary, details)
 
 
-def analyzeGovernance(company: Company | None) -> InsightResult:
+def analyzeGovernance(company: RawProviderCompanyProtocol | None) -> InsightResult:
     """지배구조 분석.
 
     Capabilities:
@@ -148,10 +148,10 @@ def analyzeGovernance(company: Company | None) -> InsightResult:
         return InsightResult("N", "기업 데이터 없음")
 
     # report namespace가 없으면 sections 기반 fallback (EDGAR 등)
-    if not hasattr(company, "report") or company.report is None:
+    rpt = getattr(company, "report", None)
+    if rpt is None:
         return _analyzeGovernanceFromSections(company)
 
-    rpt = company.report
     audit = rpt.audit
 
     signals = [

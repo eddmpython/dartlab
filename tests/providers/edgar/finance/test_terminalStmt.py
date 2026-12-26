@@ -9,6 +9,21 @@ import pytest
 pytestmark = pytest.mark.unit
 
 
+def testStandardIdsMatchDisplayCatalog():
+    """EDGAR 변환과 재무 표시가 동일한 우선순위와 계정 ID를 사용한다."""
+    from dartlab.core.accounts.standards import STANDARDS
+    from dartlab.providers.edgar.finance.terminalStmt import _stdIdIndex
+    from dartlab.viz.display.finance.accounts import listStandards
+
+    assert tuple(listStandards()) == STANDARDS
+    firstIds = {}
+    for account in listStandards():
+        if account.ifrsIds:
+            for name in (account.label, *account.nameKeywords):
+                firstIds.setdefault((account.sjDiv, name), account.ifrsIds[0])
+    assert firstIds and _stdIdIndex() == firstIds
+
+
 class _FakeCompany:
     """panel(stmt) → 사전 정의 wide DataFrame 반환하는 mock(IS/BS/CF)."""
 

@@ -21,6 +21,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from dartlab.synth.multipleBand import MultipleBand
+
 PHASE_LABELS = {
     "contraction": "침체",
     "recovery": "회복",
@@ -124,20 +126,6 @@ class AssetSignal:
     change: float | None
     interpretation: str
     implication: str
-
-
-@dataclass(frozen=True)
-class MultipleBand:
-    """멀티플 밴드. percentile 은 과거 값 가운데 현재보다 낮은 값의 비율(%)이다."""
-
-    metric: str
-    current: float
-    mean: float
-    std: float
-    percentile: float
-    zone: str
-    zLabel: str
-    median: float | None = None
 
 
 @dataclass(frozen=True)

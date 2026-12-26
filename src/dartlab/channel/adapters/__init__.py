@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 from dartlab.channel.adapters.base import ChannelAdapter
+from dartlab.core.pluginDiscovery import validateOwnedModule
 
 _ADAPTER_MAP: dict[str, str] = {
     "telegram": "dartlab.channel.adapters.telegram",
@@ -31,7 +32,7 @@ def createAdapter(platform: str, **kwargs) -> ChannelAdapter:
 
     import importlib
 
-    mod = importlib.import_module(module_path)
+    mod = importlib.import_module(validateOwnedModule(module_path, "dartlab.channel.adapters"))
     return mod.create(**kwargs)
 
 

@@ -54,7 +54,7 @@ def lookAheadGuard(
         )
 
     try:
-        from dartlab.company import Company
+        from dartlab.core.companyAccess import openCompany
 
         kwargs = {"asOf": asOf, "freq": freq, "scope": scope}
         if period is not None:
@@ -63,7 +63,7 @@ def lookAheadGuard(
 
         # market 은 stockCode 형식 (KR 6 자리 vs US ticker) 으로 auto-detect.
         # tool 의 market arg 는 advisory — provider 가 자체 분기.
-        company = Company(stockCode)
+        company = openCompany(stockCode)
         df = company.panel(topic, **kwargs)
     except Exception as exc:  # noqa: BLE001 — 외부 provider 모든 예외 포착
         return ToolResult(

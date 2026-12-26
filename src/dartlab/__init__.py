@@ -34,6 +34,7 @@ _IS_PYODIDE = sys.platform == "emscripten"
 
 from dartlab import config, core  # noqa: F401 — 공용 분석 절차 런타임
 from dartlab.composition import configureBuiltins as _configureBuiltins
+from dartlab.core.pluginDiscovery import validateOwnedModule
 
 _configureBuiltins()
 del _configureBuiltins
@@ -115,7 +116,7 @@ _ENGINE_ALIASES: dict[str, str] = {"data": "dataHub"}
 def _buildEngine(name: str):
     """계약 엔진 이름 하나를 호출체로 만든다."""
     modPath, symbol, _ = _CONTRACT_ENGINES[name]
-    obj = getattr(importlib.import_module(modPath), symbol)
+    obj = getattr(importlib.import_module(validateOwnedModule(modPath, "dartlab")), symbol)
     return obj() if isinstance(obj, type) else obj
 
 
@@ -758,7 +759,7 @@ class _Module(sys.modules[__name__].__class__):
         target = _LAZY_ATTRS.get(name)
         if target is not None:
             mod_path, attr = target
-            mod = importlib.import_module(mod_path)
+            mod = importlib.import_module(validateOwnedModule(mod_path, "dartlab"))
             obj = mod if attr is None else getattr(mod, attr)
             setattr(self, name, obj)
             return obj
@@ -805,10 +806,10 @@ if not _IS_PYODIDE:
 
             def __getattr__(self, name):
                 try:
-                    submodule = importlib.import_module(f"{modName}.{name}")
+                    submodule = importlib.import_module(validateOwnedModule(f"{modName}.{name}", "dartlab"))
                     setattr(self, name, submodule)
                     return submodule
-                except ImportError:
+                except (ImportError, ValueError):
                     pass
                 if self._instance is None:
                     self._instance = instanceFactory()
@@ -835,7 +836,7 @@ if not _IS_PYODIDE:
             setattr(sys.modules[__name__], _engineName, _buildEngine(_engineName))
             continue
         for _target in _patchTargets:
-            importlib.import_module(_target)
+            importlib.import_module(validateOwnedModule(_target, "dartlab"))
             _makeCallableModule(_target, _engineFactory(_engineName))
         setattr(sys.modules[__name__], _engineName, sys.modules[_patchTargets[0]])
 

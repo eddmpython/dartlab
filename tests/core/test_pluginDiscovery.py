@@ -20,6 +20,22 @@ from dartlab.core.pluginDiscovery import (
 pytestmark = [pytest.mark.unit]
 
 
+def testExternalEntryPointPreservesMetadataAndImportsItsModule(monkeypatch):
+    from dartlab.core import plugins
+
+    descriptor = plugins.PluginDescriptor("demo", "example.tools:register")
+    monkeypatch.setattr(plugins, "discoverPlugins", lambda: [descriptor])
+    calls = []
+    monkeypatch.setattr(plugins, "importCallerModule", lambda name: calls.append(name) or pluginDiscovery)
+    assert plugins.loadPlugin("demo") is pluginDiscovery
+    assert descriptor.moduleName == "example.tools:register"
+    for value in (".relative", "dartlab.ai:register"):
+        descriptor.moduleName = value
+        with pytest.raises(ImportError):
+            plugins.loadPlugin("demo")
+    assert calls == ["example.tools"]
+
+
 def testOwnedAndExternalModuleContracts():
     assert validateOwnedModule("dartlab.scan", "dartlab.scan") == "dartlab.scan"
     assert validateOwnedModule("dartlab.scan.axis", "dartlab.core", "dartlab.scan") == "dartlab.scan.axis"

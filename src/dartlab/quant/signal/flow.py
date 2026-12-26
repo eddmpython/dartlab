@@ -232,9 +232,9 @@ def _analyzeInvestor(data: np.ndarray, name: str) -> dict:
 def _fetchFlow(stockCode: str):
     """gather("flow") 호출."""
     try:
-        from dartlab.gather.entry import GatherEntry
+        from dartlab.core.gatherProvider import requireGatherProvider
 
-        g = GatherEntry()
+        g = requireGatherProvider().entry
         return g("flow", stockCode)
     except (ImportError, ValueError, TypeError, RuntimeError):
         return None

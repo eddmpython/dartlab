@@ -125,7 +125,7 @@ def calcFactorIC(
         return None
 
     try:
-        from dartlab.gather.bulkData.hfBulk import loadFiltered
+        from dartlab.core.di import getQuantAccessor
         from dartlab.quant.factor.build import _buildUniverseMetrics, _latestYear
         from dartlab.quant.screen.dataAccess import loadScanParquet
         from dartlab.synth.scanBridge import extractAnnualConsolidated
@@ -165,7 +165,7 @@ def calcFactorIC(
         pass
 
     try:
-        long_df = loadFiltered(
+        long_df = getQuantAccessor().fetchUniverseBulk(
             start=f"{ret_year}-04-01",
             end=f"{ret_year}-12-31",
             adjustment="raw",

@@ -28,11 +28,11 @@ _STALL_FRAME_LIMIT = 6
 
 # 자식이 main thread 에서 먼저 열어 두는 무거운 모듈. worker thread 최초 import 교착 회피.
 _WARM_MODULES = (
-    "polars",
-    "pyarrow",
-    "dartlab.dataHub.paging.owner",
-    "dartlab.dataHub.paging.composite",
-    "dartlab.dataHub.execution",
+    ("polars", lambda: importlib.import_module("polars")),
+    ("pyarrow", lambda: importlib.import_module("pyarrow")),
+    ("dartlab.dataHub.paging.owner", lambda: importlib.import_module("dartlab.dataHub.paging.owner")),
+    ("dartlab.dataHub.paging.composite", lambda: importlib.import_module("dartlab.dataHub.paging.composite")),
+    ("dartlab.dataHub.execution", lambda: importlib.import_module("dartlab.dataHub.execution")),
 )
 
 
@@ -60,9 +60,9 @@ def warmChildImports(log: logging.Logger) -> None:
         ``warmChildImports(_log)``
     """
 
-    for moduleName in _WARM_MODULES:
+    for moduleName, load in _WARM_MODULES:
         try:
-            importlib.import_module(moduleName)
+            load()
         except Exception:
             recordFailure(log, "CHILD_WARM_IMPORT_FAILED", context={"module": moduleName})
 

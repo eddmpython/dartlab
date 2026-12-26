@@ -38,8 +38,6 @@ RECIPE_DIR = REPO_ROOT / "src" / "dartlab" / "skills" / "specs" / "recipes"
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
 # ── frontmatter 조작 (recipe_schema_migrate.py 와 같은 surgical line-level) ──
-# `dartlab.ai.recipes` import 는 양방향 cycle (ai <-> skills) 회피를 위해
-# 각 command 함수 본문 안에서 lazy import 한다.
 
 
 _FRONTMATTER_DELIM = "---"
@@ -157,12 +155,13 @@ def cmdList(args: argparse.Namespace) -> int:
 
     `.archive/` 폴더는 기본 제외 — `--include-archive` 명시 시 포함.
     """
-    from dartlab.ai.recipes import loadRuns
+    from dartlab.skills.recipeAccess import getRecipeAccess
 
     if not RECIPE_DIR.is_dir():
         print(f"recipe 디렉터리 없음: {RECIPE_DIR}", file=sys.stderr)
         return 1
     rows: list[tuple[str, str, int, float]] = []
+    access = getRecipeAccess()
     for path in sorted(RECIPE_DIR.rglob("*.md")):
         if not args.includeArchive and ".archive" in path.parts:
             continue
@@ -174,7 +173,7 @@ def cmdList(args: argparse.Namespace) -> int:
         status = str(front.get("status", "unknown"))
         if args.status and status != args.status:
             continue
-        runs = loadRuns(skill_id)
+        runs = access.loadRuns(skill_id)
         run_count = runs.height if runs is not None else 0
         if run_count and "ok" in runs.columns:
             pass_rate = float(runs.filter(runs["ok"]).height) / run_count
@@ -194,7 +193,7 @@ def cmdList(args: argparse.Namespace) -> int:
 
 def cmdInspect(args: argparse.Namespace) -> int:
     """단일 recipe 의 scorecard·drift·최근 run 표시."""
-    from dartlab.ai.recipes import computeScorecard, detectDrift, loadRuns
+    from dartlab.skills.recipeAccess import getRecipeAccess
 
     skill_id = args.skillId
     path = _pathFor(skill_id)
@@ -202,14 +201,15 @@ def cmdInspect(args: argparse.Namespace) -> int:
         print(f"recipe spec 파일 없음: {path}", file=sys.stderr)
         return 1
     meta = _recipeMeta(skill_id)
-    runs = loadRuns(skill_id)
+    access = getRecipeAccess()
+    runs = access.loadRuns(skill_id)
 
     print(f"=== {skill_id} ===")
     print(f"status: {meta.get('status', 'unknown')}")
     print(f"title: {meta.get('title', '')}")
     print(f"runs: {runs.height}")
 
-    sc = computeScorecard(
+    sc = access.computeScorecard(
         skill_id,
         runs,
         requiredEvidence=meta.get("requiredEvidence") or [],
@@ -230,7 +230,7 @@ def cmdInspect(args: argparse.Namespace) -> int:
             print(f"  - {note}")
 
     if runs.height >= 10:
-        drift = detectDrift(skill_id, runs)
+        drift = access.detectDrift(skill_id, runs)
         print()
         print("--- drift 진단 ---")
         print(f"schemaDriftRate:    {drift.schemaDriftRate:.0%}")
@@ -255,7 +255,7 @@ def cmdInspect(args: argparse.Namespace) -> int:
 
 def cmdPromote(args: argparse.Namespace) -> int:
     """status 전이 — tested→verified 는 scorecard 게이트, 그 외는 --force."""
-    from dartlab.ai.recipes import computeScorecard, loadRuns
+    from dartlab.skills.recipeAccess import getRecipeAccess
 
     skill_id = args.skillId
     path = _pathFor(skill_id)
@@ -272,8 +272,9 @@ def cmdPromote(args: argparse.Namespace) -> int:
 
     # tested → verified 만 scorecard 게이트. 나머지는 명시적 force 필요.
     if cur_status in ("unverified", "tested") and target_status == "verified":
-        runs = loadRuns(skill_id)
-        sc = computeScorecard(
+        access = getRecipeAccess()
+        runs = access.loadRuns(skill_id)
+        sc = access.computeScorecard(
             skill_id,
             runs,
             requiredEvidence=meta.get("requiredEvidence") or [],
@@ -327,10 +328,10 @@ def cmdDeprecate(args: argparse.Namespace) -> int:
 def cmdValidate(args: argparse.Namespace) -> int:
     """recipe 1 건을 testUniverse 종목들에 실행 → run 기록 + scorecard 출력.
 
-    내부에서 ``dartlab.ai.tools.validateRecipe.validateRecipe`` 호출. 결과는
+    등록된 레시피 검증 서비스를 호출한다. 결과는
     ``~/.dartlab/recipeRuns/<slug>.parquet`` 에 append (capture=True default).
     """
-    from dartlab.ai.tools.validateRecipe import validateRecipe
+    from dartlab.skills.recipeAccess import getRecipeAccess
 
     skill_id = args.skillId
     path = _pathFor(skill_id)
@@ -338,7 +339,7 @@ def cmdValidate(args: argparse.Namespace) -> int:
         print(f"recipe spec 파일 없음: {path}", file=sys.stderr)
         return 1
     targets = list(args.targets) if args.targets else None
-    result = validateRecipe(
+    result = getRecipeAccess().validate(
         skill_id,
         targets=targets,
         asOf=args.asOf,

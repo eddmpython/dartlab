@@ -27,6 +27,8 @@ import importlib
 import inspect
 from typing import Any
 
+from dartlab.core.pluginDiscovery import validateOwnedModule
+
 # 자동 변환 대상 sub-namespace.
 _TARGET_NAMESPACES: tuple[str, ...] = (
     "dartlab.analysis",
@@ -142,7 +144,7 @@ def generateToolSchemas() -> list[dict[str, Any]]:
 
     for moduleName in _TARGET_NAMESPACES:
         try:
-            module = importlib.import_module(moduleName)
+            module = importlib.import_module(validateOwnedModule(moduleName, "dartlab"))
         except ImportError:
             continue
 

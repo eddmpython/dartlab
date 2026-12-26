@@ -134,17 +134,17 @@ def testPrivateDeclaredCallableIsAlwaysCatalogOnly(monkeypatch):
     import dartlab.dataHub.catalog.discovery as discovery
 
     provider = {
-        "owner": "fixture",
+        "owner": "analysis",
         "layer": "L2",
         "assets": (
             {
-                "assetId": "fixture.secret",
+                "assetId": "analysis.secret",
                 "visibility": "PRIVATE",
-                "executor": {"module": "fixture.owner", "attribute": "secret"},
+                "executor": {"module": "dartlab.analysis.owner", "attribute": "secret"},
             },
         ),
     }
-    monkeypatch.setattr(discovery.importlib, "import_module", lambda _name: SimpleNamespace())
+    monkeypatch.setattr(discovery, "assetModule", lambda *_args: SimpleNamespace())
     monkeypatch.setattr(discovery, "_sourceDigest", lambda _module: "a" * 64)
 
     asset = tuple(discovery._declaredAssets(provider))[0]
@@ -203,17 +203,17 @@ def testDeclaredCallableVersionBindsExecutorAndTransitiveSourceDigests(monkeypat
         "assets": (
             {
                 "assetId": "analysis.featureProbe",
-                "executor": {"module": "owner.executor", "attribute": "run"},
-                "sourceModules": ("owner.definition",),
+                "executor": {"module": "dartlab.analysis.executor", "attribute": "run"},
+                "sourceModules": ("dartlab.providers.definition",),
             },
         ),
     }
-    digests = {"owner.executor": "a" * 64, "owner.definition": "b" * 64}
-    monkeypatch.setattr(discovery.importlib, "import_module", lambda name: SimpleNamespace(name=name))
+    digests = {"dartlab.analysis.executor": "a" * 64, "dartlab.providers.definition": "b" * 64}
+    monkeypatch.setattr(discovery, "assetModule", lambda _owner, name, _attr: SimpleNamespace(name=name))
     monkeypatch.setattr(discovery, "_sourceDigest", lambda module: digests[module.name])
 
     first = tuple(discovery._declaredAssets(provider))[0]
-    digests["owner.definition"] = "c" * 64
+    digests["dartlab.providers.definition"] = "c" * 64
     second = tuple(discovery._declaredAssets(provider))[0]
 
     assert first.assetVersionId != second.assetVersionId

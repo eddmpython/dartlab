@@ -21,6 +21,8 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
+from dartlab.core.listingResolver import kindClassification as _lookupFromKindList
+
 log = logging.getLogger(__name__)
 
 
@@ -490,20 +492,6 @@ def _lookupFromProductIndex(stockCode: str) -> str | None:
             return None
 
     return _PRODUCT_INDEX_CACHE.get(stockCode)
-
-
-def _lookupFromKindList(stockCode: str) -> tuple[str | None, str | None]:
-    """kindList에서 업종/주요제품 조회."""
-    try:
-        from dartlab.gather.krx.listing import getKindList
-
-        df = getKindList()
-        row = df.filter(df["종목코드"] == stockCode)
-        if row.is_empty():
-            return None, None
-        return str(row["업종"][0] or ""), str(row["주요제품"][0] or "")
-    except (ImportError, KeyError, IndexError):
-        return None, None
 
 
 # ── 전체 지표 목록 (수집 스크립트용) ──

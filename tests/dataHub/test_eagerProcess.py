@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import sys
-from pathlib import Path
 
 import polars as pl
 import pytest
@@ -190,6 +189,7 @@ def testEngineAxisPinIncludesDeclaredRegistryModulePayload(tmp_path, monkeypatch
     sys.modules[moduleName] = module
     spec.loader.exec_module(module)
     monkeypatch.setattr(dartlab, "fixtureAxis", _engineFixture, raising=False)
+    monkeypatch.setitem(dartlab._CONTRACT_ENGINES, "fixtureAxis", (moduleName, "REGISTRY", ()))
     descriptor = _descriptor(
         executorKind="engineAxis",
         sourceRef=f"python:{moduleName}:REGISTRY",

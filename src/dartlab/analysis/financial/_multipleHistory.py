@@ -55,13 +55,15 @@ def dailyMarketCap(stockCode: str, start: date) -> list[tuple[date, float]] | No
     """
     import polars as pl
 
-    from dartlab.gather.bulkData.hfBulk import loadFiltered
+    from dartlab.core.di import getQuantAccessor
 
     codes = shareCodes(stockCode)
     if not codes:
         return []
     try:
-        df = loadFiltered(stockCodes=codes, columns=["MKTCAP"], start=start.isoformat(), adjustment="raw")
+        df = getQuantAccessor().fetchUniverseBulk(
+            stockCodes=codes, columns=["MKTCAP"], start=start.isoformat(), adjustment="raw"
+        )
     except (OSError, RuntimeError, ValueError) as exc:
         _log.warning("시가총액 이력을 읽지 못함 %s: %s", stockCode, exc)
         return None

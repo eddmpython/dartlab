@@ -18,10 +18,10 @@ def resolveCompanyOrNone(target: str) -> Any | None:
     if not target:
         return None
     try:
-        from dartlab.company import Company
+        from dartlab.core.companyAccess import openCompany
     except ImportError:
         return None
     try:
-        return Company(target)
+        return openCompany(target)
     except Exception:
         return None

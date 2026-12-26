@@ -279,10 +279,10 @@ def _loadRevenueForecast(
     """주입 결과 또는 Company 분석에서 매출 예측과 연간 이력을 함께 가져온다."""
     if resultByCode is not None:
         return resultByCode.get(code), (annualByCode or {}).get(code) or {}
-    import dartlab
     from dartlab.analysis.financial._forecastCalcsInputs import _runForecastRevenue
+    from dartlab.core.companyAccess import openCompany
 
-    with getattr(dartlab, "Company")(code) as company:
+    with openCompany(code) as company:
         annual = _annualRevenueMap(company)
         result = _runForecastRevenue(company)
     return result, annual
@@ -492,9 +492,9 @@ def issueEarnings(
                 series = seriesByCode.get(code)
                 annual = (annualByCode or {}).get(code) or {}
             else:
-                import dartlab
+                from dartlab.core.companyAccess import openCompany
 
-                with getattr(dartlab, "Company")(code) as company:  # 힙 가드: with = OomTripwire + cleanupCache
+                with openCompany(code) as company:  # 힙 가드: with = OomTripwire + cleanupCache
                     ts = company._buildFinanceSeries(freq="Q")
                     series = ts[0] if isinstance(ts, tuple) else ts
                     annual = _annualMetricMap(company, "IS", "sales")
@@ -698,7 +698,7 @@ def _quarterlySeasonality(request: _QuarterlySourceRequest) -> tuple[list[float]
     if request.seasonalityByCode is not None:
         revenueWeights, operatingWeights = request.seasonalityByCode[request.code]
         return revenueWeights, operatingWeights, (request.publishedByCode or {}).get(request.code, set())
-    import dartlab
+    from dartlab.core.companyAccess import openCompany
 
     seasonYears = [
         str(request.baseFiscalYear - offset) for offset in range(3) if request.baseFiscalYear - offset >= 2019
@@ -706,7 +706,7 @@ def _quarterlySeasonality(request: _QuarterlySourceRequest) -> tuple[list[float]
     targetFiscalYears = {
         str(int(request.revenueByHorizon[horizon]["targetPeriod"][2:])) for horizon in request.horizons
     }
-    with getattr(dartlab, "Company")(request.code) as company:
+    with openCompany(request.code) as company:
         timeseries = company._buildFinanceSeries(freq="Q")
         series = timeseries[0] if isinstance(timeseries, tuple) else timeseries
         periods = timeseries[1] if isinstance(timeseries, tuple) else []
@@ -990,10 +990,10 @@ def issuePriceDirection(
                 prob = mcUpsideByCode.get(code)
                 issuePrice = (issuePriceByCode or {}).get(code)
             else:
-                import dartlab
                 from dartlab.analysis.forecast.simulation import monteCarloForecast
+                from dartlab.core.companyAccess import openCompany
 
-                with getattr(dartlab, "Company")(code) as company:  # 힙 가드: with = OomTripwire + cleanupCache
+                with openCompany(code) as company:  # 힙 가드: with = OomTripwire + cleanupCache
                     ts = company._buildFinanceSeries(freq="Q")
                     series = ts[0] if isinstance(ts, tuple) else ts
                 mc = monteCarloForecast(series)
@@ -1199,10 +1199,10 @@ def _fillQuarterCache(qtrCache: dict, code: str, metric: str, year: str, cacheKe
     if quarterlyByCode is not None:
         qtrCache[cacheKey] = (quarterlyByCode.get(code) or {}).get(metric, {})
         return
-    import dartlab
+    from dartlab.core.companyAccess import openCompany
 
     try:
-        with getattr(dartlab, "Company")(code) as company:  # 힙 가드: with = OomTripwire + cleanupCache
+        with openCompany(code) as company:  # 힙 가드: with = OomTripwire + cleanupCache
             ts = company._buildFinanceSeries(freq="Q")
             qSeries = ts[0] if isinstance(ts, tuple) else ts
             qPeriods = ts[1] if isinstance(ts, tuple) else []
@@ -1229,10 +1229,10 @@ def _fillAnnualCache(
     if injected is not None:
         fundCache[cacheKey] = injected
         return
-    import dartlab
+    from dartlab.core.companyAccess import openCompany
 
     try:
-        with getattr(dartlab, "Company")(code) as company:  # 힙 가드: with = OomTripwire + cleanupCache
+        with openCompany(code) as company:  # 힙 가드: with = OomTripwire + cleanupCache
             for metricName, (section, key) in _METRIC_KEYS.items():  # 한 번 로드에 3 metric 전부
                 fundCache[f"{code}.{metricName}"] = _annualMetricMap(company, section, key)
     except (ValueError, KeyError, AttributeError, TypeError) as exc:

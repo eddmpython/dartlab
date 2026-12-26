@@ -86,10 +86,10 @@ def _fetchYearEndMarketcaps(market: str, year: str, *, asof: str | None = None) 
     if market != "KR":
         return {}
     try:
-        from dartlab.gather.bulkData.hfBulk import loadFiltered
+        from dartlab.core.di import getQuantAccessor
 
         # 연말 ~6일 (12-25 ~ 12-31) 중 마지막 거래일 시총 사용 (휴일 robust)
-        long_df = loadFiltered(
+        long_df = getQuantAccessor().fetchUniverseBulk(
             start=f"{year}-12-25",
             end=f"{year}-12-31",
             adjustment="raw",
@@ -230,10 +230,10 @@ def _portfolioReturns(codes: list[str], market: str, year: str, maxN: int = 30) 
     if market == "KR":
         # KR: _hfBulk 한 번 호출로 종목 리스트 long fetch
         try:
-            from dartlab.gather.bulkData.hfBulk import loadFiltered
+            from dartlab.core.di import getQuantAccessor
 
             target_codes = codes[:maxN]
-            long_df = loadFiltered(
+            long_df = getQuantAccessor().fetchUniverseBulk(
                 start=f"{year}-{_RETURN_WINDOW_START}",
                 end=f"{year}-{_RETURN_WINDOW_END}",
                 adjustment="raw",

@@ -9,8 +9,8 @@ import functools
 import logging
 import math
 
+from dartlab.core.sourceErrors import isOptionalSourceError
 from dartlab.core.utils.extract import getAnnualValues, getLatest, getTTM
-from dartlab.gather.types import isOptionalSourceError
 
 log = logging.getLogger(__name__)
 

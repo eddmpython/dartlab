@@ -14,7 +14,6 @@ from __future__ import annotations
 import dataclasses
 import inspect
 import json
-import re
 from functools import lru_cache
 from typing import Any
 
@@ -31,11 +30,11 @@ from dartlab.reference.capability._contractMerge import _mergeDicts, _unique
 from dartlab.reference.capability.dataProducts import axisRegistryTargets
 from dartlab.reference.capability.docstringSections import (
     _applyAiContract,
-    _parseAiContract,
     _parseDocstringSections,
     _parseLLMSpecs,
     _parseReturnsSchema,
 )
+from dartlab.reference.capability.sources import getSources
 
 _AXIS_REGISTRIES: tuple[tuple[str, str, str], ...] = axisRegistryTargets()
 
@@ -112,11 +111,10 @@ def _injectAxisRegistriesLive(entries: dict[str, dict[str, Any]]) -> None:
     소비측이 축의 반환형·타깃 필요 여부·카탈로그 원자 여부를 알 수 없었다. 키(``{prefix}.{axis}``)는
     불변이므로 additive 이며 소비처(engineCall·capabilities·search)는 하위호환이다.
     """
-    import importlib as _il
 
     for prefix, modPath, attr in _AXIS_REGISTRIES:
         try:
-            registry = getattr(_il.import_module(modPath), attr, None)
+            registry = getattr(getSources().ownerModule(prefix, modPath), attr, None)
         except ImportError:
             continue
         if not isinstance(registry, dict):
@@ -479,9 +477,7 @@ def _richestCallableDoc(obj: Any, name: str, doc: str | None) -> str | None:
     if name in callableModuleMap:
         modPath, className = callableModuleMap[name]
         try:
-            import importlib as _importlib
-
-            module = _importlib.import_module(modPath)
+            module = getSources().ownerModule(name, modPath)
             if className:
                 cls = getattr(module, className, None)
                 if cls:
@@ -532,19 +528,12 @@ def buildCapabilities() -> dict[str, Any]:
     사본(``_generated.py``) 없이 매 프로세스 첫 조회 시 1 회 빌드(loader 가 캐시). docstring 이
     유일 진실(operation.code §"CAPABILITIES 단일 진실의 원천"), drift 표면 0.
     """
-    import dartlab
     from dartlab.providers.dart.company import Company as DartCompany
 
     entries: dict[str, dict[str, Any]] = {}
 
     # 1) __all__ 함수/클래스
-    for name in getattr(dartlab, "__all__", []):
-        try:
-            obj = getattr(dartlab, name, None)
-        except (ImportError, ModuleNotFoundError, AttributeError):
-            continue
-        if obj is None:
-            continue
+    for name, obj in getSources().publicEntries():
         kind = "class" if inspect.isclass(obj) else "function" if callable(obj) else "module"
         doc = inspect.getdoc(obj)
         if hasattr(obj, "__call__") and not inspect.isfunction(obj):

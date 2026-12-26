@@ -21,6 +21,7 @@ import polars as pl
 from dartlab.ai.contracts import Ref
 from dartlab.core.confidence import baseScore as _baseScore
 from dartlab.core.deprecation import hiddenMappingKeys
+from dartlab.core.pluginDiscovery import validateOwnedModule
 from dartlab.reference.capability import execution as _capabilityExecution
 from dartlab.reference.capability.execution import (
     CANONICAL_AXIS_ENGINES as _AXIS_ENGINES,
@@ -1290,7 +1291,7 @@ def _publicTargetParameter(method: str, func: Any) -> str | None:
         contract = getattr(dartlab, "_CONTRACT_ENGINES", {}).get(canonical)
         if contract:
             modulePath, symbol, _patchTargets = contract
-            declared = getattr(importlib.import_module(modulePath), symbol)
+            declared = getattr(importlib.import_module(validateOwnedModule(modulePath, "dartlab")), symbol)
             callableTarget = declared.__call__ if inspect.isclass(declared) else declared
         parameters = inspect.signature(callableTarget).parameters
     except (ImportError, TypeError, ValueError, AttributeError):
@@ -2306,23 +2307,20 @@ def _refStem(*parts: str) -> str:
 def _resolveCompany(target: str):
     target = str(target or "").strip()
     if target:
-        import dartlab
+        from dartlab.core.companyAccess import openCompany
 
         try:
-            companyFactory = getattr(dartlab, "Company", None)
-            if companyFactory is None or not callable(companyFactory):
-                raise TypeError("Company facade unavailable")
             with _quietExecutionNoise():
-                return companyFactory(target)
+                return openCompany(target)
         except (OSError, RuntimeError, TypeError, ValueError):
             pass
-        from dartlab.company import resolveFromText
+        from dartlab.frame.resolve import resolveStockCodeFromText
 
         try:
             with _quietExecutionNoise():
-                company, _ = resolveFromText(target)
-                return company
-        except (OSError, RuntimeError, TypeError, ValueError):
+                stockCode, _ = resolveStockCodeFromText(target)
+                return openCompany(stockCode) if stockCode is not None else None
+        except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError):
             return None
     return None
 

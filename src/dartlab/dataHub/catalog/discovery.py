@@ -4,14 +4,13 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
-import importlib
 import json
 from pathlib import Path
 from typing import Any, Iterable, Literal, Mapping, cast
 
+from dartlab.dataHub.catalog.targets import PRODUCT_LAYERS, assetModule
 from dartlab.dataHub.contracts import DataAssetDescriptor, DataGap
 
-_ALLOWED_LAYERS = frozenset({"L1", "L1.5", "L2"})
 _EXECUTION_MODES = frozenset(
     {
         "ownerBulk",
@@ -182,7 +181,7 @@ def discoverOwnerProviders() -> tuple[tuple[Mapping[str, Any], ...], tuple[DataG
     """
     from dartlab.reference.capability.dataProducts import discoverDataProductProviders
 
-    providers, errors = discoverDataProductProviders(layers=_ALLOWED_LAYERS)
+    providers, errors = discoverDataProductProviders(layers=PRODUCT_LAYERS)
     gaps = tuple(DataGap("PROVIDER_DISCOVERY_FAILED", error, error.split(":", 1)[0], systemic=True) for error in errors)
     return providers, gaps
 
@@ -191,7 +190,7 @@ def _registryAssets(provider: Mapping[str, Any]) -> Iterable[DataAssetDescriptor
     owner = str(provider["owner"])
     layer = str(provider["layer"])
     for registrySpec in provider.get("registries", ()):
-        module = importlib.import_module(str(registrySpec["module"]))
+        module = assetModule(owner, str(registrySpec["module"]), str(registrySpec["attribute"]))
         registry = getattr(module, str(registrySpec["attribute"]))
         if not isinstance(registry, Mapping):
             raise TypeError(f"{registrySpec['module']} registry가 mapping이 아님")
@@ -314,7 +313,11 @@ def _declaredAssets(provider: Mapping[str, Any]) -> Iterable[DataAssetDescriptor
             raise TypeError(f"{assetId} sourceModules가 string sequence가 아님")
         sourceModules = tuple(dict.fromkeys((str(executor["module"]), *rawSourceModules)))
         sourceDigests = tuple(
-            (moduleName, _sourceDigest(importlib.import_module(moduleName))) for moduleName in sourceModules
+            (
+                moduleName,
+                _sourceDigest(assetModule(owner, moduleName, str(executor["attribute"]) if index == 0 else None)),
+            )
+            for index, moduleName in enumerate(sourceModules)
         )
         payload = {
             "owner": owner,

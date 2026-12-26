@@ -12,6 +12,7 @@ from typing import Any
 import polars as pl
 
 from dartlab.core.logger import getLogger
+from dartlab.core.pluginDiscovery import importCallerModule, validateExternalModule
 
 _log = getLogger(__name__)
 
@@ -31,10 +32,24 @@ def _shapeString(df: pl.DataFrame | None) -> str:
 
 
 def _importAndCall(modulePath: str, funcName: str, stockCode: str, **kwargs) -> Any:
-    """모듈을 lazy import하고 함수 호출."""
-    import importlib
+    """DART 내장 재무제표와 플러그인이 명시적으로 등록한 공시 함수만 실행한다."""
+    if (modulePath, funcName) == ("dartlab.providers.dart.finance.statements", "statements"):
+        from dartlab.providers.dart.finance.statements import statements
 
-    mod = importlib.import_module(modulePath)
+        return statements(stockCode, **kwargs)
+
+    from dartlab.core.registry import getEntries, getEntrySource
+
+    # Company가 보관한 경로도 등록 해제 후에는 호출할 수 없다.
+    registered = any(
+        entry.category in {"report", "disclosure"}
+        and (entry.modulePath, entry.funcName) == (modulePath, funcName)
+        and (getEntrySource(entry.name) or "").startswith("plugin:")
+        for entry in getEntries()
+    )
+    if not registered:
+        raise ValueError(f"등록되지 않은 DART 공시 함수: {modulePath}.{funcName}")
+    mod = importCallerModule(validateExternalModule(modulePath))
     func = getattr(mod, funcName)
     return func(stockCode, **kwargs)
 

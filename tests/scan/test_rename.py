@@ -26,7 +26,7 @@ def test_enrichWithKorean_emptyListing_skipsJoin(monkeypatch: pytest.MonkeyPatch
     empty = pl.DataFrame({"종목코드": [], "종목명": []})
     assert empty.schema["종목코드"] == pl.Null  # 회귀의 전제(Null dtype)를 못 박는다
     monkeypatch.setattr(renameMod, "_COLUMN_RENAME", {"revenue": "매출액"})
-    monkeypatch.setattr("dartlab._listingDispatch.listing", lambda *a, **k: empty)
+    monkeypatch.setattr("dartlab.core.companyAccess.listing", lambda *a, **k: empty)
 
     out = renameMod._enrichWithKorean(_scanResult())
 
@@ -39,7 +39,7 @@ def test_enrichWithKorean_listingPresent_joinsName(monkeypatch: pytest.MonkeyPat
     """목록이 있으면 종목명을 붙이고 종목코드 바로 뒤에 놓는다."""
     listing = pl.DataFrame({"종목코드": ["005930", "000660"], "종목명": ["삼성전자", "SK하이닉스"]})
     monkeypatch.setattr(renameMod, "_COLUMN_RENAME", {"stockCode": "종목코드", "revenue": "매출액"})
-    monkeypatch.setattr("dartlab._listingDispatch.listing", lambda *a, **k: listing)
+    monkeypatch.setattr("dartlab.core.companyAccess.listing", lambda *a, **k: listing)
 
     out = renameMod._enrichWithKorean(_scanResult())
 
@@ -54,7 +54,7 @@ def test_enrichWithKorean_listingRaises_isSwallowed(monkeypatch: pytest.MonkeyPa
         raise RuntimeError("네트워크 없음")
 
     monkeypatch.setattr(renameMod, "_COLUMN_RENAME", {})
-    monkeypatch.setattr("dartlab._listingDispatch.listing", boom)
+    monkeypatch.setattr("dartlab.core.companyAccess.listing", boom)
 
     out = renameMod._enrichWithKorean(_scanResult())
 

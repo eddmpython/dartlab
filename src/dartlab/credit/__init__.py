@@ -422,10 +422,10 @@ def credit(
     if axis is not None and axis in _GRADE_ALIASES:
         axis = None
 
-    from dartlab.company import Company
+    from dartlab.core.companyAccess import openCompany
     from dartlab.credit.engine import evaluateCompany
 
-    company = Company(stockCode)
+    company = openCompany(stockCode)
     result = evaluateCompany(company, detail=True, basePeriod=basePeriod)
     if result is None:
         if axis is not None:

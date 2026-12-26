@@ -19,13 +19,13 @@ from typing import Any, cast
 
 import polars as pl
 
+from dartlab.core.companyServices import getCompanyServices
 from dartlab.core.dataLoader import (
     buildIndex,
     loadData,
 )
 from dartlab.core.logger import getLogger
 from dartlab.core.memory import lookupCache
-from dartlab.core.polarsUtil import isEmptyDf
 from dartlab.core.registry import DataEntry
 from dartlab.core.registry import getEntries as _getEntries
 
@@ -2128,33 +2128,8 @@ class Company:
             TargetMarkets:
                 - KR (getPresetScenarios("KR") + KR elasticity).
         """
-        from dartlab.simulate.assumptions import resolveDriverOverrides, resolveScenarioPaths
-
-        if axis == "strategies":
-            from dartlab.simulate.strategies import compareStrategies
-
-            return compareStrategies(self, horizon=horizon, asOf=asOf, scenario=scenario, overrides=overrides)
-        if axis != "scenario":
-            raise ValueError(f"알 수 없는 simulate 축: {axis!r}; 유효값: scenario, strategies")
-
-        from dartlab.simulate.run import runScenario
-        from dartlab.story.lensProducts import collectLensProducts
-
-        # 사용자 가정은 렌즈 수집보다 먼저 검증한다. 잘못된 입력으로 무거운 fan-out 을 돌리지 않는다.
-        scenarioPaths = resolveScenarioPaths(scenario, horizon)
-        driverOverrides = dict(resolveDriverOverrides(overrides))
-        lensBundle = collectLensProducts(
-            self,
-            engines=("analysis", "credit", "quant", "macro"),
-            basePeriod=asOf,
-        )
-        return runScenario(
-            self,
-            scenario=scenarioPaths,
-            horizon=horizon,
-            asOf=asOf,
-            lensBundle=lensBundle,
-            overrides=driverOverrides or None,
+        return getCompanyServices().simulate(
+            self, axis, scenario=scenario, horizon=horizon, asOf=asOf, overrides=overrides
         )
 
     @property
@@ -2462,7 +2437,6 @@ class Company:
             c.select("BS", ["자본총계"], scope="separate")    # 별도 자본
             c.select("IS", ["매출액"]).chart()
         """
-        from dartlab.frame.select import SelectResult
         from dartlab.providers._common.show import selectFromShow
 
         # 생존 엔진 _showImpl 직접 호출 (공개 show API 은퇴, panel 이 표면). ValueError propagate.
@@ -2514,7 +2488,7 @@ class Company:
                 f"'{topic}' topic 에서 {ind_str} 를 찾을 수 없습니다.{hint}\n"
                 f"  c.panel('{topic}') 로 전체 행을 확인하세요."
             )
-        return SelectResult(
+        return getCompanyServices().selectResult(
             filtered,
             topic,
             {
@@ -2906,13 +2880,7 @@ class Company:
             TargetMarkets:
                 - KR (DART 정기보고서 변경 감지).
         """
-        import importlib
-
-        scanner = importlib.import_module("dartlab.scan.watch.scanner")
-        result = scanner.scanCompany(self, topic=topic)
-        if result is None:
-            return None
-        return result.toDataframe()
+        return getCompanyServices().watch(self, topic=topic)
 
     @property
     def reportModel(self):
@@ -2962,10 +2930,7 @@ class Company:
 
     def _reportModelImpl(self, perspective: str = "full", *, basePeriod: str | None = None) -> dict:
         """reportModel 실제 구현 - buildReportModel(L3) 에 위임."""
-        import importlib
-
-        buildReportModel = importlib.import_module("dartlab.story.report").buildReportModel
-        return buildReportModel(self, perspective, basePeriod=basePeriod)
+        return getCompanyServices().reportModel(self, perspective, basePeriod=basePeriod)
 
     @property
     def story(self):
@@ -3104,21 +3069,13 @@ class Company:
             Freshness:
                 finance/report 데이터의 c.update() 시점.
         """
-        import importlib
-
-        buildStory = importlib.import_module("dartlab.story.registry").buildStory
-
-        if reportType is not None:
-            if type is not None and type != reportType:
-                raise ValueError("story(type=...)와 story(reportType=...)는 같은 값이어야 합니다.")
-            type = reportType
-
-        return buildStory(
+        return getCompanyServices().story(
             self,
             section=section,
             layout=layout,
             helper=helper,
             type=type,
+            reportType=reportType,
             template=template,
             detail=detail,
             basePeriod=basePeriod,
@@ -3258,14 +3215,7 @@ class Company:
             Freshness:
                 finance 데이터 기준 - 분기 마감 후 45일.
         """
-        from dartlab.analysis.financial import Analysis
-
-        _analysis = Analysis()
-        if axis is None:
-            return _analysis()
-        if sub is not None:
-            return _analysis(axis, sub, company=self, **kwargs)
-        return _analysis(axis, company=self, **kwargs)
+        return getCompanyServices().analysis(self, axis, sub, **kwargs)
 
     def validateStory(self, overrides: dict | None = None) -> dict:
         """Damodaran 스토리 검증 - Possible / Plausible / Probable 3 테스트 통합.
@@ -3330,28 +3280,7 @@ class Company:
             TargetMarkets:
                 - KR (DART valuation 검증).
         """
-        from dartlab.analysis.financial.storyValidation import (
-            calcPlausibilityBand,
-            calcStoryPrecedents,
-            calcValuationSins,
-        )
-
-        precedents = calcStoryPrecedents(self)
-        plausibility = calcPlausibilityBand(self)
-        rules = calcValuationSins(self)
-
-        order = {"info": 0, "warn": 1, "critical": 2}
-        overall = "info"
-        rule_sev = rules.get("severity", "info") if rules else "info"
-        if order.get(rule_sev, 0) > order.get(overall, 0):
-            overall = rule_sev
-
-        return {
-            "precedents": precedents,
-            "plausibility": plausibility,
-            "rules": rules,
-            "overall": overall,
-        }
+        return getCompanyServices().validateStory(self)
 
     @property
     def credit(self):
@@ -3455,14 +3384,7 @@ class Company:
             Freshness:
                 finance 데이터 기준 - 분기 마감 후 45일.
         """
-        from dartlab.credit import creditCompany
-        from dartlab.synth.overrides import validateOverrides
-
-        clean = validateOverrides(overrides, engine="credit")
-        kwargs: dict = {}
-        if clean:
-            kwargs["overrides"] = clean
-        return creditCompany(self, axis=axis, detail=detail, basePeriod=basePeriod, **kwargs)
+        return getCompanyServices().credit(self, axis=axis, detail=detail, basePeriod=basePeriod, overrides=overrides)
 
     def gather(self, axis: str | None = None, target: str | None = None, **kwargs):
         """외부 시장 데이터 수집 - 4축 (price/flow/macro/news).
@@ -4007,7 +3929,7 @@ class Company:
         cacheHit, cached = lookupCache(self._cache, cacheKey)
         if cacheHit:
             return cached
-        from dartlab.analysis.financial.ratios import calcRatios
+        from dartlab.core.ratios import calcRatios
 
         archetypeOverride = _ratioArchetypeOverrideForIndustryGroup(getattr(self.sector, "industryGroup", None))
         ts = self._getFinanceBuild("q", fsDivPref)
@@ -4195,9 +4117,7 @@ class Company:
 
         Example::
 
-            from dartlab.analysis.financial.insight import buildSnapshot
-            buildSnapshot()
-
+            # 미리 dartlab.scan.screen.rank.buildSnapshot()을 실행한 환경에서 조회한다.
             c = Company("005930")
             c.rank                    # RankInfo(삼성전자, 매출 2/2192, 섹터 2/467, large)
             c.rank.revenueRank        # 2
@@ -4238,10 +4158,7 @@ class Company:
         cacheHit, cached = lookupCache(self._cache, cacheKey)
         if cacheHit:
             return cached
-        import importlib
-
-        getRank = importlib.import_module("dartlab.scan.screen.rank").getRank
-        result = getRank(self.stockCode)
+        result = getCompanyServices().rank(self.stockCode)
         self._cache[cacheKey] = result
         return result
 
@@ -4307,9 +4224,7 @@ class Company:
         Raises:
             없음.
         """
-        from dartlab.analysis.financial.insight.pipeline import analyzeAudit
-
-        return analyzeAudit(self)
+        return getCompanyServices().audit(self)
 
     def executivePay(self):
         """임원 보수 ≥ 5억 원 individual 공개 (자본시장법 §159, 2013-11-29 시행).
@@ -5088,28 +5003,7 @@ class Company:
             Freshness:
                 price 데이터 기준 - T+1 (전일 종가).
         """
-        from dartlab.quant import Quant
-        from dartlab.synth.overrides import validateOverrides
-
-        if axis is None and metric is not None:
-            axis = metric
-        clean = validateOverrides(overrides, engine="quant")
-        merged = {**clean, **kwargs}
-        q = Quant()
-        if axis is None:
-            return q()
-        result = q(axis, self.stockCode, **merged)
-        if isinstance(result, dict):
-            from dartlab.synth.overrides import buildAssumptions
-
-            enriched = {
-                **result,
-                **{k: v for k, v in merged.items() if k in ("window", "threshold", "period", "benchmark")},
-            }
-            assumptions = buildAssumptions(enriched, engine="quant", overrides=clean)
-            if assumptions:
-                result.setdefault("assumptions", assumptions)
-        return result
+        return getCompanyServices().quant(self, "KR", metric if axis is None else axis, kwargs, overrides=overrides)
 
     def macro(self, axis=None, target=None, *, overrides: dict | None = None, **kwargs):
         """시장 매크로 (6막 인과 - 사이클/재고/기업/정책/유동성/심리/시나리오). KR 자동 위임.
@@ -5169,9 +5063,7 @@ class Company:
         AIContext:
             거시환경 회사 영향 답변 시 본 함수. axis 미지정 시 가이드 반환 - AI 가 카탈로그 먼저 확인.
         """
-        from dartlab.macro import Macro
-
-        return Macro()(axis, target, market="KR", overrides=overrides, company=self, **kwargs)
+        return getCompanyServices().macro(self, axis, target, market="KR", overrides=overrides, **kwargs)
 
     # ── Phase 10 H2 하위호환: canonical surface는 story/reportModel/simulate ──
 
@@ -5222,11 +5114,7 @@ class Company:
         AIContext:
             AI 가 "이 회사 핵심 인과 chain" 답변 시 본 함수 결과 인용 - 단일 지표가 아닌 chain 구조.
         """
-        import importlib
-
-        buildCausalWeights = importlib.import_module("dartlab.story.narrative").buildCausalWeights
-
-        return buildCausalWeights(self, {})
+        return getCompanyServices().causalWeights(self)
 
     def valuationImpact(self) -> dict:
         """[하위호환·실험] 인과 체인 DCF 힌트 - capability/EngineCall 비노출.
@@ -5272,14 +5160,7 @@ class Company:
         AIContext:
             narrative 가 valuation 어떻게 바꾸나 답변 시 본 함수. base/adjusted 비교 의무.
         """
-        import importlib
-
-        _narrative = importlib.import_module("dartlab.story.narrative")
-        buildCausalWeights = _narrative.buildCausalWeights
-        buildValuationImpact = _narrative.buildValuationImpact
-
-        chains = buildCausalWeights(self, {})
-        return buildValuationImpact(chains)
+        return getCompanyServices().valuationImpact(self)
 
     def storyTree(self, *, basePeriod: str | None = None) -> dict:
         """[하위호환·실험] Damodaran 3P tree - capability/EngineCall 비노출.
@@ -5324,11 +5205,7 @@ class Company:
         AIContext:
             AI 가 "이 회사 가치 시나리오" 답변 시 본 함수 3 trajectory 인용. 단일 값 X.
         """
-        import importlib
-
-        buildStoryTree = importlib.import_module("dartlab.story.storyTree").buildStoryTree
-
-        return buildStoryTree(self, basePeriod=basePeriod)
+        return getCompanyServices().storyTree(self, basePeriod=basePeriod)
 
     def narrativeDiff(self, *, claims: list[str] | None = None) -> list[dict]:
         """[하위호환·실험] claim 제거 dFV 변화 - capability/EngineCall 비노출.
@@ -5377,11 +5254,7 @@ class Company:
         AIContext:
             AI 가 "이 valuation 핵심 가정" 답변 시 본 함수 결과 contribution 큰 순 인용.
         """
-        import importlib
-
-        computeImpact = importlib.import_module("dartlab.story.narrativeDiff").computeImpact
-
-        return computeImpact(self, claims=claims)
+        return getCompanyServices().narrativeDiff(self, claims=claims)
 
     def industry(self, *, detail: bool = False) -> dict:
         """이 회사의 밸류체인 산업 내 위치를 분석한다.
@@ -5438,9 +5311,7 @@ class Company:
         AIContext:
             동종 비교 시 sector (11 대) 보다 chain stage 가 더 정밀 - AI 가 peer 선정에 본 함수 활용.
         """
-        from dartlab.industry.calcs.companyCalcs import companyIndustryResult
-
-        return companyIndustryResult(self, detail=detail)
+        return getCompanyServices().industry(self, detail=detail)
 
     def view(self, *, port: int = 8400) -> None:
         """브라우저에서 공시 뷰어를 엽니다.
@@ -5573,10 +5444,7 @@ class Company:
             TargetMarkets:
                 - KR (DART) - workbench evidence + ask 인터페이스.
         """
-        import importlib
-
-        _ask = importlib.import_module("dartlab.ai.kernel").ask
-        return _ask(
+        return getCompanyServices().ask(
             question,
             stockCode=self.stockCode,
             provider=provider,

@@ -18,9 +18,10 @@ import 시 무거운 viewer 로딩과 facade/infra 순환 import를 회피. clie
 
 from __future__ import annotations
 
+import importlib
 from typing import TYPE_CHECKING
 
-from dartlab.core.pluginDiscovery import lazyAttribute
+from dartlab.core.pluginDiscovery import validateOwnedModule
 
 if TYPE_CHECKING:
     from .facade import Dart
@@ -54,4 +55,6 @@ _LAZY: dict[str, str] = {
 
 def __getattr__(name: str):
     """lazy re-export — facade/viewer/types 를 접근 시점에만 import (순환·무거운 로딩 회피)."""
-    return lazyAttribute(__name__, _LAZY, name)
+    if name not in _LAZY:
+        raise AttributeError(name)
+    return getattr(importlib.import_module(validateOwnedModule(_LAZY[name], "dartlab.gather.dart")), name)

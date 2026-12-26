@@ -26,11 +26,11 @@ Example::
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from importlib.metadata import entry_points
+from importlib.metadata import EntryPoint, entry_points
 from types import ModuleType
 from typing import Any
 
-from dartlab.core.pluginDiscovery import importCallerModule
+from dartlab.core.pluginDiscovery import importCallerModule, validateExternalModule
 
 _ENTRY_GROUP = "dartlab.plugins"
 
@@ -191,7 +191,11 @@ def loadPlugin(name: str) -> ModuleType:  # noqa: N802
     """
     for d in discoverPlugins():
         if d.name == name:
-            module = importCallerModule(d.moduleName)
+            try:
+                moduleName = EntryPoint(name=name, value=d.moduleName, group=_ENTRY_GROUP).module
+                module = importCallerModule(validateExternalModule(moduleName))
+            except (AttributeError, ValueError) as exc:
+                raise ImportError(f"외부 플러그인 진입점이 유효하지 않습니다: {name}") from exc
             # 메타 보강 — docstring + schema (선택)
             d.docstring = (getattr(module, "__doc__", "") or "").strip()[:200]
             if hasattr(module, "PLUGIN_KIND"):

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dartlab.core.pluginDiscovery import bootstrap
 from dartlab.core.protocols import CompanyProtocol
 
 # ── provider 레지스트리 ──
@@ -23,10 +24,8 @@ def _discover() -> None:
     _PROVIDERS.clear()
     _PROVIDERS.extend([DartCompany, EdgarCompany])
 
-    # entry_points 기반 외부 플러그인 (향후)
-    from dartlab.plugins import discover as _pluginDiscover
-
-    _pluginDiscover()
+    # 외부 확장 등록은 AI 도구와 데이터 공급자를 함께 구성하는 진입점이 담당한다.
+    bootstrap("dartlab.plugins")
 
     # priority 순 정렬 (낮을수록 먼저)
     _PROVIDERS.sort(key=lambda cls: getattr(cls, "priority", lambda: 99)())

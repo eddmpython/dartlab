@@ -14,6 +14,7 @@ from typing import Any
 
 import polars as pl
 
+from dartlab.core.pluginDiscovery import validateOwnedModule
 from dartlab.scan.builders.kr.report.fieldCatalog import _COMPOSITE_AXIS_FIELDS as _COMPOSITE_AXIS_FIELDS
 from dartlab.scan.builders.kr.report.fieldCatalog import _KRX_FIELDS as _KRX_FIELDS
 from dartlab.scan.builders.kr.report.fieldCatalog import _NUMERIC_OPS as _NUMERIC_OPS
@@ -463,7 +464,7 @@ def _screenUniverse(indexName: str = "") -> pl.DataFrame:
     "조건을 못 읽었으면 빈 결과가 아니라 못 읽었다고 말해야 한다" 는 계약으로 지어졌는데,
     읽은 척하고 버린 셈이다. 상장 목록에 시장구분이 이미 있어 새 조회 없이 걸 수 있다.
     """
-    from dartlab import listing
+    from dartlab.core.companyAccess import listing
 
     raw = listing()
     if raw is None or raw.is_empty():
@@ -1358,7 +1359,7 @@ def _evalTemporalNode(name: str, node: dict[str, Any], spec: dict[str, Any]) -> 
 def _industryMap() -> pl.DataFrame:
     """[stockCode, _grp] 업종 매핑 (dartlab.listing 업종 컬럼). 미provision 시 빈 프레임."""
     try:
-        from dartlab._listingDispatch import listing as _listing
+        from dartlab.core.companyAccess import listing as _listing
 
         lst = _listing()
     except (ImportError, AttributeError, ValueError, RuntimeError):
@@ -1456,10 +1457,15 @@ def _loadCompositeAxis(field: str, spec: dict[str, Any]) -> pl.DataFrame:
         import importlib
 
         try:
-            mod = importlib.import_module(reg["module"])
-            cache[key] = getattr(mod, reg["fn"])(verbose=False)
-        except (pl.exceptions.PolarsError, OSError, ValueError, ImportError, AttributeError):
+            mod = importlib.import_module(validateOwnedModule(reg["module"], "dartlab.scan"))
+        except ImportError:
             cache[key] = pl.DataFrame()
+        else:
+            # 스캐너의 자료 오류만 흡수한다. 등록표가 다른 계층을 지목하면 즉시 실패한다.
+            try:
+                cache[key] = getattr(mod, reg["fn"])(verbose=False)
+            except (pl.exceptions.PolarsError, OSError, ValueError, ImportError, AttributeError):
+                cache[key] = pl.DataFrame()
     df = cache[key]
     col = reg["col"]
     scCol = "stockCode" if "stockCode" in df.columns else ("종목코드" if "종목코드" in df.columns else None)

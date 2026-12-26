@@ -57,7 +57,8 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from dataclasses import dataclass, field
-from typing import Any, Protocol, runtime_checkable
+from datetime import date
+from typing import Any, Literal, Protocol, runtime_checkable
 
 import polars as pl
 
@@ -409,6 +410,57 @@ class FinanceDataAccessor(Protocol):
 
 
 @runtime_checkable
+class AnalysisInputs(Protocol):
+    """가격, 뉴스, 거시 입력이 필요한 엔진에서 사용하는 추가 조회 계약."""
+
+    def fetchMarketQuote(
+        self, stockCode: str, *, market: str, timeout: float | None = None, limit: int | None = None
+    ) -> Any:
+        """현재 시세와 시가총액을 얻는다."""
+        ...
+
+    def fetchHistoryPair(
+        self, stockCode: str, benchmark: str, *, limit: int | None = None
+    ) -> tuple[list[dict], list[dict]]:
+        """같은 공급자에서 종목과 비교 지수의 거래일 자료를 얻는다."""
+        ...
+
+    def fetchNewsArchive(
+        self, start: str, end: str, market: str, *, asof: str | None = None, limit: int | None = None
+    ) -> pl.DataFrame:
+        """기간과 관측 시점에 해당하는 기사 목록을 얻는다."""
+        ...
+
+    def fetchIndicatorGroups(
+        self,
+        currency: str,
+        *,
+        stockCode: str | None = None,
+        industry: str | None = None,
+        product: str | None = None,
+        limit: int | None = None,
+    ) -> tuple[list[Any], list[Any]]:
+        """업종과 통화에 맞는 회귀 지표와 비교 지표를 얻는다."""
+        ...
+
+    def fetchMacroCandidates(
+        self, stockCode: str | None, *, includeCustoms: bool, limit: int | None = None
+    ) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
+        """산업과 수출 품목의 시계열 식별자 목록을 얻는다."""
+        ...
+
+    def fetchMacroPair(
+        self, seriesId: str, source: str, periods: list[str], *, materialize: bool, limit: int | None = None
+    ) -> tuple[list[float | None], list[float | None]] | None:
+        """재무 기간과 전년 동기의 관측치 쌍을 얻는다."""
+        ...
+
+    def fetchFxHistory(self, *, limit: int | None = None) -> dict[str, tuple[list[date], list[float]]]:
+        """통화별 거래일과 원화 환산 시세의 쌍을 얻는다."""
+        ...
+
+
+@runtime_checkable
 class QuantDataAccessor(Protocol):
     """quant 엔진의 OHLCV·factor·indicator fetch 추상."""
 
@@ -422,8 +474,18 @@ class QuantDataAccessor(Protocol):
         """벤치마크 OHLCV + meta."""
         ...
 
-    def fetchUniverseBulk(self, stockCodes: list[str], *, columns: list[str]) -> pl.DataFrame | None:
-        """다종목 bulk 패널."""
+    def fetchUniverseBulk(
+        self,
+        stockCodes: list[str] | None = None,
+        *,
+        columns: list[str] | None = None,
+        year: int | None = None,
+        start: str | None = None,
+        end: str | None = None,
+        adjustment: Literal["raw", "split", "tr"] = "split",
+        asof: str | None = None,
+    ) -> pl.DataFrame | None:
+        """종목과 기간으로 제한한 가격 패널. stockCodes가 None이면 전 종목이다."""
         ...
 
     def fetchTechnicalIndicators(self, stockCode: str, indicators: list[str]) -> dict[str, pl.DataFrame]:

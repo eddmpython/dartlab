@@ -20,6 +20,7 @@ _log = getLogger(__name__)
 
 if TYPE_CHECKING:
     from dartlab.core.protocols import (  # noqa: F401
+        AnalysisInputs,
         FinanceDataAccessor,
         IndustryDataAccessor,
         MacroDataProvider,
@@ -32,6 +33,7 @@ __all__ = [
     "IndustryDataAccessor",
     "MacroDataProvider",
     "getFinanceAccessor",
+    "getAnalysisInputs",
     "setFinanceAccessor",
     "getQuantAccessor",
     "setQuantAccessor",
@@ -88,6 +90,19 @@ def getFinanceAccessor() -> "FinanceDataAccessor":
     if _financeAccessor is None:
         raise RuntimeError("FinanceDataAccessor가 composition root에 등록되지 않았습니다")
     return _financeAccessor
+
+
+def getAnalysisInputs() -> "AnalysisInputs":
+    """기본 재무 접근자의 추가 자료 계약을 확인한다.
+
+    기존 재무 접근자를 주입한 사용자는 기본 조회만 사용할 때 이 확장을 구현할 필요가 없다.
+    """
+    from dartlab.core.protocols import AnalysisInputs
+
+    provider = getFinanceAccessor()
+    if not isinstance(provider, AnalysisInputs):
+        raise TypeError("재무 접근자가 분석 자료 조회 계약을 지원하지 않습니다")
+    return provider
 
 
 def setFinanceAccessor(impl: "FinanceDataAccessor | None") -> None:

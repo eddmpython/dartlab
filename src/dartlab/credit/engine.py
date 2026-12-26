@@ -190,9 +190,9 @@ def evaluate(
     AIContext:
         AI 가 직접 호출하지 않는다 (``credit(stockCode)`` 권장).
     """
-    from dartlab.company import Company
+    from dartlab.core.companyAccess import openCompany
 
-    company = Company(stockCode)
+    company = openCompany(stockCode)
     return evaluateCompany(company, detail=detail, basePeriod=basePeriod, overrides=overrides)
 
 

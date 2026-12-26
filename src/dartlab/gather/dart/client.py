@@ -22,6 +22,7 @@ import polars as pl
 from dartlab.core.dartClient import DartApiError, registerDartFetchProvider
 from dartlab.core.logger import getLogger
 from dartlab.gather.dart.keys import resolveDartKeys
+from dartlab.gather.dart.requestDispatch import _dispatchRequest
 
 _log = getLogger(__name__)
 
@@ -780,15 +781,13 @@ class _DartFetchProvider:
             위임 함수의 반환값 (fetch orchestration 출력).
 
         Raises:
-            ImportError: module 미존재. AttributeError: func 미존재.
+            ValueError: 등록된 (모듈, 함수) 쌍이 아닌 경우.
+            ImportError: 구현 모듈 부재. AttributeError: 구현 함수 부재.
 
         Example:
             >>> _DartFetchProvider().call("allFilingsCollector", "metaSuffix")  # doctest: +SKIP
         """
-        import importlib
-
-        mod = importlib.import_module(f"dartlab.gather.dart.{module}")
-        return getattr(mod, func)(*args, **kwargs)
+        return _dispatchRequest(module, func, *args, **kwargs)
 
 
 registerDartFetchProvider(_DartFetchProvider())

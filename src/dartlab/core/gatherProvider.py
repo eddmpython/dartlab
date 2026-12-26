@@ -49,3 +49,11 @@ def getGatherProvider() -> GatherProvider | None:
     """현재 등록된 GatherProvider 반환. 미등록이면 None. auto-discovery 트리거."""
     _discover()
     return _PROVIDER
+
+
+def requireGatherProvider() -> GatherProvider:
+    """필수 조회에서는 등록 누락을 빈 결과와 구별한다."""
+    provider = getGatherProvider()
+    if provider is None:
+        raise ImportError("GatherProvider가 등록되지 않았습니다")
+    return provider

@@ -151,9 +151,9 @@ def _flowMetrics(stockCode: str, market: str) -> dict[str, Any]:
         out["flowAvailable"] = False
         return out
     try:
-        from dartlab.gather.entry import GatherEntry
+        from dartlab.core.gatherProvider import requireGatherProvider
 
-        g = GatherEntry()
+        g = requireGatherProvider().entry
         flow_df = g("flow", stockCode)
     except (ImportError, ValueError, TypeError, RuntimeError):
         out["flowAvailable"] = False
@@ -356,9 +356,9 @@ def calcMarketContext(
     macro_source = "none"  # wide / singleFallback / none — 결과 키로 단일 노출
     wide_error: str | None = None
     try:
-        from dartlab.gather.entry import GatherEntry
+        from dartlab.core.gatherProvider import requireGatherProvider
 
-        g = GatherEntry()
+        g = requireGatherProvider().entry
         macroDf = g("macro", market=market)
         if not isEmptyDf(macroDf):
             macro_source = "wide"
@@ -369,9 +369,9 @@ def calcMarketContext(
     # wide 호출 실패 또는 빈 DF 시 var 별 단일 fetch fallback
     if isEmptyDf(macroDf):
         try:
-            from dartlab.gather.entry import GatherEntry
+            from dartlab.core.gatherProvider import requireGatherProvider
 
-            g = GatherEntry()
+            g = requireGatherProvider().entry
             parts: list[pl.DataFrame] = []
             for var in macroVars:
                 try:

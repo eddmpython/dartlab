@@ -19,9 +19,7 @@ pytestmark = pytest.mark.unit
 
 from dartlab.scan.rename import _COLUMN_RENAME, _enrichWithKorean
 
-# The function does `import dartlab as _dl; _dl.listing()` internally.
-# We patch `dartlab.listing` on the top-level dartlab module.
-_LISTING_PATCH = "dartlab._listingDispatch.listing"  # _listingDispatch 직접 patch (submodule 명 충돌 회피)
+_LISTING_PATCH = "dartlab.core.companyAccess.listing"
 
 
 # ═══════════════════════════════════════════════════════════

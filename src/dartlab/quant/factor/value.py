@@ -48,9 +48,11 @@ def _fetchYearEndMarketcaps(market: str, year: str, *, asof: str | None = None) 
     if market != "KR":
         return {}
     try:
-        from dartlab.gather.bulkData.hfBulk import loadFiltered
+        from dartlab.core.di import getQuantAccessor
 
-        long_df = loadFiltered(start=f"{year}-12-25", end=f"{year}-12-31", adjustment="raw", asof=asof)
+        long_df = getQuantAccessor().fetchUniverseBulk(
+            start=f"{year}-12-25", end=f"{year}-12-31", adjustment="raw", asof=asof
+        )
         if long_df is None or long_df.is_empty():
             return {}
         latest = (

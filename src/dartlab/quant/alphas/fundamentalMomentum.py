@@ -132,9 +132,9 @@ def calcFundamentalMomentum(
 
     # ── 12-1 price momentum (KRX _hfBulk) ──
     try:
-        from dartlab.gather.bulkData.hfBulk import loadFiltered
+        from dartlab.core.di import getQuantAccessor
 
-        long_df = loadFiltered(adjustment="raw")
+        long_df = getQuantAccessor().fetchUniverseBulk(adjustment="raw")
     except Exception as exc:  # noqa: BLE001
         log.warning("fundMomentum price fetch 실패: %s", type(exc).__name__)
         return None

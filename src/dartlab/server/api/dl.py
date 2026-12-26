@@ -49,6 +49,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 import dartlab
+from dartlab.core.pluginDiscovery import validateOwnedModule
 from dartlab.reference.capability import loadCapabilities
 
 from .common import sanitizeError
@@ -133,7 +134,7 @@ def _dispatch(apiRef: str, target: str | None, args: list[Any], kwargs: dict[str
 
             modPath = ".".join(["dartlab", *walked, p]) if walked else f"dartlab.{p}"
             try:
-                obj = importlib.import_module(modPath)
+                obj = importlib.import_module(validateOwnedModule(modPath, "dartlab"))
                 walked.append(p)
                 continue
             except ImportError:

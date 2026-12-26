@@ -139,9 +139,9 @@ def _getCurrentPrice(company: Any, basePeriod: str | None = None) -> float | Non
         except (ImportError, AttributeError, ValueError, TypeError, KeyError, OSError, RuntimeError):
             return None
     try:
-        import dartlab
+        from dartlab.synth.marketDataAccess import fetchOhlcv
 
-        rows = dartlab.gather("price", code)
+        rows = fetchOhlcv(code)
     except (ImportError, AttributeError, ValueError, TypeError, KeyError, OSError, RuntimeError):
         return None
     if rows is None or getattr(rows, "height", 0) == 0 or "close" not in getattr(rows, "columns", []):

@@ -1,7 +1,8 @@
 """L1.5 synth/distress — 부도 위험 모델 SSOT.
 
 Campbell-Hilscher-Szilagyi (CHS) 12M PD + Damodaran survival weight.
-credit ↔ analysis 양쪽 엔진이 동일 경로로 호출하는 중립 SSOT.
+credit과 analysis가 부도 위험 모델을 공유한다.
+credit과 macro는 detectors, creditCycleDetect, excessBondPremium의 순수 계산을 공유한다.
 
 진입점:
     from dartlab.synth.distress import (

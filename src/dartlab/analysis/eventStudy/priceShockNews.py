@@ -99,12 +99,12 @@ def priceShockNews(
             return _default_b(market=m)
 
     if newsLoader is None:
-        from dartlab.gather.bulkData.newsHeadlines import loadNewsArchive
+        from dartlab.core.di import getAnalysisInputs
 
         def newsLoader(s, e, m):
             """default news loader — loadNewsArchive 위임."""
             try:
-                return loadNewsArchive(s, e, m)
+                return getAnalysisInputs().fetchNewsArchive(s, e, m)
             except Exception:
                 return pl.DataFrame()
 
@@ -154,9 +154,9 @@ def priceShockNews(
 
     if keyword is None:
         try:
-            from dartlab.gather.krx.listing.registry import codeToName
+            from dartlab.core.listingResolver import requireListingResolver
 
-            keyword = codeToName(stockCode) or stockCode
+            keyword = requireListingResolver().codeToName(stockCode) or stockCode
         except Exception:
             keyword = stockCode
 

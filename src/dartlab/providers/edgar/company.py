@@ -21,6 +21,7 @@ import sys
 from pathlib import Path
 from typing import Any, cast
 
+from dartlab.core.companyServices import getCompanyServices
 from dartlab.core.logger import getLogger
 
 _log = getLogger(__name__)
@@ -381,7 +382,7 @@ def _ratioSeriesToDataFrame(
     if not ratioData:
         return None
 
-    from dartlab.synth.ratioCategories import RATIO_CATEGORIES
+    from dartlab.core.ratioCategories import RATIO_CATEGORIES
 
     rows: list[dict[str, Any]] = []
     for category, fields in RATIO_CATEGORIES:
@@ -1137,14 +1138,7 @@ class Company:
 
     def _quantImpl(self, axis=None, *, metric=None, **kwargs):
         """주가 기술적 분석 - 30축 (내부 구현)."""
-        from dartlab.quant import Quant
-
-        if axis is None and metric is not None:
-            axis = metric
-        q = Quant()
-        if axis is None:
-            return q()
-        return q(axis, self.stockCode, **kwargs)
+        return getCompanyServices().quant(self, "US", metric if axis is None else axis, kwargs)
 
     def macro(self, axis=None, target=None, *, overrides: dict | None = None, **kwargs):
         """시장 매크로 분석 - EDGAR 회사는 US 시장 위임 (Phase 8 A2).
@@ -1199,9 +1193,7 @@ class Company:
             TargetMarkets:
                 - US (SEC EDGAR) 회사 매크로 매핑.
         """
-        from dartlab.macro import Macro
-
-        return Macro()(axis, target, market="US", overrides=overrides, company=self, **kwargs)
+        return getCompanyServices().macro(self, axis, target, market="US", overrides=overrides, **kwargs)
 
     # ── Phase 10 H2 하위호환: canonical surface는 story/reportModel/simulate ──
 
@@ -1252,10 +1244,7 @@ class Company:
             TargetMarkets:
                 - US (SEC EDGAR) story 매핑.
         """
-        import importlib
-
-        buildCausalWeights = importlib.import_module("dartlab.story.narrative").buildCausalWeights
-        return buildCausalWeights(self, {})
+        return getCompanyServices().causalWeights(self)
 
     def valuationImpact(self) -> dict:
         """[하위호환·실험] 인과 체인 DCF 힌트 - capability/EngineCall 비노출.
@@ -1303,10 +1292,7 @@ class Company:
             TargetMarkets:
                 - US (SEC EDGAR) narrative-DCF 매핑.
         """
-        import importlib
-
-        _narrative = importlib.import_module("dartlab.story.narrative")
-        return _narrative.buildValuationImpact(_narrative.buildCausalWeights(self, {}))
+        return getCompanyServices().valuationImpact(self)
 
     def storyTree(self, *, basePeriod: str | None = None) -> dict:
         """[하위호환·실험] 3 trajectory DCF - capability/EngineCall 비노출.
@@ -1359,10 +1345,7 @@ class Company:
             TargetMarkets:
                 - US (SEC EDGAR) 회사 valuation 매핑.
         """
-        import importlib
-
-        buildStoryTree = importlib.import_module("dartlab.story.storyTree").buildStoryTree
-        return buildStoryTree(self, basePeriod=basePeriod)
+        return getCompanyServices().storyTree(self, basePeriod=basePeriod)
 
     def narrativeDiff(self, *, claims: list[str] | None = None) -> list[dict]:
         """[하위호환·실험] claim 제거 dFV 변화 - capability/EngineCall 비노출.
@@ -1414,10 +1397,7 @@ class Company:
             TargetMarkets:
                 - US (SEC EDGAR) narrative valuation 매핑.
         """
-        import importlib
-
-        computeImpact = importlib.import_module("dartlab.story.narrativeDiff").computeImpact
-        return computeImpact(self, claims=claims)
+        return getCompanyServices().narrativeDiff(self, claims=claims)
 
     # ── Phase 11 A1: EDGAR 상장사 검색 (DART sync) ──
 
@@ -1692,10 +1672,7 @@ class Company:
 
     def _reportModelImpl(self, perspective: str = "full", *, basePeriod: str | None = None) -> dict:
         """reportModel 실제 구현 - buildReportModel(L3) 에 위임."""
-        import importlib
-
-        buildReportModel = importlib.import_module("dartlab.story.report").buildReportModel
-        return buildReportModel(self, perspective, basePeriod=basePeriod)
+        return getCompanyServices().reportModel(self, perspective, basePeriod=basePeriod)
 
     @property
     def story(self):
@@ -1803,21 +1780,13 @@ class Company:
             c.story("수익성")         # 특정 섹션
             c.story(preset="audit")  # 감사 검토용
         """
-        import importlib
-
-        buildStory = importlib.import_module("dartlab.story.registry").buildStory
-
-        if reportType is not None:
-            if type is not None and type != reportType:
-                raise ValueError("story(type=...)와 story(reportType=...)는 같은 값이어야 합니다.")
-            type = reportType
-
-        return buildStory(
+        return getCompanyServices().story(
             self,
             section=section,
             layout=layout,
             helper=helper,
             type=type,
+            reportType=reportType,
             template=template,
             detail=detail,
             basePeriod=basePeriod,
@@ -1916,16 +1885,7 @@ class Company:
             c.analysis("governance", "지배구조")      # 지배구조
             c.analysis("forecast", "매출전망")        # 매출전망
         """
-        import importlib
-
-        Analysis = importlib.import_module("dartlab.analysis.financial").Analysis
-
-        _analysis = Analysis()
-        if axis is None:
-            return _analysis()
-        if sub is not None:
-            return _analysis(axis, sub, company=self, **kwargs)
-        return _analysis(axis, company=self, **kwargs)
+        return getCompanyServices().analysis(self, axis, sub, **kwargs)
 
     def validateStory(self, overrides: dict | None = None) -> dict:
         """Damodaran 스토리 검증 - Possible / Plausible / Probable.
@@ -1977,29 +1937,7 @@ class Company:
             TargetMarkets:
                 - US (SEC EDGAR) valuation 검증.
         """
-        import importlib
-
-        _sv = importlib.import_module("dartlab.analysis.financial.storyValidation")
-        calcPlausibilityBand = _sv.calcPlausibilityBand
-        calcStoryPrecedents = _sv.calcStoryPrecedents
-        calcValuationSins = _sv.calcValuationSins
-
-        precedents = calcStoryPrecedents(self)
-        plausibility = calcPlausibilityBand(self)
-        rules = calcValuationSins(self)
-
-        order = {"info": 0, "warn": 1, "critical": 2}
-        overall = "info"
-        rule_sev = rules.get("severity", "info") if rules else "info"
-        if order.get(rule_sev, 0) > order.get(overall, 0):
-            overall = rule_sev
-
-        return {
-            "precedents": precedents,
-            "plausibility": plausibility,
-            "rules": rules,
-            "overall": overall,
-        }
+        return getCompanyServices().validateStory(self)
 
     @property
     def credit(self):
@@ -2043,9 +1981,7 @@ class Company:
 
     def _creditImpl(self, axis: str | None = None, *, detail: bool = False, basePeriod: str | None = None):
         """독립 신용평가 - dCR 20단계 등급 (내부 구현)."""
-        from dartlab.credit import creditCompany
-
-        return creditCompany(self, axis=axis, detail=detail, basePeriod=basePeriod)
+        return getCompanyServices().credit(self, axis=axis, detail=detail, basePeriod=basePeriod)
 
     def gather(self, axis: str | None = None, **kwargs):
         """외부 시장 데이터 수집 - gather()에 self.ticker를 바인딩.
@@ -3033,7 +2969,6 @@ class Company:
             c.select("BS", "Total Assets", "2024")
             c.select("IS", ["Revenue", "Net Income"], ["2024", "2023"])
         """
-        from dartlab.frame.select import SelectResult
         from dartlab.providers._common.show import selectFromShow
 
         # panel 과 같은 finance 옵션을 그대로 전달한다. 이 위임이 빠지면 freq="Y" 요청도
@@ -3083,7 +3018,7 @@ class Company:
                 f"'{topic}' topic 에서 {ind_str} 를 찾을 수 없습니다 (EDGAR).{hint}\n"
                 f"  c.panel('{topic}') 로 전체 행을 확인하세요."
             )
-        return SelectResult(
+        return getCompanyServices().selectResult(
             filtered,
             topic,
             {
@@ -3663,13 +3598,7 @@ class Company:
             TargetMarkets:
                 - US (SEC EDGAR) 공시 변화 감지.
         """
-        import importlib
-
-        scanner = importlib.import_module("dartlab.scan.watch.scanner")
-        result = scanner.scanCompany(self, topic=topic)
-        if result is None:
-            return None
-        return result.toDataframe()
+        return getCompanyServices().watch(self, topic=topic)
 
     # ── AI 분석 ──
 
@@ -3743,10 +3672,7 @@ class Company:
             TargetMarkets:
                 - US (SEC EDGAR) - workbench evidence + ask 인터페이스.
         """
-        import importlib
-
-        _ask = importlib.import_module("dartlab.ai.kernel").ask
-        return _ask(
+        return getCompanyServices().ask(
             question,
             stockCode=self.stockCode,
             provider=provider,

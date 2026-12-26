@@ -45,12 +45,14 @@ def discoverDataProductProviders(
     Example:
         ``providers, errors = discoverDataProductProviders(layers=frozenset({"L2"}))``.
     """
-    import dartlab
+    from dartlab.reference.capability.sources import getSources
+
+    sources = getSources()
 
     providers: list[Mapping[str, Any]] = []
     errors: list[str] = []
-    for moduleInfo in pkgutil.iter_modules(dartlab.__path__):
-        if not moduleInfo.ispkg:
+    for moduleInfo in pkgutil.iter_modules(sources.packagePaths):
+        if not moduleInfo.ispkg or not moduleInfo.name.isidentifier():
             continue
         providerName = f"dartlab.{moduleInfo.name}.dataProduct"
         try:
@@ -59,7 +61,7 @@ def discoverDataProductProviders(
                 continue
             if filesystemStatus is None and importlib.util.find_spec(providerName) is None:
                 continue
-            module = importlib.import_module(providerName)
+            module = sources.ownerModule(moduleInfo.name, providerName)
             descriptor = getattr(module, "DATA_PRODUCT_DESCRIPTOR", None)
             if not isinstance(descriptor, Mapping):
                 raise TypeError("DATA_PRODUCT_DESCRIPTOR가 mapping이 아님")

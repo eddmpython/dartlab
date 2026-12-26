@@ -779,9 +779,9 @@ class Industry:
         if theme is None:
             return pl.DataFrame(schema=emptySchema)
 
-        from dartlab.gather.krx.listing.registry import getKindList
+        from dartlab.core.listingResolver import requireListingResolver
 
-        kind = getKindList()
+        kind = requireListingResolver().kindList()
         members: list[dict] = []
         memberCodes: set[str] = set()
         for r in kind.iter_rows(named=True):

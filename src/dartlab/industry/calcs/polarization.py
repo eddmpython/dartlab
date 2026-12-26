@@ -97,7 +97,7 @@ def calcPolarization(industryId: str, *, years: list[str] | None = None) -> dict
     """
     import polars as pl
 
-    from dartlab.gather.bulkData.hfBulk import loadFiltered
+    from dartlab.core.di import getQuantAccessor
     from dartlab.industry.build.pipeline import loadNodes
     from dartlab.industry.calcs.companyCalcs import _distribution
     from dartlab.providers.dart.finance.scanAccount import scanAccount
@@ -149,8 +149,8 @@ def calcPolarization(industryId: str, *, years: list[str] | None = None) -> dict
     priceYear = int(iqrByYear[-1][0]) if iqrByYear else 2025
     valueLens: dict = {}
     try:
-        px = loadFiltered(year=priceYear, adjustment="raw")
-        if not px.is_empty():
+        px = getQuantAccessor().fetchUniverseBulk(year=priceYear, adjustment="raw")
+        if px is not None and not px.is_empty():
             latest = (
                 px.filter(pl.col("MKTCAP").is_not_null() & (pl.col("MKTCAP") > 0))
                 .sort("BAS_DD")

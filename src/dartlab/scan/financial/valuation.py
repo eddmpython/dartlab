@@ -374,9 +374,9 @@ def scanValuation(*, refresh: bool = False, verbose: bool = True) -> pl.DataFram
     if verbose:
         _log.info("밸류에이션 스캔: 상장사 목록 수집...")
 
-    import dartlab as _dl
+    from dartlab.core.companyAccess import listing as loadMarketListing
 
-    listing = getattr(_dl, "listing")()
+    listing = loadMarketListing()
     codes = listing["종목코드"].to_list() if "종목코드" in listing.columns else []
     if not codes:
         raise ValuationFetchError("상장사 목록에서 밸류에이션 수집 대상 종목을 찾지 못했습니다")

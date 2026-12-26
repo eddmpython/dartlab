@@ -83,10 +83,10 @@ def _listedAsHolding(company) -> bool:
         return True
     import polars as pl
 
-    from dartlab.gather.krx.listing.registry import getKindList
+    from dartlab.core.listingResolver import requireListingResolver
 
     try:
-        kind = getKindList()
+        kind = requireListingResolver().kindList()
     except OSError:
         return False
     if kind.is_empty() or "주요제품" not in kind.columns or "종목코드" not in kind.columns:

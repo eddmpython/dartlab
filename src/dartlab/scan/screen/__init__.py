@@ -175,9 +175,9 @@ _PRESETS = {
 
 def _loadAxis(name: str) -> pl.DataFrame:
     """scan 축 로드 (lazy import)."""
-    import dartlab
+    from dartlab.scan.scanClass import Scan
 
-    return dartlab.scan(name)
+    return Scan()(name)
 
 
 def _screenValue() -> pl.DataFrame:

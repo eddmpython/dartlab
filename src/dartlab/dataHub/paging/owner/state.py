@@ -5,7 +5,6 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import hmac
-import importlib
 import marshal
 import math
 import types
@@ -13,7 +12,8 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from dartlab.dataHub.continuation import ContinuationError, ContinuationPins, canonicalDigest, canonicalJsonBytes
+from dartlab.dataHub.catalog.targets import assetModule
+from dartlab.dataHub.continuation import ContinuationError, canonicalDigest, canonicalJsonBytes
 from dartlab.dataHub.contracts import (
     DataAssetDescriptor,
     DataQuery,
@@ -225,7 +225,7 @@ def _ownerCodePin(
     attribute = descriptor.executorAttribute
     if not moduleName or not attribute:
         raise ValueError("owner callable 경로가 없습니다")
-    module = importlib.import_module(moduleName)
+    module = assetModule(descriptor.owner, moduleName, attribute)
     executor = getattr(module, attribute)
     if not callable(executor):
         raise TypeError("owner executor가 callable이 아닙니다")

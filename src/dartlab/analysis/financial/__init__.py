@@ -32,6 +32,9 @@ from dartlab.analysis.financial._registry import (
     _CalcEntry,
     _resolveAxis,
 )
+from dartlab.core.pluginDiscovery import validateOwnedModule
+
+_REGISTERED_CALCS = frozenset((calc.module, calc.fn) for entry in _AXIS_REGISTRY.values() for calc in entry.calcs)
 
 # ── axis warm-up - calc 간 공유 accessor 선제 빌드 ──
 
@@ -334,9 +337,9 @@ class Analysis:
         # stockCode 인자 수용 - 일관성 규약 (종목 = stockCode).
         # company 없고 stockCode 있으면 Company 생성.
         if company is None and stockCode is not None:
-            from dartlab.company import Company
+            from dartlab.core.companyAccess import openCompany
 
-            company = Company(stockCode)
+            company = openCompany(stockCode)
 
         # 그룹 해석 - 직접 그룹명 또는 한글 그룹 alias
         group = axis if axis in _GROUPS else _ALIASES.get(axis) if _ALIASES.get(axis) in _GROUPS else None
@@ -441,7 +444,9 @@ class Analysis:
         calculationErrors: dict[str, str] = {}
         for calc in entry.calcs:
             try:
-                mod = importlib.import_module(calc.module)
+                if (calc.module, calc.fn) not in _REGISTERED_CALCS:
+                    raise ValueError(f"등록되지 않은 호출 대상: {calc.module}.{calc.fn}")
+                mod = importlib.import_module(validateOwnedModule(calc.module, "dartlab.analysis"))
                 fn = getattr(mod, calc.fn)
                 kw: dict[str, Any] = {}
                 if _acceptsBasePeriod(fn):
@@ -463,7 +468,7 @@ class Analysis:
                 results[calc.blockKey] = None
                 calculationErrors[calc.blockKey] = type(exc).__name__
             except Exception as exc:
-                from dartlab.gather.types import isOptionalSourceError
+                from dartlab.core.sourceErrors import isOptionalSourceError
 
                 if not isOptionalSourceError(exc):
                     raise

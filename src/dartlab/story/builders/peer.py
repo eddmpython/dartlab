@@ -21,7 +21,7 @@ def peerPositionBlock(data: dict | None) -> list:
         return []
 
     from dartlab.story.blocks import ChartBlock
-    from dartlab.viz.generators import specPeerRadar
+    from dartlab.story.charts import getStoryCharts
 
     blocks: list = [
         HeadingBlock(_meta("peerPosition").label, level=2, helper="전종목 횡단 비교 — 4축 백분위 + 교차 관점")
@@ -62,7 +62,7 @@ def peerPositionBlock(data: dict | None) -> list:
 
     # radar chart
     try:
-        radar = specPeerRadar(data)
+        radar = getStoryCharts().peerRadar(data)
         if radar:
             blocks.append(ChartBlock(spec=radar))
     except (KeyError, TypeError, ValueError):

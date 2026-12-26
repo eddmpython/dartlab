@@ -93,7 +93,7 @@ def loadListing() -> tuple[dict[str, str], dict[str, str], set[str], dict[str, d
         ``scanInvested`` · ``scanMajorHolders``.
     """
 
-    from dartlab._listingDispatch import listing as loadMarketListing
+    from dartlab.core.companyAccess import listing as loadMarketListing
 
     listing = loadMarketListing()
     required = {"회사명", "종목코드"}

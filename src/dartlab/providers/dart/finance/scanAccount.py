@@ -494,15 +494,10 @@ def scanAccount(
     # ── scan/finance(-lite).parquet 가속 경로 ──
     # Pyodide(브라우저) 에서는 경량본 `finance-lite.parquet`(~18MB) 을 우선 사용한다.
     # 일반 환경은 전량 `finance.parquet`(~307MB) 사용.
-    import importlib
+    from dartlab.core.scanAccess import getScanAccess
 
-    from dartlab.core.dataLoader import _IS_PYODIDE
-
-    _ensureScanData = importlib.import_module("dartlab.scan.io.parquet")._ensureScanData
-
-    scanDir = _ensureScanData()
-    scanFileName = "finance-lite.parquet" if _IS_PYODIDE else "finance.parquet"
-    scanPath = scanDir / scanFileName
+    scanAccess = getScanAccess()
+    scanPath = scanAccess.financePath()
     allDf = None
 
     if scanPath.exists():
@@ -516,7 +511,7 @@ def scanAccount(
             freq=freq,
         )
         if allDf is not None:
-            _log.info("scanAccount('%s'): %s 가속 경로 사용", snakeId, scanFileName)
+            _log.info("scanAccount('%s'): %s 가속 경로 사용", snakeId, scanPath.name)
 
     # ── fallback: raw glob → DuckDB streaming SQL ──
     if allDf is None:
@@ -536,17 +531,9 @@ def scanAccount(
             len(parquetFiles),
         )
 
-        _loadRawFinanceViaDuckDb = importlib.import_module("dartlab.scan.io.parquet")._loadRawFinanceViaDuckDb
-
         # sinceYear=2021 — prebuild 합본과 동일 cutoff (buildFinance default)
         # account 매칭은 SQL push-down (raw 3M row → 매칭 row 만 polars 통과)
-        lz = _loadRawFinanceViaDuckDb(
-            financeDir,
-            sjDivs=filterDivs,
-            sinceYear=2021,
-            accountIds=set(fastKeys),
-            accountNms=set(fastKeys),
-        )
+        lz = scanAccess.rawFinance(financeDir, filterDivs, 2021, set(fastKeys))
         if lz is None:
             return _emptyStockCodeFrame()
 
@@ -670,8 +657,12 @@ def scanAccountList() -> list[dict[str, str]]:
 
 # ── scanRatio 재내보내기 (분리: scanRatio.py) ────────────────────
 # 호출자 호환 — _RATIO_DEFS / scanRatio / scanRatioList 는 scanRatio.py 로 이전.
-from dartlab.providers.dart.finance.scanRatio import (  # noqa: E402  re-export
-    _RATIO_DEFS,
-    scanRatio,
-    scanRatioList,
+from dartlab.providers.dart.finance.scanRatio import (  # noqa: E402
+    _RATIO_DEFS as _RATIO_DEFS,
+)
+from dartlab.providers.dart.finance.scanRatio import (
+    scanRatio as scanRatio,
+)
+from dartlab.providers.dart.finance.scanRatio import (
+    scanRatioList as scanRatioList,
 )

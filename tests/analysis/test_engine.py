@@ -343,12 +343,13 @@ def test_run_surfaces_calc_errors_and_mixed_block_periods(monkeypatch):
         description="",
         example="",
         calcs=(
-            _CalcEntry("older", "synthetic", "older", "older"),
-            _CalcEntry("newer", "synthetic", "newer", "newer"),
-            _CalcEntry("broken", "synthetic", "broken", "broken"),
+            _CalcEntry("older", "dartlab.analysis.synthetic", "older", "older"),
+            _CalcEntry("newer", "dartlab.analysis.synthetic", "newer", "newer"),
+            _CalcEntry("broken", "dartlab.analysis.synthetic", "broken", "broken"),
         ),
     )
 
+    monkeypatch.setattr(financial, "_REGISTERED_CALCS", frozenset((calc.module, calc.fn) for calc in entry.calcs))
     result = Analysis()._run(SimpleNamespace(), entry)
 
     assert result["assessmentStatus"] == "partial"
@@ -392,11 +393,12 @@ def test_run_degrades_only_optional_aggregated_source_failures(monkeypatch):
         description="",
         example="",
         calcs=(
-            _CalcEntry("stable", "synthetic", "stable", "stable"),
-            _CalcEntry("optional", "synthetic", "optional", "optional"),
+            _CalcEntry("stable", "dartlab.analysis.synthetic", "stable", "stable"),
+            _CalcEntry("optional", "dartlab.analysis.synthetic", "optional", "optional"),
         ),
     )
 
+    monkeypatch.setattr(financial, "_REGISTERED_CALCS", frozenset((calc.module, calc.fn) for calc in entry.calcs))
     result = Analysis()._run(SimpleNamespace(), entry)
 
     assert result["assessmentStatus"] == "partial"
@@ -423,8 +425,9 @@ def test_run_does_not_hide_mixed_aggregated_source_failures(monkeypatch):
         partId="test",
         description="",
         example="",
-        calcs=(_CalcEntry("broken", "synthetic", "broken", "broken"),),
+        calcs=(_CalcEntry("broken", "dartlab.analysis.synthetic", "broken", "broken"),),
     )
 
+    monkeypatch.setattr(financial, "_REGISTERED_CALCS", frozenset((calc.module, calc.fn) for calc in entry.calcs))
     with pytest.raises(SourceAttemptsExhaustedError):
         Analysis()._run(SimpleNamespace(), entry)

@@ -333,9 +333,9 @@ def eagerCodePin(
         return owner._ownerCodePin(descriptor, activeMeasures)
     if descriptor.executorKind != "engineAxis":
         raise ContinuationError("PAGEABLE_EAGER_EXECUTOR_UNSUPPORTED")
-    import dartlab
+    from dartlab.dataHub.engineAccess import resolveEngine
 
-    executor = getattr(dartlab, descriptor.owner, None)
+    executor = resolveEngine(descriptor.owner)
     if not callable(executor):
         raise ContinuationError("PAGEABLE_EAGER_EXECUTOR_UNSUPPORTED")
     call = getattr(type(executor), "__call__", None)

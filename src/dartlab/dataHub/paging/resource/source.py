@@ -11,6 +11,7 @@ import importlib
 from collections.abc import Mapping
 from typing import Any
 
+from dartlab.core.pluginDiscovery import validateOwnedModule
 from dartlab.dataHub.continuation import (
     ArrowPayloadFacts,
     ContinuationError,
@@ -58,8 +59,10 @@ from .state import (
 def _ownerBoundary() -> _OwnerBoundary:
     """Provider adapter와 request contract를 정적 의존 없이 불러온다."""
 
-    module = importlib.import_module(_OWNER_MODULE)
-    contracts = importlib.import_module(_OWNER_CONTRACTS_MODULE)
+    module = importlib.import_module(validateOwnedModule(_OWNER_MODULE, "dartlab.providers.resourceStream"))
+    contracts = importlib.import_module(
+        validateOwnedModule(_OWNER_CONTRACTS_MODULE, "dartlab.providers.resourceStream")
+    )
     describe = getattr(module, "describeResource")
     read = getattr(module, "readResourcePage")
     prepare = getattr(module, "prepareResourceRead", None)

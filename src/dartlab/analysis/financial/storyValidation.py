@@ -416,7 +416,7 @@ def _sameGroupCodes(stockCode: str | None) -> tuple[set[str] | None, str]:
     if not stockCode:
         return None, ""
     try:
-        from dartlab._listingDispatch import listing
+        from dartlab.core.companyAccess import listing
         from dartlab.core.sector import IndustryGroup, classify
 
         rows = listing().to_dicts()

@@ -418,10 +418,10 @@ def sensitivityBlock(data: dict) -> list:
         return blocks
 
     from dartlab.story.blocks import ChartBlock
-    from dartlab.viz.generators import specSensitivityHeatmap
+    from dartlab.story.charts import getStoryCharts
 
     # 표와 히트맵의 축·표시 정밀도·결측 위치를 동일하게 유지한다.
-    hm = specSensitivityHeatmap(grid)
+    hm = getStoryCharts().sensitivityHeatmap(grid)
     if not hm:
         return blocks
 

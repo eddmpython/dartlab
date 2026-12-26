@@ -4,7 +4,7 @@ _fetchProfile / _fetchSegmentComposition / _fetchRank / _fetchNotes / _calcSegme
 _fetchDisclosureRisk / _fetchAuditOpinion — 모두 company 객체에서 도메인 dict (또는 None)
 추출. metrics.py 의 god module 분리 결과.
 
-L1.5 scan 의 disclosureRisk/governance.scorer/screen.rank 와 frame 의 _listingDispatch.listing
+L1.5 scan 의 disclosureRisk/governance.scorer/screen.rank 와 core.companyAccess.listing
 을 동적 import (credit ↔ scan cross-import 회피).
 """
 
@@ -32,7 +32,7 @@ def _fetchProfile(company) -> dict | None:
         pass
 
     try:
-        from dartlab._listingDispatch import listing as _listing
+        from dartlab.core.companyAccess import listing as _listing
 
         listing = _listing()
         stockCode = getattr(company, "stockCode", "")

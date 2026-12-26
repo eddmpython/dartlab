@@ -25,8 +25,8 @@ from dartlab.analysis.financial._valuationInputs import (
     _getSectorParams,
     _getSeriesAndShares,
 )
+from dartlab.core.sourceErrors import isOptionalSourceError
 from dartlab.core.utils.extract import getTTM
-from dartlab.gather.types import isOptionalSourceError
 
 log = logging.getLogger(__name__)
 

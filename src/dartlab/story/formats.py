@@ -13,6 +13,8 @@ from html import escape
 from pathlib import Path
 from typing import Any
 
+from dartlab.story.charts import getStoryCharts
+
 logger = logging.getLogger(__name__)
 
 
@@ -177,13 +179,10 @@ def renderHtml(story, *, chartDir: str | None = None) -> str:
                 title = block.spec.get("title", "") if isinstance(block.spec, dict) else ""
                 rendered_chart = False
                 if chartDir and isinstance(block.spec, dict):
-                    from dartlab.viz.spec import VizSpec
-
                     key = _safeChartKey(title)
                     img_path = f"{chartDir}/chart-{key}.svg"
                     try:
-                        vs = VizSpec.fromDict(block.spec)
-                        if vs.toImage(img_path):
+                        if getStoryCharts().saveSvg(block.spec, img_path):
                             parts.append(
                                 f"<img src='assets/chart-{_htmlText(key)}.svg' "
                                 f"alt='{_htmlText(title)}' style='max-width:100%'>"
@@ -386,13 +385,10 @@ def _mdRenderChartBlock(block, chartDir: str | None) -> str:
     """ChartBlock → 이미지 참조 또는 [chart: ...] placeholder."""
     title = block.spec.get("title", "차트") if isinstance(block.spec, dict) else "차트"
     if chartDir and isinstance(block.spec, dict):
-        from dartlab.viz.spec import VizSpec
-
         key = block.spec.get("title", "chart").replace(" ", "_")[:30]
         img_path = f"{chartDir}/chart-{key}.svg"
         try:
-            vs = VizSpec.fromDict(block.spec)
-            if vs.toImage(img_path):
+            if getStoryCharts().saveSvg(block.spec, img_path):
                 return f"![{title}](assets/chart-{key}.svg)"
         except (ImportError, ValueError, OSError, TypeError):
             pass
@@ -706,7 +702,6 @@ def renderAscii(story, *, width: int = 80) -> str:
         TableBlock,
         TextBlock,
     )
-    from dartlab.viz import renderAscii
 
     lines: list[str] = []
     rule = "═" * width
@@ -775,7 +770,7 @@ def renderAscii(story, *, width: int = 80) -> str:
                 try:
                     spec = getattr(block, "spec", {}) or {}
                     if spec:
-                        chart_text = renderAscii(spec, width=width - 4, height=12)
+                        chart_text = getStoryCharts().renderAscii(spec, width - 4, 12)
                         for line in chart_text.split("\n"):
                             lines.append(f"  {line}")
                 except Exception:

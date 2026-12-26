@@ -1,24 +1,64 @@
-"""[shim] credit/monitoring/crisisDetector → macro/crisis/detectors SSOT.
+"""위기 지표 호환 경로. 계산과 결과 타입은 dartlab.synth.distress.detectors에서 정의한다."""
 
-본체는 ``dartlab.macro.crisis.detectors`` 로 이동 (매크로 위기 지표 도메인).
-본 모듈은 BC 만 유지. 신규 코드는 macro 본체 직접 호출:
+from dartlab.synth.distress.detectors import (
+    _DALIO_PHASE_LABELS as _DALIO_PHASE_LABELS,
+)
+from dartlab.synth.distress.detectors import (
+    _SUB_PHASE_LABELS as _SUB_PHASE_LABELS,
+)
+from dartlab.synth.distress.detectors import (
+    _VARIANT_LABELS as _VARIANT_LABELS,
+)
+from dartlab.synth.distress.detectors import (
+    CreditGapResult,
+    DalioPhaseResult,
+    DalioPolicyLeverResult,
+    FisherDeflationResult,
+    GHSResult,
+    KooRecessionResult,
+    KRHousingStressResult,
+    MinskyPhaseResult,
+    RecessionDashboard,
+    creditToGDPGap,
+    dalioDebtCyclePhase,
+    dalioPolicyLeverStatus,
+    fisherDebtDeflation,
+    ghsCrisisScore,
+    kooBalanceSheetRecession,
+    krHousingFinancialStress,
+    minskyPhase,
+    recessionDashboard,
+)
+from dartlab.synth.distress.detectors import (
+    __all_helpers__ as __all_helpers__,
+)
+from dartlab.synth.distress.detectors import (
+    _beautifulDeleveragingSubPhase as _beautifulDeleveragingSubPhase,
+)
+from dartlab.synth.distress.detectors import (
+    _dalioRegimeVariant as _dalioRegimeVariant,
+)
+from dartlab.synth.distress.detectors import (
+    _oneSidedHpTrend as _oneSidedHpTrend,
+)
 
-    from dartlab.macro.crisis.detectors import (
-        creditToGDPGap, ghsCrisisScore, recessionDashboard,
-        minskyPhase, kooBalanceSheetRecession, fisherDebtDeflation,
-        krHousingFinancialStress, dalioDebtCyclePhase, dalioPolicyLeverStatus,
-    )
-"""
-
-from __future__ import annotations
-
-
-def __getattr__(name: str) -> object:
-    """BC — 사용 시점에 macro/crisis/detectors 동적 lookup."""
-    import importlib
-
-    mod = importlib.import_module("dartlab.macro.crisis.detectors")
-    try:
-        return getattr(mod, name)
-    except AttributeError as exc:
-        raise AttributeError(f"module 'dartlab.credit.monitoring.crisisDetector' has no attribute {name!r}") from exc
+__all__ = [
+    "CreditGapResult",
+    "DalioPhaseResult",
+    "DalioPolicyLeverResult",
+    "FisherDeflationResult",
+    "GHSResult",
+    "KRHousingStressResult",
+    "KooRecessionResult",
+    "MinskyPhaseResult",
+    "RecessionDashboard",
+    "creditToGDPGap",
+    "dalioDebtCyclePhase",
+    "dalioPolicyLeverStatus",
+    "fisherDebtDeflation",
+    "ghsCrisisScore",
+    "kooBalanceSheetRecession",
+    "krHousingFinancialStress",
+    "minskyPhase",
+    "recessionDashboard",
+]

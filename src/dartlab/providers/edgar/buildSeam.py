@@ -26,15 +26,35 @@ class _EdgarBuildProvider:
             위임 함수의 반환값 (build/consume 출력).
 
         Raises:
-            ImportError: module 미존재. AttributeError: func 미존재.
+            ValueError: 등록된 (모듈, 함수) 쌍이 아닌 경우.
+            ImportError: 구현 모듈 부재. AttributeError: 구현 함수 부재.
 
         Example:
             >>> _EdgarBuildProvider().call("docs.sections.pipeline", "sections", "AAPL")  # doctest: +SKIP
         """
-        import importlib
+        # core.edgarBuild가 공개하는 (모듈, 함수) 쌍만 해당 분기에서 로드한다.
+        match module, func:
+            case (
+                "docs.sections.sectionsBuilder",
+                "emitIndexArtifact" | "emitPeriodArtifacts" | "buildSectionRowsFromFiling",
+            ):
+                from dartlab.providers.edgar.docs.sections import sectionsBuilder
 
-        mod = importlib.import_module(f"dartlab.providers.edgar.{module}")
-        return getattr(mod, func)(*args, **kwargs)
+                return getattr(sectionsBuilder, func)(*args, **kwargs)
+            case "docs.sections.pipeline", "sections":
+                from dartlab.providers.edgar.docs.sections import pipeline
+
+                return getattr(pipeline, func)(*args, **kwargs)
+            case "finance.pivot", "buildTimeseries":
+                from dartlab.providers.edgar.finance import pivot
+
+                return getattr(pivot, func)(*args, **kwargs)
+            case "company", "Company":
+                from dartlab.providers.edgar import company
+
+                return getattr(company, func)(*args, **kwargs)
+            case _:
+                raise ValueError(f"edgarBuild 미등록 호출: {module}.{func}")
 
 
 registerEdgarBuildProvider(_EdgarBuildProvider())

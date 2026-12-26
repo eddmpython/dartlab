@@ -132,9 +132,9 @@ def marginTrendBlock(data: dict) -> list:
     history = data.get("history", [])
     if history:
         from dartlab.story.blocks import ChartBlock
-        from dartlab.viz.generators import specMarginTrend
+        from dartlab.story.charts import getStoryCharts
 
-        chart = specMarginTrend(history)
+        chart = getStoryCharts().marginTrend(history)
         if chart:
             blocks.append(ChartBlock(spec=chart))
     return blocks
@@ -246,9 +246,9 @@ def growthTrendBlock(data: dict) -> list:
     history = data.get("history", [])
     if history:
         from dartlab.story.blocks import ChartBlock
-        from dartlab.viz.generators import specGrowthYoyBar
+        from dartlab.story.charts import getStoryCharts
 
-        chart = specGrowthYoyBar(history)
+        chart = getStoryCharts().growthYoyBar(history)
         if chart:
             blocks.append(ChartBlock(spec=chart))
     return blocks

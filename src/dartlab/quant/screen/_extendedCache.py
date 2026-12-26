@@ -34,26 +34,14 @@ def _fetchOhlcv(company: Any) -> pl.DataFrame | None:
 
     result = None
     try:
-        from dartlab.gather.infra.http import runAsync
-        from dartlab.gather.sources.price import fetch as fetchPrice
+        from dartlab.core.di import getQuantAccessor
 
-        snapshot = runAsync(fetchPrice(stockCode, market=_detectMarket(company)))
-        if snapshot is not None and hasattr(snapshot, "ohlcv"):
-            result = snapshot.ohlcv
-        elif isinstance(snapshot, pl.DataFrame) and "close" in snapshot.columns:
-            result = snapshot
+        # 현재가 스냅샷에는 일별 거래가 없으므로 OHLCV를 한 번만 요청한다.
+        frame = getQuantAccessor().fetchOhlcv(stockCode, market=_detectMarket(company))
+        if isinstance(frame, pl.DataFrame) and "close" in frame.columns:
+            result = frame
     except (ImportError, AttributeError, ValueError, TypeError, RuntimeError):
         pass
-
-    if result is None:
-        try:
-            from dartlab.gather.entry import GatherEntry
-
-            raw = GatherEntry()("price", stockCode)
-            if isinstance(raw, pl.DataFrame) and "close" in raw.columns:
-                result = raw
-        except (ImportError, ValueError, TypeError, RuntimeError):
-            pass
 
     if cache is not None:
         cache[_KEY] = result

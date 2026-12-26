@@ -14,6 +14,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
+from dartlab.core.pluginDiscovery import validateOwnedModule
 from dartlab.core.types import MarketSnapshot
 
 # Gather 는 runtime 에 core.di.getMacroProvider 경유 (정공법 B+C — gather 직접 의존 X)
@@ -344,11 +345,16 @@ _LAZY_MAP: dict[str, tuple[str, str]] = {
 }
 
 
+_REGISTERED_EXPORTS = frozenset(_LAZY_MAP.values())
+
+
 def __getattr__(name: str) -> object:
     if name in _LAZY_MAP:
         import importlib
 
         modPath, attr = _LAZY_MAP[name]
-        mod = importlib.import_module(modPath)
+        if (modPath, attr) not in _REGISTERED_EXPORTS:
+            raise ValueError(f"등록되지 않은 호출 대상: {modPath}.{attr}")
+        mod = importlib.import_module(validateOwnedModule(modPath, "dartlab.analysis"))
         return getattr(mod, attr)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

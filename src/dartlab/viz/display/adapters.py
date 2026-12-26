@@ -14,6 +14,7 @@ import importlib
 from typing import Any
 
 from dartlab.core.logger import getLogger
+from dartlab.core.pluginDiscovery import validateOwnedModule
 from dartlab.viz.data import normalize  # noqa: F401 (_cache.getNormFinance 호출 시 lazy 사용)
 from dartlab.viz.display.finance._cache import getNormFinance
 from dartlab.viz.display.finance.accounts import extractSeries
@@ -48,7 +49,7 @@ def _normAndPeriods(company: Any, limit: int, freq: str = "annual") -> tuple[Any
 def _safeCall(modulePath: str, fnName: str, company: Any, *args: Any, **kwargs: Any) -> Any:
     """analysis 모듈 함수 안전 호출 — import / call 실패 시 None."""
     try:
-        mod = importlib.import_module(modulePath)
+        mod = importlib.import_module(validateOwnedModule(modulePath, "dartlab.analysis"))
     except ImportError:
         return None
     fn = getattr(mod, fnName, None)
@@ -1462,7 +1463,7 @@ __all__ = [
 def _safeQuantCall(modulePath: str, fnName: str, stockCode: str, **kwargs: Any) -> Any:
     """quant 모듈 함수 안전 호출. import / 실행 실패 → None."""
     try:
-        mod = importlib.import_module(modulePath)
+        mod = importlib.import_module(validateOwnedModule(modulePath, "dartlab.quant"))
     except ImportError:
         return None
     fn = getattr(mod, fnName, None)
@@ -2050,7 +2051,6 @@ def _backtestAllStyles(stockCode: str) -> dict[str, Any] | None:
         return None
 
     # buy-hold baseline equity (normalize 시작=1.0).
-    import numpy as np
 
     bh = (close / close[0]).tolist()
 

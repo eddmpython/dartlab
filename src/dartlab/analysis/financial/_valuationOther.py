@@ -168,10 +168,9 @@ def calcNavValuation(company: Any) -> dict | None:
     subDetails = []
     for subCode, ratio in subs:
         try:
-            from dartlab.gather.infra.http import runAsync
-            from dartlab.gather.sources.price import fetch
+            from dartlab.core.di import getAnalysisInputs
 
-            snapshot = runAsync(fetch(subCode, market="KR"))
+            snapshot = getAnalysisInputs().fetchMarketQuote(subCode, market="KR")
             if snapshot and snapshot.marketCap and snapshot.marketCap > 0:
                 subValue = snapshot.marketCap * ratio / 100
                 totalSubValue += subValue

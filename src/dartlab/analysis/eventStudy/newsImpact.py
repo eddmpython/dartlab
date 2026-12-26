@@ -73,9 +73,9 @@ def _defaultBenchmark(market: str) -> pl.DataFrame | None:
 def _defaultNewsLoader(start: str, end: str, market: str) -> pl.DataFrame:
     """default news loader — gather.bulkData.newsHeadlines.loadNewsArchive."""
     try:
-        from dartlab.gather.bulkData.newsHeadlines import loadNewsArchive
+        from dartlab.core.di import getAnalysisInputs
 
-        return loadNewsArchive(start, end, market)
+        return getAnalysisInputs().fetchNewsArchive(start, end, market)
     except Exception as exc:
         log.debug("default newsLoader fail: %s", exc)
         return pl.DataFrame()
@@ -166,9 +166,9 @@ def newsImpact(
     newsDf = newsLoader(newsStart, newsEnd, market)
     if keyword is None:
         try:
-            from dartlab.gather.krx.listing.registry import codeToName
+            from dartlab.core.listingResolver import requireListingResolver
 
-            keyword = codeToName(stockCode) or stockCode
+            keyword = requireListingResolver().codeToName(stockCode) or stockCode
         except Exception:
             keyword = stockCode
 

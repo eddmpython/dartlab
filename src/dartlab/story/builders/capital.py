@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dartlab.story.builders._shared import (
-    FlagBlock,
     HeadingBlock,
     MetricBlock,
     TableBlock,
@@ -309,9 +308,9 @@ def leverageTrendBlock(data: dict) -> list:
     history = data.get("history", [])
     if history:
         from dartlab.story.blocks import ChartBlock
-        from dartlab.viz.generators import specLeverageTrend
+        from dartlab.story.charts import getStoryCharts
 
-        chart = specLeverageTrend(history)
+        chart = getStoryCharts().leverageTrend(history)
         if chart:
             blocks.append(ChartBlock(spec=chart))
     return blocks

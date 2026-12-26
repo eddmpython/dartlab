@@ -73,9 +73,9 @@ def _resolveDataset(target: str) -> tuple[Any, str]:
         _, code, topic = target.split(":", 2) if target.count(":") >= 2 else (None, None, None)
         if not code:
             raise ValueError("Company.panel target 은 'Company.panel:<stockCode>:<topic>' 형식")
-        from dartlab.company import Company
+        from dartlab.core.companyAccess import openCompany
 
-        c = Company(code)
+        c = openCompany(code)
         df = c.panel(topic or "BS")
         return df, f"Company({code}).panel({topic or 'BS'})"
     if target.startswith("scan:"):

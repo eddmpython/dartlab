@@ -52,9 +52,9 @@ def _toIso(d: str | _date | datetime | None) -> str | None:
 def _resolveStockName(stockCode: str) -> str | None:
     """stockCode → corpName via KRX listing."""
     try:
-        from dartlab.gather.krx.listing.registry import codeToName
+        from dartlab.core.listingResolver import requireListingResolver
 
-        return codeToName(stockCode)
+        return requireListingResolver().codeToName(stockCode)
     except Exception as exc:
         log.debug("codeToName 실패 %s: %s", stockCode, exc)
         return None
@@ -97,10 +97,12 @@ def calcNewsSentimentScore(
     startDate = asOfDate - timedelta(days=lookbackDays)
     corpName = _resolveStockName(stockCode)
 
-    from dartlab.gather.bulkData.newsHeadlines import loadNewsArchive
+    from dartlab.core.di import getAnalysisInputs
     from dartlab.quant.text.newsSentiment import scoreNewsBatch
 
-    archive = loadNewsArchive(startDate.isoformat(), asOfDate.isoformat(), market, asof=asOfDate.isoformat())
+    archive = getAnalysisInputs().fetchNewsArchive(
+        startDate.isoformat(), asOfDate.isoformat(), market, asof=asOfDate.isoformat()
+    )
     if archive.is_empty() or "title" not in archive.columns:
         return {
             "stockCode": stockCode,
@@ -195,11 +197,13 @@ def buildNewsSentimentUniverse(
 
     startDate = asOfDate - timedelta(days=lookbackDays)
 
-    from dartlab.gather.bulkData.newsHeadlines import loadNewsArchive
-    from dartlab.gather.krx.listing.registry import getKindList
+    from dartlab.core.di import getAnalysisInputs
+    from dartlab.core.listingResolver import requireListingResolver
     from dartlab.quant.text.newsSentiment import scoreNewsBatch
 
-    archive = loadNewsArchive(startDate.isoformat(), asOfDate.isoformat(), market, asof=asOfDate.isoformat())
+    archive = getAnalysisInputs().fetchNewsArchive(
+        startDate.isoformat(), asOfDate.isoformat(), market, asof=asOfDate.isoformat()
+    )
     if archive.is_empty() or "title" not in archive.columns:
         _CACHE[cacheKey] = {}
         return {}
@@ -209,7 +213,7 @@ def buildNewsSentimentUniverse(
         _CACHE[cacheKey] = {}
         return {}
 
-    listing = getKindList()
+    listing = requireListingResolver().kindList()
     if listing.is_empty():
         _CACHE[cacheKey] = {}
         return {}

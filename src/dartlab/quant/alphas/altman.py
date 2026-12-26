@@ -76,9 +76,9 @@ def _companyTypeMap(snap: pl.DataFrame, market: str) -> dict[str, str]:
 
     try:
         # KRX 상장 등록부는 KR finance long-form에 없는 업종의 정본이다.
-        from dartlab.gather.krx.listing import getKindList
+        from dartlab.core.listingResolver import requireListingResolver
 
-        listing = getKindList()
+        listing = requireListingResolver().kindList()
     except (ImportError, OSError, ValueError, TypeError) as exc:
         log.warning("Altman 업종 목록 로드 실패: %s", type(exc).__name__)
         return {}

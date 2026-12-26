@@ -102,9 +102,29 @@ def callerOwnedDynamicImport(func: _T) -> _T:
 @callerOwnedDynamicImport
 def importCallerModule(modulePath: str) -> Any:
     """호출자가 소유한 module path를 import한다."""
-    if not modulePath or not modulePath.strip():
-        raise ValueError("modulePath가 비어 있습니다")
-    return importlib.import_module(modulePath)
+    return importlib.import_module(validateExternalModule(modulePath))
+
+
+_exports: dict[str, Mapping[str, Any]] = {}
+
+
+def registerExports(moduleName: str, load: Callable[[], Mapping[str, Any]]) -> None:
+    """구 공개 경로의 구현을 최초 접근 시 주입한다."""
+
+    def populate() -> None:
+        """요청된 공개 이름에 대응하는 구현을 일괄 등록한다."""
+        _exports[moduleName] = load()
+
+    registerBootstrap(moduleName, populate)
+
+
+def compatibilityAttribute(moduleName: str, name: str, public: list[str]) -> Any:
+    """호환 경로에서 공개를 선언한 심볼만 반환한다."""
+    if name in public and bootstrap(moduleName):
+        exports = _exports.get(moduleName, {})
+        if name in exports:
+            return exports[name]
+    raise AttributeError(f"module {moduleName!r} has no attribute {name!r}")
 
 
 def lazyAttribute(moduleName: str, lazyMap: Mapping[str, str], name: str) -> Any:
@@ -112,7 +132,7 @@ def lazyAttribute(moduleName: str, lazyMap: Mapping[str, str], name: str) -> Any
     modulePath = lazyMap.get(name)
     if modulePath is None:
         raise AttributeError(f"module {moduleName!r} has no attribute {name!r}")
-    return getattr(importCallerModule(modulePath), name)
+    return getattr(importCallerModule(validateExternalModule(modulePath)), name)
 
 
 __all__ = [
@@ -121,6 +141,8 @@ __all__ = [
     "importCallerModule",
     "lazyAttribute",
     "registerBootstrap",
+    "compatibilityAttribute",
+    "registerExports",
     "resetBootstrapState",
     "validateExternalModule",
     "validateOwnedModule",

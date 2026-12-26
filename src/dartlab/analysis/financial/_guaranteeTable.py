@@ -397,28 +397,12 @@ def _periodEnd(period: str) -> date:
 def _ecosFxSeries() -> dict[str, tuple[list[date], list[float]]]:
     """ECOS 관측값에서 통화마다 (관측일, 1단위당 원) 목록을 읽는다. 읽지 못하면 빈 dict(외화 줄은 환산하지 않는다)."""
     try:
-        import polars as pl
+        from dartlab.core.di import getAnalysisInputs
 
-        from dartlab.core.dataLoader import loadData
-        from dartlab.gather.ecos.catalog import fxSeries
-
-        series = fxSeries()
-        byId = {seriesId: (currency, per) for currency, (seriesId, per) in series.items()}
-        df = loadData(
-            "observations",
-            category="macroEcos",
-            columns=["seriesId", "date", "value"],
-            predicate=pl.col("seriesId").is_in(list(byId)),
-        )
-        df = df.with_columns(pl.col("date").cast(pl.Date)).drop_nulls(["date", "value"]).sort("seriesId", "date")
+        return getAnalysisInputs().fetchFxHistory()
     except Exception as exc:  # 환율이 없어도 원화 줄은 계산한다
         _log.warning("ECOS 환율을 읽지 못해 외화 채무보증을 환산하지 않음: %s: %s", type(exc).__name__, exc)
         return {}
-    out: dict[str, tuple[list[date], list[float]]] = {}
-    for (seriesId,), part in df.group_by("seriesId", maintain_order=True):
-        currency, per = byId[seriesId]
-        out[currency] = (part["date"].to_list(), [v / per for v in part["value"].to_list()])
-    return out
 
 
 def ecosFxRate(currency: str, period: str) -> float | None:

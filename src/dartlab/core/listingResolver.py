@@ -62,3 +62,23 @@ def getListingResolver() -> ListingResolver | None:
     """현재 등록된 ListingResolver. 미등록이면 None. auto-discovery 트리거."""
     _discover()
     return _RESOLVER
+
+
+def requireListingResolver() -> ListingResolver:
+    """필수 조회에서는 등록 누락을 빈 결과와 구별한다."""
+    provider = getListingResolver()
+    if provider is None:
+        raise ImportError("ListingResolver가 등록되지 않았습니다")
+    return provider
+
+
+def kindClassification(stockCode: str) -> tuple[str | None, str | None]:
+    """kindList에서 업종/주요제품 조회."""
+    try:
+        df = requireListingResolver().kindList()
+        row = df.filter(df["종목코드"] == stockCode)
+        if row.is_empty():
+            return None, None
+        return str(row["업종"][0] or ""), str(row["주요제품"][0] or "")
+    except (ImportError, KeyError, IndexError):
+        return None, None

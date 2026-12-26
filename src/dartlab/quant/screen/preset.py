@@ -38,7 +38,7 @@ _PRESETS = {
 def _screenPriceBased(preset: str, market: str, universe: list[str] | None = None) -> dict:
     """가격 기반 프리셋 — 종목 풀에 대해 SMA 계산.
 
-    universe가 None이면 시총 상위 100종목으로 제한 (성능).
+    universe가 None이면 KIND 목록의 앞 100종목으로 제한한다.
     """
     cfg = _PRESETS[preset]
     result: dict = {"market": market, "preset": preset, "criteria": cfg["desc"]}
@@ -46,17 +46,12 @@ def _screenPriceBased(preset: str, market: str, universe: list[str] | None = Non
     # 종목 풀 결정
     if universe is None:
         try:
-            from dartlab.gather.krx.listing import getTopStocks
+            from dartlab.core.listingResolver import requireListingResolver
 
-            universe = getTopStocks(market=market, limit=100)
-        except (ImportError, AttributeError):
-            try:
-                from dartlab.gather.krx.listing import getKindList
-
-                df = getKindList()
-                universe = df.head(100)["종목코드"].to_list() if df is not None else []
-            except (ImportError, AttributeError, KeyError):
-                universe = []
+            df = requireListingResolver().kindList()
+            universe = df.head(100)["종목코드"].to_list() if df is not None else []
+        except (ImportError, AttributeError, KeyError):
+            universe = []
 
     if not universe:
         return {**result, "error": "종목 풀 로드 실패", "stocks": []}

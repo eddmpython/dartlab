@@ -401,9 +401,9 @@ def _industryOf(company) -> str | None:
     """
     _getSectorKey(company)
     try:
-        from dartlab.gather.mapping.exogenousAxes import _lookupFromKindList
+        from dartlab.core.listingResolver import kindClassification
 
-        industry, _ = _lookupFromKindList(_getStockCode(company) or "")
+        industry, _ = kindClassification(_getStockCode(company) or "")
         return industry
     except (ImportError, TypeError):
         return None

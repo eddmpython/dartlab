@@ -18,8 +18,8 @@ from dartlab.analysis.financial._proformaWacc import (
     _resolveCountryFromCurrency,
     _resolveRfAndErp,
 )
+from dartlab.core.sourceErrors import isOptionalSourceError
 from dartlab.core.utils.extract import getLatest, getTTM
-from dartlab.gather.types import isOptionalSourceError
 
 if TYPE_CHECKING:
     from dartlab.analysis.financial.proforma import (
@@ -91,68 +91,54 @@ def _fetchBetaStats(stockCode: str, currency: str = "KRW") -> dict | None:
     종목 수익률 변동을 설명하는 비율이다. 값이 낮으면 회귀 베타를 할인율에 쓰기 어렵다.
     """
     try:
-        import httpx
+        from dartlab.core.di import getAnalysisInputs
 
-        from dartlab.gather.infra.http import runAsync
+        if currency != "KRW":
+            return None
+        stockHist, marketHist = getAnalysisInputs().fetchHistoryPair(stockCode, "KOSPI", limit=260)
+        if len(stockHist) < 250 or len(marketHist) < 250:
+            return None
 
-        async def _calc():
-            async with httpx.AsyncClient(timeout=15) as client:
-                if currency == "KRW":
-                    from dartlab.gather.domains.naver import fetchHistory
+        import polars as pl
 
-                    stockHist = await fetchHistory(stockCode, client, market="KR")
-                    marketHist = await fetchHistory("KOSPI", client, market="KR")
-                else:
-                    return None
+        sdf = pl.DataFrame(stockHist).select(
+            pl.col("date").cast(pl.Date).alias("date"),
+            pl.col("close").cast(pl.Float64).alias("sc"),
+        )
+        mdf = pl.DataFrame(marketHist).select(
+            pl.col("date").cast(pl.Date).alias("date"),
+            pl.col("close").cast(pl.Float64).alias("mc"),
+        )
+        joined = sdf.join(mdf, on="date", how="inner").sort("date")
+        if joined.height < 60:
+            return None
 
-                if len(stockHist) < 250 or len(marketHist) < 250:
-                    return None
+        joined = joined.with_columns(
+            (pl.col("sc") / pl.col("sc").shift(1) - 1).alias("sr"),
+            (pl.col("mc") / pl.col("mc").shift(1) - 1).alias("mr"),
+        ).drop_nulls()
 
-                # 최근 1년(약 250 거래일)만 사용
-                stockHist = stockHist[-260:]
-                marketHist = marketHist[-260:]
+        if joined.height < 30:
+            return None
 
-                import polars as pl
+        sr = joined["sr"].to_numpy()
+        mr = joined["mr"].to_numpy()
+        cov = (sr * mr).mean() - sr.mean() * mr.mean()
+        var = mr.var()
+        varStock = sr.var()
+        if var is None or var == 0:
+            return None
+        beta = float(cov / var)
+        r2 = float(cov * cov / (var * varStock)) if varStock else 0.0
+        clipped = beta < BETA_LOWER or beta > BETA_UPPER
+        return {
+            "beta": round(max(BETA_LOWER, min(beta, BETA_UPPER)), 2),
+            "rawBeta": round(beta, 3),
+            "r2": round(r2, 3),
+            "n": int(joined.height),
+            "clipped": clipped,
+        }
 
-                sdf = pl.DataFrame(stockHist).select(
-                    pl.col("date").cast(pl.Date).alias("date"),
-                    pl.col("close").cast(pl.Float64).alias("sc"),
-                )
-                mdf = pl.DataFrame(marketHist).select(
-                    pl.col("date").cast(pl.Date).alias("date"),
-                    pl.col("close").cast(pl.Float64).alias("mc"),
-                )
-                joined = sdf.join(mdf, on="date", how="inner").sort("date")
-                if joined.height < 60:
-                    return None
-
-                joined = joined.with_columns(
-                    (pl.col("sc") / pl.col("sc").shift(1) - 1).alias("sr"),
-                    (pl.col("mc") / pl.col("mc").shift(1) - 1).alias("mr"),
-                ).drop_nulls()
-
-                if joined.height < 30:
-                    return None
-
-                sr = joined["sr"].to_numpy()
-                mr = joined["mr"].to_numpy()
-                cov = (sr * mr).mean() - sr.mean() * mr.mean()
-                var = mr.var()
-                varStock = sr.var()
-                if var is None or var == 0:
-                    return None
-                beta = float(cov / var)
-                r2 = float(cov * cov / (var * varStock)) if varStock else 0.0
-                clipped = beta < BETA_LOWER or beta > BETA_UPPER
-                return {
-                    "beta": round(max(BETA_LOWER, min(beta, BETA_UPPER)), 2),
-                    "rawBeta": round(beta, 3),
-                    "r2": round(r2, 3),
-                    "n": int(joined.height),
-                    "clipped": clipped,
-                }
-
-        return runAsync(_calc())
     except (ImportError, OSError, RuntimeError, AttributeError):
         return None
     except Exception as exc:

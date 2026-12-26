@@ -24,6 +24,7 @@ import time
 from typing import Any, Callable
 
 from dartlab.core.logger import getLogger
+from dartlab.core.pluginDiscovery import validateOwnedModule
 
 _log = getLogger(__name__)
 
@@ -44,10 +45,16 @@ _SOURCES: tuple[tuple[str, str, str, str], ...] = (
 )
 
 
+_REGISTERED_SCANNERS = frozenset((module, fn) for _, module, fn, _ in _SOURCES)
+
+
 def _load(moduleName: str, functionName: str) -> Any:
     """스캐너 하나를 부른다. 실패는 None 이고 나머지 축은 살린다."""
     try:
-        scanner: Callable[[], Any] = getattr(importlib.import_module(moduleName), functionName)
+        if (moduleName, functionName) not in _REGISTERED_SCANNERS:
+            raise ValueError(f"등록되지 않은 호출 대상: {moduleName}.{functionName}")
+        module = importlib.import_module(validateOwnedModule(moduleName, "dartlab.scan"))
+        scanner: Callable[[], Any] = getattr(module, functionName)
         return scanner()
     except Exception as exc:
         _log.warning("횡단면 표 로드 실패 %s.%s: %s: %s", moduleName, functionName, type(exc).__name__, exc)

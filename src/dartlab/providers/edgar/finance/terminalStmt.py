@@ -9,7 +9,7 @@
 정합 핵심 — ``account_id`` 채움:
     accounts.ts 의 nm 매칭은 substring(`includes`)이라 EDGAR 표준 항목('비유동자산'이 '유동자산'을
     포함)에서 오매칭한다. DART 는 IFRS ``account_id`` 정확매칭이 1순위라 이를 회피한다. 본 bake 는
-    각 행의 ``account_id`` 를 ``viz.display.finance.accounts._STANDARDS`` 의 **항목 정확매칭**으로
+    각 행의 ``account_id`` 를 ``core.accounts.standards.STANDARDS`` 의 **항목 정확매칭**으로
     채워(idHit, score 0) 터미널이 DART 와 동일하게 정타하게 한다. 미매핑 항목은 ``account_id=""``
     (nm fallback, 표시 전용).
 
@@ -51,17 +51,16 @@ class TerminalFinanceBuildError(RuntimeError):
 def _stdIdIndex() -> dict[tuple[str, str], str]:
     """`(sjDiv, 정확 항목명) → 첫 IFRS account_id` 역인덱스 (terminal idHit 정타용).
 
-    ``_STANDARDS`` 의 label·nameKeywords 를 모두 키로 펼쳐 항목 정확매칭을 지원한다. 중복 항목명은
+    ``STANDARDS`` 의 label·nameKeywords 를 모두 키로 펼쳐 항목 정확매칭을 지원한다. 중복 항목명은
     먼저 정의된 표준(=더 일반적 개념)을 우선한다.
 
     Returns:
         dict — (sjDiv, 항목명) → ifrsIds[0]. ifrsIds 없는 표준(grossProfit 등)은 제외(nm fallback).
     """
-    # lazy — 표준계정 카탈로그(viz.display, 미분류 계층)를 bake 시점에만 로드(provider import 무부담).
-    from dartlab.viz.display.finance.accounts import _STANDARDS
+    from dartlab.core.accounts.standards import STANDARDS
 
     idx: dict[tuple[str, str], str] = {}
-    for sa in _STANDARDS:
+    for sa in STANDARDS:
         if not sa.ifrsIds:
             continue
         for nm in {sa.label, *sa.nameKeywords}:
@@ -118,7 +117,7 @@ def bakeTerminalFinance(ticker: str, *, company=None) -> pl.DataFrame | None:
         shape: (…, 11)
 
     SeeAlso:
-        - ``viz.display.finance.accounts._STANDARDS`` — account_id 정확매칭 SSOT.
+        - ``core.accounts.standards.STANDARDS`` 계정 ID 정확매칭 기준.
         - ``providers.dart.build.saver`` — DART dart/finance 동형 스키마.
         - ``providers.edgar.finance.pivot.buildTimeseries`` — 파사드 panel 내부 standalone 역산.
 

@@ -100,10 +100,9 @@ def simulationInputs(
     if company is None:
         if not subject:
             raise ValueError("simulationInputs는 subject 또는 company가 필요합니다")
-        import dartlab
+        from dartlab.core.companyAccess import openCompany
 
-        companyFactory = getattr(dartlab, "Company")
-        company = companyFactory(subject)
+        company = openCompany(subject)
     if asOf is not None:
         _periodKey(asOf)
     resolvedCompany: Any = company
@@ -182,10 +181,9 @@ def edgarFinancialFeatures(
     elif company is None:
         if not subject:
             raise ValueError("edgarFinancialFeatures는 subject 또는 company가 필요합니다")
-        import dartlab
+        from dartlab.core.companyAccess import openCompany
 
-        companyFactory = getattr(dartlab, "Company")
-        company = companyFactory(subject)
+        company = openCompany(subject)
         resolvedCompany: Any = company
         cik = getattr(resolvedCompany, "cik", None)
         ticker = str(getattr(resolvedCompany, "ticker", directTicker)).strip().upper()

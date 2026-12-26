@@ -10,6 +10,7 @@ from typing import Any
 
 import polars as pl
 
+from dartlab.core.pluginDiscovery import validateOwnedModule
 from dartlab.dataHub.catalog.discovery import discoverOwnerProviders
 from dartlab.dataHub.contracts import DataGap, UniverseSelection
 from dartlab.dataHub.identity.digestInput import digestInputBytes
@@ -140,7 +141,7 @@ def _callResolver(spec: Mapping[str, Any], selection: UniverseSelection, market:
         ``(frame, gap)``. 둘 중 하나만 값이 있다.
     """
     try:
-        module = importlib.import_module(str(spec["module"]))
+        module = importlib.import_module(validateOwnedModule(str(spec["module"]), "dartlab.providers.universe"))
         resolver = getattr(module, str(spec["attribute"]))
         return resolver(market=market, membership=selection.membership, asOf=selection.asOf), None
     except Exception as exc:

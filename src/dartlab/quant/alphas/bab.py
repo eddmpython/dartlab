@@ -116,14 +116,14 @@ def calcBAB(
         volWindow = int(window)
 
     try:
-        from dartlab.gather.bulkData.hfBulk import loadFiltered
+        from dartlab.core.di import getQuantAccessor
         from dartlab.quant.benchmark.data import resolveBenchmark
     except ImportError:
         return None
 
     start = kwargs.get("start") or _dateStart(max(betaWindow, volWindow))
     try:
-        long_df = loadFiltered(start=start, adjustment="raw")
+        long_df = getQuantAccessor().fetchUniverseBulk(start=start, adjustment="raw")
     except Exception as exc:  # noqa: BLE001
         log.warning("BAB loadFiltered 실패: %s", type(exc).__name__)
         return None

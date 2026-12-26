@@ -255,23 +255,10 @@ def calcMacroExposureFromAnnualRevenue(
     UI가 회귀를 다시 만들지 않도록, 기존 ``finance.json`` 생성 단계에서 회사별
     연매출과 macro observation 연평균만으로 최소 품질 상태를 계산한다.
     """
-    from dartlab.gather.mapping.exogenousAxes import ExogenousIndicator, getExogenousIndicators
+    from dartlab.core.di import getAnalysisInputs
 
     growthRows = _revenueGrowthRows(years, revenue)
-    if currency == "USD":
-        optimal = []
-        generic = [
-            ExogenousIndicator("FEDFUNDS", "fred", "Federal Funds Rate", "financial"),
-            ExogenousIndicator("DTWEXBGS", "fred", "USD Index", "fx"),
-            ExogenousIndicator("INDPRO", "fred", "Industrial Production", "domestic"),
-        ]
-    else:
-        optimal = getExogenousIndicators(industry=industry, product=product)
-        generic = [
-            ExogenousIndicator("BASE_RATE", "ecos", "기준금리", "financial"),
-            ExogenousIndicator("USDKRW", "ecos", "원/달러", "fx"),
-            ExogenousIndicator("IPI", "ecos", "산업생산", "domestic"),
-        ]
+    optimal, generic = getAnalysisInputs().fetchIndicatorGroups(currency, industry=industry, product=product)
 
     optimalResults = _regressAnnualIndicators(
         stockCode=stockCode,
@@ -370,7 +357,7 @@ def calcMacroSensitivity(company, *, basePeriod: str | None = None) -> dict | No
     """
     import polars as pl
 
-    from dartlab.gather.mapping.exogenousAxes import ExogenousIndicator, getExogenousIndicators
+    from dartlab.core.di import getAnalysisInputs
 
     g = _getGather()
     if g is None:
@@ -430,24 +417,9 @@ def calcMacroSensitivity(company, *, basePeriod: str | None = None) -> dict | No
     # KR/US 자동 분기 — currency 우선, 없으면 KR 기본
     currency = getattr(company, "currency", "KRW")
 
-    if currency == "USD":
-        # US 종목: getExogenousIndicators는 KR 전용이므로 스킵, 범용 FRED 지표만 사용
-        optimal = []
-        generic = [
-            ExogenousIndicator("FEDFUNDS", "fred", "Federal Funds Rate", "financial"),
-            ExogenousIndicator("DTWEXBGS", "fred", "USD Index", "fx"),
-            ExogenousIndicator("INDPRO", "fred", "Industrial Production", "domestic"),
-        ]
-    else:
-        # KR 종목: 업종 최적 3지표 + 범용 ECOS 3지표
-        optimal = getExogenousIndicators(stockCode=stockCode)
-        generic = [
-            ExogenousIndicator("BASE_RATE", "ecos", "기준금리", "financial"),
-            ExogenousIndicator("USDKRW", "ecos", "원/달러", "fx"),
-            ExogenousIndicator("IPI", "ecos", "산업생산", "domestic"),
-        ]
+    optimal, generic = getAnalysisInputs().fetchIndicatorGroups(currency, stockCode=stockCode)
 
-    def _regress(indicators: list[ExogenousIndicator]):
+    def _regress(indicators: Sequence):
         """각 지표와 매출 성장률의 R-squared 계산."""
         results = []
         for ind in indicators:
@@ -606,7 +578,7 @@ def calcValuationBand(company, *, basePeriod: str | None = None) -> dict | None:
 
     See Also:
         - calcMacroSensitivity : 매크로 영향
-        - macro.cycles.macroCycle : 밴드 계산 원본
+        - synth.multipleBand : 밴드 계산 원본
 
     AIContext:
         AI "현재 멀티플 위치" 카드 zone/percentile 표시에 사용.
@@ -622,11 +594,8 @@ def calcValuationBand(company, *, basePeriod: str | None = None) -> dict | None:
         period (str): 현재 값에 쓴 실적의 분기(마지막 공시 분기)
         notes (list[str]): 적자로 PER을 빼거나 분포에서 뺀 분기 설명
     """
-    import importlib
-
     from dartlab.analysis.financial._multipleHistory import multipleHistory
-
-    calcMultipleBand = importlib.import_module("dartlab.macro.cycles.macroCycle").calcMultipleBand
+    from dartlab.synth.multipleBand import calcMultipleBand
 
     # 비율 패널은 재무제표 항목만으로 계산해 PER·PBR 줄이 없다. 분기 말 시가총액과 지배주주 실적으로 계산한다.
     history = multipleHistory(company, basePeriod=basePeriod)

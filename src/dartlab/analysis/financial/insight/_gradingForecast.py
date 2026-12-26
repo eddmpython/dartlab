@@ -24,7 +24,7 @@ from dartlab.analysis.financial.insight.types import Flag, InsightResult
 from dartlab.core.utils.extract import getAnnualValues, getLatest
 
 if TYPE_CHECKING:
-    from dartlab.company import Company
+    from dartlab.core.protocols import RawProviderCompanyProtocol
 
 
 def analyzePredictability(
@@ -456,7 +456,7 @@ def analyzeCoreEarnings(
 
 
 def disclosureGapFlags(
-    company: "Company | None",
+    company: RawProviderCompanyProtocol | None,
     healthGrade: str | None = None,
 ) -> list[Flag]:
     """공시 텍스트 변화 vs 재무 지표 불일치 탐지.

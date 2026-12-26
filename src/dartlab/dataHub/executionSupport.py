@@ -8,6 +8,7 @@ import importlib
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any, cast
 
+from dartlab.dataHub.catalog.targets import assetModule
 from dartlab.dataHub.catalog.universe import ResolvedMarket, entityIds
 from dartlab.dataHub.contracts import (
     DataAssetDescriptor,
@@ -201,9 +202,11 @@ def _selectors(
 
 
 def _engineCall(descriptor: DataAssetDescriptor, query: DataQuery, selector: Mapping[str, str]) -> Any:
-    import dartlab
+    from dartlab.dataHub.engineAccess import resolveEngine
 
-    engine = getattr(dartlab, descriptor.owner)
+    engine = resolveEngine(descriptor.owner)
+    if engine is None:
+        raise ValueError(f"미등록 엔진입니다: {descriptor.owner}")
     kwargs = dict(query.params)
     subject = selector.get("subject")
     measure = selector.get("measure")
@@ -274,7 +277,7 @@ def _callableCall(
     """Owner-declared callable을 descriptor에 적힌 인자 계약으로 실행한다."""
     if descriptor.executorModule is None or descriptor.executorAttribute is None:
         raise ValueError("callable executor 경로가 없습니다")
-    module = importlib.import_module(descriptor.executorModule)
+    module = assetModule(descriptor.owner, descriptor.executorModule, descriptor.executorAttribute)
     executor = getattr(module, descriptor.executorAttribute)
     kwargs = dict(query.params)
     kwargs.update(runtimeParams or {})

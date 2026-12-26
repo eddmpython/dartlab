@@ -6,7 +6,7 @@ import math
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 from dartlab.dataHub.contracts import AssetRef, DataResult
 
@@ -136,10 +136,9 @@ def _requireDeadline(deadline: float | None) -> None:
 
 
 def _defaultQueryCaller(token: str) -> DataResult:
-    import dartlab
+    from dartlab.dataHub.engineAccess import queryHub
 
-    hub = cast(Callable[..., Any], getattr(dartlab, "dataHub"))
-    return cast(DataResult, hub("query", query={"continuation": token}))
+    return cast(DataResult, queryHub(query={"continuation": token}))
 
 
 def _validateArguments(

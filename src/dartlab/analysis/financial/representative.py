@@ -11,6 +11,7 @@ from datetime import date
 from typing import Any
 
 from dartlab.core.memory import memoizedCalc
+from dartlab.core.pluginDiscovery import validateOwnedModule
 from dartlab.synth.rowAccess import strictFloat as _number
 
 _COMPONENTS = (
@@ -27,6 +28,8 @@ _COMPONENTS = (
         True,
     ),
 )
+
+_REGISTERED_COMPONENTS = frozenset((module, fn) for _, _, module, fn, _ in _COMPONENTS)
 
 _REQUIRED_DOMAINS = ("earnings", "cash", "resilience", "quality")
 _EXPECTED_ERROR_TYPES = (
@@ -247,7 +250,9 @@ def _runComponent(
     basePeriod: str | None,
 ) -> tuple[Any, str | None]:
     try:
-        module = importlib.import_module(moduleName)
+        if (moduleName, functionName) not in _REGISTERED_COMPONENTS:
+            raise ValueError(f"등록되지 않은 호출 대상: {moduleName}.{functionName}")
+        module = importlib.import_module(validateOwnedModule(moduleName, "dartlab.analysis.financial"))
         function = getattr(module, functionName)
         return function(company, basePeriod=basePeriod), None
     except _EXPECTED_ERROR_TYPES as exc:

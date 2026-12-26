@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dartlab.story.builders._shared import (
-    FlagBlock,
     HeadingBlock,
     MetricBlock,
     TableBlock,
@@ -429,7 +428,7 @@ def revenueForecastBlock(data: dict) -> list:
     scenarios = data.get("scenarios", {})
     if scenarios:
         from dartlab.story.blocks import ChartBlock
-        from dartlab.viz.generators import specRevenueScenarioBand
+        from dartlab.story.charts import getStoryCharts
 
         # historical: calc가 반환하는 과거 매출 시계열 (list[float])
         hist_vals = data.get("historical", []) or []
@@ -447,7 +446,7 @@ def revenueForecastBlock(data: dict) -> list:
                     forecasts["periods"] = [f"+{i + 1}Y" for i in range(len(sc["projected"]))]
 
         if history_dicts or forecasts:
-            band_spec = specRevenueScenarioBand(history_dicts, forecasts if forecasts else None)
+            band_spec = getStoryCharts().revenueScenarioBand(history_dicts, forecasts if forecasts else None)
             if band_spec:
                 blocks.append(ChartBlock(spec=band_spec))
 

@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import sys
+from types import ModuleType
+
 import pytest
 
 from dartlab.core.registry import DataEntry, registerEntry, resolveAlias, unregisterEntry
+from dartlab.providers.dart.checks import _importAndCall
 from dartlab.providers.dart.company import _getModuleEntries, _resolveTopic
 from dartlab.providers.dart.topicStandard import resolveTopicAlias
 
@@ -57,3 +61,53 @@ def testCompanyModuleProjectionFiltersGenericRegistry() -> None:
     finally:
         unregisterEntry(reportEntry.name)
         unregisterEntry(analysisEntry.name)
+
+
+def testRegisteredPluginOwnsOnlyItsFunction(monkeypatch):
+    module = ModuleType("testReportPlugin")
+    module.load = lambda code, *, year: (code, year)
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+    entry = DataEntry(
+        name="__testReportPlugin",
+        label="report",
+        category="disclosure",
+        dataType="custom",
+        description="report plugin",
+        modulePath=module.__name__,
+        funcName="load",
+    )
+    registerEntry(entry, source="plugin:testReport")
+    try:
+        assert _importAndCall(module.__name__, "load", "005930", year=2025) == ("005930", 2025)
+        with pytest.raises(ValueError):
+            _importAndCall(module.__name__, "other", "005930")
+    finally:
+        unregisterEntry(entry.name)
+    with pytest.raises(ValueError):
+        _importAndCall(module.__name__, "load", "005930", year=2025)
+
+
+@pytest.mark.parametrize(
+    ("source", "category", "module"),
+    [
+        ("runtime", "report", "testReportPlugin"),
+        ("plugin:testReport", "analysis", "testReportPlugin"),
+        ("plugin:testReport", "report", "dartlab.scan"),
+    ],
+)
+def testUnownedReportDenied(source, category, module):
+    entry = DataEntry(
+        name="__testReportRefusal",
+        label="report",
+        category=category,
+        dataType="custom",
+        description="report plugin",
+        modulePath=module,
+        funcName="load",
+    )
+    registerEntry(entry, source=source)
+    try:
+        with pytest.raises(ValueError):
+            _importAndCall(module, "load", "005930")
+    finally:
+        unregisterEntry(entry.name)

@@ -47,6 +47,8 @@ from typing import Any
 
 import polars as pl
 
+from dartlab.core.pluginDiscovery import validateOwnedModule
+
 # ── 6막 정의 ────────────────────────────────────────
 
 _ACT_LABELS: dict[int, str] = {
@@ -222,6 +224,8 @@ _AXIS_REGISTRY: dict[str, _AxisEntry] = {
         act=0,
     ),
 }
+
+_REGISTERED_AXES = frozenset((entry.module, entry.fn) for entry in _AXIS_REGISTRY.values())
 
 _ALIASES: dict[str, str] = {
     # 한글 → 영문
@@ -514,7 +518,9 @@ class Macro:
         if key == "transmission" and company is not None:
             _bindCompanyTransmissionContext(merged, company)
         entry = _AXIS_REGISTRY[key]
-        mod = importlib.import_module(entry.module)
+        if (entry.module, entry.fn) not in _REGISTERED_AXES:
+            raise ValueError(f"등록되지 않은 호출 대상: {entry.module}.{entry.fn}")
+        mod = importlib.import_module(validateOwnedModule(entry.module, "dartlab.macro"))
         fn = getattr(mod, entry.fn)
 
         # 2번째 positional: macro("시나리오", "2008 금융위기")
@@ -613,7 +619,9 @@ class Macro:
 
         def _run(*args: Any, market: str = "US", **kwargs: Any) -> dict:
             entry = _AXIS_REGISTRY[key]
-            mod = importlib.import_module(entry.module)
+            if (entry.module, entry.fn) not in _REGISTERED_AXES:
+                raise ValueError(f"등록되지 않은 호출 대상: {entry.module}.{entry.fn}")
+            mod = importlib.import_module(validateOwnedModule(entry.module, "dartlab.macro"))
             fn = getattr(mod, entry.fn)
             if args:
                 return fn(args[0], market=market, **kwargs)

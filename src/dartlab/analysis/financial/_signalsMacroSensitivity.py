@@ -27,14 +27,10 @@ from dartlab.analysis.financial._predictionProbability import (
     _clamp,
 )
 from dartlab.analysis.financial._signalsMacroBreak import _getStockCode
-from dartlab.core.logger import getLogger
 from dartlab.core.memory import memoizedCalc
-from dartlab.core.polarsUtil import isEmptyDf
 from dartlab.core.utils.calc import safeDiv as _safe
 from dartlab.core.utils.helpers import annualColsFromPeriods, toDictBySnakeId
 from dartlab.core.utils.safe import get as _get
-
-_log = getLogger(__name__)
 
 log = logging.getLogger(__name__)
 _getF = _getF2 = _getF3 = _getF4 = _get
@@ -466,47 +462,21 @@ def _getFinanceSeries(company):
         return None
 
 
-def _materializeFromHf(seriesId: str, source: str):
-    """로컬 캐시 miss 인 macro 시리즈를 HF 벌크에서 받아 캐시에 적재.
-
-    Capabilities: ``~/.dartlab/cache/macro/`` miss → ``macroHf`` fetch → enrichAndCache
-        적재 → DataFrame. 미materialize 소스(관세청 customs 등) 신호 손실 방지.
-    AIContext: 회귀 macro 후보 로딩의 self-healing — un-cronned 캐시 의존 제거.
-    Guide: 영구 캐시 부수효과(디스크 write). 네트워크/카탈로그 부재는 None 흡수.
-    When: ``_loadAdaptive`` 후보 루프에서 ``loadMacroParquet`` 이 캐시 miss 반환 직후.
-    How: macroHf.fetchSeries → enrichAndCache(addChangeRate + saveMacroParquet).
-
-    Args:
-        seriesId: 지표 ID 또는 HS 코드 (예 ``"8542"``).
-        source: ``"fred"`` | ``"ecos"`` | ``"customs"``.
-
-    Returns:
-        pl.DataFrame | None — date/value(+변화율). HF 에도 없으면 None.
-
-    Raises:
-        없음 — 모든 예외를 None 으로 흡수 (회귀가 해당 후보 조용히 skip).
-
-    Requires:
-        ``macroHf`` HF 네트워크 접근 + ``~/.dartlab/cache/macro/`` write 권한.
-
-    Example:
-        >>> _materializeFromHf("8542", "customs")  # doctest: +SKIP
-
-    SeeAlso:
-        gather.bulkData.macroHf.fetchSeries : HF 벌크 시계열 read.
-        gather.transforms.macro.enrichAndCache : 변화율 + 캐시 적재.
-    """
-    try:
-        from dartlab.gather.bulkData import macroHf
-        from dartlab.gather.transforms.macro import enrichAndCache
-
-        df = macroHf.fetchSeries(source, seriesId)
-        if df is None or df.is_empty():
-            return None
-        return enrichAndCache(seriesId, df, source=source)
-    except Exception as exc:
-        _log.warning("HF 시계열 구성 실패로 None 반환 (%s): %s: %s", seriesId, type(exc).__name__, exc)
+def _macroChanges(
+    inputs, seriesId: str, source: str, periods: list[str], *, materialize: bool
+) -> list[float | None] | None:
+    """금리는 전년 대비 차이, 나머지 지표는 전년 대비 변화율로 계산한다."""
+    pair = inputs.fetchMacroPair(seriesId, source, periods, materialize=materialize)
+    if pair is None:
         return None
+    rates = {"BASE_RATE", "BAMLH0A0HYM2", "CORP_BOND_3Y"}
+    changes: list[float | None] = []
+    for cur, prev in zip(*pair):
+        if cur is None or prev is None or prev == 0:
+            changes.append(None)
+        else:
+            changes.append(cur - prev if seriesId in rates else (cur - prev) / abs(prev) * 100)
+    return changes
 
 
 def _loadAdaptive(
@@ -518,15 +488,10 @@ def _loadAdaptive(
     2. 각 변수와 revGrowth의 상관도 계산
     3. 상관도 상위 3개 선택
     """
-    from dartlab.gather.transforms.macro import alignToFinancialPeriods, loadMacroParquet
+    from dartlab.core.di import getAnalysisInputs
 
-    # 매핑 후보
-    try:
-        from dartlab.gather.mapping.exogenousAxes import getExogenousSeriesIds
-
-        mapped = getExogenousSeriesIds(stockCode=stockCode)
-    except (ImportError, KeyError):
-        mapped = [("IPI", "ecos"), ("BASE_RATE", "ecos"), ("USDKRW", "ecos")]
+    inputs = getAnalysisInputs()
+    mapped, customs = inputs.fetchMacroCandidates(stockCode, includeCustoms=True)
 
     # 범용 후보 (전 시장에서 빈출 + 한국 PPI)
     universal = [
@@ -539,19 +504,6 @@ def _loadAdaptive(
         ("DGORDER", "fred"),  # 내구재 주문
     ]
 
-    # 관세청 수출 후보 — productIndicators 가 회사→HS 매핑(수출업종만, 비수출업종은 빈 list).
-    # greedy 선택이 HS 집중 수출기업(반도체·자동차 등)에서만 채택, 분산형은 자기보호로 배제.
-    customs: list[tuple[str, str]] = []
-    if stockCode:
-        try:
-            from dartlab.gather.mapping.productIndicators import getProductIndicators
-
-            for ind in getProductIndicators(stockCode):
-                if ind.get("source") == "customs":
-                    customs.append((ind["seriesId"], "customs"))
-        except (ImportError, KeyError):
-            pass
-
     # 중복 제거하며 합치기
     seen: set[str] = set()
     candidates: list[tuple[str, str]] = []
@@ -560,28 +512,13 @@ def _loadAdaptive(
             seen.add(sid)
             candidates.append((sid, src))
 
-    # 전년동기 기간 생성
-    prevCols = [f"{int(c[:4]) - 1}{c[4:]}" for c in periodCols]
-    isRateVar = {"BASE_RATE", "BAMLH0A0HYM2", "CORP_BOND_3Y"}
-
     # 모든 후보 로드 + YoY 계산 + 상관도
     candidateData: list[tuple[str, str, list[float | None], float]] = []
 
     for sid, source in candidates:
-        df = loadMacroParquet(sid, source=source)
-        if isEmptyDf(df):
-            df = _materializeFromHf(sid, source)  # 캐시 miss → HF 벌크 폴백 + 적재
-        if isEmptyDf(df):
+        changes = _macroChanges(inputs, sid, source, periodCols, materialize=True)
+        if changes is None:
             continue
-        curVals = alignToFinancialPeriods(df, periodCols).get_column("value").to_list()
-        prevVals = alignToFinancialPeriods(df, prevCols).get_column("value").to_list()
-
-        changes: list[float | None] = []
-        for cur, prev in zip(curVals, prevVals):
-            if cur is not None and prev is not None and prev != 0:
-                changes.append(cur - prev if sid in isRateVar else (cur - prev) / abs(prev) * 100)
-            else:
-                changes.append(None)
 
         # 상관도 계산
         corr = _quickCorr(revGrowth, changes)
@@ -616,44 +553,17 @@ def _loadMacroAligned(periodCols: list[str], stockCode: str | None = None) -> di
         {"v0": [yoy_change, ...], "v1": [...], "_usedIndicators": {...}}
         또는 None (데이터 없음).
     """
-    from dartlab.gather.transforms.macro import alignToFinancialPeriods, loadMacroParquet
+    from dartlab.core.di import getAnalysisInputs
 
-    try:
-        from dartlab.gather.mapping.exogenousAxes import getExogenousSeriesIds
-
-        seriesPairs = getExogenousSeriesIds(stockCode=stockCode)
-    except (ImportError, KeyError):
-        seriesPairs = [("IPI", "ecos"), ("BASE_RATE", "ecos"), ("USDKRW", "ecos")]
-
-    # 전년동기 기간 생성
-    prevCols = [f"{int(c[:4]) - 1}{c[4:]}" for c in periodCols]
-
+    inputs = getAnalysisInputs()
+    seriesPairs, _ = inputs.fetchMacroCandidates(stockCode, includeCustoms=False)
     result: dict[str, list[float | None]] = {}
     usedIndicators: dict[str, str] = {}
-    isRateVar = {"BASE_RATE", "BAMLH0A0HYM2", "CORP_BOND_3Y"}
-
     for i, (seriesId, source) in enumerate(seriesPairs[:3]):
         key = f"v{i}"
-        df = loadMacroParquet(seriesId, source=source)
-        if df is not None and not df.is_empty():
-            curVals = alignToFinancialPeriods(df, periodCols).get_column("value").to_list()
-            prevVals = alignToFinancialPeriods(df, prevCols).get_column("value").to_list()
-
-            # YoY 변화율 계산
-            changes: list[float | None] = []
-            for cur, prev in zip(curVals, prevVals):
-                if cur is not None and prev is not None and prev != 0:
-                    if seriesId in isRateVar:
-                        changes.append(cur - prev)  # 금리: 절대 변화 (pp)
-                    else:
-                        changes.append((cur - prev) / abs(prev) * 100)  # %
-                else:
-                    changes.append(None)
-            result[key] = changes
-            usedIndicators[key] = seriesId
-        else:
-            result[key] = [None] * len(periodCols)
-            usedIndicators[key] = seriesId
+        changes = _macroChanges(inputs, seriesId, source, periodCols, materialize=False)
+        result[key] = changes if changes is not None else [None] * len(periodCols)
+        usedIndicators[key] = seriesId
 
     result["_usedIndicators"] = usedIndicators  # type: ignore[assignment]
 

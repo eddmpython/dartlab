@@ -9,6 +9,7 @@ from collections.abc import Mapping
 from types import SimpleNamespace
 from typing import Any
 
+from dartlab.core.pluginDiscovery import validateOwnedModule
 from dartlab.dataHub.continuation import (
     ContinuationError,
     ContinuationPins,
@@ -502,7 +503,7 @@ class CompositeRunAdapterMixin:
         queryPayload, sessionPayload, _pins = self._lowerState(lane)
         del queryPayload
         moduleName = "dartlab.dataHub.paging.resource" if kind == "resource" else "dartlab.dataHub.paging.owner"
-        module = importlib.import_module(moduleName)
+        module = importlib.import_module(validateOwnedModule(moduleName, "dartlab.dataHub.paging"))
         session = module._decodeSession(sessionPayload)
         if kind == "resource":
             session = dataclasses.replace(

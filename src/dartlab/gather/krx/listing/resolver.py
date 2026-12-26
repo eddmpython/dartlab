@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import polars as pl
 
-from .registry import codeToName, getKindList, nameToCode
+from . import registry
 
 
 class GatherListingResolver:
@@ -151,7 +151,7 @@ class GatherListingResolver:
         nameToCode : 역방향 (회사명 → 코드).
         """
         try:
-            return codeToName(stockCode)
+            return registry.codeToName(stockCode)
         except (ValueError, OSError):
             return None
 
@@ -195,7 +195,7 @@ class GatherListingResolver:
         codeToName : 역방향 (코드 → 회사명).
         """
         try:
-            return nameToCode(corpName)
+            return registry.nameToCode(corpName)
         except (ValueError, OSError):
             return None
 
@@ -238,7 +238,7 @@ class GatherListingResolver:
         krxList.getKrxList : ISIN/시장구분 보강.
         dartList.getDartList : 비상장 포함 매핑.
         """
-        return getKindList(forceRefresh=forceRefresh)
+        return registry.getKindList(forceRefresh=forceRefresh)
 
 
 def _registerGatherListingResolver() -> None:

@@ -10,9 +10,11 @@ core.protocols 의 4 Protocol 의 default 구현을 한 곳에 모아 둔다. ca
 from __future__ import annotations
 
 from dataclasses import asdict
-from typing import TYPE_CHECKING, Any, Iterator
+from typing import TYPE_CHECKING, Any, Iterator, Literal
 
 import polars as pl
+
+from dartlab.gather.analysisInputs import AnalysisInputReader
 
 if TYPE_CHECKING:
     from dartlab.core.protocols import CompanyProtocol
@@ -36,7 +38,7 @@ def _iterDataFrameBatches(df: pl.DataFrame | None, batchSize: int) -> Iterator[p
         yield df.slice(i, batchSize)
 
 
-class DefaultFinanceAccessor:
+class DefaultFinanceAccessor(AnalysisInputReader):
     """FinanceDataAccessor 기본 구현 — gather/price + gather/macro + gather/exogenousAxes."""
 
     def fetchPriceSnapshot(
@@ -283,10 +285,10 @@ class DefaultFinanceAccessor:
             stockCode: 종목코드/티커.
 
         Returns:
-            Company 인스턴스. dartlab.company import 실패 또는 생성 실패 시 None.
+            Company 인스턴스. 조회 경로 초기화 또는 생성 실패 시 None.
 
         Requires:
-            ``dartlab.company`` 모듈 + 종목코드 ↔ corp_code 매핑.
+            ``dartlab.core.companyAccess`` 의 회사 생성 계약과 종목코드 ↔ corp_code 매핑.
 
         Raises:
             없음 — ImportError/ValueError/RuntimeError/KeyError 는 내부에서 흡수.
@@ -296,12 +298,10 @@ class DefaultFinanceAccessor:
             >>> c = a.lookupCompany("005930")
         """
         try:
-            from dartlab.company import Company
-        except ImportError:
-            return None
-        try:
-            return Company(stockCode)
-        except (ValueError, RuntimeError, KeyError):
+            from dartlab.core.companyAccess import openCompany
+
+            return openCompany(stockCode)
+        except (ImportError, ValueError, RuntimeError, KeyError):
             return None
 
     # ── iter pair (G+ P-Q6 — providers 룰 10 spirit) ──
@@ -686,9 +686,14 @@ class DefaultQuantAccessor:
 
     def fetchUniverseBulk(
         self,
-        stockCodes: list[str],
+        stockCodes: list[str] | None = None,
         *,
-        columns: list[str],
+        columns: list[str] | None = None,
+        year: int | None = None,
+        start: str | None = None,
+        end: str | None = None,
+        adjustment: Literal["raw", "split", "tr"] = "split",
+        asof: str | None = None,
         limit: int | None = None,
     ) -> pl.DataFrame | None:
         """다종목 bulk 패널 — bulkData.hfBulk.loadFiltered 위임.
@@ -709,7 +714,12 @@ class DefaultQuantAccessor:
             ``loadFiltered`` 에 종목과 컬럼을 전달한 뒤 선택적으로 선두 행 limit을 적용한다.
 
         Args:
-            stockCodes: 대상 종목코드 리스트.
+            stockCodes: 대상 종목코드 리스트. None은 시장 전체이고 빈 목록은 조회하지 않는다.
+            year: 조회 연도.
+            start: 조회 시작일.
+            end: 조회 종료일.
+            adjustment: 가격 조정 기준. raw는 거래소 원자료를 보존한다.
+            asof: 해당 일자까지 알려진 자료만 포함할 기준일.
             columns: 추출 컬럼 리스트.
             limit: 반환 행수 상한 (가장 위 N). None이면 전체.
 
@@ -729,12 +739,20 @@ class DefaultQuantAccessor:
         SeeAlso:
             ``dartlab.gather.bulkData.hfBulk.loadFiltered`` 가 필터 실행을 소유한다.
         """
-        if not stockCodes:
+        if stockCodes is not None and not stockCodes:
             return None
         from dartlab.gather.bulkData.hfBulk import loadFiltered
 
-        df = loadFiltered(stockCodes=stockCodes, columns=columns)
-        if df.is_empty():
+        df = loadFiltered(
+            stockCodes=stockCodes,
+            columns=columns,
+            year=year,
+            start=start,
+            end=end,
+            adjustment=adjustment,
+            asof=asof,
+        )
+        if df is None or df.is_empty():
             return None
         if limit is not None and limit > 0:
             return df.head(limit)

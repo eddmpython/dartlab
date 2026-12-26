@@ -158,10 +158,10 @@ def simulate(
             SimulationResult.
         TargetMarkets: KR (getPresetScenarios("KR") + KR elasticity). US 는 US 프리셋 합류 후.
     """
-    import dartlab
+    from dartlab.core.companyAccess import openCompany
 
     axis, code = resolveSimulateCall(target, code)
-    company = getattr(dartlab, "Company")(code)
+    company = openCompany(code)
     # KR 전용 가드 - 매크로 프리셋이 KR 기준이라 비-KR(US → EDGAR)은 차단한다. DART/EDGAR Company
     # 둘 다 .stockCode 를 노출하므로(EDGAR 는 ticker 를 stockCode 로 미러) market 을 식별자로 쓴다.
     market = getattr(company, "market", None)

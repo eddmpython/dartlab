@@ -8,6 +8,7 @@ from collections.abc import Sequence
 
 import polars as pl
 
+from dartlab.dataHub.catalog.targets import assetModule
 from dartlab.dataHub.continuation import ContinuationError
 from dartlab.dataHub.contracts import DataAssetDescriptor
 from dartlab.dataHub.paging.owner.models import (
@@ -202,7 +203,7 @@ def _executeEntity(
     try:
         if descriptor.executorModule is None or descriptor.executorAttribute is None:
             raise ValueError("callable executor 경로가 없습니다")
-        module = importlib.import_module(descriptor.executorModule)
+        module = assetModule(descriptor.owner, descriptor.executorModule, descriptor.executorAttribute)
         executor = getattr(module, descriptor.executorAttribute)
         if not callable(executor):
             raise TypeError("callable executor가 아닙니다")

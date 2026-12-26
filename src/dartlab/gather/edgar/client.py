@@ -194,15 +194,76 @@ class _EdgarFetchProvider:
             위임 함수의 반환값 (fetch+normalize 출력).
 
         Raises:
-            ImportError: module 미존재. AttributeError: func 미존재.
+            ValueError: 등록된 (모듈, 함수) 쌍이 아닌 경우.
+            ImportError: 구현 모듈 부재. AttributeError: 구현 함수 부재.
 
         Example:
             >>> _EdgarFetchProvider().call("facts", "getCompanyFactsJson", "0000320193")  # doctest: +SKIP
         """
-        import importlib
+        # core.edgarClient가 공개하는 (모듈, 함수) 쌍만 해당 분기에서 로드한다.
+        match module, func:
+            case "submissions", "getSubmissionsJson" | "mergeSubmissionFilings" | "findRegularFilings" | "filingsFrame":
+                from dartlab.gather.edgar import submissions
 
-        m = importlib.import_module(f"dartlab.gather.edgar.{module}")
-        return getattr(m, func)(*args, **kwargs)
+                return getattr(submissions, func)(*args, **kwargs)
+            case "facts", "getCompanyFactsJson" | "getCompanyConceptJson" | "getFrameJson" | "companyFactsToRows":
+                from dartlab.gather.edgar import facts
+
+                return getattr(facts, func)(*args, **kwargs)
+            case "identity", "loadTickers" | "searchIssuers" | "iterIssuers":
+                from dartlab.gather.edgar import identity
+
+                return getattr(identity, func)(*args, **kwargs)
+            case (
+                "docs.fetch",
+                "fetchEdgarDocs"
+                | "_downloadFilingSource"
+                | "_findFilings"
+                | "_getSubmissions"
+                | "_resolveTickerMeta"
+                | "_collectFilingRows"
+                | "_makeProgress"
+                | "filingTimeoutSeconds",
+            ):
+                from dartlab.gather.edgar.docs import fetch
+
+                return getattr(fetch, func)(*args, **kwargs)
+            case "docs.fetchHtmlParse", "_htmlToText":
+                from dartlab.gather.edgar.docs import fetchHtmlParse
+
+                return getattr(fetchHtmlParse, func)(*args, **kwargs)
+            case "saver", "saveDocs" | "saveFinance":
+                from dartlab.gather.edgar import saver
+
+                return getattr(saver, func)(*args, **kwargs)
+            case (
+                "bulk",
+                "downloadCompanyfactsBulk"
+                | "extractCompanyfactsZip"
+                | "ensureFinanceParquet"
+                | "convertBulkToParquets",
+            ):
+                from dartlab.gather.edgar import bulk
+
+                return getattr(bulk, func)(*args, **kwargs)
+            case "datasetBulk", "downloadQuarterlyDataset" | "discoverLatestQuarter":
+                from dartlab.gather.edgar import datasetBulk
+
+                return getattr(datasetBulk, func)(*args, **kwargs)
+            case "universe", "updateListedUniverse":
+                from dartlab.gather.edgar import universe
+
+                return getattr(universe, func)(*args, **kwargs)
+            case "edgar", "OpenEdgar":
+                from dartlab.gather.edgar import edgar
+
+                return getattr(edgar, func)(*args, **kwargs)
+            case "batch", "batchCollectEdgar":
+                from dartlab.gather.edgar import batch
+
+                return getattr(batch, func)(*args, **kwargs)
+            case _:
+                raise ValueError(f"edgarClient 미등록 호출: {module}.{func}")
 
 
 registerEdgarFetchProvider(_EdgarFetchProvider())
