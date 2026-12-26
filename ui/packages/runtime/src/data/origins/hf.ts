@@ -6,7 +6,10 @@
 // 전환(가역, 한 줄): 빌드 env 에 VITE_DARTLAB_HF_RESOLVE 지정 시 전체 로더가 그 base 로 전환.
 //   예) Cloudflare hfProxy 워커: VITE_DARTLAB_HF_RESOLVE=https://dartlab-hf-proxy.<sub>.workers.dev/hf
 //       (infra/workers/hfProxy · 콜드 HF CDN 403 흡수 + range 보존). 비우면 HF 직결로 즉시 롤백.
-const DEFAULT_HF_RESOLVE = 'https://huggingface.co/datasets/eddmpython/dartlab-data/resolve/main';
+const HF_DATASET = 'eddmpython/dartlab-data';
+const DEFAULT_HF_RESOLVE = `https://huggingface.co/datasets/${HF_DATASET}/resolve/main`;
+// 파일 프록시와 별도로 HF 데이터셋 API에서 발행 여부를 조회한다.
+export const HF_PATHS_INFO = `https://huggingface.co/api/datasets/${HF_DATASET}/paths-info/main`;
 
 // vite env 안전 접근 · runtime 패키지 tsc 는 vite/client 타입 없이 검사된다 (소비 앱이 번들 시 치환).
 const viteEnv = (import.meta as { env?: Record<string, string | undefined> }).env;

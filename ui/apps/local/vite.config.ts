@@ -2,6 +2,7 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { naverPriceDevPlugin } from '../../shared/vite/naverPriceDev';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // 워크스페이스 패키지 소스(@dartlab/ui-*)는 ui/packages 아래 심볼릭링크 — dev fs.allow 로 읽기 허용.
@@ -13,7 +14,7 @@ const apiTarget = process.env.DARTLAB_API_BASE || 'http://127.0.0.1:8400';
 
 // 종목 뉴스 워커 프록시 기본값(secret 아님) — news 는 private 라 HF 직독 fallback 이 없어 env 미설정 시 빈 섹션.
 // 로컬도 공개와 "공통 배선"으로 워커 /news 를 쓰게 한다(??= 라 operator 명시값 우선·가역).
-// ⚠ HF_RESOLVE/NAVER 는 안 건드린다 — fallback(HF 직독) 있어 불필요, dev 데이터 흐름 보존.
+// 개발용 시세는 공개 앱과 같은 /__naver 미들웨어를 사용한다.
 process.env.VITE_DARTLAB_NEWS_PROXY ??= 'https://dartlab-hf-proxy.eddmpython.workers.dev/news';
 // 시장 전반 뉴스 라이브 오버레이 워커(/market-news, 네이버 검색) — HF 누적 위 머지, 공통 배선 기본값(가역).
 process.env.VITE_DARTLAB_MARKET_NEWS_PROXY ??= 'https://dartlab-hf-proxy.eddmpython.workers.dev/market-news';
@@ -23,7 +24,7 @@ process.env.VITE_DARTLAB_MARKET_FILINGS_PROXY ??= 'https://dartlab-hf-proxy.eddm
 process.env.VITE_DARTLAB_IPO_FILINGS_PROXY ??= 'https://dartlab-hf-proxy.eddmpython.workers.dev/ipo-filings';
 
 export default defineConfig({
-	plugins: [sveltekit()],
+	plugins: [naverPriceDevPlugin(), sveltekit()],
 	server: {
 		host: '127.0.0.1',
 		port: 5174,

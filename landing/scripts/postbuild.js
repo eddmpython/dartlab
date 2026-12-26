@@ -17,6 +17,11 @@ const extraPages = [
 
 const docsDir = resolve(buildDir, 'docs');
 
+// GitHub Pages에서 쿼리로 공유한 기업 비교 주소가 404.html로 열리지 않도록 검사한다.
+if (!existsSync(resolve(buildDir, 'compare.html')) && !existsSync(resolve(buildDir, 'compare', 'index.html'))) {
+	throw new Error('기업 비교 정적 HTML 누락. /compare 직접 접속을 위해 prerender 설정을 확인하세요.');
+}
+
 // docs/index.html - redirect to Skill OS
 const docsIndex = resolve(docsDir, 'index.html');
 if (!existsSync(docsIndex)) {

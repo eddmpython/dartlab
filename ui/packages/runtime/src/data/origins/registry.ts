@@ -4,7 +4,7 @@
 //   조립을 여기로 흡수. 미배선(localApi·duckdbHf)은 후속 wave. 미등록 호출은 명시 throw(배선순서 가드).
 //   landing JSON 도 이 레지스트리의 publicJsonPolicy 를 따른다. 실행(cacheStore·fetch fallback)은
 //   dartlabData.loadJson 이 담당하지만 원본 순서·TTL·캐시 여부는 여기서만 결정한다.
-import { hfUrl, hfRangeUrl, hfMediaUrl } from './hf';
+import { hfUrl, hfRangeUrl, hfMediaUrl, HF_PATHS_INFO } from './hf';
 
 // vite env 안전 접근 · runtime 패키지 tsc 는 vite/client 타입 없이 검사된다(origin.ts 동일 패턴, 소비 앱이 번들 시 치환).
 const viteEnv = (import.meta as { env?: Record<string, string | boolean | undefined> }).env;
@@ -30,6 +30,7 @@ const govDev = Boolean(viteEnv?.DEV);
 
 export type OriginId =
 	| 'hf'
+	| 'hfPathsInfo'
 	| 'hfRange'
 	| 'hfMedia'
 	| 'podcastMedia'
@@ -115,6 +116,7 @@ const naverWorkerUrl = (code: string): string => {
 const PODCAST_BASE = ((viteEnv?.VITE_DARTLAB_PODCAST_BASE as string | undefined) ?? 'https://pub-ef732bbc413941dd80734f96e0cfe95d.r2.dev').replace(/\/+$/, '');
 const ORIGINS: Partial<Record<OriginId, OriginDef>> = {
 	hf: { resolve: hfUrl, defaultCache: { scope: 'memory', ttlMs: 60 * MIN, maxEntries: 64 } },
+	hfPathsInfo: { resolve: () => HF_PATHS_INFO, defaultCache: { scope: 'memory', ttlMs: 10 * MIN, maxEntries: 8 } },
 	hfRange: { resolve: hfRangeUrl, defaultCache: { scope: 'memory', ttlMs: 60 * MIN, maxEntries: 128 } },
 	// hfMedia=중앙 media repo(HF 직결). objects는 불변이고 manifests는 런타임 파생 뷰다.
 	hfMedia: { resolve: hfMediaUrl, defaultCache: { scope: 'memory', ttlMs: 60 * MIN, maxEntries: 64 } },

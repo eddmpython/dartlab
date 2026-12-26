@@ -1,7 +1,8 @@
 import type { PageLoad } from './$types';
 import { loadJson } from '@dartlab/ui-runtime/data/dartlabData';
 
-export const prerender = false;
+// GitHub Pages 직접 접속용 정적 HTML. 비교할 종목은 브라우저에서 쿼리로 선택한다.
+export const prerender = true;
 export const ssr = false;
 
 export const load: PageLoad = async ({ fetch }) => {
