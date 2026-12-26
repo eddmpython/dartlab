@@ -1435,6 +1435,7 @@
 					detail={selectedDetail}
 					loading={selectedDetailLoading}
 					industryStat={data.industryStats?.[selectedNode.industry]}
+					{industries}
 					dataAsOf={data.meta?.dataAsOf}
 					compareDisabled={comparing}
 					onAddCompare={addToCompare}
@@ -1453,6 +1454,7 @@
 						detail={compareBDetail}
 						loading={false}
 						industryStat={data.industryStats?.[compareB.industry]}
+						{industries}
 						dataAsOf={data.meta?.dataAsOf}
 						compareDisabled={true}
 						onDetach={detachCard}
@@ -1520,6 +1522,7 @@
 			detail={fc.detail}
 			loading={false}
 			industryStat={data.industryStats?.[fc.node?.industry]}
+			{industries}
 			dataAsOf={data.meta?.dataAsOf}
 			compareDisabled={true}
 			detached={true}

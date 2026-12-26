@@ -4,7 +4,7 @@
 	import RadarChart from './RadarChart.svelte';
 	import FreshnessBadge from './FreshnessBadge.svelte';
 	import CompanyCardDeep from './CompanyCardDeep.svelte';
-	import { supplyConcentration } from '../supplyConcentration';
+	import { supplyConcentration, supplyIndustryCounts } from '../supplyConcentration';
 
 	interface Props {
 		// ecosystem.json 노드 (기본 정보 + scan 지표 4종)
@@ -14,6 +14,7 @@
 		loading?: boolean;
 		// industryStats.json[node.industry] · 업종 분포 통계
 		industryStat?: any | null;
+		industries?: { id: string; name: string }[];
 		// meta.json.dataAsOf · 신선도 표시
 		dataAsOf?: Record<string, string | null | undefined> | null;
 		// 비교에 추가 콜백
@@ -40,6 +41,7 @@
 		detail,
 		loading = false,
 		industryStat = null,
+		industries = [],
 		dataAsOf = null,
 		onAddCompare,
 		onClose,
@@ -195,7 +197,8 @@
 	}
 
 	// 거래금액이 확인되지 않으면 null · 낮은 집중도(분산)와 구분한다
-	let concentration = $derived(supplyConcentration(supplyInsights?.hhi));
+	let concentration = $derived(supplyConcentration(supplyInsights));
+	let supplyIndustries = $derived(supplyIndustryCounts(supplyInsights.topSupplyIndustries, industries));
 </script>
 
 <div class="card">
@@ -514,7 +517,7 @@
 					<span class="hhi-label">공급 집중도</span>
 					{#if concentration}
 						<span class="hhi-bucket" style:color={concentration.color}>
-							{concentration.label} · HHI {Math.round(concentration.hhi)}
+							{concentration.label ? `${concentration.label} · ` : ''}HHI {Math.round(concentration.hhi)}
 						</span>
 					{:else}
 						<span class="hhi-missing">거래금액 자료 부족</span>
@@ -525,7 +528,7 @@
 						<div class="gauge-fill" style:width="{Math.min(100, concentration.hhi / 100)}%" style:background={concentration.color}></div>
 					</div>
 					<div class="hhi-note">
-						Top1 의존 <strong>{pct(supplyInsights.top1Ratio)}</strong> · Top3 <strong>{pct(supplyInsights.top3Ratio)}</strong>
+						관측 금액 기준 · Top1 <strong>{pct(concentration.top1Ratio)}</strong> · Top3 <strong>{pct(concentration.top3Ratio)}</strong>
 					</div>
 				{/if}
 			</div>
@@ -541,7 +544,7 @@
 				</div>
 				<div class="sup-cell">
 					<div class="sup-k">정밀 엣지</div>
-					<div class="sup-v">{supplyInsights.preciseEdgeCount ?? '-'}</div>
+					<div class="sup-v">{supplyInsights.preciseEdgeCount != null ? `${supplyInsights.preciseEdgeCount}건` : '-'}</div>
 				</div>
 				<div class="sup-cell">
 					<div class="sup-k">산업 다양성</div>
@@ -549,17 +552,16 @@
 				</div>
 			</div>
 
-			{#if supplyInsights.topSupplyIndustries?.length}
+			{#if supplyIndustries.length}
 				<div class="bar-list">
 					<div class="bar-title">상위 공급 산업</div>
-					{#each supplyInsights.topSupplyIndustries.slice(0, 5) as item}
-						{@const max = supplyInsights.topSupplyIndustries[0]?.amount || 1}
+					{#each supplyIndustries as item}
 						<div class="bar-row">
-							<span class="bar-name">{item.name || item.industry}</span>
+							<span class="bar-name">{item.name}</span>
 							<div class="bar-track">
-								<div class="bar-fill" style:width="{(item.amount / max) * 100}%"></div>
+								<div class="bar-fill" style:width="{(item.count / supplyIndustries[0].count) * 100}%"></div>
 							</div>
-							<span class="bar-val">{fmtKor((item.amount || 0) * 1e8, '')}</span>
+							<span class="bar-val">{item.count}건</span>
 						</div>
 					{/each}
 				</div>

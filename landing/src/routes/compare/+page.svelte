@@ -5,7 +5,7 @@
 	import { onMount } from 'svelte';
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
-	import { FreshnessBadge } from '@dartlab/ui-surfaces/map';
+	import { FreshnessBadge, supplyConcentration } from '@dartlab/ui-surfaces/map';
 	import { loadJson } from '@dartlab/ui-runtime/data/dartlabData';
 	import type { PageData } from './$types';
 
@@ -35,7 +35,7 @@
 			const node = nodeById.get(c);
 			if (!node) continue;
 			const detail = await loadJson<any>(`map/companies/${c}.json`, { fetchFn: fetch });
-			results.push({ node, detail });
+			results.push({ node, detail, concentration: supplyConcentration(detail?.supplyInsights) });
 		}
 		companies = results;
 		loading = false;
@@ -89,8 +89,10 @@
 		{ section: '건전성', key: 'debtRatioDelta', label: '부채 YoY', valueOf: (c) => c.node?.debtRatioDelta, fmt: (v) => v != null ? `${v > 0 ? '+' : ''}${v}%p` : '-' },
 		{ section: '공급망', key: 'supplierCount', label: '공급사 수', valueOf: (c) => c.detail?.supplyInsights?.supplierCount, fmt: (v) => v != null ? `${v}` : '-' },
 		{ section: '공급망', key: 'customerCount', label: '고객사 수', valueOf: (c) => c.detail?.supplyInsights?.customerCount, fmt: (v) => v != null ? `${v}` : '-' },
-		{ section: '공급망', key: 'hhi', label: '공급 HHI', valueOf: (c) => c.detail?.supplyInsights?.hhi, fmt: (v) => v != null ? `${Math.round(v)}` : '-', invertGoodness: true },
-		{ section: '공급망', key: 'top1Ratio', label: 'Top1 의존', valueOf: (c) => c.detail?.supplyInsights?.top1Ratio, fmt: pct, invertGoodness: true }
+		{ section: '공급망', key: 'preciseEdgeCount', label: '금액 관측', valueOf: (c) => c.detail?.supplyInsights?.preciseEdgeCount, fmt: (v) => v != null ? `${v}건` : '-' },
+		{ section: '공급망', key: 'hhi', label: '공급 HHI', valueOf: (c) => c.concentration?.hhi, fmt: (v) => v != null ? `${Math.round(v)}` : '거래금액 자료 부족', invertGoodness: true },
+		{ section: '공급망', key: 'top1Ratio', label: 'Top1 의존', valueOf: (c) => c.concentration?.top1Ratio, fmt: pct, invertGoodness: true },
+		{ section: '공급망', key: 'top3Ratio', label: 'Top3 의존', valueOf: (c) => c.concentration?.top3Ratio, fmt: pct, invertGoodness: true }
 	];
 
 	// 각 행에서 min/max/CV 계산해서 자동 하이라이트
@@ -98,9 +100,10 @@
 		const vals = companies
 			.map((c) => row.valueOf(c))
 			.filter((v): v is number => typeof v === 'number' && !isNaN(v));
-		if (vals.length === 0) return { max: null, min: null, cv: 0 };
+		if (vals.length < 2 || row.key === 'preciseEdgeCount') return { max: null, min: null, cv: 0 };
 		const max = Math.max(...vals);
 		const min = Math.min(...vals);
+		if (max === min) return { max: null, min: null, cv: 0 };
 		const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
 		const variance = vals.reduce((s, v) => s + (v - mean) ** 2, 0) / vals.length;
 		const std = Math.sqrt(variance);
@@ -295,7 +298,9 @@
 				<tbody>
 					{#each groupedRows() as group (group.section)}
 						<tr class="section-row">
-							<td colspan={companies.length + 1}>{group.section}</td>
+							<td colspan={companies.length + 1}>
+								{group.section}{#if group.section === '공급망'} · 집중도와 비율은 관측 금액 기준{/if}
+							</td>
 						</tr>
 						{#each group.rows as row (row.key)}
 							{@const stats = rowStats(row)}
