@@ -107,6 +107,37 @@ def testMissingTechnicalScoreIsNotReportedAsNeutralZero() -> None:
     assert result["technicalScore"] is None
 
 
+def testHistoricalDivergenceUsesSameCutoffForEachInput(monkeypatch) -> None:
+    from dartlab.quant.alphas import earningsSurprise
+    from dartlab.quant.screen import axTechnical
+    from dartlab.quant.signal import earningsMomentum
+
+    observed = {}
+
+    def prices(*args, **kwargs):
+        assert kwargs.get("start") == "2023-07-01"
+        observed["price"] = kwargs.get("end")
+        return None, {"error": "가격 결손"}
+
+    def earnings(*args, **kwargs):
+        observed["earnings"] = kwargs.get("asOf")
+        return {"sue": 1.0, "years": ["2022", "2023"]}
+
+    def expectation(**kwargs):
+        observed["expectation"] = kwargs.get("asOf")
+        return {"score": 1.0, "year": "2023"}
+
+    monkeypatch.setattr(axTechnical, "_getOhlcv", prices)
+    monkeypatch.setattr(earningsMomentum, "calcEarnings", earnings)
+    monkeypatch.setattr(earningsSurprise, "calcEarningsSurprise", expectation)
+
+    result = axTechnical.calcDivergence("005930", market="KR", asOf="2024-06-30", end="2024-12-31")
+
+    assert observed == dict.fromkeys(["price", "earnings", "expectation"], "2024-06-30")
+    assert result["product"]["status"] == "partial"
+    assert result["product"]["time"]["period"] == "2023"
+
+
 def testPublicDivergenceCombinesDisclosureExpectationAndPrice(monkeypatch) -> None:
     from dartlab.quant.alphas import earningsSurprise
     from dartlab.quant.screen import axTechnical

@@ -21,6 +21,7 @@ from ._dataAccessOhlcv import (
 from ._dataAccessScan import (
     STOCK_CODE_COLUMNS,
     _scanDataRoot,
+    filterPublishedFinance,
     loadAllfilingsForStock,
     loadChangesForStock,
     loadPanelTextForStock,
@@ -39,6 +40,7 @@ __all__ = [
     "extractSignalSeries",
     "fetchBenchmark",
     "fetchOhlcv",
+    "filterPublishedFinance",
     "loadAllfilingsForStock",
     "loadChangesForStock",
     "loadPanelTextForStock",

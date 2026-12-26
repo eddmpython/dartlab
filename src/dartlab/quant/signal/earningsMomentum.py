@@ -12,7 +12,7 @@ import polars as pl
 
 from dartlab.core.market import resolveMarket
 from dartlab.quant.numeric import parseNumber
-from dartlab.quant.screen.dataAccess import loadScanParquet
+from dartlab.quant.screen.dataAccess import filterPublishedFinance, loadScanParquet
 from dartlab.synth.scanBridge import extractAnnualConsolidated, isEdgarSchema
 
 log = logging.getLogger(__name__)
@@ -101,7 +101,8 @@ def calcEarnings(stockCode: str, *, market: str = "auto", **kwargs) -> dict:
     if lf is None:
         return {**result, "error": "finance.parquet 없음"}
     try:
-        full = lf.filter(pl.col("stockCode") == stockCode).collect(engine="streaming")
+        company = lf.filter(pl.col("stockCode") == stockCode)
+        full = filterPublishedFinance(company, kwargs.get("asOf")).collect(engine="streaming")
     except (KeyError, ValueError, TypeError, AttributeError) as e:
         return {**result, "error": str(e)}
     if full.is_empty():
@@ -125,8 +126,14 @@ def calcEarnings(stockCode: str, *, market: str = "auto", **kwargs) -> dict:
                 if y not in yearly or abs(v) > abs(yearly.get(y, 0)):
                     yearly[y] = v
     else:
-        # DART: sj_div + account_nm 필터
-        stock = annual.filter(pl.col("sj_div").is_in(["IS", "CIS"]) & pl.col("account_nm").str.contains("영업이익"))
+        # 계속영업이익은 별도 계정이다. 표준계정이 없는 행에만 정확한 계정명을 적용한다.
+        operating = pl.col("account_nm").str.replace_all(r"\s", "").is_in(["영업이익", "영업이익(손실)", "영업손익"])
+        if "account_id_std" in annual.columns:
+            standard = pl.col("account_id_std").fill_null("")
+            operating = (standard == "operating_profit") | ((standard == "") & operating)
+        stock = annual.filter(pl.col("sj_div").is_in(["IS", "CIS"]) & operating)
+        if "reprt_code" in stock.columns:
+            stock = stock.filter(pl.col("reprt_code") == "11011")
         for row in stock.iter_rows(named=True):
             y = row.get("bsns_year")
             v = parseNumber(row.get("thstrm_amount"))

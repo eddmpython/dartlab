@@ -6,6 +6,7 @@ indicators, signals, verdict, beta, divergence를 새 축 체계에 연결.
 
 from __future__ import annotations
 
+from datetime import date, timedelta
 from typing import Any
 
 from dartlab.core.market import resolveMarket
@@ -363,7 +364,11 @@ def calcDivergence(stockCode: str, **kwargs: Any) -> dict:
     market = resolveMarket(stockCode, marketArg)
     fetchKwargs = dict(kwargs)
     if asOf is not None:
-        fetchKwargs.setdefault("end", asOf)
+        # 시작일을 생략하면 수집기가 오늘 기준 1년을 적용해 과거 조회 구간이 역전된다.
+        end = min(asOf, str(fetchKwargs.get("end") or asOf))
+        fetchKwargs["end"] = end
+        if fetchKwargs.get("start") is None:
+            fetchKwargs["start"] = (date.fromisoformat(end) - timedelta(days=365)).isoformat()
     ohlcv, err = _getOhlcv(stockCode, market=market, **fetchKwargs)
 
     technical = None
@@ -385,8 +390,8 @@ def calcDivergence(stockCode: str, **kwargs: Any) -> dict:
     from dartlab.quant.product import buildDivergenceResult
     from dartlab.quant.signal.earningsMomentum import calcEarnings
 
-    earnings = calcEarnings(stockCode, market=market)
-    expectation = calcEarningsSurprise(market=market, stockCode=stockCode)
+    earnings = calcEarnings(stockCode, market=market, asOf=asOf)
+    expectation = calcEarningsSurprise(market=market, stockCode=stockCode, asOf=asOf)
     return buildDivergenceResult(
         stockCode,
         market,

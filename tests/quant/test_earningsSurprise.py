@@ -60,3 +60,18 @@ def test_earnings_surprise_filters_before_collect_and_skips_thin_latest_year(mon
     assert result["prevYear"] == "2024"
     assert result["universe"] == 60
     assert result["score"] > 0
+
+
+def testSurpriseUniverseIsLimitedToPublishedFilings(monkeypatch) -> None:
+    from dartlab.quant.alphas import earningsSurprise
+
+    frame = _dartFinance().with_columns(
+        rcept_no=pl.when(pl.col("bsns_year") == "2024")
+        .then(pl.lit("20250311001085"))
+        .otherwise(pl.lit("20260310002820"))
+    )
+    monkeypatch.setattr(earningsSurprise, "loadScanParquet", lambda name, market: frame)
+    assert earningsSurprise.calcEarningsSurprise(market="KR", stockCode="000059", asOf="2026-03-09") is None
+    result = earningsSurprise.calcEarningsSurprise(market="KR", stockCode="000059", asOf="2026-03-10")
+    assert result["year"] == "2025"
+    assert result["universe"] == 60

@@ -9,12 +9,14 @@
 from __future__ import annotations
 
 import re
-from calendar import monthrange
 from collections.abc import Iterable
+from copy import deepcopy
+from inspect import signature
 from typing import Any
 
 from dartlab.story.lensTensions import classifyLensTensions
-from dartlab.synth.lensContract import validateLensProduct, validatePublicLensBundle
+from dartlab.synth.lensContract import validatePublicLensBundle, validateRequestedLens
+from dartlab.synth.lensTime import _temporalUpperBound
 
 _ENGINE_ORDER = ("analysis", "credit", "industry", "quant", "macro")
 
@@ -70,7 +72,12 @@ def collectLensProducts(
     엔진 호출 실패나 계약 누락은 가짜 product로 채우지 않고 ``gaps``에 남긴다.
     """
     selected = _normalizeEngines(engines)
+    if basePeriod is not None:
+        # Simulate 반환 분기와 재무 엔진 입력 분기가 같은 캐시와 기준일을 사용한다.
+        basePeriod = re.sub(r"^(\d{4})-?[Qq]([1-4])$", r"\1Q\2", str(basePeriod).strip())
     cache = _companyCache(company)
+    target = str(getattr(company, "stockCode", "") or "")
+    market = str(getattr(company, "market", "") or "").upper()
     products: dict[str, dict[str, Any]] = {}
     results: dict[str, dict[str, Any]] = {}
     gaps: list[dict[str, str]] = []
@@ -81,14 +88,17 @@ def collectLensProducts(
         if isinstance(cached, dict) and "state" in cached:
             record = cached
         else:
-            record = _compactEngineRecord(engine, _callEngine(company, engine, basePeriod=basePeriod))
+            record = _compactEngineRecord(
+                engine, _callEngine(company, engine, target=target, market=market, basePeriod=basePeriod)
+            )
             cache[cacheKey] = record
 
-        result = record.get("result")
+        # 공개 결과나 보고서에서 근거를 편집해도 다음 조회의 캐시는 보존한다.
+        result = deepcopy(record.get("result"))
         product = result.get("product") if isinstance(result, dict) else None
         if isinstance(result, dict):
             results[engine] = result
-        if isinstance(product, dict) and product.get("identity", {}).get("engine") == engine:
+        if isinstance(product, dict):
             products[engine] = product
             for productGap in product.get("gaps", []):
                 if not isinstance(productGap, dict):
@@ -111,8 +121,6 @@ def collectLensProducts(
         status = str(product.get("status") or "unknown")
         statusCounts[status] = statusCounts.get(status, 0) + 1
 
-    target = str(getattr(company, "stockCode", "") or "")
-    market = str(getattr(company, "market", "") or "").upper()
     tensions = classifyLensTensions(products)
     return {
         "schemaVersion": 1,
@@ -213,8 +221,10 @@ def _companyCache(company: Any) -> dict[str, Any]:
         return {}
 
 
-def _callEngine(company: Any, engine: str, *, basePeriod: str | None) -> dict[str, Any]:
+def _callEngine(company: Any, engine: str, *, target: str, market: str, basePeriod: str | None) -> dict[str, Any]:
     try:
+        cutoff = _temporalUpperBound(basePeriod) if basePeriod else None
+        asOf = cutoff.isoformat() if cutoff else None
         if engine == "analysis":
             result = company.analysis("종합평가", basePeriod=basePeriod)
         elif engine == "credit":
@@ -222,6 +232,15 @@ def _callEngine(company: Any, engine: str, *, basePeriod: str | None) -> dict[st
         elif engine == "industry":
             industry = getattr(company, "industry", None)
             if callable(industry):
+                if basePeriod is not None:
+                    try:
+                        signature(industry).bind(basePeriod=basePeriod)
+                    except (TypeError, ValueError):
+                        return {
+                            "state": "blocked",
+                            "reason": f"{basePeriod} 기준의 산업 가치사슬과 거래 관계를 조회할 수 없습니다.",
+                            "result": None,
+                        }
                 result = industry(basePeriod=basePeriod) if basePeriod is not None else industry()
             else:
                 from dartlab.industry.product import blockedIndustryResult
@@ -230,24 +249,15 @@ def _callEngine(company: Any, engine: str, *, basePeriod: str | None) -> dict[st
                     company,
                     reason="이 시장에는 검증된 산업 가치사슬 taxonomy와 관계 manifest가 아직 없습니다.",
                 )
-        elif engine == "quant":
-            asOf = _basePeriodAsOf(basePeriod)
+        elif engine in ("quant", "macro"):
             if basePeriod is not None and asOf is None:
                 return {
                     "state": "blocked",
-                    "reason": f"quant 렌즈가 해석할 수 없는 basePeriod입니다: {basePeriod}",
+                    "reason": f"{engine} 렌즈가 해석할 수 없는 basePeriod입니다: {basePeriod}",
                     "result": None,
                 }
-            result = company.quant("괴리", **({"asOf": asOf} if asOf else {}))
-        elif engine == "macro":
-            asOf = _basePeriodAsOf(basePeriod)
-            if basePeriod is not None and asOf is None:
-                return {
-                    "state": "blocked",
-                    "reason": f"macro 렌즈가 해석할 수 없는 basePeriod입니다: {basePeriod}",
-                    "result": None,
-                }
-            result = company.macro("전파", **({"asOf": asOf} if asOf else {}))
+            kwargs = {"asOf": asOf} if asOf else {}
+            result = company.quant("괴리", **kwargs) if engine == "quant" else company.macro("전파", **kwargs)
         else:
             raise ValueError(f"지원하지 않는 lens engine: {engine}")
     except Exception as exc:  # noqa: BLE001, 한 렌즈 실패가 Story 전체를 막지 않는다.
@@ -258,14 +268,8 @@ def _callEngine(company: Any, engine: str, *, basePeriod: str | None) -> dict[st
     product = result.get("product")
     if not isinstance(product, dict):
         return {"state": "missing", "reason": "대표 축 결과에 product 계약이 없습니다.", "result": result}
-    if product.get("identity", {}).get("engine") != engine:
-        return {
-            "state": "blocked",
-            "reason": f"대표 제품 engine이 호출 축과 다릅니다: {engine}",
-            "result": None,
-        }
     try:
-        validateLensProduct(product, legacy=result)
+        validateRequestedLens(product, engine=engine, target=target, market=market, legacy=result, periodEnd=asOf)
     except (TypeError, ValueError) as exc:
         return {
             "state": "blocked",
@@ -298,29 +302,6 @@ def _compactEngineRecord(engine: str, record: dict[str, Any]) -> dict[str, Any]:
         "reason": record.get("reason"),
         "result": compactResult,
     }
-
-
-def _basePeriodAsOf(basePeriod: str | None) -> str | None:
-    """재무 기간을 시장·거시 엔진이 받는 ISO cutoff로 보수적으로 바꾼다."""
-    if basePeriod is None:
-        return None
-    value = str(basePeriod).strip()
-    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
-        return value
-    annual = re.fullmatch(r"(\d{4})", value)
-    if annual:
-        return f"{annual.group(1)}-12-31"
-    quarter = re.fullmatch(r"(\d{4})Q([1-4])", value, flags=re.IGNORECASE)
-    if quarter:
-        year = int(quarter.group(1))
-        month = int(quarter.group(2)) * 3
-        return f"{year:04d}-{month:02d}-{monthrange(year, month)[1]:02d}"
-    monthly = re.fullmatch(r"(\d{4})-(\d{2})", value)
-    if monthly:
-        year, month = int(monthly.group(1)), int(monthly.group(2))
-        if 1 <= month <= 12:
-            return f"{year:04d}-{month:02d}-{monthrange(year, month)[1]:02d}"
-    return None
 
 
 __all__ = [

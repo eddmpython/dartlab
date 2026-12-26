@@ -22,7 +22,7 @@ import logging
 import numpy as np
 import polars as pl
 
-from dartlab.quant.screen.dataAccess import extractAccount, loadScanParquet
+from dartlab.quant.screen.dataAccess import extractAccount, filterPublishedFinance, loadScanParquet
 from dartlab.synth.scanBridge import isEdgarSchema
 
 log = logging.getLogger(__name__)
@@ -154,7 +154,7 @@ def calcEarningsSurprise(
         lf = loadScanParquet("finance", market)
         if lf is None:
             return None
-        annual, yearCol, edgar = _annualFinanceLazy(lf)
+        annual, yearCol, edgar = _annualFinanceLazy(filterPublishedFinance(lf, kwargs.get("asOf")))
         year = _latestEligibleYear(annual, yearCol)
         if year is None:
             return None

@@ -134,7 +134,8 @@ def _temporalLowerBound(value: str) -> date | None:
     return upper
 
 
-def _dataAsOfDates(value: Any) -> list[date]:
+def _dataAsOfDates(value: Any, *, includeRetrieval: bool = True) -> list[date]:
+    """제품 자체의 시간 검증에는 수집일도 포함한다. 과거 관측일 제한에는 포함하지 않는다."""
     if isinstance(value, str):
         parsed = _temporalUpperBound(value)
         if parsed is None:
@@ -149,6 +150,8 @@ def _dataAsOfDates(value: Any) -> list[date]:
         if str(key).lower() not in temporalKeys or raw is None or raw == "":
             continue
         foundTemporalValue = True
+        if not includeRetrieval and str(key).lower() == "retrievedat":
+            continue
         if not isinstance(raw, str):
             raise ValueError(f"lens product dataAsOf.{key} 는 문자열이어야 합니다.")
         isCoverage = str(key).lower() in _COVERAGE_KEYS

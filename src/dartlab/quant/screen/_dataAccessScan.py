@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -80,6 +81,23 @@ def loadScanParquet(name: str, market: str = "KR") -> "pl.LazyFrame | None":
         return None
 
     return pl.scan_parquet(path)
+
+
+def filterPublishedFinance(frame: pl.LazyFrame, asOf: str | None) -> pl.LazyFrame:
+    """조회일까지 공시된 재무 행만 남긴다. 공시일이 없으면 과거 근거로 사용할 수 없다."""
+    if asOf is None:
+        return frame
+    import polars as pl
+
+    columns = frame.collect_schema().names()
+    if "rcept_no" in columns:
+        receipt = pl.col("rcept_no").cast(pl.String).str.extract(r"^([0-9]{8})[0-9]{6}$")
+        filed = receipt.str.to_date("%Y%m%d", strict=False)
+    elif "filed" in columns:
+        filed = pl.col("filed").cast(pl.String).str.slice(0, 10).str.to_date("%Y-%m-%d", strict=False)
+    else:
+        return frame.limit(0)
+    return frame.filter(filed <= date.fromisoformat(asOf))
 
 
 def loadSharesOutstanding(market: str = "KR") -> "pl.DataFrame | None":

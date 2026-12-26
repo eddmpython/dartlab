@@ -113,6 +113,43 @@ def test_collection_does_not_retain_large_private_engine_results() -> None:
     assert second["products"] == first["products"]
 
 
+@pytest.mark.parametrize("engine", ["analysis", "credit", "industry", "quant", "macro"])
+@pytest.mark.parametrize(
+    "field,value", [("target", "000660"), ("market", "US"), ("engine", "other"), ("identity", None)]
+)
+def testInvalidLensIsIsolatedBeforeStoryAndPublicBundle(engine: str, field: str, value: str | None) -> None:
+    company = _FakeCompany()
+    product = _product(engine)
+    if field == "identity":
+        product["identity"] = value
+    else:
+        product["identity"][field] = value if field != "engine" else ("credit" if engine == "analysis" else "analysis")
+    setattr(company, engine, lambda *args, **kwargs: {"product": product})
+
+    bundle = collectLensProducts(company)
+    public = publicLensBundle(bundle)
+
+    assert engine not in bundle["products"] and engine not in bundle["results"]
+    assert public["statusCounts"] == {"usable": 4}
+    assert len(public["gaps"]) == 1
+    assert public["gaps"][0]["engine"] == engine
+    assert public["gaps"][0]["status"] == "blocked"
+
+
+def testPublishedLensDoesNotMutateCachedEvidence() -> None:
+    company = _FakeCompany()
+    first = collectLensProducts(company, engines=("credit",))
+    public = publicLensBundle(first)
+    public["products"]["credit"]["evidence"][0]["sourceRef"] = "fixture://other"
+    first["results"]["credit"]["grade"] = "other"
+
+    second = collectLensProducts(company, engines=("credit",))
+
+    assert company.calls["credit"] == 1
+    assert second["products"]["credit"]["evidence"][0]["sourceRef"] == "fixture://credit/representative"
+    assert second["results"]["credit"]["grade"] == "dCR-AA"
+
+
 def test_report_type_selects_only_relevant_products() -> None:
     assert enginesForReportType("credit") == ("analysis", "credit")
     assert enginesForReportType("valuation") == ("analysis", "quant")
@@ -198,7 +235,8 @@ def test_unsupported_top_level_product_is_rejected_as_contract_gap() -> None:
     assert "계약 검증 실패" in bundle["gaps"][0]["reason"]
 
 
-def test_base_period_is_forwarded_to_supported_lenses() -> None:
+@pytest.mark.parametrize("basePeriod", ["2024Q2", "2024-Q2"])
+def test_base_period_is_forwarded_to_supported_lenses(basePeriod: str) -> None:
     company = _FakeCompany()
     received: dict[str, dict] = {}
 
@@ -228,13 +266,46 @@ def test_base_period_is_forwarded_to_supported_lenses() -> None:
     company.quant = quant
     company.macro = macro
 
-    collectLensProducts(company, basePeriod="2024Q2")
+    bundle = collectLensProducts(company, basePeriod=basePeriod)
 
     assert received["analysis"]["basePeriod"] == "2024Q2"
     assert received["credit"]["basePeriod"] == "2024Q2"
     assert received["industry"]["basePeriod"] == "2024Q2"
     assert received["quant"]["asOf"] == "2024-06-30"
     assert received["macro"]["asOf"] == "2024-06-30"
+    # 모든 응답이 2025년 자료를 반환했다. 자체 시점 계약은 맞아도 요청보다 미래다.
+    assert bundle["products"] == {} and bundle["results"] == {}
+    assert {gap["engine"] for gap in bundle["gaps"]} == set(received)
+    assert all(gap["status"] == "blocked" and "2024-06-30" in gap["reason"] for gap in bundle["gaps"])
+
+
+def testHistoricalCutoffSeparatesRetrievalDateFromMarketDecision() -> None:
+    company = _FakeCompany()
+
+    interim = collectLensProducts(company, engines=("analysis", "credit"), basePeriod="2025-Q2")
+    assert not interim["products"]
+    assert len(interim["gaps"]) == 2
+    assert all("2025-06-30" in gap["reason"] and "관측 자료" in gap["reason"] for gap in interim["gaps"])
+
+    # 조회는 2026년이지만 2025년 재무 실적은 2025년 말까지의 범위에 든다.
+    bundle = collectLensProducts(company, engines=("analysis", "credit", "quant", "macro"), basePeriod="2025")
+
+    assert set(bundle["products"]) == {"analysis", "credit"}
+    assert {gap["engine"] for gap in bundle["gaps"]} == {"quant", "macro"}
+    assert all("2025-12-31" in gap["reason"] for gap in bundle["gaps"])
+
+
+def testHistoricalObservationIsIndependentOfRetrieval() -> None:
+    company = _FakeCompany()
+    product = _product("analysis")
+    dates = {"latestPeriod": "2025", "observedAt": "2025-06-30", "retrievedAt": "2026-07-18"}
+    product["time"]["dataAsOf"] = dates
+    company.analysis = lambda *args, **kwargs: {"product": product}
+    assert "analysis" in collectLensProducts(company, engines=("analysis",), basePeriod="2025Q2")["products"]
+    dates["observedAt"] = "2025-07-01"
+    refreshed = collectLensProducts(company, engines=("analysis",), basePeriod="2025Q2", refresh=True)
+    assert not refreshed["products"]
+    assert "관측 자료" in refreshed["gaps"][0]["reason"]
 
 
 def test_historical_industry_without_cutoff_contract_is_a_gap() -> None:
@@ -245,6 +316,9 @@ def test_historical_industry_without_cutoff_contract_is_a_gap() -> None:
     assert bundle["products"] == {}
     assert bundle["gaps"][0]["engine"] == "industry"
     assert bundle["gaps"][0]["status"] == "blocked"
+    assert "2024" in bundle["gaps"][0]["reason"]
+    assert "TypeError" not in bundle["gaps"][0]["reason"]
+    assert company.calls["industry"] == 0
 
 
 def test_public_bundle_and_story_json_exclude_legacy_results() -> None:

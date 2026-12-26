@@ -17,7 +17,7 @@ from calendar import monthrange
 from datetime import date, datetime
 from typing import Any, Literal, NotRequired, TypedDict
 
-from dartlab.synth.lensTime import _dataAsOfDates, _isoDate, _validateTime  # noqa: F401
+from dartlab.synth.lensTime import _dataAsOfDates, _isoDate, _temporalLowerBound, _validateTime
 
 LensEngine = Literal["analysis", "credit", "industry", "quant", "macro"]
 LensStatus = Literal["usable", "partial", "blocked", "notApplicable"]
@@ -257,6 +257,39 @@ def validateLensProduct(product: dict[str, Any], *, legacy: dict[str, Any] | Non
         _validateLegacyConsistency(product, legacy)
 
 
+def validateRequestedLens(
+    product: dict[str, Any],
+    *,
+    engine: str,
+    target: str,
+    market: str,
+    legacy: dict[str, Any] | None = None,
+    periodEnd: str | None = None,
+) -> None:
+    """제품 자체의 계약과 요청한 렌즈, 회사, 시장의 일치를 함께 검증한다."""
+    validateLensProduct(product, legacy=legacy)
+    identity = product["identity"]
+    if identity["engine"] != engine:
+        raise ValueError("public lens product의 key와 identity.engine이 다릅니다.")
+    if identity["target"] != target or identity["market"].upper() != market.upper():
+        raise ValueError("public lens product의 target 또는 market이 bundle과 다릅니다.")
+    if not periodEnd:
+        return
+    time = product["time"]
+    period = time["period"]
+    if period:
+        start = _temporalLowerBound(period)
+        if start and start.isoformat() > periodEnd:
+            raise ValueError(f"요청 기준일 {periodEnd} 이후의 회계 기간입니다({period}).")
+    # 진행 중인 회계 기간이라도 자료와 개별 주장의 관측일은 요청일 이하여야 한다.
+    for row in (time, *(product.get("claims") or [])):
+        if any(day.isoformat() > periodEnd for day in _dataAsOfDates(row.get("dataAsOf"), includeRetrieval=False)):
+            raise ValueError(f"요청 기준일 {periodEnd} 이후의 관측 자료입니다.")
+    # 재무의 asOf는 수집일이다. 시장·거시는 판단 시점도 요청일까지 제한한다.
+    if engine in ("quant", "macro") and (time["asOf"] or "") > periodEnd:
+        raise ValueError(f"요청 기준일 {periodEnd} 이후의 판단입니다.")
+
+
 def _requireDict(parent: dict[str, Any], key: str) -> dict[str, Any]:
     value = parent.get(key)
     if not isinstance(value, dict):
@@ -410,12 +443,7 @@ def validatePublicLensBundle(bundle: dict[str, Any]) -> None:
     if set(products) - set(engines):
         raise ValueError("public lens bundle products의 engine이 요청 목록 밖에 있습니다.")
     for engine, product in products.items():
-        validateLensProduct(product)
-        identity = product["identity"]
-        if identity["engine"] != engine:
-            raise ValueError("public lens product의 key와 identity.engine이 다릅니다.")
-        if identity["target"] != target or identity["market"].upper() != market.upper():
-            raise ValueError("public lens product의 target 또는 market이 bundle과 다릅니다.")
+        validateRequestedLens(product, engine=engine, target=target, market=market)
 
     statusCounts = bundle.get("statusCounts")
     if not isinstance(statusCounts, dict):
@@ -670,4 +698,5 @@ __all__ = [
     "LensTime",
     "validatePublicLensBundle",
     "validateLensProduct",
+    "validateRequestedLens",
 ]
