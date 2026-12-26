@@ -62,7 +62,21 @@ def _resolveRfAndErp(
     return rf, erp
 
 
-def _bottomUpBeta(series: dict, sectorParams, country: str | None, currency: str) -> tuple[float | None, str | None]:
+def _capitalDebt(series: dict) -> tuple[float, str]:
+    """원문을 확인할 수 있으면 지분가치 전환과 같은 총차입금을 쓴다. 현금은 차감하지 않는다."""
+    from dartlab.analysis.valuation._dcfInputs import _filingDebt
+
+    gross, _, source = _filingDebt(series)
+    if gross is not None:
+        return gross, source
+    # 기말 공시 계정 ID가 없는 시계열은 기존 WACC의 계정별 최근값을 유지한다.
+    keys = ("shortterm_borrowings", "longterm_borrowings", "debentures")
+    return sum(getLatest(series, "BS", key) or 0 for key in keys), "balanceSheet"
+
+
+def _bottomUpBeta(
+    series: dict, sectorParams, country: str | None, currency: str, totalDebt: float
+) -> tuple[float | None, str | None]:
     """peer Hamada 기반 bottom-up 베타. 실패하면 (None, method 또는 None).
 
     Parameters
@@ -86,14 +100,10 @@ def _bottomUpBeta(series: dict, sectorParams, country: str | None, currency: str
     try:
         from dartlab.synth.bottomUpBeta import calcBottomUpBeta
 
-        stbBu = getLatest(series, "BS", "shortterm_borrowings") or 0
-        ltbBu = getLatest(series, "BS", "longterm_borrowings") or 0
-        bondsBu = getLatest(series, "BS", "debentures") or 0
-        debtBu = stbBu + ltbBu + bondsBu
         equityBu = getLatest(series, "BS", "total_stockholders_equity") or getLatest(
             series, "BS", "owners_of_parent_equity"
         )
-        deBu = (debtBu / equityBu) if (equityBu and equityBu > 0) else 0.3
+        deBu = (totalDebt / equityBu) if (equityBu and equityBu > 0) else 0.3
         # 섹터 이름은 `label` 이다. `name` 은 존재하지 않는 속성이라 언제나
         # "Unknown" 으로 떨어졌고, 그러면 베타 조회가 반드시 실패해 1.0 이 나온다.
         sectorName = getattr(sectorParams, "label", "") or "Unknown"
@@ -125,6 +135,7 @@ def _resolveBeta(
     country: str | None,
     currency: str,
     marketCap: float | None,
+    totalDebt: float,
 ) -> tuple[float, str | None]:
     """베타와 그 출처. 1순위 외부 주입, 2순위 bottom-up, 3순위 섹터, 4순위 1.0.
 
@@ -153,7 +164,7 @@ def _resolveBeta(
     beta = betaOverride
     betaSource = "override" if betaOverride is not None else None
     if beta is None and bottomUpBeta:
-        buBeta, buSource = _bottomUpBeta(series, sectorParams, country, currency)
+        buBeta, buSource = _bottomUpBeta(series, sectorParams, country, currency, totalDebt)
         if buSource is not None:
             betaSource = buSource
         if buBeta is not None:

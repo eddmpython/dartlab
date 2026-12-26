@@ -123,9 +123,11 @@ def _fetchPriceContext(company: Any) -> dict | None:
         import asyncio
 
         from dartlab.gather.infra.http import runAsync
-        from dartlab.gather.sources.price import fetch
+        from dartlab.gather.sources.price import _freshMarketQuote, fetch
 
-        snapshot = runAsync(asyncio.wait_for(fetch(stockCode, market="KR"), timeout=_PRICE_FETCH_TIMEOUT_SEC))
+        snapshot = _freshMarketQuote(stockCode, "KR")
+        if snapshot is None:
+            snapshot = runAsync(asyncio.wait_for(fetch(stockCode, market="KR"), timeout=_PRICE_FETCH_TIMEOUT_SEC))
         if snapshot is not None:
             result = {
                 "currentPrice": snapshot.current,
@@ -133,6 +135,8 @@ def _fetchPriceContext(company: Any) -> dict | None:
                 "per": snapshot.per,
                 "pbr": snapshot.pbr,
                 "isStale": getattr(snapshot, "is_stale", False),
+                "priceSource": getattr(snapshot, "source", None),
+                "fetchedAt": getattr(snapshot, "fetched_at", None),
             }
     except (ImportError, OSError, RuntimeError, AttributeError, GatherError):
         # TimeoutError 는 OSError 계열이라 상한 초과도 여기로 강등된다.

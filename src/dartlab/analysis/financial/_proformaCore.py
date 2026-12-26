@@ -10,6 +10,7 @@ import math
 from typing import TYPE_CHECKING
 
 from dartlab.analysis.financial._proformaWacc import (
+    _capitalDebt,
     _capitalWeights,
     _costOfDebt,
     _effectiveTaxRate,
@@ -233,6 +234,7 @@ def computeCompanyWacc(
     mkt = getMarketParams(currency)
     rf, erp = _resolveRfAndErp(riskFreeRate, marketPremium, damodaran, mkt, countryRiskPremium)
 
+    totalDebt, debtSource = _capitalDebt(series)
     beta, betaSource = _resolveBeta(
         series,
         sectorParams=sectorParams,
@@ -242,13 +244,8 @@ def computeCompanyWacc(
         country=country,
         currency=currency,
         marketCap=marketCap,
+        totalDebt=totalDebt,
     )
-
-    # 차입금
-    stb = getLatest(series, "BS", "shortterm_borrowings") or 0
-    ltb = getLatest(series, "BS", "longterm_borrowings") or 0
-    bonds = getLatest(series, "BS", "debentures") or 0
-    totalDebt = stb + ltb + bonds
 
     # 자기자본 = 시가총액 or 장부가
     equityBook = getLatest(series, "BS", "total_stockholders_equity") or getLatest(
@@ -301,6 +298,7 @@ def computeCompanyWacc(
         "equity_weight": eWeight * 100,
         "debt_weight": dWeight * 100,
         "total_debt": totalDebt,
+        "debtSource": debtSource,
         "equity_value": equityValue,
     }
     if damodaran is not None:

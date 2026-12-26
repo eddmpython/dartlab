@@ -8,7 +8,7 @@ import time
 from typing import Awaitable, Callable, cast
 
 from ..domains import getPriceFallback, loadDomain
-from ..infra.cache import GatherCache
+from ..infra.cache import GatherCache, buildCacheSlot
 from ..infra.consolidation import checkDiff as _checkConsolidation
 from ..infra.resilience import circuitBreaker, healthTracker
 from ..infra.telemetry import emitGatherFallback
@@ -25,6 +25,14 @@ log = logging.getLogger(__name__)
 
 # 모듈 레벨 stale cache (price.py 단독 사용 시)
 _staleCache = GatherCache(maxEntries=100)
+
+
+def _freshMarketQuote(stockCode: str, market: str) -> PriceSnapshot | None:
+    """회사 객체가 교체돼도 유효 기간 안의 같은 시장 시총은 다시 수집하지 않는다."""
+    snapshot = _staleCache.getTyped(stockCode, buildCacheSlot("price", market=market))
+    if isinstance(snapshot, PriceSnapshot) and not snapshot.is_stale and (snapshot.marketCap or 0) > 0:
+        return snapshot
+    return None
 
 
 async def fetch(
@@ -115,8 +123,6 @@ async def fetch(
         ``dartlab.gather.domains.fallback.healthTracker``.
     """
     config = getMarketConfig(market)
-    from ..infra.cache import buildCacheSlot
-
     cacheSlot = buildCacheSlot("price", market=market)
     chain = getPriceFallback(market)
     chain = healthTracker.reorder(chain)

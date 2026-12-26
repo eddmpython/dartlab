@@ -135,8 +135,10 @@ def _betaStats(*, beta: float = 0.8, r2: float = 0.5, clipped: bool = False) -> 
 @pytest.fixture
 def offlineMarket(monkeypatch: pytest.MonkeyPatch):
     """주가 조회를 끊고 회귀 베타 통계를 시험값으로 바꾼다."""
-    from dartlab.analysis.financial import companyWacc, proforma
+    from dartlab.analysis.financial import _valuationInputs, companyWacc, proforma
 
+    # 공시 주식 수가 없는 가상 회사는 주식 수를 추정할 때도 시세를 조회한다.
+    monkeypatch.setattr(_valuationInputs, "_fetchPriceContext", lambda _company: None)
     monkeypatch.setattr(companyWacc, "_fetchPriceContext", lambda _company: None)
 
     def _set(stats):
@@ -148,13 +150,14 @@ def offlineMarket(monkeypatch: pytest.MonkeyPatch):
 def testOptionalMarketExceptionGroupDoesNotBreakLocalWacc(monkeypatch: pytest.MonkeyPatch) -> None:
     """AnyIO가 묶은 offline 오류도 선택적 시장 입력 실패로 강등한다."""
     from dartlab.analysis.financial import _investmentAnalysisRoic as roic
-    from dartlab.analysis.financial import companyWacc, proforma
+    from dartlab.analysis.financial import _valuationInputs, companyWacc, proforma
     from dartlab.core.offlineGuard import OfflineViolation
 
     def _offlineBeta(*_args, **_kwargs):
         raise ExceptionGroup("optional market lookup failed", [OfflineViolation("network blocked")])
 
     monkeypatch.setattr(proforma, "_fetchBetaStats", _offlineBeta)
+    monkeypatch.setattr(_valuationInputs, "_fetchPriceContext", lambda _company: None)
     monkeypatch.setattr(companyWacc, "_fetchPriceContext", lambda _company: None)
     monkeypatch.setattr(proforma, "computeCompanyWacc", lambda *_args, **_kwargs: (8.5, {}))
 

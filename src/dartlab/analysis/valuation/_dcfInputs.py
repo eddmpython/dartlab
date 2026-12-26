@@ -37,8 +37,12 @@ def _getFcfFromSeries(series: dict, annual: bool = False) -> Optional[float]:
     return ocf - abs(capex)
 
 
-def _filingNetDebt(entries: dict, period: str) -> tuple[float | None, str] | None:
-    """동일 명칭으로 매핑되는 유동·비유동 차입금을 기말 원문 ID로 구분한다."""
+def _filingDebt(series: dict) -> tuple[float | None, float | None, str]:
+    """기말 공시에서 WACC용 총차입금과 주주가치 전환에 한 번 공제할 현금을 함께 확인한다."""
+    entries = getattr(series, "debtInputs", None)
+    if not entries:
+        return None, None, "balanceSheet"
+    period = series.flowPeriods[-1]
     cash = "ifrs-full_CashAndCashEquivalents"
     current = "ifrs-full_CurrentBorrowingsAndCurrentPortionOfNoncurrentBorrowings"
     short = "dart_CurrentLoansReceived"
@@ -51,33 +55,32 @@ def _filingNetDebt(entries: dict, period: str) -> tuple[float | None, str] | Non
     }
     known = entries.keys() & ({cash, current, short, portion} | long | other)
     if (current in known and known & {short, portion}) or len(known & long) > 1:
-        return None, "overlappingDebt"
+        return None, None, "overlappingDebt"
     if not (known & {current, short} and known & long):
         # 다른 양식의 일부 계정만으로 전체 부채를 다시 구성하지 않는다.
-        return None
+        return None, None, "balanceSheet"
     if cash not in known:
-        return None, "missingCash"
+        return None, None, "missingCash"
     receipts = set()
     for key in known:
         item = entries[key]
         amount = item.get("amount")
         if item.get("reason") or amount is None or not isfinite(amount):
-            return None, "uncertainAmount"
+            return None, None, "uncertainAmount"
         if item.get("period") != period or item.get("currency") != "KRW" or item.get("fsDiv") != "CFS":
-            return None, "inconsistentStatement"
+            return None, None, "inconsistentStatement"
         receipts.add(item.get("rceptNo"))
     if len(receipts) != 1 or None in receipts:
-        return None, "inconsistentFiling"
+        return None, None, "inconsistentFiling"
     debt = sum(entries[key]["amount"] for key in sorted(known - {cash}))
-    return debt - entries[cash]["amount"], "filing"
+    return debt, entries[cash]["amount"], "filing"
 
 
 def _resolveNetDebt(series: dict) -> tuple[float | None, str]:
     """유동·비유동 구분이 확인되는 원문을 우선하고, 나머지는 기존 기말 계정을 쓴다."""
-    if getattr(series, "debtInputs", None):
-        resolved = _filingNetDebt(series.debtInputs, series.flowPeriods[-1])
-        if resolved is not None:
-            return resolved
+    gross, cash, source = _filingDebt(series)
+    if source != "balanceSheet":
+        return (gross - cash if gross is not None and cash is not None else None), source
     keys = ("shortterm_borrowings", "longterm_borrowings", "debentures", "cash_and_cash_equivalents")
     rows = [getAnnualValues(series, "BS", key) for key in keys]
     if len({len(row) for row in rows if row}) != 1:

@@ -164,13 +164,46 @@ def _debtCompany(rows):
         ),
     ],
 )
-def testDebtUsesOneFilingAndEachObligationOnce(amounts, debt):
+def testDebtUsesOneFilingAndEachObligationOnce(amounts, debt, monkeypatch):
     company = _debtCompany(amounts)
+    monkeypatch.setattr(companyWacc, "resolveCompanyWacc", companyWacc._compute)
     result = calcDcf(company)
     assert result["basis"]["netDebt"] == debt
     assert result["basis"]["netDebtBasis"] == "filing"
+    wacc = result["basis"]["waccEvidence"]
+    assert wacc["debtSource"] == "filing"
+    assert wacc["totalDebt"] == debt + amounts[_CASH]
     assert result["equityValue"] == pytest.approx(result["enterpriseValue"] - debt)
-    assert calcSensitivity(company)["baseValue"] == result["perShareValue"]
+    sensitivity = calcSensitivity(company)
+    assert sensitivity["baseValue"] == result["perShareValue"]
+    assert sensitivity["basis"]["waccEvidence"] == wacc
+
+
+def testBottomUpBetaAndBorrowingRateUseGrossDebt(monkeypatch):
+    from dartlab.analysis.financial._valuationInputs import _valuationSeries
+    from dartlab.synth import bottomUpBeta
+
+    observed = {}
+
+    def beta(**options):
+        observed.update(options)
+        return {"method": "bottom_up", "leveredBeta": 1.25}
+
+    monkeypatch.setattr(bottomUpBeta, "calcBottomUpBeta", beta)
+    company = _debtCompany({_CURRENT: 40, _LONG: 110, _CASH: 380})
+    company.series["IS"]["interest_expense"] = [15] * 4
+    series, _ = _valuationSeries(company)
+    _, details = proforma.computeCompanyWacc(series, bottomUpBeta=True)
+    assert observed["debtToEquity"] == pytest.approx(150 / 200)
+    assert details["kd"] == pytest.approx(10)
+    assert details["debt_weight"] == pytest.approx(150 / 350 * 100)
+
+
+def testCapitalWeightsKeepBalanceSheetWhenNoFiling():
+    _, details = proforma.computeCompanyWacc(_Company(debt=75).series)
+    assert details["debtSource"] == "balanceSheet"
+    assert details["total_debt"] == 75
+    assert details["debt_weight"] == pytest.approx(37.5)
 
 
 @pytest.mark.parametrize(

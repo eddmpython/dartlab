@@ -34,8 +34,8 @@ def calcProFormaHighlights(company: Any, *, basePeriod: str | None = None) -> di
             operatingIncome : float — 영업이익 (원)
             netIncome : float — 순이익 (원)
             ebitda : float — EBITDA (원)
-            fcf : float — 이자 차감 후 영업현금흐름에서 투자액을 뺀 금액 (원)
-            fcff : float — 세후 영업이익에서 계산한 기업 잉여현금흐름 (원)
+            fcf : float (이자 차감 후 영업현금흐름에서 투자액을 차감한 금액, 원)
+            fcff : float (세후 영업이익에서 계산한 기업 잉여현금흐름, 원)
         warnings : list[str] — 경고 메시지
         disclaimer : str — 면책 문구
 

@@ -79,6 +79,21 @@ def _dcfInputs(company: Any, basePeriod: str | None, projectionYears: int, overr
         "sectorLabel": getattr(sp, "label", None),
         "sectorParamsSource": source,
         "waccSource": "override" if "wacc" in overrides else ("companyWacc" if resolved else source),
+        "waccEvidence": {
+            "wacc": wacc,
+            "marketCap": (resolved or {}).get("marketCap"),
+            "beta": (resolved or {}).get("beta"),
+            "betaSource": (resolved or {}).get("betaSource"),
+            "betaR2": (resolved or {}).get("betaR2"),
+            "regressionBeta": (resolved or {}).get("regressionBeta"),
+            "equityWeight": (resolved or {}).get("equity_weight"),
+            "totalDebt": (resolved or {}).get("total_debt"),
+            "debtSource": (resolved or {}).get("debtSource"),
+            "equityValueUnknown": (resolved or {}).get("equityValueUnknown"),
+            "priceSource": (price or {}).get("priceSource"),
+            "fetchedAt": (price or {}).get("fetchedAt"),
+            "isStale": (price or {}).get("isStale"),
+        },
         "terminalGrowthSource": "override" if "terminalGrowth" in overrides else source,
         "forecast": getattr(forecast, "years", []),
     }
@@ -128,7 +143,7 @@ def calcDcf(
         - overrides 로 WACC/terminalGrowth 가정 변경 가능
 
     Guide:
-        Damodaran DCF 표준. marginOfSafety ≥ 30% = 저평가.
+        전망의 현금흐름 귀속과 할인율 산출 근거를 함께 확인한다.
 
     When:
         Valuation + AI DCF 답변.
@@ -151,7 +166,7 @@ def calcDcf(
         - calcRelativeValuation : 상대
 
     AIContext:
-        "DCF 적정가" 답변 시 perShareValue + marginOfSafety 인용.
+        개별 DCF의 주당 가치와 적용 가정을 함께 제공한다. 종합 적정가 판정은 dFV를 사용한다.
     """
     historicalBlock = _historicalValuationBlock(basePeriod, "dcf")
     if historicalBlock is not None:
@@ -400,7 +415,7 @@ def calcSensitivity(
     Returns
     -------
     dict
-        grid : list[dict] — 행·열 좌표, 할인율, 성장률, 주당가치, 제외 사유
+        grid : list[dict] (행·열 좌표, 할인율, 성장률, 주당가치, 제외 사유)
         baseWacc : float — 기준 WACC (%)
         baseTerminalGrowth : float — 기준 영구성장률 (%)
         baseValue : float — 기준 주가 (원)
