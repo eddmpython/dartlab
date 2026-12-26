@@ -395,8 +395,8 @@ def testQuickImpactedPytestTreatsNoMatchingMarkerAsPass(monkeypatch):
 
 @pytest.mark.unit
 def test_totalGateCountFrozen():
-    """31 게이트 동결. 의도 없는 추가와 삭제를 방지한다."""
-    assert len(GATES) == 31, f"게이트 수 변경: {len(GATES)} (의도된 변경이면 본 테스트도 수정)"
+    """32 게이트 동결. 의도 없는 추가와 삭제를 방지한다."""
+    assert len(GATES) == 32, f"게이트 수 변경: {len(GATES)} (의도된 변경이면 본 테스트도 수정)"
 
 
 @pytest.mark.unit
@@ -404,7 +404,7 @@ def test_tierDistributionFrozen():
     from collections import Counter
 
     c = Counter(g.tier for g in GATES.values())
-    assert dict(c) == {"fast": 17, "full": 6, "nightly": 8}, f"tier 분포 변경: {dict(c)}"
+    assert dict(c) == {"fast": 18, "full": 6, "nightly": 8}, f"tier 분포 변경: {dict(c)}"
 
 
 @pytest.mark.unit

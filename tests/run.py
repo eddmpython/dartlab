@@ -214,6 +214,14 @@ GATES: dict[str, Gate] = {
             "node tests/audit/checkColorSsot.mjs"
         ),
     ),
+    "architecture-pilot": Gate(
+        name="architecture-pilot",
+        tier="fast",
+        fetch_depth=0,
+        deps=(*PYTEST_PARALLEL, *MCP_PIN, "networkx", "pyyaml"),
+        env={"DARTLAB_TEST_LOCKED": "1"},
+        cmd="python -X utf8 tests/audit/architecturePilot.py",
+    ),
     "architecture-l0-l15": Gate(
         name="architecture-l0-l15",
         tier="fast",
@@ -511,7 +519,11 @@ GATES: dict[str, Gate] = {
         deps=(*PYTEST_PARALLEL, "networkx"),  # tests/audit/cycleScan.py 가 cycle 탐지에 networkx 를 쓴다
         install_pkg="editable",
         env={"DARTLAB_PROVIDER_SCOPE": "dart,edgar"},
-        cmd=("python -X utf8 tests/audit/dartlabGuard.py full --baseline tests/audit/_baselines/dartlabGuard.json"),
+        fetch_depth=2,
+        cmd=(
+            "python -X utf8 tests/audit/dartlabGuard.py full --baseline tests/audit/_baselines/dartlabGuard.json"
+            " && python -X utf8 tests/audit/architecturePilot.py --census"
+        ),
         timeout_minutes=15,
     ),
     "realdata-suite-full": Gate(

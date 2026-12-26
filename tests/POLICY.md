@@ -164,7 +164,12 @@ $env:DARTLAB_TEST_LOCKED="1"; uv run python -X utf8 -m pytest tests/cli/test_out
 
 **신규 게이트 추가**: `tests/run.py` 의 `GATES` dict 항목 + `.github/workflows/ci-{fast,full,nightly}.yml` 의 `matrix.include` 항목 양쪽을 한 PR 에서 동시 추가. 한쪽만 추가하면 [tests/audit/test_runEntrypoint.py](audit/test_runEntrypoint.py) 가 fail.
 
-**git push 필수 검증**: `bash tests/installHooks.sh`는 `core.hooksPath = .githooks`를 설정한다. pre-commit의 버전 검사가 실패하면 중단한다. pre-push는 버전을 검사하고, 검사용 브랜치(`check/**`) push에는 `tests/run.py push-check`(바뀐 `.py`의 ruff와 영향 받는 test-fast 테스트)를, `master` push에는 그 커밋의 성공한 CI Fast run 확인 또는 `tests/run.py preflight` 전체를 실행한다. 전체 test-fast는 CI Fast가 8묶음으로 나눠 실행하고, 모두 통과하면 `advance` job이 `master`를 이동한다. `.github/workflows`를 바꾼 커밋은 `bash tests/push.sh --wait`가 CI 통과 확인 다음 로컬에서 `master`로 올린다. `tests/hooks`와 skip 환경변수 경로는 폐기했다. 버전 및 배포 완료 계약은 `operation.contributionWorkflow`를 따른다.
+**git push 필수 검증**은 `bash tests/installHooks.sh`로 설치한다. 검사용 브랜치(`check/**`) push는 버전·커밋 정책과
+`tests/run.py push-check`를 확인한다. CI Fast는 회차별 기준 `master`를 고정하고 test-fast 8묶음과
+`architecture-pilot` 등 필수 검사를 실행한다. 자동 `advance`와 워크플로 변경의 로컬 `bash tests/push.sh --wait`는
+동일한 pre-push 훅에서 **실제 기준·후보 쌍**과 해당 회차의 GitHub 작업 결과를 대조한다.
+기준 변경 후 같은 후보를 재검사하려면 `bash tests/push.sh --wait`를 다시 실행한다. 직접 push에 CI 성공 기록이
+없으면 전체 preflight를 실행한다. 검증·반영과 배포 완료 조건은 `operation.contributionWorkflow`를 따른다.
 
 ---
 
@@ -195,12 +200,13 @@ $env:DARTLAB_TEST_LOCKED="1"; uv run python -X utf8 -m pytest tests/cli/test_out
 `tests/run.py` 의 `GATES` dict 가 SSOT. 아래 블록은 `uv run python -X utf8 tests/run.py docs --write` 가 렌더하며, 어긋나면 [tests/audit/test_runEntrypoint.py](audit/test_runEntrypoint.py)`::test_docsGatesBlockInSync` 가 CI Fast 에서 차단한다 (27↔34 류 드리프트 영구 0).
 
 <!-- gates:auto:start — `tests/run.py docs --write` 가 생성. 손으로 편집 금지 -->
-**합계 31 게이트: fast 17 · full 6 · nightly 8. push 전 `preflight` 차단 게이트(fast·blocking) 14.**
+**합계 32 게이트: fast 18 · full 6 · nightly 8. push 전 `preflight` 차단 게이트(fast·blocking) 15.**
 
 | 게이트 | tier | 차단 | matrix | timeout |
 |---|---|---|---|---|
 | `format` | fast | ✅ | - | 20m |
 | `lint` | fast | ✅ | - | 20m |
+| `architecture-pilot` | fast | ✅ | - | 20m |
 | `architecture-l0-l15` | fast | ✅ | - | 20m |
 | `typecheck` | fast | - | - | 20m |
 | `smoke` | fast | ✅ | - | 20m |

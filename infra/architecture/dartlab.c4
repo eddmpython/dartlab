@@ -4,10 +4,8 @@ specification {
   element process { notation '처리' style { color primary } }
   element result { notation '공유 결과' style { color green } }
   element channel { notation '조회 경로' style { color secondary } }
-  element proposal { notation '설계 제안' style { color indigo border dashed } }
 
   relationship data { notation '현재 전달' line solid }
-  relationship gap { notation '수정 대상' color red line solid }
   relationship planned { notation '목표 전달' color indigo line dashed }
 }
 
@@ -75,7 +73,7 @@ model {
     metadata { code 'src/dartlab/analysis/financial/_valuationDcf.py' }
   }
   quarterly = process 'AI DCF 도구' {
-    description '분기 자료를 직접 선택'
+    description '보고서와 동일한 연간·최근 4분기 입력'
     metadata {
       code 'src/dartlab/ai/tools/dcfValuationTool.py'
       entry 'dcfValuationTool'
@@ -119,12 +117,20 @@ model {
       entry 'calcValuationSynthesis'
     }
   }
-  projection = proposal '평가 결과와 근거' {
+  projection = result '평가 결과와 근거' {
     description '질문별 계산 방법, 기준일, 가정과 출처'
   }
+  terminalApi = process '로컬 평가 조회' {
+    metadata {
+      code 'src/dartlab/server/api/analysis.py'
+      entry 'apiCompanyDcf'
+      targetOwner 'assumptions'
+      targetEntry 'calcDcf'
+    }
+  }
   terminal = channel '터미널' {
-    description '가치평가 조회 경로 설계 대상'
-    metadata { code 'ui/packages/surfaces/src/terminal/' }
+    description '로컬 터미널의 DCF 근거 조회'
+    metadata { code 'ui/apps/local/src/lib/shell/DcfDialog.svelte' }
   }
 
   finance -[data]-> annual '연간·분기'
@@ -133,21 +139,22 @@ model {
   assumptions -[data]-> baseFcf '연간 이력'
   assumptions -[data]-> dcf '추정 FCF'
   assumptions -[data]-> grid '공통 가정'
-  finance -[data]-> quarterly '분기 자료'
-  quarterly -[gap]-> baseFcf '기간 혼용'
+  assumptions -[data]-> quarterly '공통 입력'
+  quarterly -[data]-> tools '시나리오'
   baseFcf -[data]-> dcf '기준액'
-  baseFcf -[gap]-> sensitivityTool '형식 오류'
+  grid -[data]-> sensitivityTool '좌표별 결과'
+  sensitivityTool -[data]-> tools '민감도 표'
   dcf -[data]-> report '개별 평가'
-  dcf -[data]-> tools '기본값'
   dcf -[data]-> grid '가정별 값'
   grid -[data]-> report '민감도'
   fair -[data]-> report '종합 판정'
-  dcf -[planned]-> projection 'DCF'
-  grid -[planned]-> projection '민감도'
-  fair -[planned]-> projection '적정가'
-  projection -[planned]-> report '보고서'
-  projection -[planned]-> tools '수치·근거'
-  projection -[planned]-> terminal '근거 조회'
+  dcf -[data]-> projection 'DCF'
+  grid -[data]-> projection '민감도'
+  fair -[planned]-> projection '종합 근거'
+  projection -[data]-> report '보고서'
+  projection -[data]-> tools '수치·근거'
+  projection -[data]-> terminalApi '동일 조건'
+  terminalApi -[data]-> terminal '주당 가치·공시'
 
   // 추정재무제표를 사용하는 경우의 세부 경로.
   estimates = source '연도별 추정 현금흐름' {
@@ -158,26 +165,26 @@ model {
     }
   }
   estimateValues = process '금액 목록 변환' {
-    description '연도 정보와 결측 항목 제외'
+    description '연도별 FCFF와 결측 상태 전달'
     metadata {
       implementedBy 'assumptions'
       entry '_proformaFcf'
     }
   }
   forecastYears = process '전망 기간 적용' {
-    description '0원 제외 후 부족한 기간 연장'
+    description '연도 누락 확인과 0원 유지'
     metadata {
       implementedBy 'baseFcf'
       entry '_projectFcf'
     }
   }
-  datedEstimates = proposal '연도별 금액과 상태' {
+  datedEstimates = result '연도별 금액과 상태' {
     description '0원 유지, 결측 연도 명시'
   }
-  estimates -[gap]-> estimateValues '결측 제외'
-  estimateValues -[gap]-> forecastYears '0원 제외'
+  estimates -[data]-> estimateValues '결측 유지'
+  estimateValues -[data]-> forecastYears '0원 유지'
   forecastYears -[data]-> dcf '전망액'
-  estimates -[planned]-> datedEstimates '연도 유지'
+  estimates -[data]-> datedEstimates '연도 유지'
 
   // 원문 선택과 차분. 금액과 근거를 함께 유지한다.
   sheetChoice = process '재무제표 선택' {
@@ -194,34 +201,38 @@ model {
       entry '_normalizeQ4'
     }
   }
-  selectedFacts = proposal '시점별 공시 원값' {
+  selectedFacts = result '시점별 공시 원값' {
+    metadata {
+      code 'src/dartlab/providers/dart/finance/flowEvidence.py'
+      entry '_selectFilingVersions'
+    }
     description '접수번호, 가용일, 연결·별도, 단위'
   }
-  matchedFlows = proposal '비교 가능한 분기 실적' {
+  matchedFlows = result '비교 가능한 분기 실적' {
     description '차분 근거와 계정별 기간 일치 확인'
   }
   filings -[data]-> sheetChoice '재무 자료'
-  sheetChoice -[gap]-> quarterDiff '기준 혼합'
+  sheetChoice -[data]-> quarterDiff '동일 기준'
   quarterDiff -[data]-> finance '분기 금액'
-  filings -[planned]-> selectedFacts '판본 선택'
-  selectedFacts -[planned]-> matchedFlows '양쪽 원문'
-  matchedFlows -[planned]-> annual '동일 기간'
+  filings -[data]-> selectedFacts '판본 선택'
+  selectedFacts -[data]-> matchedFlows '양쪽 원문'
+  matchedFlows -[data]-> annual '동일 기간'
 
   // FCFF 경로에서만 WACC를 사용한다. 금액의 귀속과 연도를 먼저 확인한다.
   forecast = process '추정재무제표' {
-    description '이자비용 반영 후 순이익에서 출발'
+    description '영업 기준 현금흐름과 이자 차감 후 금액 구분'
     metadata {
       code 'src/dartlab/analysis/financial/_proformaCore.py'
       entry 'buildProforma'
     }
   }
-  fcff = proposal '기업 잉여현금흐름' {
+  fcff = result '기업 잉여현금흐름' {
     description '영업이익부터 연도별 FCFF 검산'
   }
-  enterprise = proposal '영업가치' {
+  enterprise = result '영업가치' {
     description 'FCFF와 잔존가치를 WACC로 할인'
   }
-  equity = proposal '지배주주 보통주 가치' {
+  equity = result '지배주주 보통주 가치' {
     description '비영업자산과 타 권리자 몫 조정'
   }
   nci = process '비지배지분' {
@@ -237,16 +248,15 @@ model {
     }
   }
   forecast -[data]-> estimates '전망액'
-  forecast -[gap]-> dcf '이자 차감'
-  forecast -[planned]-> fcff '영업 기준'
-  datedEstimates -[planned]-> fcff '연도 확인'
-  baseFcf -[planned]-> fcff '기준 검증'
-  assumptions -[planned]-> enterprise '가정'
-  fcff -[planned]-> enterprise 'FCFF'
-  enterprise -[planned]-> equity '현재가치'
-  nci -[planned]-> equity '귀속 검증'
-  equity -[planned]-> dcf '분자'
-  shares -[planned]-> dcf '분모'
+  forecast -[data]-> fcff '영업 기준'
+  datedEstimates -[data]-> fcff '연도 확인'
+  baseFcf -[data]-> fcff '기준 검증'
+  assumptions -[data]-> enterprise '가정'
+  fcff -[data]-> enterprise 'FCFF'
+  enterprise -[data]-> equity '현재가치'
+  nci -[data]-> equity '귀속 검증'
+  equity -[data]-> dcf '분자'
+  shares -[data]-> dcf '분모'
 
   // 산업지도. 두 화면에 동일한 공급망 자료를 제공한다.
   supply = process '공급 집중도 계산' {
@@ -283,15 +293,12 @@ model {
   }
 
   supply -[data]-> details '관측 결과'
-  details -[data]-> display 'HHI'
-  display -[data]-> card '자료 부족'
-  details -[gap]-> comparison '결측 순위'
-  details -[gap]-> card '단위 오류'
-  details -[planned]-> display '관측·건수'
-  display -[planned]-> comparison '유효값'
-  display -[planned]-> card '표시 단위'
+  details -[data]-> display '관측 여부'
+  details -[data]-> card '산업별 건수'
+  display -[data]-> comparison '유효값'
+  display -[data]-> card '집중도'
 
-  // 유지 절차. 기존 검사와 설계 제안을 구분한다.
+  // 유지 절차. 구조 대조와 실행 시험을 구분한다.
   policy = source '설계 원칙' {
     metadata { code 'src/dartlab/skills/specs/operation/architecture.md' }
   }
@@ -302,10 +309,18 @@ model {
   rules = process '구조 검사' {
     metadata { code 'tests/audit/guard/rules.py' }
   }
-  modelReview = proposal '설계 대조' {
+  modelReview = process '설계 대조' {
+    metadata {
+      code 'tests/audit/architecturePilot.py'
+      entry 'checkModel'
+    }
     description '변경 전후의 담당 범위와 허용 경로 비교'
   }
-  parity = proposal '분석 재현 시험' {
+  parity = process '분석 재현 시험' {
+    metadata {
+      implementedBy 'modelReview'
+      entry 'runSuite'
+    }
     description '공시 검산과 경로별 결과 비교'
   }
   gate = process 'CI Fast' {
@@ -314,42 +329,42 @@ model {
   nightly = process 'CI Nightly' {
     metadata { code '.github/workflows/ci-nightly.yml' }
   }
-  review = proposal '검토할 차이' {
+  review = result '검토할 차이' {
     description '최초 불일치, 증거, 영향 범위와 미확인 항목'
   }
-  referenceRevision = proposal '기준 커밋' {
+  referenceRevision = result '기준 커밋' {
     description '승인된 코드, 모델과 검사 범위'
   }
-  candidateRevision = proposal '변경 후보' {
+  candidateRevision = result '변경 후보' {
     description '검토 대상 코드와 모델'
   }
-  independentCheck = proposal '독립 검산' {
+  independentCheck = result '독립 검산' {
     description '공시 원값과 가상 표본의 기대 결과'
   }
-  disposition = proposal '변경 판정' {
+  disposition = result '변경 판정' {
     description '통과, 수정 필요, 근거 부족으로 보류'
   }
 
   guard -[data]-> rules '코드 참조'
   rules -[data]-> gate '필수 검사'
-  policy -[planned]-> modelReview '책임 범위'
-  rules -[planned]-> modelReview '기존 예외'
-  modelReview -[planned]-> gate '신규 위반'
-  parity -[planned]-> gate '고정 표본'
-  parity -[planned]-> nightly '실제 공시'
-  modelReview -[planned]-> nightly '전체 대조'
-  gate -[planned]-> review '변경 영향'
-  nightly -[planned]-> review '잔여·누락'
+  policy -[data]-> modelReview '책임 범위'
+  rules -[data]-> modelReview '기존 예외'
+  modelReview -[data]-> gate '신규 위반'
+  parity -[data]-> gate '고정 표본'
+  parity -[data]-> nightly '실제 공시'
+  modelReview -[data]-> nightly '전체 대조'
+  gate -[data]-> review '변경 영향'
+  nightly -[data]-> review '잔여·누락'
 
   // 동일 기준으로 비교한다. 후보에서 제거된 검사도 확인한다.
-  referenceRevision -[planned]-> modelReview '기준 참조'
-  candidateRevision -[planned]-> modelReview '후보 참조'
-  referenceRevision -[planned]-> parity '필수 사례'
-  candidateRevision -[planned]-> parity '실행 결과'
-  independentCheck -[planned]-> parity '기대값'
-  modelReview -[planned]-> review '신규·잔여·해소'
-  parity -[planned]-> review '계산 차이'
-  review -[planned]-> disposition '검사 근거'
+  referenceRevision -[data]-> modelReview '기준 참조'
+  candidateRevision -[data]-> modelReview '후보 참조'
+  referenceRevision -[data]-> parity '필수 사례'
+  candidateRevision -[data]-> parity '실행 결과'
+  independentCheck -[data]-> parity '기대값'
+  modelReview -[data]-> review '신규·잔여·해소'
+  parity -[data]-> review '계산 차이'
+  review -[data]-> disposition '검사 근거'
 
   // 자동·수동 경로가 같은 기준과 후보를 검증한다.
   autoPush = process 'CI 자동 반영' {
@@ -361,24 +376,26 @@ model {
   manualPush = process '로컬 반영' {
     metadata { code 'tests/push.sh' }
   }
-  proof = proposal '검사 결과와 적용 범위' {
+  proof = result '검사 결과와 적용 범위' {
+    metadata { code '.github/scripts/ops/promotionEvidence.py' }
     description '기준·후보 커밋, 실행 회차, 검사 증거'
   }
-  verifyPush = proposal '전송 직전 대조' {
+  verifyPush = process '전송 직전 대조' {
+    metadata { code '.githooks/pre-push' }
     description '대상 브랜치와 두 커밋 모두 확인'
   }
-  retry = proposal '재검사' {
+  retry = result '재검사' {
     description '새 기준에서 검사 범위부터 재산정'
   }
-  advance = proposal 'master 반영' {
+  advance = result 'master 반영' {
     description '일반 push 후 원격 커밋 확인'
   }
-  referenceRevision -[planned]-> proof '기준'
-  candidateRevision -[planned]-> proof '후보'
-  disposition -[planned]-> proof '판정'
-  proof -[planned]-> verifyPush '증거'
-  autoPush -[planned]-> verifyPush '전송 쌍'
-  manualPush -[planned]-> verifyPush '전송 쌍'
-  verifyPush -[planned]-> retry '기준 변경'
-  verifyPush -[planned]-> advance '일치·통과'
+  referenceRevision -[data]-> proof '기준'
+  candidateRevision -[data]-> proof '후보'
+  disposition -[data]-> proof '판정'
+  proof -[data]-> verifyPush '증거'
+  autoPush -[data]-> verifyPush '전송 쌍'
+  manualPush -[data]-> verifyPush '전송 쌍'
+  verifyPush -[data]-> retry '기준 변경'
+  verifyPush -[data]-> advance '일치·통과'
 }

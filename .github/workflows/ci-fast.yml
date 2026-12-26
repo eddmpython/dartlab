@@ -21,7 +21,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  baseline:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      sha: ${{ steps.base.outputs.sha }}
+    steps:
+      - id: base
+        name: Pin master for this attempt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            base=$(jq -r .pull_request.base.sha "$GITHUB_EVENT_PATH")
+          elif [[ "$GITHUB_REF" == refs/heads/master ]]; then
+            base=$(jq -r .before "$GITHUB_EVENT_PATH")
+          else
+            base=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/master" --jq '.object.sha')
+          fi
+          [[ "$base" =~ ^[0-9a-f]{40}$ && "$base" != 0000000000000000000000000000000000000000 ]]
+          echo "sha=$base" >> "$GITHUB_OUTPUT"
+
   gate:
+    needs: baseline
     runs-on: ubuntu-latest
     timeout-minutes: ${{ matrix.timeout || 20 }}
     strategy:
@@ -57,6 +80,8 @@ jobs:
           - gate: lint
             fetch-depth: 2
           - gate: architecture-l0-l15
+          - gate: architecture-pilot
+            fetch-depth: '0'
           - gate: typecheck
           - gate: smoke
             artifact_name: product-smoke-quick
@@ -94,6 +119,16 @@ jobs:
           cache-dependency-path: |
             pyproject.toml
             uv.lock
+      - uses: actions/setup-node@v6
+        if: matrix.gate == 'architecture-pilot'
+        with:
+          node-version: "22"
+          cache: npm
+      - name: 공급망 표시 시험
+        if: matrix.gate == 'architecture-pilot'
+        run: |
+          npm ci --workspace landing --ignore-scripts --no-audit --no-fund
+          npm --workspace landing test -- supplyConcentration.test.ts
       # T13-5 — pip wheel cache (의존 설치 시간 단축, 평균 30-60 percent)
       - name: Cache pip wheels
         uses: actions/cache@v5
@@ -111,8 +146,9 @@ jobs:
           key: hf-${{ runner.os }}-${{ hashFiles('src/dartlab/core/data/version.json') }}-v1
           restore-keys: |
             hf-${{ runner.os }}-
-      - name: Run ${{ matrix.gate }} ${{ matrix.shard }}
+      - name: Run ${{ matrix.gate }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }} @ ${{ needs.baseline.outputs.sha }}
         env:
+          DARTLAB_ARCH_BASE: ${{ needs.baseline.outputs.sha }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: python -X utf8 tests/run.py gate ${{ matrix.gate }} ${{ matrix.shard && format('--shard {0}', matrix.shard) || '' }}
       - name: Upload artifact
@@ -148,4 +184,4 @@ jobs:
       - name: Advance master
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python -X utf8 .github/scripts/ops/advanceMaster.py --sha "${{ github.sha }}" --branch "${{ github.ref_name }}"
+        run: python -X utf8 .github/scripts/ops/advanceMaster.py --sha "$GITHUB_SHA" --branch "$GITHUB_REF_NAME"

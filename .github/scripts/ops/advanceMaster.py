@@ -24,6 +24,7 @@ exit 0 = master 이동(또는 이미 포함, 또는 워크플로 변경이라 �
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import subprocess
 import sys
@@ -188,6 +189,30 @@ def _isAncestor(older: str, newer: str) -> bool:
     return _git("merge-base", "--is-ancestor", older, newer, check=False).returncode == 0
 
 
+def _fetchMaster() -> str:
+    _git("fetch", "--no-tags", "origin", f"+refs/heads/{TARGET_BRANCH}:refs/remotes/origin/{TARGET_BRANCH}")
+    return _git("rev-parse", f"origin/{TARGET_BRANCH}").stdout.strip()
+
+
+def _push(sha: str) -> subprocess.CompletedProcess[str]:
+    # 새 CI checkout에도 로컬과 같은 훅을 적용한다. Git의 일반 push가 전송 중 원격 변경을 거부한다.
+    if not os.access(REPO_ROOT / ".githooks/pre-push", os.X_OK):
+        raise RuntimeError("pre-push 훅 누락")
+    return subprocess.run(
+        ["git", "-c", "core.hooksPath=.githooks", "push", "origin", f"{sha}:refs/heads/{TARGET_BRANCH}"],
+        cwd=REPO_ROOT,
+        env={
+            **os.environ,
+            "DARTLAB_PROMOTION_MODE": "automatic",
+            "DARTLAB_PROMOTION_RUN": os.environ["GITHUB_RUN_ID"],
+            "DARTLAB_PROMOTION_ATTEMPT": os.environ["GITHUB_RUN_ATTEMPT"],
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
 def _deleteBranch(branch: str, dryRun: bool) -> None:
     if not branch.startswith(CHECK_PREFIX):
         return
@@ -209,9 +234,11 @@ def main(argv: list[str] | None = None) -> int:
     if not args.branch.startswith(CHECK_PREFIX):
         print(f"[advance] {args.branch} 는 검사용 브랜치가 아니다", file=sys.stderr)
         return 1
-    _git("fetch", "--no-tags", "origin", f"+refs/heads/{TARGET_BRANCH}:refs/remotes/origin/{TARGET_BRANCH}")
-    old = _git("rev-parse", f"origin/{TARGET_BRANCH}").stdout.strip()
+    old = _fetchMaster()
     sha = _git("rev-parse", f"{args.sha}^{{commit}}").stdout.strip()
+    if args.branch != f"{CHECK_PREFIX}{sha[:12]}":
+        print("::error::검사용 브랜치와 후보 불일치")
+        return 1
 
     if _isAncestor(sha, old):
         print(f"[advance] {sha[:12]} 는 이미 {TARGET_BRANCH} 에 들어 있다")
@@ -228,17 +255,22 @@ def main(argv: list[str] | None = None) -> int:
     if touchesWorkflows(changedFiles):
         print(
             f"::warning::{sha[:12]} 는 {WORKFLOWS_DIR} 를 변경해 GITHUB_TOKEN 으로 {TARGET_BRANCH} 에 올릴 수 없다. "
-            f"검사는 통과했다. 로컬에서 git push origin {sha}:{TARGET_BRANCH} 로 올린다(tests/push.sh --wait 가 한다)"
+            "로컬에서 bash tests/push.sh --wait 로 반영한다"
         )
         return 0
 
     if args.dry_run:
         print(f"[advance] (dry-run) git push origin {sha}:refs/heads/{TARGET_BRANCH}")
     else:
-        pushed = _git("push", "origin", f"{sha}:refs/heads/{TARGET_BRANCH}", check=False)
-        if pushed.returncode != 0:
-            print(f"::error::{TARGET_BRANCH} push 실패: {pushed.stderr.strip()}")
+        pushed = _push(sha)
+        print(pushed.stderr.strip())
+        current = _fetchMaster()
+        if not _isAncestor(sha, current):
+            print(f"::error::{TARGET_BRANCH}({current}) 반영 실패. 기준을 재확인하고 CI Fast 전체를 다시 실행한다")
             return 1
+        if pushed.returncode or "Everything up-to-date" in pushed.stderr:
+            print(f"[advance] {sha} 는 이미 반영되어 후속 작업을 중복 실행하지 않는다")
+            return 0
     print(f"[advance] {TARGET_BRANCH} {old[:12]} -> {sha[:12]} (변경 파일 {len(changedFiles)}개)")
 
     commands, missing = planDispatch(loadWorkflows(REPO_ROOT), changedFiles, old)

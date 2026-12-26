@@ -30,6 +30,7 @@ HAS_REF=0
 ALL_CHECK=1
 CHECK_UPDATE=0
 NON_CHECK_SHAS=""
+MASTER_SHA=""
 NORMALIZED=""
 while read -r localRef localSha remoteRef remoteSha; do
   [ -n "${localRef:-}" ] || continue
@@ -48,6 +49,9 @@ while read -r localRef localSha remoteRef remoteSha; do
       ;;
     *)
       ALL_CHECK=0
+      if [ "$remoteRef" = refs/heads/master ]; then
+        MASTER_SHA=$localSha
+      fi
       if [ "$localSha" != "$ZERO" ]; then
         NON_CHECK_SHAS="$NON_CHECK_SHAS $localSha"
       fi
@@ -63,6 +67,16 @@ printf '%s' "$NORMALIZED" | "$PYTHON" -X utf8 tests/audit/releasePolicy.py --pre
 printf '%s' "$NORMALIZED" | "$PYTHON" -X utf8 tests/audit/commitPolicy.py --check-push
 "$PYTHON" -X utf8 blog/_scripts/blogMediaGate.py --ref HEAD
 
+# 실제 Git이 광고한 원격 SHA와 전송 후보를 검사한다. 명시적 반영은 증거가 없으면 중단한다.
+verifyPromotion() {
+  "$PYTHON" -X utf8 .github/scripts/ops/promotionEvidence.py "$@"
+}
+
+if [ -n "${DARTLAB_PROMOTION_MODE:-}" ]; then
+  verifyPromotion "$1" "$2" "$PUSH_REFS" "$DARTLAB_PROMOTION_RUN" "$DARTLAB_PROMOTION_ATTEMPT" "$DARTLAB_PROMOTION_MODE"
+  exit 0
+fi
+
 if [ "$HAS_REF" = 1 ] && [ "$ALL_CHECK" = 1 ]; then
   # 검사용 브랜치는 GitHub의 CI Fast(분할 test-fast 포함)가 전체를 검사하고, 통과하면
   # master를 그 커밋으로 이동한다. 로컬은 바뀐 파일의 ruff와 영향 테스트만 실행한다.
@@ -73,8 +87,19 @@ if [ "$HAS_REF" = 1 ] && [ "$ALL_CHECK" = 1 ]; then
   exit 0
 fi
 
-# master로 바로 올리는 커밋이 이미 검사용 브랜치에서 CI Fast를 통과했으면 다시 돌리지 않는다.
-# 워크플로 파일을 바꾼 커밋은 GITHUB_TOKEN이 master로 이동하지 못해 이 경로로 올린다.
+# 기본 경로 밖에서 직접 전송할 때도 과거 성공 기록만으로 preflight를 생략할 수 없다.
+if [ -n "$MASTER_SHA" ] && [ "$MASTER_SHA" != "$ZERO" ]; then
+  if command -v gh >/dev/null 2>&1; then
+    runId=$(gh api "repos/:owner/:repo/actions/workflows/ci-fast.yml/runs?head_sha=$MASTER_SHA&event=push&per_page=1" --jq '.workflow_runs[0] | select(.conclusion == "success") | .id' 2>/dev/null || true)
+    if [ -n "$runId" ] && [ "$runId" != 0 ]; then
+      attempt=$(gh api "repos/:owner/:repo/actions/runs/$runId" --jq '.run_attempt')
+      verifyPromotion "${1:-}" "${2:-}" "$PUSH_REFS" "$runId" "$attempt" local
+      exit 0
+    fi
+  fi
+  NON_CHECK_SHAS=""
+fi
+
 ciPassed() {
   command -v gh >/dev/null 2>&1 || return 1
   count=$(gh api "repos/:owner/:repo/actions/workflows/ci-fast.yml/runs?head_sha=$1&status=success&per_page=1" --jq '.total_count' 2>/dev/null || true)

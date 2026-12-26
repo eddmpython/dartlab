@@ -40,21 +40,28 @@ if [ -n "$(git diff --name-only origin/master "$sha" -- .github/workflows)" ]; t
   workflowChange=1
 fi
 
-git push origin "$sha:refs/heads/$ref"
+if [ "$(git config --get core.hooksPath || true)" != .githooks ] || [ ! -x .githooks/pre-push ]; then
+  echo "[push] 저장소 훅 설치를 확인한다 (bash tests/installHooks.sh)" >&2
+  exit 1
+fi
+delivery=$(git push --porcelain origin "$sha:refs/heads/$ref")
+echo "$delivery"
 
 if ! command -v gh >/dev/null 2>&1; then
   echo "[push] $ref 로 올렸다. gh 가 없어 CI 링크를 찾지 못한다. GitHub Actions 의 CI Fast 에서 확인한다"
+  [ "$WAIT" = 0 ] || exit 1
   exit 0
 fi
 
 runId=""
 for _ in $(seq 1 15); do
-  runId=$(gh run list --workflow ci-fast.yml --branch "$ref" --limit 1 --json databaseId --jq '.[0].databaseId // empty' 2>/dev/null || true)
+  runId=$(gh run list --workflow ci-fast.yml --branch "$ref" --commit "$sha" --event push --limit 1 --json databaseId --jq '.[0].databaseId // empty' 2>/dev/null || true)
   [ -n "$runId" ] && break
   sleep 2
 done
 if [ -z "$runId" ]; then
   echo "[push] $ref 로 올렸다. CI Fast run 을 아직 찾지 못했다: gh run list --branch $ref"
+  [ "$WAIT" = 0 ] || exit 1
   exit 0
 fi
 url=$(gh run view "$runId" --json url --jq '.url')
@@ -62,30 +69,46 @@ echo "[push] $ref 로 올렸다. CI Fast: $url"
 if [ "$WAIT" = 0 ]; then
   if [ "$workflowChange" = 1 ]; then
     echo "[push] 이 커밋은 .github/workflows 를 바꿔 master 가 자동으로 이동하지 않는다."
-    echo "       통과하면 git push origin ${sha:0:12}:master 로 올린다 (또는 bash tests/push.sh --wait)"
+    echo "       bash tests/push.sh --wait 로 확인하고 반영한다"
   else
     echo "[push] 통과하면 master 가 자동으로 이동한다. 기다리려면 bash tests/push.sh --wait"
   fi
   exit 0
 fi
 
-if ! gh run watch "$runId" --exit-status --interval 20 >/dev/null; then
-  echo "[push] CI Fast 실패. master 는 그대로다: $url" >&2
-  exit 1
+runPath="repos/:owner/:repo/actions/runs/$runId"
+# 같은 후보를 다시 전송하면 GitHub는 새 push 이벤트를 만들지 않는다.
+if grep -q '^=' <<< "$delivery"; then
+  previous=$(gh api "$runPath" --jq 'select(.status == "completed") | .run_attempt')
+  if [ -n "$previous" ]; then
+    echo "[push] 기존 후보의 기준을 갱신하기 위해 전체 회차를 다시 실행한다"
+    gh run rerun "$runId"
+    for _ in $(seq 1 15); do
+      attempt=$(gh api "$runPath" --jq '.run_attempt')
+      [ "$attempt" -gt "$previous" ] && break
+      sleep 2
+    done
+    [ "$attempt" -gt "$previous" ] || exit 1
+  fi
 fi
 
-if [ "$workflowChange" = 1 ]; then
+if ! gh run watch "$runId" --exit-status --interval 20 >/dev/null; then
+  echo "[push] CI Fast 실패. 원격 반영 여부를 재확인한다: $url" >&2
+elif [ "$workflowChange" = 1 ]; then
   echo "[push] 검사 통과. 워크플로 변경 커밋이라 로컬에서 master 로 올린다"
-  git push origin "$sha:refs/heads/master"
-  git push origin --delete "$ref" || echo "[push] 검사용 브랜치 $ref 삭제 실패. 직접 삭제한다"
-  exit 0
+  attempt=$(gh api "$runPath" --jq '.run_attempt')
+  DARTLAB_PROMOTION_MODE=local DARTLAB_PROMOTION_RUN="$runId" DARTLAB_PROMOTION_ATTEMPT="$attempt" \
+    git push origin "$sha:refs/heads/master" || echo "[push] 전송 실패. 원격 반영 여부를 재확인한다" >&2
 fi
 
 git fetch --no-tags -q origin master
 remote=$(git rev-parse origin/master)
 if git merge-base --is-ancestor "$sha" "$remote"; then
-  echo "[push] 검사 통과. master 가 ${sha:0:12} 로 이동했다"
+  if [ "$workflowChange" = 1 ]; then
+    git push origin --delete "$ref" || echo "[push] 검사용 브랜치 $ref 삭제 실패"
+  fi
+  echo "[push] 원격 master(${remote:0:12}) 에 ${sha:0:12} 가 포함되어 있다"
   exit 0
 fi
-echo "[push] 검사는 통과했지만 master(${remote:0:12}) 가 이동하지 않았다. advance job 로그를 확인한다: $url" >&2
+echo "[push] master(${remote:0:12}) 에 반영되지 않았다. 기준 변경 시 bash tests/push.sh --wait 로 전체 재검사한다: $url" >&2
 exit 1

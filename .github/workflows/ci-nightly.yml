@@ -48,6 +48,12 @@ jobs:
             timeout: 30
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v6
+        if: matrix.gate == 'guard-full-census'
+        with:
+          node-version: "22"
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
