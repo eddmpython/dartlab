@@ -149,16 +149,24 @@ testUniverse:
 
 1. `bash tests/push.sh`는 HEAD를 원격 `check/<sha12>`로 올린다. 이때 pre-push는 버전 정책과
    `tests/run.py push-check`(바뀐 `.py`의 ruff format·check와 영향 받는 test-fast 테스트)만 실행한다.
-2. `check/**` push가 CI Fast 전체(test-fast는 8묶음 분할)를 실행한다. 모든 필수 게이트가 통과하면
+2. `check/**` push가 CI Fast를 시작하면 해당 회차의 `master` 전체 커밋 ID를 고정한다.
+   `architecture-pilot`은 `DARTLAB_ARCH_BASE`로 이 기준을 받아 후보와 대조한다.
+   모든 필수 게이트(test-fast 8묶음 포함)가 통과하면
    `advance` job(`.github/scripts/ops/advanceMaster.py`)이 `master`를 그 커밋으로 fast-forward하고,
    GITHUB_TOKEN push가 깨우지 못하는 master push 워크플로(CI Full, CodeQL, 발행 알림, 랜딩 배포)를
    `workflow_dispatch`로 실행한 다음 검사용 브랜치를 지운다. 하나라도 실패하면 `master`는 그대로다.
 3. `.github/workflows`를 바꾼 커밋은 GITHUB_TOKEN이 `master`로 올리지 못한다. `advance`는 경고만 남기고,
    `bash tests/push.sh --wait`가 CI 통과를 확인한 다음 로컬 자격증명으로 `master`에 push한다.
-4. `master`로 직접 push하면 pre-push가 그 커밋의 성공한 CI Fast run을 확인한다. 확인되면
-   preflight를 생략하고, 확인되지 않으면 `tests/run.py preflight` 전체를 실행한다.
-5. `--wait`는 CI 결과와 `master` 이동까지 기다린다. 기다리지 않으면 출력된 CI Fast 링크로 결과를 확인한다.
-   실패하면 수정 커밋을 다시 `bash tests/push.sh`로 올린다.
+4. 두 반영 경로에서 `.githooks/pre-push`가 실제 원격·후보 커밋과 `refs/heads/master`를 확인한다.
+   기준판의 `.github/scripts/ops/promotionEvidence.py`가 GitHub API에서 같은 저장소·후보·실행 ID·회차의
+   `check/<sha12>` push와 작업별 실행 단계를 조회한다. 기준판과 후보판의 필수 검사 합집합을 모두 확인한다.
+   자동 반영 시 현재 진행 중인 `advance`, 로컬 반영 시 완료된 성공 실행만 인정한다. 검증기와
+   `architecture-pilot`이 모두 없던 최초 도입 기준판에 한해 후보판 검증기를 실행한다.
+5. `--wait`는 성공·실패 후 원격을 다시 조회해 후보 포함 여부를 확인한다. 기준이 변경되면 기존 승인은
+   무효다. 새 기준이 후보의 조상이면 `bash tests/push.sh --wait`를 다시 실행한다. 이미 전송한 동일
+   후보의 작업이 완료됐으면 전체 회차를 새로 실행한다. 조상이 아니면 원격 변경을 통합한 후 재검사한다.
+   직접 push에 기존 성공 기록을 사용할 때도 같은 검증을 적용한다. 기록이 없으면 기존 전체
+   `tests/run.py preflight`를 유지한다. 훅을 설치하지 않은 별도 클라이언트는 이 검증의 범위 밖이다.
 
 일반 push는 현재 커밋뿐 아니라 모든 미푸시 조상 커밋을 함께 올린다. 소유권이나 검증이 불명확한
 변경을 섞지 않고, 해결할 수 있는 문제는 작업 안에서 해결한 뒤 push까지 이어간다.

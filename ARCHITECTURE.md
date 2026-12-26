@@ -6,33 +6,36 @@
 
 [LikeC4 모델](infra/architecture/dartlab.c4)과 [조회 화면 정의](infra/architecture/views.c4)에서 공시 자료의 전달 경로를 확인한다.
 대화형 구조도에서 요소 위에 마우스 포인터를 두고 확대 아이콘을 선택하면 연결된 상세 화면으로 이동한다.
-`index`에서 보고서와 AI 도구를 선택하면 가치평가의 현재 구조와 목표 구조를 각각 확인할 수 있다.
-기업과 시장 분석을 선택하면 공급망 자료가 회사 카드와 비교표에 전달되는 과정을 확인할 수 있다.
-`conformance`는 기존 검사와 추가할 검사를 구분한다. ‘검토할 차이’를 선택하면
-`changeReview`에서 기준 커밋과 변경 후보를 대조하는 절차를 확인할 수 있다.
-‘독립 검산’을 선택하면 `forecastReview`에서 추정 현금흐름의 결측과 0원이 각각 제외되는 단계를 확인할 수 있다.
+구조도는 자료의 전달 방향을 표시한다. 연결선 자체가 Python import를 허용하지는 않는다.
 
-| 검토할 질문 | 이동 경로 |
-|---|---|
-| 두 분기 금액의 연결·별도 기준이 같은가? | 현재 가치평가 → 공시 재무 시계열 → `sourceReview` |
-| 이자비용과 부채를 어떻게 반영하는가? | 목표 가치평가 → 기업 잉여현금흐름 → `cashflowBasis` |
-| 검사 중 다른 변경이 먼저 반영되면 어떻게 하는가? | 코드 변경의 판정 근거 → 변경 판정 → `promotion` |
+| 검토할 질문 | 구조도 이동 경로 | 실행 근거 |
+|---|---|---|
+| 두 누적액을 차감할 수 있는가? | 보고서 → 공시 재무 시계열 → `sourceReview` | [분기 차분과 정정](tests/providers/dart/finance/test_flowEvidence.py) |
+| 이자와 비지배지분을 한 번씩만 반영했는가? | AI 도구 → 기업 잉여현금흐름 → `cashflowBasis` | [독립 검산](tests/analysis/test_dcfArchitecture.py) |
+| 보고서와 AI가 같은 주당 가치를 반환하는가? | `valuationToday` → `valuationTarget` | [등록 도구와 MCP 실행](tests/ai/test_valuationParity.py) |
+| 거래금액이 없을 때 집중도 순위가 표시되는가? | 기업과 시장 분석 → `supplyToday` → `supplyTarget` | [금액 관측과 건수](ui/packages/surfaces/src/map/supplyConcentration.test.ts) |
+| 검사 중 다른 변경이 먼저 반영되면 어떻게 처리하는가? | `conformance` → `changeReview` → `promotion` | [자동·로컬 전송 시험](tests/pipeline/test_promotionEvidence.py) |
 
-화살표는 자료와 근거의 전달 방향이다. 실선은 현재 경로, 빨간 실선은 확인된 문제, 점선은 목표 경로다.
-모델에 등록한 파일은 한 요소의 `code`에서만 지정한다. 디렉터리는 탐색 시작점이며 하위 파일 전체의 담당을 의미하지 않는다.
-같은 파일의 기능을 별도 요소로 설명할 때는 `implementedBy`로 파일 담당 요소를 참조하고 `entry`에 구현 심볼을 지정한다.
-예를 들어 `estimateValues`의 구현은 `assumptions`가 담당하는 파일의 `_proformaFcf`다.
-`targetOwner`는 목표 책임을 담당할 요소를 지정한다. 해당 요소에 진입점이 여러 개면 `targetEntry`로 구분한다.
-목표 연결은 구현과 호출 검증이 완료될 때 현재 연결로 전환한다.
-그림에 생략한 관계의 허용 여부는 [운영 계약](src/dartlab/skills/specs/operation/architecture.md)과
-[Guard 검사](tests/audit/guard/rules.py)에서 확인한다. 설계 검토용 모델의 변경은 실행 권한이나 검사 예외를 부여하지 않는다.
+## 구조와 동작을 함께 변경하는 방법
 
-저장소 루트에서 다음 명령으로 검증하고 대화형 구조도를 조회한다. 도구는 개발 문서에만 사용한다.
+1. 담당 파일을 이동하면 [모델](infra/architecture/dartlab.c4)의 `code`를 변경한다. 디렉터리는 탐색 경로다.
+   같은 파일의 다른 함수는 `implementedBy`로 파일 담당 요소를 직접 참조하고 `entry`에 함수 이름을 지정한다.
+2. `targetOwner`와 `targetEntry`로 조회 경로가 호출해야 하는 함수를 명시한다.
+   [구조 검사](tests/audit/architecturePilot.py)는 담당과 함수 존재 여부를, 실행 시험은 실제 입력과 결과를 검증한다.
+   [Guard](tests/audit/guard/rules.py)의 계층 규칙은 독립적으로 유지한다.
+3. 후보와 기준 커밋의 차이를 확인한다. 예외를 다른 함수에서 사용하거나 필수 근거가 누락되면 반영을 중단한다.
+   기준을 변경하려면 이전 시험도 새 구현에서 통과하는지 확인한다. 원격 기준이 이동하면 새 기준으로 재검사한다.
+
+저장소 루트에서 Node 22와 Python 개발 환경을 사용한다. 로컬 기준은 `origin/master`이며
+`DARTLAB_ARCH_BASE`로 비교할 커밋을 지정할 수 있다. 로컬에 LikeC4 1.46.0이 설치되어 있으면
+`DARTLAB_LIKEC4`에 해당 패키지의 `bin/likec4.mjs` 경로를 지정할 수 있다.
 
 ```sh
-npx --yes likec4@1.46.0 validate infra/architecture
+uv run --no-sync python -X utf8 tests/run.py gate architecture-pilot
 npx --yes likec4@1.46.0 start infra/architecture
 ```
+
+검증 범위와 자료가 부족할 때의 처리는 [운영 계약](src/dartlab/skills/specs/operation/architecture.md)을 따른다.
 
 ## 제품 구조와 코드 구조
 
