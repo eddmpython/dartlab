@@ -14,10 +14,13 @@
 
 from __future__ import annotations
 
+from unittest.mock import Mock
+
 import polars as pl
 import pytest
 
 from dartlab.analysis.financial import _revenueSegment
+from dartlab.core import companyAccess
 from dartlab.credit.scoring import _metricsFetchers
 from dartlab.industry import themes
 
@@ -48,24 +51,33 @@ def test_emptyListing_reproducesTheOldCrash() -> None:
         listing.filter(listing["종목코드"] == "005930")
 
 
-def test_fetchProfile_survivesEmptyListing(monkeypatch) -> None:
+@pytest.fixture
+def emptyListing(monkeypatch):
+    """공개 목록이 이미 로드된 상태에서도 세 엔진이 빈 목록을 실제 조회해야 한다."""
+    lookup = Mock(side_effect=_emptyListing)
+    monkeypatch.setattr(companyAccess, "listing", lookup)
+    return lookup
+
+
+def test_fetchProfile_survivesEmptyListing(emptyListing) -> None:
     """credit 의 프로필 수집. 예전에는 여기서 터져 credit 전체가 죽었다."""
-    monkeypatch.setattr("dartlab._listingDispatch.listing", _emptyListing)
     assert _metricsFetchers._fetchProfile(_Company()) is None
+    emptyListing.assert_called_once_with()
 
 
-def test_revenueSegmentProfile_survivesEmptyListing(monkeypatch) -> None:
+def test_revenueSegmentProfile_survivesEmptyListing(emptyListing) -> None:
     """analysis 의 수익구조 프로필. 같은 패턴이었다."""
-    monkeypatch.setattr("dartlab._listingDispatch.listing", _emptyListing)
     result = _revenueSegment.calcCompanyProfile(_Company())
-    assert result is None or isinstance(result, dict)
+    emptyListing.assert_called_once_with()
+    assert result is None
 
 
-def test_stockThemes_survivesEmptyListing(monkeypatch) -> None:
+def test_stockThemes_survivesEmptyListing(emptyListing) -> None:
     """industry 의 테마 매칭. 컬럼 존재 검사만 있어 Null dtype 을 못 걸렀다."""
-    monkeypatch.setattr("dartlab._listingDispatch.listing", _emptyListing)
     result = themes._stockThemes("005930")
+    emptyListing.assert_called_once_with()
     assert isinstance(result, pl.DataFrame)
+    assert result.is_empty()
 
 
 def test_chsAdjustment_skipsWhenPriceUnavailable() -> None:
