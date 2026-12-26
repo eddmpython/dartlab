@@ -15,6 +15,7 @@ views {
     include finance, annual, assumptions, quarterly, baseFcf, dcf, grid, fair, sensitivityTool, report, tools, mcp
     exclude * -> * where kind is planned
     include baseFcf with { navigateTo valuationTarget }
+    include assumptions with { navigateTo forecastReview }
     autoLayout TopBottom
   }
 
@@ -51,6 +52,25 @@ views {
     title '06  설계 유지와 결과 검증'
     description '점선은 제안이다. 변경 시 새로 발생한 문제를 확인하고 정기 검사에서 전체 잔여와 미확인 항목을 대조한다.'
     include policy, guard, rules, modelReview, parity, gate, nightly, review
+    include review with { navigateTo changeReview }
+    exclude modelReview -> review, parity -> review
+    autoLayout TopBottom
+  }
+
+  view changeReview {
+    title '07  코드 변경의 판정 근거'
+    description '기준 커밋에서 확정한 범위를 유지한다. 구조와 계산을 각각 검증하고 필수 근거가 누락되면 판정을 보류한다.'
+    include referenceRevision, candidateRevision, independentCheck, modelReview, parity, review, disposition
+    include independentCheck with { navigateTo forecastReview }
+    include disposition with { navigateTo conformance }
+    autoLayout TopBottom
+  }
+
+  view forecastReview {
+    title '08  추정 현금흐름의 연도 보존'
+    description '현재 경로는 결측과 0원을 서로 다른 단계에서 제외한다. 제안 경로는 연도를 유지하고 각 금액과 상태를 검증한다.'
+    include estimates, estimateValues, forecastYears, datedEstimates, dcf
+    include dcf with { navigateTo valuationToday }
     autoLayout TopBottom
   }
 }

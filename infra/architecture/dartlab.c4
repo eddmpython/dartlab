@@ -149,6 +149,37 @@ model {
   projection -[planned]-> tools '수치·근거'
   projection -[planned]-> terminal '근거 조회'
 
+  // 추정재무제표를 사용하는 경우의 세부 경로.
+  estimates = source '연도별 추정 현금흐름' {
+    description '기준연도와의 차이, 잉여현금흐름'
+    metadata {
+      code 'src/dartlab/analysis/financial/_forecastCalcsScenarios.py'
+      entry 'calcProFormaHighlights'
+    }
+  }
+  estimateValues = process '금액 목록 변환' {
+    description '연도 정보와 결측 항목 제외'
+    metadata {
+      code 'src/dartlab/analysis/financial/_valuationDcf.py'
+      entry '_proformaFcf'
+    }
+  }
+  forecastYears = process '전망 기간 적용' {
+    description '0원 제외 후 부족한 기간 연장'
+    metadata {
+      code 'src/dartlab/analysis/valuation/_dcfInputs.py'
+      entry '_projectFcf'
+    }
+  }
+  datedEstimates = proposal '연도별 금액과 상태' {
+    description '0원 유지, 결측 연도 명시'
+  }
+  estimates -[gap]-> estimateValues '결측 제외'
+  estimateValues -[gap]-> forecastYears '0원 제외'
+  forecastYears -[data]-> dcf '전망액'
+  estimates -[planned]-> datedEstimates '연도 유지'
+  datedEstimates -[planned]-> dcf '검증한 값'
+
   // 산업지도. 두 화면에 동일한 공급망 자료를 제공한다.
   supply = process '공급 집중도 계산' {
     description '전체 공급사와 양수 금액 관측을 구분'
@@ -218,6 +249,18 @@ model {
   review = proposal '검토할 차이' {
     description '최초 불일치, 증거, 영향 범위와 미확인 항목'
   }
+  referenceRevision = proposal '기준 커밋' {
+    description '승인된 코드, 모델과 검사 범위'
+  }
+  candidateRevision = proposal '변경 후보' {
+    description '검토 대상 코드와 모델'
+  }
+  independentCheck = proposal '독립 검산' {
+    description '공시 원값과 가상 표본의 기대 결과'
+  }
+  disposition = proposal '변경 판정' {
+    description '통과, 수정 필요, 근거 부족으로 보류'
+  }
 
   guard -[data]-> rules '코드 참조'
   rules -[data]-> gate '필수 검사'
@@ -229,4 +272,14 @@ model {
   modelReview -[planned]-> nightly '전체 대조'
   gate -[planned]-> review '변경 영향'
   nightly -[planned]-> review '잔여·누락'
+
+  // 동일 기준으로 비교한다. 후보에서 제거된 검사도 확인한다.
+  referenceRevision -[planned]-> modelReview '기준 참조'
+  candidateRevision -[planned]-> modelReview '후보 참조'
+  referenceRevision -[planned]-> parity '필수 사례'
+  candidateRevision -[planned]-> parity '실행 결과'
+  independentCheck -[planned]-> parity '기대값'
+  modelReview -[planned]-> review '신규·잔여·해소'
+  parity -[planned]-> review '계산 차이'
+  review -[planned]-> disposition '검사 근거'
 }
