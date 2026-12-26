@@ -70,6 +70,9 @@ export interface DcfSnapshot {
 	stockCode: string;
 	status: 'usable' | 'blocked';
 	blockedReason: string | null;
+	warnings: string[];
+	enterpriseValue: number | null;
+	equityValue: number | null;
 	perShareValue: number | null;
 	currency: string;
 	discountRate: number | null;
@@ -77,6 +80,8 @@ export interface DcfSnapshot {
 	basis: {
 		basePeriod: string | null;
 		basis: string | null;
+		flowBasis: string | null;
+		projectionYears: number | null;
 		flowPeriods: string[] | null;
 		flowEvidence: Record<string, Record<string, DcfFlow>> | null;
 		sharesInput: { value: number; period: string | null; rceptNo?: string; shareClass?: string } | null;
@@ -88,6 +93,8 @@ export interface DcfSnapshot {
 		} | null;
 		netDebt: number | null;
 		netDebtBasis: string | null;
+		nci: number | null;
+		nciBasis: string | null;
 		debtEvidence: Record<string, {
 			accountNm: string; period: string; amount: number | null; rceptNo: string | null;
 		}> | null;

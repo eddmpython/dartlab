@@ -43,11 +43,20 @@
 			{#if result.status !== 'usable'}
 				<p class="blocked" role="status" data-qa="terminal-dcf-blocked">평가 보류 · {result.blockedReason}</p>
 			{:else}
+				<p data-qa="terminal-dcf-flow" class:blocked={basis.flowBasis !== 'FCFF'}>
+					{#if basis.flowBasis === 'FCFF'}기업 잉여현금흐름(FCFF) 전망
+					{:else if basis.flowBasis === 'operatingCashflowLessCapexProxy'}영업현금흐름에서 설비투자를 차감한 대용치
+					{:else}현금흐름 기준 미확인{/if}
+					{#if basis.projectionYears != null} · 예측 기간 {basis.projectionYears}년{/if}
+				</p>
 				<div class="values">
 					<div><small>주당 가치</small><strong>{money(result.perShareValue)} {result.currency}</strong></div>
 					<div><small>할인율</small><strong>{rate(result.discountRate)}</strong></div>
 					<div><small>영구성장률</small><strong>{rate(result.terminalGrowth)}</strong></div>
 				</div>
+				{#each result.warnings ?? [] as warning}
+					<p class="blocked">{warning}</p>
+				{/each}
 				{#if basis.waccEvidence && basis.waccSource === 'companyWacc'}
 					{@const evidence = basis.waccEvidence}
 					<p class="weights">
@@ -98,6 +107,18 @@
 			{/if}
 			{#if basis.sharesInput || basis.netDebt != null}
 				<h3>주당 가치 환산 근거</h3>
+				{#if result.enterpriseValue != null}
+					<div class="detail">기업가치 {money(result.enterpriseValue)} {result.currency}</div>
+				{/if}
+				{#if basis.nci != null}
+					<div class="detail" data-qa="terminal-dcf-nci">
+						비지배지분 {money(basis.nci)} {result.currency} ·
+						{basis.nciBasis === 'bookValue' ? '장부금액' : basis.nciBasis === 'equityDifference' ? '자본 차액' : basis.nciBasis === 'assumedZero' ? '금액 미확인으로 0 가정' : '산출 기준 미확인'}
+					</div>
+				{/if}
+				{#if result.equityValue != null}
+					<div class="detail">순차입금과 비지배지분 차감 후 주주가치 {money(result.equityValue)} {result.currency}</div>
+				{/if}
 				{#if basis.sharesInput}
 					<div class="detail">{basis.sharesInput.shareClass === 'common' ? '유통 보통주' : '주식 수'} {money(basis.sharesInput.value)}주 · 기준일 {basis.sharesInput.period ?? '미확인'}
 						{@render receipt(basis.sharesInput.rceptNo)}

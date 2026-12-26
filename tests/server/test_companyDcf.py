@@ -58,6 +58,21 @@ def testTerminalShowsExactBasis(surface):
     assert data["grid"] == grid["grid"]
 
 
+@pytest.mark.parametrize("nciBasis, amount", [("bookValue", 100), ("equityDifference", 100), ("assumedZero", 0)])
+def testTerminalPreservesCashFlowProxyAndEquityBridge(surface, nciBasis, amount):
+    client, dcf, _ = surface
+    dcf["basis"].update(
+        flowBasis="operatingCashflowLessCapexProxy", projectionYears=5, nci=amount, nciBasis=nciBasis, netDebt=200
+    )
+    dcf.update(warnings=["현금흐름 대용치 적용"], enterpriseValue=9100 + amount, equityValue=8900)
+    data = client.get("/api/company/005930/dcf").json()
+    for key in ("flowBasis", "projectionYears", "nci", "nciBasis"):
+        assert data["basis"][key] == dcf["basis"][key]
+    assert data["warnings"] == dcf["warnings"]
+    assert data["enterpriseValue"] - data["basis"]["netDebt"] - amount == data["equityValue"]
+    assert data["equityValue"] / data["basis"]["sharesInput"]["value"] == data["perShareValue"]
+
+
 def testBalanceFallbackDoesNotClaimFilingInputs(surface):
     client, dcf, _ = surface
     dcf["basis"]["netDebtBasis"] = "balanceSheet"
@@ -81,9 +96,10 @@ def testTerminalRejectsDifferentSensitivity(surface, field):
 
 def testTerminalShowsReasonWithoutPublishingPartialPrice(surface):
     client, dcf, _ = surface
-    dcf.update(status="partial", blockedReason="주식 수 미확인")
+    dcf.update(status="partial", blockedReason="주식 수 미확인", enterpriseValue=9100, equityValue=8900)
     data = client.get("/api/company/005930/dcf").json()
     assert data["blockedReason"] == "주식 수 미확인"
+    assert data["enterpriseValue"] is None and data["equityValue"] is None
     assert data["perShareValue"] is None and data["grid"] == []
 
 

@@ -401,15 +401,15 @@ def dcfValuation(
 
     Args:
         series: ``finance.timeseries`` 시계열 dict (BS/IS/CF).
-        shares: 발행주식수. 주당 가치 산출용.
+        shares: 주당 가치 환산에 적용하는 유통 보통주 수.
         sectorParams: 업종별 할인율/성장률.
         currentPrice: 현재 주가 (원). marginOfSafety 계산용.
-        discountRate: WACC override (sectorParams.discountRate 우선).
+        discountRate: 지정한 WACC가 업종 할인율보다 우선한다.
         terminalGrowth: 영구성장률 override. None 시 ``min(sector growth, 3%)``.
         projectionYears: 초기 성장기 (년). 기본 5.
         currency: ``"KRW"`` 또는 ``"USD"``. 출력 단위.
-        proformaFCF: AI 가 산출한 향후 FCF list override. 주어지면 ``_projectFcf``
-            가 이를 base 로 사용.
+        proformaFCF: 추정재무제표의 연도별 기업 잉여현금흐름(FCFF).
+            전망 기간보다 짧으면 마지막 전망액에 영구성장률을 적용한다.
 
     Returns:
         DCFResult dataclass:
@@ -421,7 +421,7 @@ def dcfValuation(
               currentPrice * 100. currentPrice 없으면 None
             - ``warnings`` (list[str]): DCF 적용 불가/조정 경고
             - ``currency`` (str)
-        FCF 음수 시 빈 결과 + "DCF 적용 불가" warning.
+        기준 FCF를 확인할 수 없으면 상태와 보류 사유를 반환한다.
 
     Raises:
         없음.
@@ -434,9 +434,9 @@ def dcfValuation(
         (82000.0, 9.3)
 
     Guide:
-        WACC ≤ terminalGrowth 시 ``wacc - 2.0`` 으로 자동 조정 + warning. initial
-        growth 는 매출 3Y CAGR 기반, [-5%, 15%] clamp. FCF 음수 회사는 DCF
-        부적합 — 호출자가 ``calcDFV`` 의 multi-model triangulation 사용 권장.
+        영구성장률이 할인율 이상이면 평가를 보류한다. 추정재무제표가 없을 때만
+        기준 FCF에 초기 성장률과 영구성장률을 적용해 전망액을 계산한다.
+        개별 DCF 결과는 종합 적정가 판정과 구분한다.
 
     When:
         단일 모델 DCF 인용이 필요한 화면/CLI/notebook 에서 직접 호출.
@@ -466,7 +466,7 @@ def dcfValuation(
             - currentPrice 가 distressed (실가치 대비 -50%+) 인 회사에서
               marginOfSafety 가 비정상 (500%+) → DCF 가정 자체 의심.
         OutputSchema:
-            DCFResult (12 필드 dataclass).
+            DCFResult. status와 blockedReason을 확인하고 basis에서 가정을 조회한다.
         Prerequisites:
             series 의 CF/operating_cashflow + capex 시계열 ≥ 3 년.
         Freshness:
@@ -485,6 +485,8 @@ def dcfValuation(
 
     series = series or {}
     fcfCurrent, fcfHist = _resolveBaseFcf(series, warnings)
+    if proformaFCF is not None and warnings and fcfCurrent is not None:
+        warnings = [f"기준 FCF 검토에만 적용(FCFF 전망액과 별도) · {message}" for message in warnings]
     basis = {
         "method": "dcf.gordon.v2",
         "flowBasis": "FCFF" if proformaFCF is not None else "operatingCashflowLessCapexProxy",
@@ -538,7 +540,7 @@ def dcfValuation(
     if not projections:
         return unavailable(warnings[-1])
     if proformaFCF is None:
-        warnings.append("기업 잉여현금흐름 전망이 없어 영업현금흐름과 설비투자에 기초한 대용치를 씁니다.")
+        warnings.append("기업 잉여현금흐름 전망이 없어 대용치를 적용합니다.")
 
     finalFcf = projections[-1]
     tv = finalFcf * (1 + tg / 100) / (wacc / 100 - tg / 100)
