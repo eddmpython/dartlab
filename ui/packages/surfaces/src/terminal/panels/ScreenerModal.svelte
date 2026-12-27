@@ -41,7 +41,7 @@
 		{ key: 'revCagr', kr: '매출성장 CAGR', en: 'rev CAGR', group: 'fin', unit: '%', num: (n) => n.revCagr ?? null },
 		{ key: 'marketShare', kr: '상장사매출비중', en: 'rev share(listed)', group: 'fin', unit: '%', num: (n) => n.marketShare ?? null },
 		{ key: 'debtRatio', kr: '부채비율', en: 'debt ratio', group: 'fin', unit: '%', num: (n) => n.debtRatio ?? null },
-		{ key: 'revenue', kr: '매출 규모', en: 'revenue', group: 'fin', unit: '조', num: (n) => (n.revenue != null ? n.revenue / 10000 : null) },
+		{ key: 'revenue', kr: '매출 규모', en: 'revenue', group: 'fin', unit: '조', num: (n) => (n.revenue != null ? n.revenue / 1e12 : null) },
 		{ key: 'roeDelta', kr: 'ROE 증감', en: 'ROE Δ', group: 'fin', unit: '%p', num: (n) => n.roeDelta ?? null },
 		{ key: 'revYoy', kr: '매출 YoY', en: 'rev YoY', group: 'fin', unit: '%', num: (n) => n.revenueYoyPct ?? null },
 		{ key: 'rank', kr: '업종 순위', en: 'industry rank', group: 'fin', unit: '위', num: (n) => n.industryRank ?? null },

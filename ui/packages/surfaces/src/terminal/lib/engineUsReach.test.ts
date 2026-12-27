@@ -97,6 +97,19 @@ describe('terminal search universe parity', () => {
 		expect(co?.income.rows.find((r) => r.id === 'sales')?.vals.every((v) => v == null)).toBe(true);
 	});
 
+	it('동종업종 매출은 ecosystem(원)과 search-index(억 원)에서 온 회사가 같은 단위(억 원)다', () => {
+		const raw = rawWithPriceOnlyIndexedCompany();
+		raw.index = [
+			{ stockCode: '099410', corpName: '동방선기', industry: 'machinery', revenue: null },
+			{ stockCode: '042660', corpName: '한화오션', industry: 'machinery', revenue: 107_760 }
+		];
+		raw.eco = { nodes: [{ id: '099410', label: '동방선기', industry: 'machinery', revenue: 25_000_000_000 }] } as unknown as RawData['eco'];
+		expect(createEngine(raw).buildCompany('099410')?.peers.map((peer) => [peer.code, peer.revenue])).toEqual([
+			['042660', 107_760],
+			['099410', 250]
+		]);
+	});
+
 	it('ecosystem 회사는 search-index 와 가격이 빠져도 같은 이름으로 검색하고 연다', () => {
 		const raw = rawWithUs();
 		raw.index = [];

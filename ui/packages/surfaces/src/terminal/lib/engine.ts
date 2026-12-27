@@ -307,7 +307,7 @@ export function createEngine(raw: RawData): Engine {
 			corpName: node.label || indexed?.corpName || node.id,
 			industry: node.industry || indexed?.industry || 'misc',
 			stage: indexed?.stage || node.stageName,
-			revenue: node.revenue ?? indexed?.revenue ?? null
+			revenue: node.revenue != null ? node.revenue / 1e8 : (indexed?.revenue ?? null)
 		};
 	});
 	if (ecosystemRows.length) {
