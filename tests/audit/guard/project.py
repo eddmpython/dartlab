@@ -6,7 +6,16 @@ import ast
 from collections import Counter
 from pathlib import Path
 
-from guard.indexer import DYNAMIC_UNKNOWN, LAYER_OF, ROOT_FACADE, extractImports, importNames, moduleNameFor, packageFor
+from guard.indexer import (
+    DYNAMIC_UNKNOWN,
+    LAYER_OF,
+    ROOT_FACADE,
+    RuntimeHook,
+    extractImports,
+    importNames,
+    moduleNameFor,
+    packageFor,
+)
 from guard.rules import L1_PEERS, L2_PEERS, L4_INDEPENDENT, L15_PEERS
 
 SOURCE = Path("src/dartlab")
@@ -80,7 +89,12 @@ def restricted(owner: str, target: str | None) -> bool:
     )
 
 
-def boundaries(path: str, source: str, edges: Counter | None = None) -> Counter:
+def boundaries(
+    path: str,
+    source: str,
+    edges: Counter | None = None,
+    hooks: list[dict] | None = None,
+) -> Counter:
     """행 이동은 허용한다. 함수, 호출 대상, 방식 또는 실행 단계가 달라지면 새 참조다."""
     module = pythonModule(path)
     if not module:
@@ -90,6 +104,10 @@ def boundaries(path: str, source: str, edges: Counter | None = None) -> Counter:
     tree = ast.parse(source, filename=path)
     pending = []
     for item in extractImports(tree, package=package):
+        if isinstance(item, RuntimeHook):
+            if hooks is not None:
+                hooks.append({"path": path, "owner": owner, **item.toDict()})
+            continue
         if edges is not None:
             edges[owner, item.topPackage or DYNAMIC_UNKNOWN] += 1
         if restricted(owner, item.topPackage):

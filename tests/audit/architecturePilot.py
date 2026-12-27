@@ -187,13 +187,14 @@ def projectReport(base: str, files: set[str], model: dict, modelPath: Path) -> t
     }
     owners, errors = ownership(model, candidates)
     prior, candidate, edges = Counter(), Counter(), Counter()
+    hooks: list[dict] = []
     sources = {path for path in candidates if pythonModule(path)}
     for path in sorted(sources | (files & tracked)):
         if not pythonModule(path):
             continue
         current = Counter()
         if path in sources:
-            current = boundaries(path, (ROOT / path).read_text(encoding="utf-8"), edges)
+            current = boundaries(path, (ROOT / path).read_text(encoding="utf-8"), edges, hooks)
             candidate.update(current)
         if path in tracked:
             prior.update(current if path not in files else boundaries(path, git("show", f"{base}:{path}")))
@@ -208,7 +209,7 @@ def projectReport(base: str, files: set[str], model: dict, modelPath: Path) -> t
     summary = (
         f"담당 {len(set(owners.values()))}개, 소스 {len(owners)}개, Python {len(sources)}개, "
         f"화면 {web['files']}개, Python 경계 {dict(Counter(states.values()))}, "
-        f"동적 대상 미확정 {sum(key[2] == DYNAMIC_UNKNOWN for key in candidate)}개"
+        f"동적 대상 미확정 {sum(key[2] == DYNAMIC_UNKNOWN for key in candidate)}개, 실행 훅 {len(hooks)}개"
     )
     print(summary, flush=True)
     if output := os.environ.get("GITHUB_STEP_SUMMARY"):
@@ -219,6 +220,7 @@ def projectReport(base: str, files: set[str], model: dict, modelPath: Path) -> t
         "candidate": git("rev-parse", "HEAD").strip(),
         "components": Counter(owners.values()),
         "owners": owners,
+        "runtimeHooks": [{"component": owners.get(h["path"]), **h} for h in hooks],
         "pythonImports": [{"from": a, "to": b, "count": n} for (a, b), n in sorted(edges.items())],
         "boundaries": [
             {"scope": key, "before": prior[key], "after": candidate[key], "status": states[key]} for key in sorted(keys)

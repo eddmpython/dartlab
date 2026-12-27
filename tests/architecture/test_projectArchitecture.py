@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path.cwd() / "tests/audit"))
-from guard.indexer import LAYER_OF, ROOT_FACADE, selectImpactedTestTargets  # noqa: E402
+from guard.indexer import DYNAMIC_UNKNOWN, LAYER_OF, ROOT_FACADE, selectImpactedTestTargets  # noqa: E402
 from guard.project import boundaries, ownership  # noqa: E402
 
 pytestmark = pytest.mark.unit
@@ -46,6 +46,90 @@ def testExternalContractCannotBecomeRelativeImport():
     assert not boundaries(path, start + ", level=0)")
     for options in (", globals(), locals(), (), 2)", ", level=2)", ", level=depth)", ", **options)", ", *args)"):
         assert boundaries(path, start + options)
+
+
+@pytest.mark.parametrize(
+    ("statement", "expected"),
+    [
+        ("def run(name): return load(name)", DYNAMIC_UNKNOWN),
+        ("def run():\n    name = target\n    return load(name)", DYNAMIC_UNKNOWN),
+        ("name = target\nload(name)", DYNAMIC_UNKNOWN),
+        ("name: str = target\nload(name)", DYNAMIC_UNKNOWN),
+        ("if enabled:\n    name = target\nelse:\n    name = 'dartlab.core'\nload(name)", DYNAMIC_UNKNOWN),
+        ("fn = lambda name: load(name)", DYNAMIC_UNKNOWN),
+        ("[load(name) for name in modules]", DYNAMIC_UNKNOWN),
+        ("def run(): return load(name)\nname = target", DYNAMIC_UNKNOWN),
+        ("alias = load\nalias('dartlab.ai')", "dartlab.ai"),
+        ("import importlib as il\nalias = il.import_module\nnextLoad = alias\nnextLoad('dartlab.ai')", "dartlab.ai"),
+        ("def run():\n    name = 'dartlab.ai'\n    return load(name)", "dartlab.ai"),
+        ("import builtins as b\nb.__import__('dartlab.ai')", "dartlab.ai"),
+        ("from builtins import __import__ as fetch\nfetch('dartlab.ai')", "dartlab.ai"),
+        ("alias = __import__\nalias('ai', level=depth)", DYNAMIC_UNKNOWN),
+    ],
+)
+def testDynamicBindingUsesTheCurrentScope(statement, expected):
+    source = "from importlib import import_module as load\nname = 'dartlab.core'\n" + statement
+    found = boundaries("src/dartlab/core/demo.py", source)
+    assert [key[2] for key in found.elements()] == [expected]
+
+
+def testModuleQualifiedPluginLoaderIsCheckedWithoutAnImportlibBinding():
+    path = "src/dartlab/core/demo.py"
+    code = "from dartlab.core import pluginDiscovery as loader\nloader.importCallerModule('dartlab.ai')"
+    assert [key[2] for key in boundaries(path, code).elements()] == ["dartlab.ai"]
+    assert not boundaries(path, code.replace("dartlab.ai", "math"))
+
+
+def testUnrelatedScopesDoNotLeakAliasesOrTargets():
+    code = """
+from importlib import import_module as load
+name = 'dartlab.core'
+def use():
+    other = load
+    return other(name)
+def shadow(load, other):
+    name = 'dartlab.ai'
+    return load(name), other(name)
+def second(name):
+    return name
+load(name)
+"""
+    assert not boundaries("src/dartlab/core/demo.py", code)
+
+
+@pytest.mark.parametrize(
+    ("path", "expected", "policyCall"),
+    [
+        (
+            "src/dartlab/ai/tools/runpythonGuard.py",
+            {("_safeImport", "builtins.__import__", "_assertAllowedImport")},
+            "_assertAllowedImport(name)",
+        ),
+        (
+            "src/dartlab/dataHub/isolation/eagerSandbox.py",
+            {
+                ("guardedImport", "builtins.__import__", "_patchLoadedWriters"),
+                ("guardedImportModule", "importlib.import_module", "_patchLoadedWriters"),
+            },
+            "_patchLoadedWriters(denyWriter, patchedModules)",
+        ),
+    ],
+)
+def testForwardingRequiresRegistrationAndPolicy(path, expected, policyCall):
+    source = Path(path).read_text(encoding="utf-8")
+    hooks = []
+    assert not boundaries(path, source, hooks=hooks)
+    assert {(h["handler"], h["module"], h["policy"]) for h in hooks} == expected
+    assert all(h["owner"] == path.split("/")[2] and h["path"] == path for h in hooks)
+    for altered in (
+        source.replace(policyCall, "pass"),
+        source.replace(" = guardedImport", " = other").replace(" = _safeImport", " = other"),
+    ):
+        assert DYNAMIC_UNKNOWN in {k[2] for k in boundaries(path, altered)}
+    redirected = source.replace("builtins.__import__(name,", "builtins.__import__(redirected,").replace(
+        "originalImport(name,", "originalImport(redirected,"
+    )
+    assert DYNAMIC_UNKNOWN in {k[2] for k in boundaries(path, redirected)}
 
 
 def testEverySourceHasOneDeclaredOwner():

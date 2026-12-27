@@ -9,6 +9,17 @@ from importlib.util import resolve_name
 from pathlib import Path
 from typing import Any
 
+from guard.importBindings import (
+    BUILTIN,
+    CALLER,
+    DISCOVER,
+    IMPORT_MODULE,
+    dottedName,
+    dynamicCalls,
+    expressionStrings,
+    runtimePolicy,
+)
+
 LAYER_OF: dict[str, float] = {
     "core": 0.0,
     "config": 0.0,
@@ -76,6 +87,14 @@ class ImportRecord:
     def toDict(self) -> dict[str, Any]:
         """JSON 직렬화용 dict."""
         return asdict(self)
+
+
+@dataclass(frozen=True)
+class RuntimeHook(ImportRecord):
+    """호출자 인자를 그대로 중계하는 런타임 훅. 내부 모듈 선택과 분리해 기록한다."""
+
+    handler: str
+    policy: str
 
 
 @dataclass(frozen=True)
@@ -284,76 +303,76 @@ def extractDynamicImports(
     topLevelIds: set[int] | None = None,
     typeOnlyIds: set[int] | None = None,
 ) -> list[ImportRecord]:
-    """상수로 확정 가능한 동적 import와 미해결 호출을 추출한다."""
+    """상수로 확정 가능한 동적 import, 실행 훅과 미해결 호출을 추출한다."""
     if topLevelIds is None:
         topLevelIds = topLevelNodeIds(tree)
     if typeOnlyIds is None:
         typeOnlyIds = typeCheckingNodeIds(tree)
-    importlibAliases, importModuleAliases, discoverAliases, callerImportAliases = importAliases(tree, package)
-    constants = moduleStringConstants(tree)
     validators = _validatorBindings(tree)
     callerOwnedIds = callerOwnedNodeIds(tree)
-    records = declarativeBootstrapRecords(tree, constants)
-
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Call):
+    records = declarativeBootstrapRecords(tree, moduleStringConstants(tree))
+    for node, loader, constants, scope in dynamicCalls(tree, package):
+        if (
+            isinstance(scope, ast.FunctionDef)
+            and loader in {BUILTIN, IMPORT_MODULE}
+            and (policy := runtimePolicy(tree, scope, node, loader))
+        ):
+            records.append(
+                RuntimeHook(
+                    module=loader,
+                    topPackage=None,
+                    line=node.lineno,
+                    isTopLevel=id(node) in topLevelIds,
+                    kind="runtime-hook",
+                    phase=importPhase(node, topLevelIds, typeOnlyIds),
+                    handler=scope.name,
+                    policy=policy,
+                )
+            )
             continue
-        callName = dottedName(node.func)
-        if callName in discoverAliases:
+        if loader == DISCOVER:
+            kind = DISCOVERY_IMPORT
             values = expressionStrings(node.args[1], constants) if len(node.args) >= 2 else ()
-            records.extend(
-                dynamicRecords(
-                    values or (DYNAMIC_UNKNOWN,),
-                    node=node,
-                    kind=DISCOVERY_IMPORT,
-                    topLevelIds=topLevelIds,
-                    typeOnlyIds=typeOnlyIds,
-                )
-            )
-            continue
-        if callName in callerImportAliases:
-            values = expressionStrings(node.args[0], constants) if node.args else ()
-            if not values and node.args:
-                values = _checkedTargets(node.args[0], validators)
-            records.extend(
-                dynamicRecords(
-                    values or (DYNAMIC_UNKNOWN,),
-                    node=node,
-                    kind=CALLER_OWNED_IMPORT,
-                    topLevelIds=topLevelIds,
-                    typeOnlyIds=typeOnlyIds,
-                )
-            )
-            continue
-        if not isDynamicImportCall(callName, importlibAliases, importModuleAliases):
-            continue
-        kwargs = {kw.arg: kw.value for kw in node.keywords}
-        name = node.args[0] if node.args else kwargs.get("name")
-        values = expressionStrings(name, constants) if name else ()
-        if not values:
-            values = _checkedTargets(name, validators)
-        if callName == "__import__":
-            # builtin은 모듈 이름과 별도의 level 인자로 상대 경로를 해석한다.
-            level = node.args[4] if len(node.args) >= 5 else kwargs.get("level")
-            absolute = level is None or (isinstance(level, ast.Constant) and level.value == 0)
-            if not absolute or None in kwargs or any(isinstance(arg, ast.Starred) for arg in node.args):
-                values = (DYNAMIC_UNKNOWN,)
-        elif any(value.startswith(".") for value in values):
-            anchor = node.args[1] if len(node.args) > 1 else kwargs.get("package")
-            bases = expressionStrings(anchor, constants) if anchor else ()
-            if isinstance(anchor, ast.Name) and anchor.id == "__package__" and package:
-                bases = (package,)
-            values = tuple(resolve_name(value, bases[0]) if len(bases) == 1 else DYNAMIC_UNKNOWN for value in values)
+        else:
+            kind = CALLER_OWNED_IMPORT if loader == CALLER or id(node) in callerOwnedIds else DYNAMIC_IMPORT
+            values = _targetValues(node, loader, constants, validators, package)
         records.extend(
             dynamicRecords(
                 values or (DYNAMIC_UNKNOWN,),
                 node=node,
-                kind=CALLER_OWNED_IMPORT if id(node) in callerOwnedIds else DYNAMIC_IMPORT,
+                kind=kind,
                 topLevelIds=topLevelIds,
                 typeOnlyIds=typeOnlyIds,
             )
         )
     return records
+
+
+def _targetValues(
+    node: ast.Call,
+    loader: str,
+    constants: dict[str, tuple[str, ...]],
+    validators: set[str],
+    package: str,
+) -> tuple[str, ...]:
+    kwargs = {kw.arg: kw.value for kw in node.keywords}
+    name = node.args[0] if node.args else kwargs.get("modulePath" if loader == CALLER else "name")
+    values = expressionStrings(name, constants) if name else ()
+    if not values:
+        values = _checkedTargets(name, validators)
+    if loader == BUILTIN:
+        # builtin은 모듈 이름과 별도의 level 인자로 상대 경로를 해석한다.
+        level = node.args[4] if len(node.args) >= 5 else kwargs.get("level")
+        absolute = level is None or (isinstance(level, ast.Constant) and level.value == 0)
+        if not absolute or None in kwargs or any(isinstance(arg, ast.Starred) for arg in node.args):
+            return (DYNAMIC_UNKNOWN,)
+    elif any(value.startswith(".") for value in values):
+        anchor = node.args[1] if len(node.args) > 1 else kwargs.get("package")
+        bases = expressionStrings(anchor, constants) if anchor else ()
+        if isinstance(anchor, ast.Name) and anchor.id == "__package__" and package:
+            bases = (package,)
+        return tuple(resolve_name(value, bases[0]) if len(bases) == 1 else DYNAMIC_UNKNOWN for value in values)
+    return values
 
 
 def declarativeBootstrapRecords(
@@ -391,31 +410,6 @@ def declarativeBootstrapRecords(
     return records
 
 
-def importAliases(tree: ast.Module, package: str = "") -> tuple[set[str], set[str], set[str], set[str]]:
-    """현재 모듈에서 실제 importlib/discoverOnce 호출 alias를 수집한다."""
-    importlibAliases: set[str] = set()
-    importModuleAliases: set[str] = set()
-    discoverAliases: set[str] = set()
-    callerImportAliases: set[str] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                if alias.name == "importlib":
-                    importlibAliases.add(alias.asname or alias.name)
-        elif isinstance(node, ast.ImportFrom):
-            if node.module == "importlib":
-                for alias in node.names:
-                    if alias.name == "import_module":
-                        importModuleAliases.add(alias.asname or alias.name)
-            elif "dartlab.core.pluginDiscovery" in importNames(node, package):
-                for alias in node.names:
-                    if alias.name == "discoverOnce":
-                        discoverAliases.add(alias.asname or alias.name)
-                    elif alias.name == "importCallerModule":
-                        callerImportAliases.add(alias.asname or alias.name)
-    return importlibAliases, importModuleAliases, discoverAliases, callerImportAliases
-
-
 def callerOwnedNodeIds(tree: ast.Module) -> set[int]:
     """``@callerOwnedDynamicImport`` 함수 안 노드를 명시적 generic 경계로 표시한다."""
     found: set[int] = set()
@@ -445,54 +439,6 @@ def moduleStringConstants(tree: ast.Module) -> dict[str, tuple[str, ...]]:
             if resolved:
                 constants[target.id] = resolved
     return constants
-
-
-def expressionStrings(
-    node: ast.AST,
-    constants: dict[str, tuple[str, ...]],
-) -> tuple[str, ...]:
-    """간단한 상수 식을 문자열 tuple로 평가한다."""
-    if isinstance(node, ast.Constant) and isinstance(node.value, str):
-        return (node.value,)
-    if isinstance(node, ast.Name):
-        return constants.get(node.id, ())
-    if isinstance(node, ast.List | ast.Tuple | ast.Set):
-        values: list[str] = []
-        for item in node.elts:
-            resolved = expressionStrings(item, constants)
-            if not resolved:
-                return ()
-            values.extend(resolved)
-        return tuple(values)
-    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
-        left = expressionStrings(node.left, constants)
-        right = expressionStrings(node.right, constants)
-        if len(left) == 1 and len(right) == 1:
-            return (left[0] + right[0],)
-    return ()
-
-
-def dottedName(node: ast.AST) -> str | None:
-    """Name/Attribute 호출자를 점 경로로 변환한다."""
-    if isinstance(node, ast.Name):
-        return node.id
-    if isinstance(node, ast.Attribute):
-        parent = dottedName(node.value)
-        return f"{parent}.{node.attr}" if parent else node.attr
-    return None
-
-
-def isDynamicImportCall(
-    callName: str | None,
-    importlibAliases: set[str],
-    importModuleAliases: set[str],
-) -> bool:
-    """호출자가 importlib API 또는 builtin ``__import__``인지 판정한다."""
-    if callName is None:
-        return False
-    if callName == "__import__" or callName in importModuleAliases:
-        return True
-    return any(callName == f"{alias}.import_module" for alias in importlibAliases)
 
 
 def dynamicRecords(
