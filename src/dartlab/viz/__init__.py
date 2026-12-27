@@ -21,8 +21,8 @@
     emit_diagram("mermaid", "graph LR\\n  A-->B")
 
     # ChartSpec → Plotly Figure 변환
-    from dartlab.viz.renderers.plotly import from_spec
-    fig = from_spec(spec)
+    from dartlab.viz.renderers.plotly import fromSpec
+    fig = fromSpec(spec)
 """
 
 from __future__ import annotations
@@ -311,6 +311,20 @@ def emitDiagram(diagramType: str, source: str, *, title: str = "") -> None:
     print(f"{_MARKER_START}{json.dumps(spec, ensure_ascii=False)}{_MARKER_END}")
 
 
+def __getattr__(name: str):
+    """기존 차트 예시와 RunPython의 가져오기 이름을 동일한 구현에 연결한다."""
+    documented = {
+        "auto_chart": autoChart,
+        "spec_revenue_trend": specRevenueTrend,
+        "emit_chart": emitChart,
+        "emit_diagram": emitDiagram,
+        "extract_viz_specs": extractVizSpecs,
+    }
+    if name in documented:
+        return documented[name]
+    raise AttributeError(name)
+
+
 __all__ = [
     # palette (SSOT)
     "COLORS",
@@ -346,30 +360,29 @@ __all__ = [
     "chartEvidenceBinding",
     "seriesPointRefs",
     # generators
-    "auto_chart",
-    "spec_revenue_trend",
-    "spec_cashflow_waterfall",
-    "spec_balance_sheet",
-    "spec_profitability",
-    "spec_dividend",
-    "spec_insight_radar",
-    "spec_ratio_sparklines",
-    "spec_diff_heatmap",
-    "spec_peer_radar",
-    "spec_sensitivity_heatmap",
-    "spec_margin_trend",
-    "spec_leverage_trend",
-    "spec_growth_yoy_bar",
-    "spec_revenue_scenario_band",
-    "spec_six_act_radar",
-    "spec_peer_matrix",
+    "autoChart",
+    "specRevenueTrend",
+    "specCashflowWaterfall",
+    "specBalanceSheet",
+    "specProfitability",
+    "specDividend",
+    "specInsightRadar",
+    "specRatioSparklines",
+    "specDiffHeatmap",
+    "specPeerRadar",
+    "specSensitivityHeatmap",
+    "specMarginTrend",
+    "specLeverageTrend",
+    "specGrowthYoyBar",
+    "specRevenueScenarioBand",
+    "specPeerMatrix",
     "specPriceChart",
-    "spec_kpi_ribbon",
-    "spec_hover_spark",
-    "spec_evidence_coverage",
-    "spec_income_trend_matrix",
-    "spec_balance_structure_trend",
-    "spec_cashflow_signed_matrix",
+    "specKpiRibbon",
+    "specHoverSpark",
+    "specEvidenceCoverage",
+    "specIncomeTrendMatrix",
+    "specBalanceStructureTrend",
+    "specCashflowSignedMatrix",
     "SPEC_GENERATORS",
     # charts (Plotly)
     "line",
@@ -384,8 +397,8 @@ __all__ = [
     # plotly
     "chart_from_spec",
     # extract
-    "extract_viz_specs",
+    "extractVizSpecs",
     # emit
-    "emit_chart",
-    "emit_diagram",
+    "emitChart",
+    "emitDiagram",
 ]
