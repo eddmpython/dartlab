@@ -200,7 +200,7 @@ $env:DARTLAB_TEST_LOCKED="1"; uv run python -X utf8 -m pytest tests/cli/test_out
 `tests/run.py` 의 `GATES` dict 가 SSOT. 아래 블록은 `uv run python -X utf8 tests/run.py docs --write` 가 렌더하며, 어긋나면 [tests/audit/test_runEntrypoint.py](audit/test_runEntrypoint.py)`::test_docsGatesBlockInSync` 가 CI Fast 에서 차단한다 (27↔34 류 드리프트 영구 0).
 
 <!-- gates:auto:start — `tests/run.py docs --write` 가 생성. 손으로 편집 금지 -->
-**합계 32 게이트: fast 18 · full 6 · nightly 8. push 전 `preflight` 차단 게이트(fast·blocking) 15.**
+**합계 32 게이트: fast 18 · full 6 · nightly 8. push 전 `preflight` 차단 게이트(fast·blocking) 18.**
 
 | 게이트 | tier | 차단 | matrix | timeout |
 |---|---|---|---|---|
@@ -208,13 +208,13 @@ $env:DARTLAB_TEST_LOCKED="1"; uv run python -X utf8 -m pytest tests/cli/test_out
 | `lint` | fast | ✅ | - | 20m |
 | `architecture-pilot` | fast | ✅ | - | 20m |
 | `architecture-l0-l15` | fast | ✅ | - | 20m |
-| `typecheck` | fast | - | - | 20m |
+| `typecheck` | fast | ✅ | - | 20m |
 | `smoke` | fast | ✅ | - | 20m |
 | `test-fast` | fast | ✅ | shard | 15m |
 | `wheel-smoke` | fast | ✅ | - | 20m |
 | `quality-gate` | fast | ✅ | - | 20m |
-| `security` | fast | - | - | 20m |
-| `deps-check` | fast | - | - | 20m |
+| `security` | fast | ✅ | - | 20m |
+| `deps-check` | fast | ✅ | - | 20m |
 | `notebooks` | fast | ✅ | - | 20m |
 | `snapshot-regression` | fast | ✅ | - | 5m |
 | `schema-drift` | fast | ✅ | - | 5m |
@@ -351,23 +351,16 @@ Polars가 초기화된 프로세스를 fork하지 않도록 mutmut 3.8.0의 `for
 
 **survived 발견 시**: oracle test 보강 → 패턴 재실행 → 100% 회복. 절대 mutation 자체 제거 금지.
 
-### Track 6 — Test 강제 게이트 (CI fail when src/ adds without tests/) — ★★★★ **도입 완료 (warning-only)**
+### Track 6. 변경된 공개 함수의 테스트 참조 검사
 
-| 항목 | 위치 |
-|---|---|
-| 게이트 스크립트 | `tests/audit/testCoverageGate.py` |
-| Baseline 동결 | `tests/audit/_baselines/testCoverage.json` — **1097 / 3134 (35%) 부채** |
-| CI 호출 | `.github/workflows/ci-fast.yml` job `test-coverage-gate` (`continue-on-error: true`) |
-| Self-test | `tests/audit/test_testCoverageGate.py` — 12 종 |
-| 룰 | PR diff 에서 `src/dartlab/**/*.py` 의 새 공개 함수 (def, non-private) 추가 → `tests/**/test_*.py` 에 해당 함수명 등장해야 함 (substring 휴리스틱) |
-| 예외 | `_private`, abstract method (ellipsis 본문), `@abstractmethod`, `@overload`, `__init__.py`, `cli/main.py` 진입점, `server/api/`, `providers/*/openapi/`, `viz/charts/`, `mcp/` |
+[검사 스크립트](audit/testCoverageGate.py)는 변경된 Python 소스의 공개 함수명을 테스트 파일에서 검색한다.
+이름이 같아도 같은 함수를 실행했다는 보장은 없다. 실제 계산 검증은 동작 시험과 실자료 대조가 담당한다.
 
-**Baseline 정책**: 본 PR 시점 1097 누락은 부채 ledger 로 동결 (`_baselines/testCoverage.json`). 향후 PR 은 *신규 누락만 fail 대상*.
-
-**부드러운 도입 단계**:
-1. **Phase 1 (현재, 2026-Q2)** — `continue-on-error: true` warning-only. PR diff 보고만, 머지 차단 X.
-2. **Phase 2 (2026-Q3)** — `--fail-on-missing` 추가, `continue-on-error` 제거. 신규 누락 PR 머지 차단.
-3. **Phase 3 (2026-Q4)** — baseline 부채 quota 감소 (분기당 10% 씩 감축) 추가 트랙.
+- CI Fast의 비교 작업은 동일한 기준 커밋과 전체 Git 이력을 사용한다. 로컬 기본 비교 기준은 `origin/master`다.
+- Git 비교나 소스 해석에 실패하면 통합을 차단한다. 실제 변경이 없는 경우에도 `coverage-gate-report.json`에 기준과 검사 수를 기록한다.
+- [기존 누락 목록](audit/_baselines/testCoverage.json)에 없는 누락은 실패다. [회귀 시험](audit/test_testCoverageGate.py)은 기준 조회 실패와 변경 0건을 구분한다.
+- 타입과 의존성은 동일한 도구로 기준 커밋과 후보를 대조한다. 새 진단과 도구 오류를 차단한다.
+  설치 환경의 보안 경고는 모두 차단한다. 잠금 파일의 보안 경고는 기존 항목도 공개하고 신규 항목을 차단한다.
 
 **갱신 절차**:
 ```powershell

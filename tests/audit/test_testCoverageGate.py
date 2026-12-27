@@ -206,3 +206,57 @@ def test_baseline_file_exists() -> None:
     baseline = gate._loadBaseline(baseline_path)
     # 본 PR 도입 시점 baseline 1097 — 35% 부채. 0 이면 baseline 깨짐.
     assert len(baseline) > 100, f"baseline 항목 너무 적음 (len={len(baseline)})"
+
+
+def testInvalidComparisonNeverLooksLikeNoChanges(tmp_path):
+    import json
+
+    gate = _loadGateModule()
+    report = tmp_path / "gate.json"
+    assert gate.main(["--diff", "refs/missing/coverage-test", "--report", str(report)]) == 2
+    payload = json.loads(report.read_text(encoding="utf-8"))
+    assert payload["error"] and "checked_files" not in payload
+
+
+def testPinnedComparisonAndReport(monkeypatch, tmp_path):
+    import json
+    import subprocess
+
+    gate = _loadGateModule()
+    src = tmp_path / "src" / "dartlab"
+    src.mkdir(parents=True)
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    (src / "model.py").write_text("def sampleValue(): return 0", encoding="utf-8")
+    for key, value in [("_REPO", tmp_path), ("_SRC", src), ("_TESTS", tests)]:
+        monkeypatch.setattr(gate, key, value)
+    base = "a" * 40
+    monkeypatch.setenv("DARTLAB_ARCH_BASE", base)
+    report = tmp_path / "gate.json"
+    monkeypatch.setenv("DARTLAB_COVERAGE_REPORT", str(report))
+
+    def compare(cmd, **options):
+        assert base + "...HEAD" in cmd and options["check"]
+        return subprocess.CompletedProcess(cmd, 0, "src/dartlab/model.py\0")
+
+    monkeypatch.setattr(gate.subprocess, "run", compare)
+    args = ["--diff", "--fail-on-missing", "--no-baseline"]
+    assert gate.main(args) == 1
+    payload = json.loads(report.read_text(encoding="utf-8"))
+    assert payload["base"] == base and payload["new_missing_count"] == 1
+    (tests / "test_values.py").write_text("def testValue(): assert sampleValue() == 0", encoding="utf-8")
+    assert gate.main(args) == 0
+    assert json.loads(report.read_text(encoding="utf-8"))["new_missing"] == []
+    (src / "model.py").write_text("def broken(", encoding="utf-8")
+    assert gate.main(args) == 2
+
+
+def testNoChangesStillPublishesEvidence(monkeypatch, tmp_path):
+    import json
+
+    gate = _loadGateModule()
+    monkeypatch.setattr(gate, "_changedSrcFiles", lambda ref: [])
+    out = tmp_path / "report.json"
+    assert gate.main(["--diff", "HEAD", "--report", str(out)]) == 0
+    payload = json.loads(out.read_text(encoding="utf-8"))
+    assert payload["source_count"] == 0 and payload["base"] == "HEAD" and "error" not in payload

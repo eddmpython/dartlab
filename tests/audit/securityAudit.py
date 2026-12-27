@@ -32,7 +32,7 @@ def runAudits(repo: Path, scratch: Path) -> list[tuple[str, int, str]]:
         results.append((label, code, output))
         return code
 
-    audit = [sys.executable, "-m", "pip_audit", "--strict", "--desc", "on"]
+    audit = [sys.executable, "-m", "pip_audit", "--strict", "--format", "json"]
     check("installed-python", audit)
     requirements = scratch / "requirements.txt"
     exported = check(
@@ -55,8 +55,8 @@ def runAudits(repo: Path, scratch: Path) -> list[tuple[str, int, str]]:
     else:
         results.append(("locked-python", 1, "BLOCKED: uv.lock 내보내기 실패로 검사하지 못했습니다."))
     npm = shutil.which("npm") or "npm"
-    check("npm-workspace", [npm, "audit", "--audit-level", "low"])
-    check("npm-push-hub", [npm, "audit", "--prefix", "infra/workers/pushHub", "--audit-level", "low"])
+    check("npm-workspace", [npm, "audit", "--json", "--audit-level", "low"])
+    check("npm-push-hub", [npm, "audit", "--json", "--prefix", "infra/workers/pushHub", "--audit-level", "low"])
     return results
 
 

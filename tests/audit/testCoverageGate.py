@@ -2,9 +2,8 @@
 
 본 게이트 SSOT — [tests/POLICY.md](../../tests/POLICY.md) §5 Track 5.
 
-src/dartlab/**/*.py 의 새 함수가 추가될 때 tests/ 에 해당 함수가 참조되는지
-확인한다. 누락 시 warning (Phase 1: warning-only). 부드러운 도입 1 개월 후
-fail 전환 예정 (2026-Q3).
+변경된 모듈의 공개 함수 이름을 테스트 소스와 대조한다. 실제 실행 범위는 별도 측정한다.
+비교 기준이나 소스가 유효하지 않으면 검사 실패로 보고한다.
 
 사용:
     # 변경된 파일만 검사 (PR 모드)
@@ -30,6 +29,7 @@ from __future__ import annotations
 import argparse
 import ast
 import json
+import os
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -122,10 +122,7 @@ def _isExempt(rel_path: str) -> bool:
 
 def _extractPublicFunctions(src_file: Path) -> list[tuple[str, int]]:
     """src/dartlab/X.py 의 top-level + class-level public def 목록 (name, lineno)."""
-    try:
-        tree = ast.parse(src_file.read_text(encoding="utf-8"))
-    except (SyntaxError, UnicodeDecodeError):
-        return []
+    tree = ast.parse(src_file.read_text(encoding="utf-8-sig"), filename=str(src_file))
 
     out: list[tuple[str, int]] = []
     for node in ast.walk(tree):
@@ -153,45 +150,27 @@ def _extractPublicFunctions(src_file: Path) -> list[tuple[str, int]]:
     return out
 
 
-def _grepTests(func_name: str) -> bool:
-    """tests/ 안에서 func_name 참조 확인 — substring grep.
-
-    완전 정확하지 않지만 (예: foo 가 다른 모듈에도 있으면 false-positive),
-    부드러운 도입 단계의 휴리스틱으로 충분. 정확성은 Phase 3 강화.
-    """
-    for test_file in _TESTS.rglob("test_*.py"):
-        try:
-            content = test_file.read_text(encoding="utf-8")
-        except UnicodeDecodeError:
-            continue
-        if func_name in content:
-            return True
-    return False
-
-
 def _changedSrcFiles(diff_ref: str) -> list[Path]:
-    """git diff --name-only diff_ref...HEAD — src/dartlab/**/*.py 만."""
-    try:
-        result = subprocess.run(
-            ["git", "diff", "--name-only", f"{diff_ref}...HEAD"],
-            cwd=_REPO,
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-    except subprocess.CalledProcessError as e:
-        print(f"⚠ git diff 실패: {e.stderr}", file=sys.stderr)
-        return []
-
-    out: list[Path] = []
-    for line in result.stdout.splitlines():
-        line = line.strip()
-        if not line.startswith("src/dartlab/") or not line.endswith(".py"):
-            continue
-        p = _REPO / line
-        if p.exists():
-            out.append(p)
-    return out
+    """명시된 기준과 비교한다. Git 오류와 실제 변경 0건을 구별한다."""
+    result = subprocess.run(
+        [
+            "git",
+            "diff",
+            "--name-only",
+            "-z",
+            "--diff-filter=ACMRT",
+            "--end-of-options",
+            f"{diff_ref}...HEAD",
+            "--",
+            "src/dartlab/",
+        ],
+        cwd=_REPO,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+    return [_REPO / name for name in result.stdout.split("\0") if name.endswith(".py")]
 
 
 def _allSrcFiles() -> list[Path]:
@@ -200,6 +179,7 @@ def _allSrcFiles() -> list[Path]:
 
 def runGate(files: list[Path]) -> Report:
     report = Report()
+    references = None
     for src_file in files:
         rel = str(src_file.relative_to(_SRC)).replace("\\", "/")
         if _isExempt(rel):
@@ -209,8 +189,11 @@ def runGate(files: list[Path]) -> Report:
             continue
         report.checked_files += 1
         report.total_public_funcs += len(funcs)
+        # 함수마다 같은 테스트 디렉터리를 다시 읽지 않는다. 파일 경계에서 이름이 합쳐지지 않게 한다.
+        if references is None:
+            references = "\0".join(p.read_text(encoding="utf-8") for p in _TESTS.rglob("test_*.py"))
         for name, line in funcs:
-            if not _grepTests(name):
+            if name not in references:
                 report.missing.append(MissingCoverage(src_path=rel, func_name=name, line=line))
     return report
 
@@ -229,7 +212,14 @@ def _loadBaseline(baseline_path: Path) -> set[tuple[str, str]]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     group = parser.add_mutually_exclusive_group(required=True)
-    group.add_argument("--diff", metavar="REF", help="git diff REF...HEAD 의 변경 파일만 검사")
+    group.add_argument(
+        "--diff",
+        nargs="?",
+        const=os.environ.get("DARTLAB_ARCH_BASE", "origin/master"),
+        metavar="REF",
+        help="기본값은 CI 기준 커밋 또는 로컬 origin/master",
+    )
+    parser.add_argument("--report", type=Path, default=os.environ.get("DARTLAB_COVERAGE_REPORT") or None)
     group.add_argument("--all", action="store_true", help="src/dartlab 전체 검사 (nightly 모드)")
     parser.add_argument(
         "--fail-on-missing",
@@ -251,29 +241,36 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--limit", type=int, default=20, help="missing 출력 limit (default 20)")
     args = parser.parse_args(argv)
 
-    if args.diff:
-        files = _changedSrcFiles(args.diff)
-        if not files:
-            print("✓ 변경된 src/dartlab/*.py 없음 — 게이트 skip")
-            return 0
-    else:
-        files = _allSrcFiles()
-
-    report = runGate(files)
+    try:
+        files = _changedSrcFiles(args.diff) if args.diff is not None else _allSrcFiles()
+        report = runGate(files)
+    except (subprocess.CalledProcessError, OSError, SyntaxError, UnicodeError) as exc:
+        error = getattr(exc, "stderr", None) or str(exc)
+        print(f"테스트 참조 검사 실패 ({args.diff}): {error}", file=sys.stderr)
+        if args.report:
+            args.report.write_text(
+                json.dumps({"base": args.diff, "error": error}, ensure_ascii=False), encoding="utf-8"
+            )
+        return 2
 
     # Baseline diff — 기존 누락 면제, 신규만 fail 대상
     baseline = set() if args.no_baseline else _loadBaseline(args.baseline)
     new_missing = [m for m in report.missing if (m.src_path, m.func_name) not in baseline]
     grandfathered = [m for m in report.missing if (m.src_path, m.func_name) in baseline]
 
-    if args.json:
+    if args.json or args.report:
         out = report.to_dict()
+        out.update(base=args.diff, source_count=len(files))
         out["baseline_count"] = len(baseline)
         out["grandfathered_count"] = len(grandfathered)
         out["new_missing_count"] = len(new_missing)
         out["new_missing"] = [{"path": m.src_path, "func": m.func_name, "line": m.line} for m in new_missing]
-        print(json.dumps(out, ensure_ascii=False, indent=2))
-    else:
+        payload = json.dumps(out, ensure_ascii=False, indent=2)
+        if args.report:
+            args.report.write_text(payload + "\n", encoding="utf-8")
+        if args.json:
+            print(payload)
+    if not args.json:
         print(f"검사 파일: {report.checked_files}")
         print(f"공개 함수: {report.total_public_funcs}")
         print(f"테스트 누락 (전체): {len(report.missing)}")

@@ -205,9 +205,27 @@ def testStrictGatePreservesNonBlockingFailure(monkeypatch, capsys):
 
     monkeypatch.setattr(entrypoint, "_shellInvocation", lambda command: ((["test-gate"],), {}))
     monkeypatch.setattr(entrypoint.subprocess, "run", lambda *args, **kwargs: SimpleNamespace(returncode=23))
-    assert entrypoint.runGate("typecheck", dry_run=False, mp={}, strict=True) == 23
-    assert entrypoint.runGate("typecheck", dry_run=False, mp={}) == 0
+    for name in ("typecheck", "security", "deps-check", "test-coverage-gate"):
+        assert entrypoint.runGate(name, dry_run=False, mp={}) == 23
+    assert entrypoint.runGate("eval-full", dry_run=False, mp={}, strict=True) == 23
+    assert entrypoint.runGate("eval-full", dry_run=False, mp={}) == 0
     assert "FAILED (non-blocking, exit=23)" in capsys.readouterr().err
+
+
+@pytest.mark.unit
+def testComparisonGatesHaveHistoryAndShareThePinnedBase():
+    import yaml
+
+    workflow = yaml.safe_load((WORKFLOWS / "ci-fast.yml").read_text(encoding="utf-8"))
+    job = workflow["jobs"]["gate"]
+    entries = {item["gate"]: item for item in job["strategy"]["matrix"]["include"]}
+    for name in ("typecheck", "deps-check", "security", "architecture-pilot", "test-coverage-gate"):
+        assert GATES[name].blocking
+        # 수치 0은 checkout의 fallback 표현식에서 1로 대체된다.
+        assert entries[name]["fetch-depth"] == "0"
+    env = next(step["env"] for step in job["steps"] if "DARTLAB_ARCH_BASE" in step.get("env", {}))
+    assert "needs.baseline.outputs.sha" in env["DARTLAB_ARCH_BASE"]
+    assert "matrix.artifact_path" in env["DARTLAB_COVERAGE_REPORT"]
 
 
 @pytest.mark.unit

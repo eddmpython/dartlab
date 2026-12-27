@@ -4,7 +4,7 @@
 .github/workflows/ci-*.yml 은 matrix 디스패치만 담당하고, 실제 deps·env·cmd 는
 모두 GATES dict 에서 가져온다. dict ↔ matrix drift 는 tests/audit/
 test_runEntrypoint.py 가 차단하고, 게이트 개수·tier 분포도 같은 파일이 동결한다.
-사람용 문서(POLICY.md·ci-fast-local skill)의 게이트 표는 손으로 적지 않고
+추적하는 POLICY.md의 게이트 표는 손으로 적지 않고
 `tests/run.py docs --write` 가 GATES 에서 렌더한 `gates:auto` 블록으로 채운다 —
 숫자를 베껴 적던 27↔34 류 드리프트를 구조적으로 0 으로 만든다.
 
@@ -237,8 +237,8 @@ GATES: dict[str, Gate] = {
         tier="fast",
         deps=("pyright",),
         install_pkg="editable",
-        cmd="pyright",
-        blocking=False,  # 현 continue-on-error 명시화
+        fetch_depth=0,
+        cmd="python -X utf8 tests/audit/checkDiagnostics.py typecheck",
     ),
     "smoke": Gate(
         name="smoke",
@@ -328,16 +328,16 @@ GATES: dict[str, Gate] = {
         deps=("pip-audit", "uv"),
         install_pkg="editable",
         # 새 설치판과 lockfile은 버전이 다를 수 있다. Python과 두 npm lock을 모두 검사한다.
-        cmd="python -X utf8 tests/audit/securityAudit.py",
-        blocking=False,  # T2-2 — baseline 구축 후 blocking=True 승격
+        fetch_depth=0,
+        cmd="python -X utf8 tests/audit/checkDiagnostics.py security",
     ),
     "deps-check": Gate(
         name="deps-check",
         tier="fast",
         deps=("deptry",),
         install_pkg="editable",
-        cmd="deptry src/dartlab/ --ignore DEP002,DEP003 --extend-exclude _reference",
-        blocking=False,
+        fetch_depth=0,
+        cmd="python -X utf8 tests/audit/checkDiagnostics.py deps-check",
     ),
     "notebooks": Gate(
         name="notebooks",
@@ -404,7 +404,7 @@ GATES: dict[str, Gate] = {
         tier="fast",
         install_pkg="none",
         fetch_depth=0,
-        cmd=("python -X utf8 tests/audit/testCoverageGate.py --diff origin/master --fail-on-missing --limit 30"),
+        cmd=("python -X utf8 tests/audit/testCoverageGate.py --diff --fail-on-missing --limit 30"),
         timeout_minutes=5,
     ),
     # ─ Tier 2 — Full ──────────────────────────────────────────────────────
@@ -1091,10 +1091,7 @@ GATES_BLOCK_START = "<!-- gates:auto:start — `tests/run.py docs --write` 가 �
 GATES_BLOCK_END = "<!-- gates:auto:end -->"
 
 # 자동 블록을 품는 문서 (REPO_ROOT 기준 상대경로). 새 문서 추가 시 한 줄 + 마커 삽입.
-DOC_TARGETS: tuple[str, ...] = (
-    "tests/POLICY.md",
-    ".claude/skills/ci-fast-local/SKILL.md",
-)
+DOC_TARGETS: tuple[str, ...] = ("tests/POLICY.md",)
 
 
 def renderGatesBlock() -> str:

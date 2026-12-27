@@ -121,12 +121,14 @@ def _runRadon(paths: list[str]) -> list[dict]:
         text=True,
         cwd=str(_ROOT),
     )
-    if not result.stdout.strip():
-        return []
+    if result.returncode or not result.stdout.strip():
+        raise RuntimeError(f"radon 분석 실패 ({result.returncode}): {result.stderr.strip()}")
 
     items = []
     data = json.loads(result.stdout)
     for filepath, blocks in data.items():
+        if not isinstance(blocks, list):
+            raise ValueError(f"radon 분석 불가: {filepath} {blocks}")
         for block in blocks:
             items.append(
                 {
@@ -185,7 +187,10 @@ def _runVulture(paths: list[str]) -> list[str]:
         text=True,
         cwd=str(_ROOT),
     )
-    lines = [l.strip() for l in result.stdout.strip().splitlines() if l.strip()]
+    # Vulture의 3은 미사용 코드 검출이다. 실행 실패와 구별한다.
+    if result.returncode not in (0, 3) or (result.returncode == 3 and not result.stdout.strip()):
+        raise RuntimeError(f"vulture 분석 실패 ({result.returncode}): {result.stderr.strip()}")
+    lines = [line.strip() for line in result.stdout.strip().splitlines() if line.strip()]
     return lines
 
 

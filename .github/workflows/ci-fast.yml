@@ -85,15 +85,18 @@ jobs:
             artifact_name: architecture-report
             artifact_path: architecture-report.json
           - gate: typecheck
+            fetch-depth: '0'
           - gate: smoke
             artifact_name: product-smoke-quick
             artifact_path: product-smoke-quick.json
           - gate: wheel-smoke
           - gate: quality-gate
           - gate: security
+            fetch-depth: '0'
             artifact_name: pip-audit-report
             artifact_path: audit-report.txt
           - gate: deps-check
+            fetch-depth: '0'
           - gate: notebooks
           - gate: snapshot-regression
             timeout: 5
@@ -104,7 +107,7 @@ jobs:
           - gate: mutation-smoke
             timeout: 5
           - gate: test-coverage-gate
-            fetch-depth: 0
+            fetch-depth: '0'
             timeout: 5
             artifact_name: test-coverage-gate
             artifact_path: coverage-gate-report.json
@@ -126,11 +129,11 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-      - name: 공급망 표시와 시장 뉴스 시험
+      - name: 회사 화면·산업지도와 시장 뉴스 시험
         if: matrix.gate == 'architecture-pilot'
         run: |
           npm ci --workspace landing --workspace @dartlab/ui-runtime --ignore-scripts --no-audit --no-fund
-          npm --workspace landing test -- supplyConcentration.test.ts
+          npm --workspace landing test
           npm --workspace @dartlab/ui-runtime test -- marketNews.test.ts
       # T13-5 — pip wheel cache (의존 설치 시간 단축, 평균 30-60 percent)
       - name: Cache pip wheels
@@ -152,6 +155,7 @@ jobs:
       - name: Run ${{ matrix.gate }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }} @ ${{ needs.baseline.outputs.sha }}
         env:
           DARTLAB_ARCH_BASE: ${{ needs.baseline.outputs.sha }}
+          DARTLAB_COVERAGE_REPORT: ${{ matrix.gate == 'test-coverage-gate' && matrix.artifact_path || '' }}
           DARTLAB_ARCH_REPORT: ${{ matrix.gate == 'architecture-pilot' && matrix.artifact_path || '' }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: python -X utf8 tests/run.py gate ${{ matrix.gate }} ${{ matrix.shard && format('--shard {0}', matrix.shard) || '' }}
@@ -164,7 +168,7 @@ jobs:
           retention-days: 30
 
   # 검사용 브랜치의 모든 게이트가 통과했을 때만 master 를 그 커밋으로 fast-forward 한다.
-  # 비차단 게이트(typecheck 등)는 tests/run.py 가 0 으로 끝내므로 여기서 막지 않는다.
+  # 신규 진단과 비교 기준 조회 실패는 필수 검사에서 차단한다.
   advance:
     needs: gate
     if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/check/') }}
