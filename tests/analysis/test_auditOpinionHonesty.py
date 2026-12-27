@@ -9,6 +9,20 @@ import pytest
 pytestmark = pytest.mark.unit
 
 
+def testAuditFlagsDistinguishMissingTextAndRepeatedRiskKeywords() -> None:
+    from dartlab.analysis.financial.earningsQuality import detectAuditFlags
+
+    assert detectAuditFlags("") == []
+    assert detectAuditFlags("감사의견은 적정의견입니다.") == []
+    flags = detectAuditFlags("핵심감사사항. 계속기업 불확실성에 따른 의견거절. 의견거절 근거.")
+    assert sorted((flag["keyword"], flag["severity"]) for flag in flags) == [
+        ("계속기업 불확실성", "high"),
+        ("의견거절", "critical"),
+        ("핵심감사사항", "low"),
+    ]
+    assert all(flag["description"] for flag in flags)
+
+
 def testAuditTrendHonorsBasePeriodAndKeepsEvidence() -> None:
     from dartlab.analysis.financial.governance import calcAuditOpinionTrend
 

@@ -108,6 +108,44 @@ class TestSectionKey:
 
 
 @pytest.mark.unit
+def testTopicLabelUsesCompanyLabelOrFallsBackToTopic():
+    from dartlab.server.services.companyApi import safeTopicLabel
+
+    company = SimpleNamespace(_topicLabel={"businessOverview": "사업의 개요"}.__getitem__)
+    assert safeTopicLabel(company, "businessOverview") == "사업의 개요"
+    assert safeTopicLabel(SimpleNamespace(), "businessOverview") == "businessOverview"
+
+
+@pytest.mark.unit
+def testLegacyViewerAppliesLimitToRowsAndDocument(monkeypatch):
+    from dartlab.providers.dart import viewer
+    from dartlab.server.services.companyApi import buildViewer
+
+    company = SimpleNamespace(stockCode=SAMSUNG, corpName="삼성전자", market="KR")
+    blocks = [
+        viewer.ViewerBlock(
+            block=index,
+            kind="text",
+            source="docs",
+            data=pl.DataFrame({"2025": [body]}),
+            meta=viewer.BlockMeta(periods=["2025"], rowCount=1, colCount=1),
+            textType="body",
+        )
+        for index, body in enumerate(("첫 본문", "둘째 본문"))
+    ]
+    monkeypatch.setattr(viewer, "viewerBlocks", lambda company, topic: blocks)
+
+    payload = buildViewer(company, "businessOverview", compact=True, limit=1)
+    assert payload["stockCode"] == SAMSUNG and payload["compact"] is True
+    assert payload["rows"] == payload["blocks"]
+    assert [row["block"] for row in payload["rows"]] == [0]
+    assert [section["latest"]["body"] for section in payload["textDocument"]["sections"]] == ["첫 본문"]
+    empty = buildViewer(company, "businessOverview", limit=-1)
+    assert empty["rows"] == empty["blocks"] == []
+    assert empty["textDocument"] is None
+
+
+@pytest.mark.unit
 def testLegacyMetaOnlyKeepsPanelTreeAndPeriods(monkeypatch):
     from dartlab.server.services import companyApi
 

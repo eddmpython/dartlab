@@ -296,6 +296,27 @@ def test_corrupt_stream_preserves_existing_artifact(
     assert not list(tmp_path.glob("*.tmp"))
 
 
+def testRepeatedReceiptRemovalRejectsMissingIdentityAndKeepsOtherRows(tmp_path: Path) -> None:
+    from dartlab.providers.dart.panel.build.artifactWriter import PanelArtifactAssembler, PanelArtifactLayoutError
+    from dartlab.providers.dart.panel.build.builder import _finalizePeriodRows
+
+    destination = tmp_path / "000001.parquet"
+    removed, retained = "20250319000001", "20250320000002"
+    with PanelArtifactAssembler(destination) as assembler:
+        for receipt in (removed, retained):
+            frame = _finalizePeriodRows([_panelRow(0, receiptNumber=receipt)])
+            assembler.add(frame, period="2024Q4", receiptNumber=receipt)
+        assert assembler.commit(merge=False, overwrite=True) == 2
+
+    with PanelArtifactAssembler(destination) as assembler:
+        with pytest.raises(PanelArtifactLayoutError, match="receiptNumber"):
+            assembler.markChangedReceipt("")
+        assembler.markChangedReceipt(removed)
+        assembler.markChangedReceipt(removed)
+        assert assembler.commit(merge=True, overwrite=False) == 1
+    assert pl.read_parquet(destination)["rceptNo"].to_list() == [retained]
+
+
 def test_changed_to_empty_removes_only_matching_receipt(tmp_path: Path) -> None:
     from dartlab.providers.dart.panel.build import builder
 

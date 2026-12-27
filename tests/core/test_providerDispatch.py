@@ -24,6 +24,32 @@ def testDartHtmlUsesViewerParser():
         _DartFetchProvider().call("collector", "_htmlToText", html)
 
 
+def testRegisteredEdgarProviderBuildsFacadeWithCallerIdentity(monkeypatch):
+    from dartlab import OpenEdgar
+
+    provider = _EdgarFetchProvider()
+    makeClient = Mock()
+    monkeypatch.setattr(provider, "makeClient", makeClient)
+    monkeypatch.setattr(edgarClient, "_PROVIDER", None)
+    edgarClient.registerEdgarFetchProvider(provider)
+
+    assert edgarClient.getEdgarFetchProvider() is provider
+    facade = edgarClient.openEdgar(email="research@example.org")
+    assert isinstance(facade, OpenEdgar)
+    makeClient.assert_called_once()
+    assert makeClient.call_args.kwargs["email"] == "research@example.org"
+
+
+def testEdgarProgressTracksFilingUpdatesWithoutTerminalOutput():
+    progress, advance = edgarClient.makeProgress(2, "공시", disable=True)
+    assert progress.disable
+    assert progress.tasks[0].total == 2
+    advance.title = "10-K"
+    advance()
+    assert progress.tasks[0].description == "10-K"
+    assert progress.tasks[0].completed == 1
+
+
 @pytest.mark.parametrize(
     ("contract", "package", "provider"),
     [
