@@ -12,7 +12,7 @@ graph 회귀 방지: agent.py 본체·노드 추가 0. LLM 자율 호출 도구.
 from __future__ import annotations
 
 import datetime as dt
-from typing import Any
+from typing import Any, SupportsFloat, SupportsIndex
 
 from dartlab.ai.contracts import Ref
 from dartlab.core.confidence import baseScore
@@ -46,9 +46,9 @@ def _buildFeaturesFromCompany(company: Any, year: int) -> Any | None:
             v = getattr(company, name, None)
             if callable(v):
                 v = v()
-            if v is None:
-                return default
-            return float(v)
+            if isinstance(v, (str, int, float, bytes, bytearray, SupportsFloat, SupportsIndex)):
+                return float(v)
+            return default
         except Exception:  # noqa: BLE001
             return default
 
@@ -172,7 +172,7 @@ def regressionForecast(
         modelKind = "panel"
 
     try:
-        from dartlab.analysis.valuation.crossRegression import loadModel, loadPanelModel
+        from dartlab.analysis.valuation.crossRegression import PanelModel, loadModel, loadPanelModel
     except ImportError:
         return ToolResult(False, "crossRegression import 실패", error="regression_module_unavailable")
 
@@ -201,7 +201,10 @@ def regressionForecast(
 
     sector = features.sector
     try:
-        forecast_value = model.predict(features.toFeatureDict(), sector=sector)
+        if isinstance(model, PanelModel):
+            forecast_value = model.predict(stockCode, features.toFeatureDict())
+        else:
+            forecast_value = model.predict(features.toFeatureDict(), sector=sector)
     except Exception as exc:  # noqa: BLE001
         return ToolResult(
             False,

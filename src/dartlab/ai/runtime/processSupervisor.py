@@ -174,7 +174,7 @@ class ProcessSupervisor:
                 except subprocess.TimeoutExpired:
                     process.kill()
                     process.wait(timeout=graceSeconds)
-        if self._jobHandle:
+        if os.name == "nt" and self._jobHandle:
             ctypes.windll.kernel32.CloseHandle(self._jobHandle)
             self._jobHandle = None
         self.process = None
@@ -318,7 +318,8 @@ def _attachWindowsJob(process: subprocess.Popen[bytes]) -> int | None:
     info = ExtendedLimitInformation()
     info.BasicLimitInformation.LimitFlags = 0x00002000
     configured = kernel.SetInformationJobObject(handle, 9, ctypes.byref(info), ctypes.sizeof(info))
-    assigned = configured and kernel.AssignProcessToJobObject(handle, int(process._handle))
+    processHandle = getattr(process, "_handle", None)
+    assigned = configured and processHandle is not None and kernel.AssignProcessToJobObject(handle, int(processHandle))
     if not assigned:
         kernel.CloseHandle(handle)
         return None

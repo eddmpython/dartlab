@@ -131,6 +131,58 @@ def _extractProcedureSections(body: str, *, cap: int) -> str:
     return "".join(out_parts) + truncate_note
 
 
+def _loadBody(skillId: str) -> str:
+    from dartlab.skills import describeSkill
+
+    try:
+        described = describeSkill(skillId)
+    except Exception:  # noqa: BLE001
+        return ""
+    if not isinstance(described, dict):
+        return ""
+    return ((described.get("source") or {}).get("body") or "") if described else ""
+
+
+def _linkedSkillRows(skillId: str, linked: list[str], includeUser: bool) -> list[dict]:
+    """첫 후보에 연결된 스킬 중 최대 세 개의 본문 미리보기를 채운다."""
+    from dartlab.skills import getSkill
+
+    chain_inline = []
+    seen = {skillId}
+    for linked_id in linked[:3]:
+        if linked_id in seen:
+            continue
+        seen.add(linked_id)
+        try:
+            linked_spec = getSkill(linked_id, includeUser=includeUser)
+        except Exception:  # noqa: BLE001
+            continue
+        linked_body = _loadBody(linked_spec.id)
+        chain_inline.append(
+            {
+                "id": linked_spec.id,
+                "title": linked_spec.title,
+                "kind": linked_spec.kind,
+                "purpose": linked_spec.purpose,
+                "whenToUse": list(linked_spec.whenToUse),
+                "capabilityRefs": list(linked_spec.capabilityRefs),
+                "requiredEvidence": list(linked_spec.requiredEvidence),
+                "bodyPreview": _extractProcedureSections(linked_body, cap=1_200) if linked_body else "",
+                "bodyTruncated": bool(linked_body) and len(linked_body) > 1_200,
+            }
+        )
+    return chain_inline
+
+
+def _primaryCapabilities(refs: list[str], coverage: list[str], *, compact: bool) -> dict:
+    """첫 후보는 실행 가능한 호출 두 개를 먼저 보여주고 근거·명세 순으로 보충한다."""
+    from dartlab.reference.capability.execution import isEngineCallableRef
+
+    executable = [ref for ref in refs if isEngineCallableRef(ref)]
+    ordered = list(dict.fromkeys([*executable[:2], *coverage, *refs]))
+    return _inlineCapabilities(ordered, isTopRank=True, capabilityLimit=8, compact=compact)
+
+
 def readSkill(
     query: str,
     *,
@@ -147,8 +199,7 @@ def readSkill(
     Guide: 본문 preview는 첫 후보에만 한 번 싣는다. 추가 절차는 GetSkillBody로 확인한다.
     """
     from dartlab.reference.capability.analysisGraph import coveragePacketForQuestion
-    from dartlab.reference.capability.execution import isEngineCallableRef
-    from dartlab.skills import describeSkill, getSkill, searchSkills
+    from dartlab.skills import searchSkills
 
     if audience not in {"analysis", "all"}:
         return ToolResult(False, "audience는 analysis 또는 all입니다.", error="invalid_audience")
@@ -162,15 +213,6 @@ def readSkill(
     coverageRefs = [str(ref) for ref in coverage.get("candidateCapabilityRefs") or []]
     refs: list[Ref] = []
     rows: list[dict] = []
-
-    def _loadBody(skillId: str) -> str:
-        try:
-            described = describeSkill(skillId)
-        except Exception:  # noqa: BLE001
-            return ""
-        if not isinstance(described, dict):
-            return ""
-        return ((described.get("source") or {}).get("body") or "") if described else ""
 
     for rank, match in enumerate(matches):
         spec = match.skill
@@ -208,45 +250,13 @@ def readSkill(
                 next_skills.append(sid)
         next_skills = next_skills[:5]
 
-        # Skill pack chain expansion — top-1 후보 한정으로 linkedSkills/succeededBy 본문도
-        # 같은 ReadSkill 응답에 inline. 사용자 직관 ("스킬팩 = 연결연결, 다 안 읽으면
-        # 절차 끊김") 정공: top 후보 하나만 골랐을 때 LLM 이 GetSkillBody 추가 호출 없이
-        # 체인 전체 (max 3 노드) 를 한 번에 본다. cap 자체는 절차 섹션 우선 추출이라 inline
-        # 노드당 ~2k chars → 3 노드 = 6k chars 한도. 추가 비용 ~1.5k token (수용).
-        chain_inline: list[dict] = []
-        if includeBody and rank == 0 and next_skills:
-            seen = {spec.id}
-            for linked_id in next_skills[:3]:
-                if linked_id in seen:
-                    continue
-                seen.add(linked_id)
-                try:
-                    linked_spec = getSkill(linked_id, includeUser=includeUser)
-                except Exception:  # noqa: BLE001
-                    continue
-                linked_body = _loadBody(linked_spec.id)
-                chain_inline.append(
-                    {
-                        "id": linked_spec.id,
-                        "title": linked_spec.title,
-                        "kind": linked_spec.kind,
-                        "purpose": linked_spec.purpose,
-                        "whenToUse": list(linked_spec.whenToUse),
-                        "capabilityRefs": list(linked_spec.capabilityRefs),
-                        "requiredEvidence": list(linked_spec.requiredEvidence),
-                        "bodyPreview": _extractProcedureSections(linked_body, cap=1_200) if linked_body else "",
-                        "bodyTruncated": bool(linked_body) and len(linked_body) > 1_200,
-                    }
-                )
+        chain_inline = _linkedSkillRows(spec.id, next_skills, includeUser) if includeBody and rank == 0 else []
 
         # capability auto-inline — capabilityRefs id 마다 CAPABILITIES payload 자동 fetch.
         # top-1 후보: 6 필드 (summary/args/example/guide/capabilities/returns).
         # 그 외: summary + args 만. → ReadCapability 자동 동행 회귀 해소.
-        explicitRefs = list(spec.capabilityRefs)
-        executableRefs = [ref for ref in explicitRefs if isEngineCallableRef(ref)]
-        combinedRefs = list(dict.fromkeys([*executableRefs[:2], *(coverageRefs if rank == 0 else []), *explicitRefs]))
         capability_details = (
-            _inlineCapabilities(combinedRefs, isTopRank=True, capabilityLimit=8, compact=not includeBody)
+            _primaryCapabilities([str(ref) for ref in spec.capabilityRefs], coverageRefs, compact=not includeBody)
             if rank == 0
             else {}
         )

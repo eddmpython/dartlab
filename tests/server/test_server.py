@@ -186,21 +186,21 @@ class TestOpenDartKey:
         assert "envPath" in data["openDart"]
 
     def test_validate_dart_key_endpoint(self, client, monkeypatch):
-        # 엔드포인트는 validateDartApiKey 결과 객체의 toDict()를 그대로 반환한다.
-        monkeypatch.setattr(
-            "dartlab.gather.dart.keys.validateDartApiKey",
-            lambda key: type(
-                "Validation",
-                (),
-                {"toDict": lambda self: {"ok": True, "validatedKey": key[-4:]}},
-            )(),
-        )
+        # 실제 키 검증 함수는 dict를 돌려준다. 네트워크 경계만 대체한다.
+        requests = []
+
+        def fakeList(_client, endpoint, params, *, emptyOn013):
+            requests.append((endpoint, params["page_count"], emptyOn013))
+            return {}
+
+        monkeypatch.setattr("dartlab.gather.dart.client.DartClient.getJson", fakeList)
 
         resp = client.post("/api/openapi/dart-key/validate", json={"api_key": "test-dart-key"})
         assert resp.status_code == 200
         data = resp.json()
         assert data["ok"] is True
-        assert data["validatedKey"] == "-key"
+        assert data == {"ok": True}
+        assert requests == [("list.json", "1", True)]
 
     def test_save_dart_key_endpoint(self, client, monkeypatch):
         monkeypatch.setattr(

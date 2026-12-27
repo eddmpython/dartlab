@@ -15,12 +15,35 @@ from __future__ import annotations
 import html
 import re
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Literal
+from typing import Any, Literal, Protocol, runtime_checkable
 
 import polars as pl
 
-if TYPE_CHECKING:
-    from dartlab.providers.dart.company import Company
+
+class _PanelSource(Protocol):
+    """공시 본문은 수평화된 패널만 있으면 표시할 수 있다."""
+
+    @property
+    def panel(self) -> pl.DataFrame | None:
+        """공시 본문 패널을 반환하며 자료가 없으면 None을 반환한다."""
+        ...
+
+
+@runtime_checkable
+class _FinanceSource(Protocol):
+    """재무제표 직접 조회와 계정 정리 기능을 가진 공급자."""
+
+    def _showFinanceTopic(self, topic: str) -> pl.DataFrame | None: ...
+
+    def _cleanFinanceDataFrame(self, df: pl.DataFrame, sjDiv: str) -> pl.DataFrame: ...
+
+
+@runtime_checkable
+class _ReportSource(Protocol):
+    """정형 보고서 조회를 지원하는 공급자."""
+
+    def _showReportTopic(self, topic: str) -> pl.DataFrame | None: ...
+
 
 _PERIOD_RE = re.compile(r"^\d{4}(Q[1-4])?$")
 _FINANCE_TOPICS = frozenset({"BS", "IS", "CIS", "CF", "SCE", "ratios"})
@@ -173,7 +196,7 @@ class ViewerTextDocument:
 # ── 메인 진입점 ──
 
 
-def viewerBlocks(company: Company, topic: str) -> list[ViewerBlock]:
+def viewerBlocks(company: _PanelSource, topic: str) -> list[ViewerBlock]:
     """topic의 모든 블록을 ViewerBlock 리스트로 반환.
 
     Args:
@@ -408,8 +431,10 @@ def viewerTextDocument(topic: str, blocks: list[ViewerBlock]) -> ViewerTextDocum
 # ── Finance 블록 ──
 
 
-def _buildFinanceBlock(company: Company, topic: str) -> ViewerBlock | None:
+def _buildFinanceBlock(company: _PanelSource, topic: str) -> ViewerBlock | None:
     """finance topic을 sections 우회하여 직접 로드."""
+    if not isinstance(company, _FinanceSource):
+        return None
     df = company._showFinanceTopic(topic)
     if df is None or not isinstance(df, pl.DataFrame):
         return None
@@ -444,8 +469,10 @@ def _buildFinanceBlock(company: Company, topic: str) -> ViewerBlock | None:
 # ── Report 블록 ──
 
 
-def _buildReportBlock(company: Company, topic: str, bo: int) -> ViewerBlock | None:
+def _buildReportBlock(company: _PanelSource, topic: str, bo: int) -> ViewerBlock | None:
     """report source 블록."""
+    if not isinstance(company, _ReportSource):
+        return None
     df = company._showReportTopic(topic)
     if df is None or not isinstance(df, pl.DataFrame):
         return None

@@ -16,7 +16,7 @@ from dartlab.ai.tools.registry import _LEGACY_NAME_MAP, CANONICAL_TOOL_NAMES
 
 from . import agentMetrics
 from .models import AgentRunRequest
-from .streaming import _syncGenToAsync
+from .streaming import _eventDict, _eventList, _syncGenToAsync
 
 logger = logging.getLogger(__name__)
 
@@ -148,7 +148,7 @@ async def streamAgentRun(req: AgentRunRequest) -> AsyncIterator[dict[str, str]]:
 
 def _graphNodeEvents(data: dict, *, runId: str) -> list[dict[str, str]]:
     """단계 진행 상태를 상태 델타와 진행 줄 둘로 내보낸다."""
-    state = data.get("state") if isinstance(data.get("state"), dict) else {}
+    state = _eventDict(data.get("state"))
     return [
         _event(
             "STATE_DELTA",
@@ -165,7 +165,7 @@ def _graphNodeEvents(data: dict, *, runId: str) -> list[dict[str, str]]:
 
 def _planEvents(data: dict) -> list[dict[str, str]]:
     """고른 분석 경로를 한 줄로. 스킬이 많아도 앞 셋만 보인다."""
-    skills = data.get("selectedSkillIds") if isinstance(data.get("selectedSkillIds"), list) else []
+    skills = _eventList(data.get("selectedSkillIds"))
     target = ", ".join(str(item) for item in skills[:3])
     return [
         _activity(
@@ -198,7 +198,7 @@ def _viewSpecEvents(data: dict, *, runId: str, messageId: str) -> list[dict[str,
 
 def _referenceEvents(data: dict) -> list[dict[str, str]]:
     """확인한 근거 개수. 하나도 없으면 말하지 않는다."""
-    refs = data.get("refs") if isinstance(data.get("refs"), list) else []
+    refs = _eventList(data.get("refs"))
     if not refs:
         return []
     return [
@@ -212,7 +212,7 @@ def _referenceEvents(data: dict) -> list[dict[str, str]]:
 
 def _verifyEvents(data: dict) -> list[dict[str, str]]:
     """검증 결과. 통과가 아니면 다시 검증한다고 알린다."""
-    result = data.get("result") if isinstance(data.get("result"), dict) else {}
+    result = _eventDict(data.get("result"))
     passLabel = _passLabel(data) or "답변 검산"
     if result.get("ok") is True:
         return [
@@ -240,7 +240,7 @@ def _toolStartEvents(data: dict, *, runId: str, messageId: str) -> list[dict[str
         "toolCallId": str(data.get("toolCallId") or data.get("id") or tool),
         "toolName": _displayTool(tool),
         "nativeToolName": str(data.get("nativeName") or tool),
-        "args": data.get("input") if isinstance(data.get("input"), dict) else {},
+        "args": _eventDict(data.get("input")),
         "status": "running",
     }
     passLabel = _passLabel(data) or _analysisStageForTool(tool)
@@ -309,8 +309,8 @@ def _doneEvents(
         {
             "runId": runId,
             "status": status,
-            "refs": _refIds(data.get("refs") if isinstance(data.get("refs"), list) else []),
-            "candidateRefs": _refIds(data.get("candidateRefs") if isinstance(data.get("candidateRefs"), list) else []),
+            "refs": _refIds(_eventList(data.get("refs"))),
+            "candidateRefs": _refIds(_eventList(data.get("candidateRefs"))),
             "candidateRefDetails": _publicRefDetails(data.get("candidateRefs")),
             "artifacts": [a for a in data.get("artifacts") or [] if isinstance(a, dict)],
             "responseMeta": responseMeta,
@@ -349,21 +349,8 @@ def _publicEvents(
         return _referenceEvents(data)
     if kind == "verify":
         return _verifyEvents(data)
-    if kind == "delta":
-        # 과정 중계: 모델이 써 내려가는 본문을 실시간으로 흘린다. 최종 `chunk` 는
-        # 같은 본문의 완성본이라 그대로 내보내면 화면에 두 번 그려진다. 실시간 delta 를
-        # 이미 보냈다면 chunk 는 흘리지 않는다(아래 chunk 분기의 streamedDelta 확인).
-        text = str(data.get("text") or "")
-        return [_event("TEXT_MESSAGE_CONTENT", {"messageId": messageId, "delta": text})] if text else []
-    if kind == "chunk":
-        text = str(data.get("text") or "")
-        if not text or streamedDelta:
-            return []
-        return [_event("TEXT_MESSAGE_CONTENT", {"messageId": messageId, "delta": text})]
-    if kind == "thinking":
-        # 추론(사고) 델타. reasoning 모델(qwen3 등)의 사고 흐름을 답변과 분리 스트림.
-        text = str(data.get("text") or "")
-        return [_event("THINKING_DELTA", {"messageId": messageId, "delta": text})] if text else []
+    if kind in {"delta", "chunk", "thinking"}:
+        return _textEvents(kind, data, messageId, streamedDelta)
     if kind == "answer":
         refs = [str(v) for v in data.get("evidenceRefs") or []]
         return [
@@ -380,6 +367,19 @@ def _publicEvents(
         return _doneEvents(data, runId=runId, conversationGuide=conversationGuide)
     if kind == "error":
         return [_event("RUN_ERROR", {"runId": runId, "message": _publicFailure(str(data.get("error") or ""))})]
+    return _runtimeEvents(kind, data, runId)
+
+
+def _textEvents(kind: str, data: dict, messageId: str, streamedDelta: bool) -> list[dict[str, str]]:
+    """실시간 delta와 같은 본문의 완성 chunk가 화면에 중복되지 않게 한다."""
+    text = str(data.get("text") or "")
+    if not text or (kind == "chunk" and streamedDelta):
+        return []
+    eventType = "THINKING_DELTA" if kind == "thinking" else "TEXT_MESSAGE_CONTENT"
+    return [_event(eventType, {"messageId": messageId, "delta": text})]
+
+
+def _runtimeEvents(kind: str, data: dict, runId: str) -> list[dict[str, str]]:
     if kind == "runtime_session":
         return [
             _event(
@@ -467,7 +467,7 @@ def _lastUserMessage(req: AgentRunRequest) -> str:
 def _event(eventType: str, data: dict[str, Any]) -> dict[str, str]:
     if eventType not in _ALLOWED_EVENTS:
         raise ValueError(f"unsupported AG-UI event: {eventType}")
-    payload = {"type": eventType, **_publicEventData(data)}
+    payload = {"type": eventType, **{key: _publicEventData(value) for key, value in data.items()}}
     return {"event": eventType, "data": json.dumps(payload, ensure_ascii=False, default=str)}
 
 
@@ -504,7 +504,7 @@ def _suggestFollowups(
         if suggested:
             return suggested
 
-    meta = doneData.get("responseMeta") if isinstance(doneData.get("responseMeta"), dict) else {}
+    meta = _eventDict(doneData.get("responseMeta"))
     stock = meta.get("stockCode") or meta.get("company") or ""
     if stock:
         return [
@@ -662,7 +662,7 @@ def _publicResultPayload(data: dict[str, Any]) -> dict[str, Any] | None:
     UI 는 `markdown` 키를 우선 렌더 — 도구 작성자가 채우거나, dispatch (format_engine_result)
     가 자동 채움. 기존 stdout / stderr / values / tableHead 는 markdown 부재 시 fallback.
     """
-    raw = data.get("data") if isinstance(data.get("data"), dict) else {}
+    raw = _eventDict(data.get("data"))
     if not raw:
         return None
     out: dict[str, Any] = {}
@@ -685,7 +685,7 @@ def _publicResultPayload(data: dict[str, Any]) -> dict[str, Any] | None:
             out["stderrTruncated"] = len(stderr) > _RESULT_PREVIEW_CHARS
         if "durationMs" in raw:
             out["durationMs"] = raw.get("durationMs")
-        result = raw.get("result") if isinstance(raw.get("result"), dict) else {}
+        result = _eventDict(raw.get("result"))
         if isinstance(result.get("values"), dict):
             out["values"] = result.get("values")
         if isinstance(result.get("table"), list):

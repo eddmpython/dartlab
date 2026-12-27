@@ -33,7 +33,7 @@ def RECIPE_RUNS_DIR() -> Path:  # noqa: N802 - 의도적 SCREAMING_SNAKE 노출 
     return _runsDirDefault()
 
 
-_SCHEMA: dict[str, pl.DataType] = {
+_SCHEMA: dict[str, pl.DataType | type[pl.DataType]] = {
     "runId": pl.Utf8,
     "skillId": pl.Utf8,
     "asOf": pl.Utf8,

@@ -139,19 +139,24 @@ def _extractBlocks(entry: dict[str, Any]) -> Iterator[_Block]:
             if isinstance(name, str) and name:
                 yield _Block(role=role, block_type="tool_use", text=name, tool_name=name)
         elif btype == "tool_result":
-            inner = block.get("content")
-            if isinstance(inner, str) and inner.strip():
-                yield _Block(role=role, block_type="tool_result", text=inner)
-            elif isinstance(inner, list):
-                parts: list[str] = []
-                for sub in inner:
-                    if isinstance(sub, dict) and sub.get("type") == "text":
-                        t = sub.get("text") or ""
-                        if isinstance(t, str):
-                            parts.append(t)
-                joined = "\n".join(p for p in parts if p.strip())
-                if joined:
-                    yield _Block(role=role, block_type="tool_result", text=joined)
+            text = _toolResultText(block.get("content"))
+            if text.strip():
+                yield _Block(role=role, block_type="tool_result", text=text)
+
+
+def _toolResultText(content: object) -> str:
+    """문자열과 텍스트 블록 목록에서 검색에 사용할 도구 결과를 추린다."""
+    if isinstance(content, str):
+        return content
+    if not isinstance(content, list):
+        return ""
+    parts = []
+    for item in content:
+        if isinstance(item, dict) and item.get("type") == "text":
+            text = item.get("text")
+            if isinstance(text, str) and text.strip():
+                parts.append(text)
+    return "\n".join(parts)
 
 
 def _streamEntries(filePath: Path) -> Iterator[dict[str, Any]]:

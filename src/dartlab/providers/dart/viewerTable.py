@@ -17,11 +17,11 @@ from dartlab.providers.dart.viewer import (
 )
 
 if TYPE_CHECKING:
-    from dartlab.providers.dart.company import Company
+    from dartlab.providers.dart.viewer import _PanelSource
 
 
 def _buildTableBlock(
-    company: Company,
+    company: _PanelSource,
     topic: str,
     topicFrame: pl.DataFrame,
     bo: int,

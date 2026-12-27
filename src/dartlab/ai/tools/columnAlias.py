@@ -125,7 +125,7 @@ def normalizeColumn(topic: str, hint: str) -> str | None:
     return None
 
 
-def columnsFor(topic: str) -> list[dict[str, str | tuple[str, ...]]]:
+def columnsFor(topic: str) -> list[dict[str, str | list[str]]]:
     """topic 의 표준 컬럼 목록 — (snake_id, label, aliases) 메타.
 
     LLM 이 run_python 코드 짜기 전 사용 가능한 컬럼을 빠르게 확인하기 위함.

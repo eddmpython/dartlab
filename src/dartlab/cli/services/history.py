@@ -74,6 +74,8 @@ def createSession(stockCode: str) -> int:
     sessionId = cur.lastrowid
     conn.commit()
     conn.close()
+    if sessionId is None:
+        raise sqlite3.DatabaseError("대화 세션 식별자를 받지 못했습니다.")
     return sessionId
 
 

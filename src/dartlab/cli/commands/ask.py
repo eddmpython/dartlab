@@ -37,11 +37,9 @@ def configureParser(subparsers) -> None:
 
 def run(args) -> int:
     """질문에서 종목을 추출하고 AI 분석 결과를 Rich 스트리밍으로 출력한다."""
-    from rich.console import Group
     from rich.live import Live
     from rich.markdown import Markdown
     from rich.spinner import Spinner
-    from rich.text import Text
 
     from dartlab.core.logger import getConsole
 
@@ -110,36 +108,12 @@ def run(args) -> int:
 
                 elif ev.kind == "tool_start":
                     toolCount += 1
-                    label = toolLabel(ev.data.get("name", ""))
-                    argText = _eventArgsPreview(ev.data)
                     toolStartTime = time.monotonic()
-                    toolSpinner = Spinner(
-                        "dots",
-                        text=f"[{CLR_MUTED}][{toolCount}] {label}{argText}[/]",
-                        style=CLR_MUTED,
-                    )
-                    statusBlock = "\n".join(toolLines)
-                    if statusBlock:
-                        live.update(Group(Markdown(statusBlock), toolSpinner))
-                    else:
-                        live.update(toolSpinner)
+                    live.update(_toolSpinner(ev.data, toolCount, toolLines))
 
                 elif ev.kind == "tool_result":
-                    label = toolLabel(ev.data.get("name", ""))
-                    elapsed = ""
-                    if toolStartTime is not None:
-                        dt = time.monotonic() - toolStartTime
-                        elapsed = f" ({dt:.1f}s)"
-                        toolStartTime = None
-                    resultText = ev.data.get("result", "")
-                    preview = ev.data.get("outputSummary") or toolResultPreview(resultText)
-                    line = f"> {label} done{elapsed}"
-                    if ev.data.get("persisted"):
-                        line += " | full result saved"
-                    if preview:
-                        line += f" -- {preview}"
-                        toolPanels.append(resultText)
-                    toolLines.append(line)
+                    toolLines.append(_toolResultLine(ev.data, toolStartTime, toolPanels))
+                    toolStartTime = None
                     live.update(Markdown("\n".join(toolLines)))
 
                 elif ev.kind == "tool_progress":
@@ -159,25 +133,6 @@ def run(args) -> int:
                         )
                     )
 
-                elif ev.kind in {
-                    "task",
-                    "plan",
-                    "reference",
-                    "inspect",
-                    "execute",
-                    "visual",
-                    "observation",
-                    "decision",
-                    "draft",
-                    "verify",
-                    "answer",
-                    "unable",
-                }:
-                    line = _kernelEventLine(ev.kind, ev.data)
-                    if line:
-                        toolLines.append(line)
-                        live.update(Markdown("\n".join(toolLines)))
-
                 elif ev.kind == "error":
                     errorMsg = ev.data.get("error", "Unknown error")
                     guideMsg = ev.data.get("guide")
@@ -187,18 +142,19 @@ def run(args) -> int:
                 elif ev.kind == "done":
                     finalFailure = _doneFailure(ev)
 
+                else:
+                    line = _kernelEventLine(ev.kind, ev.data)
+                    if line:
+                        toolLines.append(line)
+                        live.update(Markdown("\n".join(toolLines)))
+
     except KeyboardInterrupt:
         console.print(f"\n  [{CLR_MUTED}]Interrupted[/]")
 
-    # ── 도구 호출 로그 ──
-    if toolLines:
-        for tl in toolLines:
-            console.print(f"  [{CLR_MUTED}]{tl}[/]")
-
-    # ── 도구 데이터 테이블 ──
-    if toolPanels:
-        for panel in toolPanels:
-            _renderToolData(panel, console)
+    for line in toolLines:
+        console.print(f"  [{CLR_MUTED}]{line}[/]")
+    for panel in toolPanels:
+        _renderToolData(panel, console)
 
     if finalFailure:
         _printErrorWithHint(finalFailure, console)
@@ -210,14 +166,7 @@ def run(args) -> int:
         console.print(Markdown(buffer))
 
     # ── footer ──
-    console.print()
-    totalElapsed = time.monotonic() - queryStart
-    footerParts = [f"{totalElapsed:.1f}s"]
-    if toolCount > 0:
-        footerParts.append(f"{toolCount} tool{'s' if toolCount != 1 else ''}")
-    console.print(Text("  " + "  |  ".join(footerParts), style="dim"))
-
-    # ── 히스토리 저장 ──
+    _printFooter(console, time.monotonic() - queryStart, toolCount)
     return 0
 
 
@@ -239,44 +188,46 @@ def _resolveCompany(fullQuery: str, args, dartlab):
     return None, fullQuery
 
 
+def _printFooter(console, totalElapsed: float, toolCount: int) -> None:
+    from rich.text import Text
+
+    footerParts = [f"{totalElapsed:.1f}s"]
+    if toolCount > 0:
+        footerParts.append(f"{toolCount} tool{'s' if toolCount != 1 else ''}")
+    console.print(Text("  " + "  |  ".join(footerParts), style="dim"))
+
+
+def _toolSpinner(data: dict, count: int, lines: list[str]):
+    from rich.console import Group
+    from rich.markdown import Markdown
+    from rich.spinner import Spinner
+
+    label = toolLabel(data.get("name", ""))
+    argText = _eventArgsPreview(data)
+    spinner = Spinner("dots", text=f"[{CLR_MUTED}][{count}] {label}{argText}[/]", style=CLR_MUTED)
+    return Group(Markdown("\n".join(lines)), spinner) if lines else spinner
+
+
+def _toolResultLine(data: dict, startedAt: float | None, panels: list[str]) -> str:
+    label = toolLabel(data.get("name", ""))
+    elapsed = f" ({time.monotonic() - startedAt:.1f}s)" if startedAt is not None else ""
+    resultText = data.get("result", "")
+    preview = data.get("outputSummary") or toolResultPreview(resultText)
+    line = f"> {label} done{elapsed}"
+    if data.get("persisted"):
+        line += " | full result saved"
+    if preview:
+        line += f" -- {preview}"
+        panels.append(resultText)
+    return line
+
+
 def _kernelEventLine(kind: str, data: dict) -> str:
     """Ask Workbench canonical event를 CLI 상태 라인으로 변환."""
-    if kind == "task":
-        task = data.get("task") or {}
-        actions = task.get("actions") if isinstance(task, dict) else None
-        suffix = f" ({len(actions)} actions)" if isinstance(actions, list) else ""
-        return f"> task: ask workbench{suffix}"
-    if kind == "plan":
-        skills = data.get("selectedSkillIds") or []
-        skill_text = ", ".join(str(item) for item in skills[:3]) if isinstance(skills, list) else ""
-        return f"> plan: {skill_text or data.get('entrySkillId') or 'skill OS'}"
-    if kind == "reference":
-        refs = data.get("refs") or []
-        selected = data.get("selectedSkillCandidates") or []
-        if selected:
-            names = ", ".join(str(item.get("id") or "?") for item in selected[:3])
-            return f"> reference: {len(refs)} refs | skills: {names}"
-        return f"> reference: {len(refs)} refs"
-    if kind == "inspect":
-        target = data.get("target") or data.get("action") or "dataset"
-        result = data.get("result") or {}
-        latest = result.get("latest") if isinstance(result, dict) else None
-        suffix = f" latest={latest.get('value')}" if isinstance(latest, dict) and latest.get("value") else ""
-        return f"> inspect: {target}{suffix}"
-    if kind == "execute":
-        result = data.get("result") or {}
-        ok = "ok" if result.get("ok") else "failed"
-        output = _shortPreview(result.get("stdout") or result.get("stderr") or "", 90)
-        suffix = f" | {output}" if output else ""
-        return f"> execute: {ok} ({result.get('duration_ms') or result.get('durationMs') or '?'}ms){suffix}"
-    if kind == "visual":
-        return f"> visual: {len(data.get('visuals') or [])} spec"
-    if kind == "observation":
-        facts = data.get("facts") or []
-        refs = data.get("evidenceRefs") or []
-        fact = _shortPreview(facts[0], 90) if facts else ""
-        suffix = f" | refs={len(refs)}" if refs else ""
-        return f"> observation: {fact}{suffix}".rstrip()
+    if kind in {"task", "plan", "reference"}:
+        return _planningLine(kind, data)
+    if kind in {"inspect", "execute", "visual", "observation"}:
+        return _executionLine(kind, data)
     if kind == "decision":
         action = data.get("action") or "continue"
         skipped = data.get("skippedToolCalls") or 0
@@ -297,6 +248,46 @@ def _kernelEventLine(kind: str, data: dict) -> str:
         issues = data.get("issues") or []
         return "> unable: transparent failure" + (f" ({len(issues)} issues)" if issues else "")
     return ""
+
+
+def _planningLine(kind: str, data: dict) -> str:
+    if kind == "task":
+        task = data.get("task") or {}
+        actions = task.get("actions") if isinstance(task, dict) else None
+        suffix = f" ({len(actions)} actions)" if isinstance(actions, list) else ""
+        return f"> task: ask workbench{suffix}"
+    if kind == "plan":
+        skills = data.get("selectedSkillIds") or []
+        skill_text = ", ".join(str(item) for item in skills[:3]) if isinstance(skills, list) else ""
+        return f"> plan: {skill_text or data.get('entrySkillId') or 'skill OS'}"
+    refs = data.get("refs") or []
+    selected = data.get("selectedSkillCandidates") or []
+    if selected:
+        names = ", ".join(str(item.get("id") or "?") for item in selected[:3])
+        return f"> reference: {len(refs)} refs | skills: {names}"
+    return f"> reference: {len(refs)} refs"
+
+
+def _executionLine(kind: str, data: dict) -> str:
+    if kind == "inspect":
+        target = data.get("target") or data.get("action") or "dataset"
+        result = data.get("result") or {}
+        latest = result.get("latest") if isinstance(result, dict) else None
+        suffix = f" latest={latest.get('value')}" if isinstance(latest, dict) and latest.get("value") else ""
+        return f"> inspect: {target}{suffix}"
+    if kind == "execute":
+        result = data.get("result") or {}
+        ok = "ok" if result.get("ok") else "failed"
+        output = _shortPreview(result.get("stdout") or result.get("stderr") or "", 90)
+        suffix = f" | {output}" if output else ""
+        return f"> execute: {ok} ({result.get('duration_ms') or result.get('durationMs') or '?'}ms){suffix}"
+    if kind == "visual":
+        return f"> visual: {len(data.get('visuals') or [])} spec"
+    facts = data.get("facts") or []
+    refs = data.get("evidenceRefs") or []
+    fact = _shortPreview(facts[0], 90) if facts else ""
+    suffix = f" | refs={len(refs)}" if refs else ""
+    return f"> observation: {fact}{suffix}".rstrip()
 
 
 def _eventArgsPreview(data: dict) -> str:

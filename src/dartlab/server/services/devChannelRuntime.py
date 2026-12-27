@@ -21,7 +21,7 @@ _START_FAILED_MESSAGE = (
 
 
 class DevChannelRuntime:
-    """DevChannelRuntime — TODO 한국어 클래스 설명."""
+    """개발용 터널 프로세스와 외부 접속 주소의 수명 주기를 관리한다."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -30,7 +30,7 @@ class DevChannelRuntime:
         self._error: str | None = None
 
     def status(self) -> dict[str, Any]:
-        """status — TODO 한국어 동작 설명."""
+        """프로세스의 실행 여부를 검사하고 유효한 접속 주소와 오류를 반환한다."""
         with self._lock:
             running = self._process is not None and self._process.poll() is None
             if not running:
@@ -78,7 +78,7 @@ class DevChannelRuntime:
             return self._buildStatus(url=url, running=True, error=None)
 
     def stop(self) -> dict[str, Any]:
-        """stop — TODO 한국어 동작 설명."""
+        """실행 중인 터널을 종료하고 이전 주소와 오류를 초기화한다."""
         with self._lock:
             process = self._process
             self._process = None
@@ -89,7 +89,7 @@ class DevChannelRuntime:
         return self._buildStatus(url=None, running=False, error=None)
 
     def shutdown(self) -> None:
-        """shutdown — TODO 한국어 동작 설명."""
+        """서버를 종료할 때 개발용 터널을 함께 정리한다."""
         self.stop()
 
     def _buildStatus(self, *, url: str | None, running: bool, error: str | None) -> dict[str, Any]:
@@ -108,10 +108,11 @@ def _qrDataUrl(url: str | None) -> str | None:
     if not url:
         return None
     try:
-        import qrcode
+        from qrcode import QRCode
+        from qrcode.constants import ERROR_CORRECT_M
         from qrcode.image.svg import SvgPathImage
 
-        qr = qrcode.QRCode(border=2, error_correction=qrcode.constants.ERROR_CORRECT_M)
+        qr = QRCode(border=2, error_correction=ERROR_CORRECT_M)
         qr.add_data(url)
         qr.make(fit=True)
         img = qr.make_image(image_factory=SvgPathImage)

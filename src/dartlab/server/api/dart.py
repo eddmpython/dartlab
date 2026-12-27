@@ -32,13 +32,10 @@ def dartFilings(
 ):
     """공시 목록 — HF 데이터 기반."""
     try:
-        import dartlab
+        from dartlab._listingDispatch import listing
+        from dartlab.company import Company
 
-        if corp:
-            c = dartlab.Company(corp)
-            df = c.filings(topK=topK)
-        else:
-            df = dartlab.listing("filings")
+        df = Company(corp).filings() if corp else listing("filings")
         return _dfToResponse(df, maxRows=topK)
     except (ValueError, KeyError, RuntimeError, FileNotFoundError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -48,9 +45,9 @@ def dartFilings(
 def dartCompanyInfo(corp: str):
     """기업 기본 정보 — HF 데이터 기반."""
     try:
-        import dartlab
+        from dartlab.company import Company
 
-        c = dartlab.Company(corp)
+        c = Company(corp)
         return {
             "corpName": c.corpName,
             "stockCode": c.stockCode,
@@ -69,9 +66,9 @@ def dartFinance(
 ):
     """재무제표 — HF parquet 즉시 반환."""
     try:
-        import dartlab
+        from dartlab.company import Company
 
-        c = dartlab.Company(corp)
+        c = Company(corp)
         if freq == "Y":
             df = c.panel(statement, freq="year")
         else:
@@ -89,9 +86,9 @@ def dartShow(
 ):
     """공시 토픽 데이터 — HF parquet 즉시 반환."""
     try:
-        import dartlab
+        from dartlab.company import Company
 
-        c = dartlab.Company(corp)
+        c = Company(corp)
         if period:
             result = c.panel(topic, period=period)
         else:
@@ -110,9 +107,9 @@ def dartReport(
 ):
     """보고서 (배당, 직원, 임원 등) — HF parquet 즉시 반환."""
     try:
-        import dartlab
+        from dartlab.company import Company
 
-        c = dartlab.Company(corp)
+        c = Company(corp)
         df = c.panel(category)
         if hasattr(df, "to_dicts"):
             return _dfToResponse(df)
@@ -128,12 +125,10 @@ def dartScan(
 ):
     """전종목 횡단분석 — 프리빌드 parquet 즉시 반환."""
     try:
-        import dartlab
+        from dartlab.scan import Scan
 
-        if target:
-            df = dartlab.scan(axis, target)
-        else:
-            df = dartlab.scan(axis)
+        scan = Scan()
+        df = scan(axis, target) if target else scan(axis)
         return _dfToResponse(df)
     except (ValueError, KeyError, RuntimeError, FileNotFoundError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -164,12 +159,9 @@ def dartListing(
 ):
     """상장 종목/공시 목록."""
     try:
-        import dartlab
+        from dartlab._listingDispatch import listing
 
-        if kind == "filings" and corp:
-            df = dartlab.listing("filings", corp=corp)
-        else:
-            df = dartlab.listing(kind)
+        df = listing(kind, corp=corp)
         return _dfToResponse(df)
     except (ValueError, KeyError, RuntimeError, FileNotFoundError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

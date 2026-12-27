@@ -10,7 +10,7 @@ from __future__ import annotations
 import time
 from collections import OrderedDict
 
-from dartlab.company import Company
+from dartlab.core.protocols import CompanyProtocol
 
 MAX_SIZE = 5
 BASE_TTL = 600
@@ -21,7 +21,7 @@ _MEMORY_THRESHOLD_MB = 1500
 class _CacheEntry:
     __slots__ = ("company", "snapshot", "created_at", "access_count", "ttl")
 
-    def __init__(self, company: Company, snapshot: dict | None):
+    def __init__(self, company: CompanyProtocol, snapshot: dict | None):
         self.company = company
         self.snapshot = snapshot
         self.created_at = time.monotonic()
@@ -66,7 +66,7 @@ class CompanyCache:
         """Compatibility alias for tests and older server extensions."""
         self._checkMemoryPressure()
 
-    def get(self, stockCode: str) -> tuple[Company, dict | None] | None:
+    def get(self, stockCode: str) -> tuple[CompanyProtocol, dict | None] | None:
         """캐시에서 Company와 snapshot을 조회한다."""
         entry = self._store.get(stockCode)
         if entry is None:
@@ -78,7 +78,7 @@ class CompanyCache:
         self._store.move_to_end(stockCode)
         return entry.company, entry.snapshot
 
-    def put(self, stockCode: str, company: Company, snapshot: dict | None) -> None:
+    def put(self, stockCode: str, company: CompanyProtocol, snapshot: dict | None) -> None:
         """Company와 snapshot을 캐시에 저장한다."""
         self._check_memory_pressure()
         if stockCode in self._store:

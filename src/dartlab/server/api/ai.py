@@ -149,8 +149,7 @@ def apiValidateDartKey(req: DartKeyUpdateRequest):
     if not apiKey:
         raise HTTPException(status_code=400, detail="DART API 키를 입력하세요.")
     try:
-        result = validateDartApiKey(apiKey)
-        return result.toDict()
+        return validateDartApiKey(apiKey)
     except (OSError, RuntimeError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=_guideDetail(exc)) from exc
 

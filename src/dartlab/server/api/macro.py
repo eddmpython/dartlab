@@ -68,7 +68,7 @@ async def apiFredSeries(
         elif transform == "ma":
             df = await asyncio.to_thread(f.movingAverage, seriesId, window=window, start=start, end=end)
         else:
-            df = await asyncio.to_thread(f.series, seriesId, start=start, end=end, frequency=frequency)
+            df = await asyncio.to_thread(f.series, seriesId, start=start, end=end, freq=frequency)
     except FredError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 

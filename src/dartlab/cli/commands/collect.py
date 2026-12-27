@@ -741,7 +741,7 @@ def _runIncremental(console, args) -> int:
 def _runCollect(console, args) -> int:
     codes = args.codes
     cats = _parseDartCollectCategories(args.categories, console) if args.categories else ["finance", "report"]
-    if cats == []:
+    if not cats:
         return 1
 
     if len(codes) == 1:

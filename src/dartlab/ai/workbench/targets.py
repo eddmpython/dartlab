@@ -320,6 +320,20 @@ def _recipeRefForState(state: WorkbenchState) -> Ref | None:
     return None
 
 
+def _recipeSteps(payload: dict) -> list[dict[str, Any]]:
+    """레시피 단계가 비어 있으면 원문 절차와 연결 스킬 순서로 보완한다."""
+    steps = payload.get("recipeSteps") or []
+    if not steps:
+        # body 에서 직접 추출 fallback
+        from dartlab.skills.registry import _stepsFromRecipeBody
+
+        steps = _stepsFromRecipeBody(str(payload.get("body") or ""))
+    if not steps:
+        # linkedSkills 만 있고 body step 없으면 단순 전개
+        steps = [{"skillId": sid, "note": ""} for sid in payload.get("linkedSkills") or []]
+    return steps
+
+
 def _expandRecipe(state: WorkbenchState) -> list[dict[str, Any]]:
     """recipe ref 의 step list 를 plan list 로 전개.
 
@@ -342,19 +356,10 @@ def _expandRecipe(state: WorkbenchState) -> list[dict[str, Any]]:
     state.recipeExpanded = True
 
     payload = recipe_ref.payload if isinstance(recipe_ref.payload, dict) else {}
-    steps = payload.get("recipeSteps") or []
-    if not steps:
-        # body 에서 직접 추출 fallback
-        from dartlab.skills.registry import _stepsFromRecipeBody
-
-        steps = _stepsFromRecipeBody(str(payload.get("body") or ""))
-    if not steps:
-        # linkedSkills 만 있고 body step 없으면 단순 전개
-        steps = [{"skillId": sid, "note": ""} for sid in payload.get("linkedSkills") or []]
+    steps = _recipeSteps(payload)
     if not steps:
         return []
 
-    targets = list(state.profile.get("targets") or [])
     plans: list[dict[str, Any]] = []
     try:
         from dartlab.skills.registry import getSkill
@@ -417,7 +422,7 @@ def _injectStepDependency(plan: dict[str, Any], prevResults: list[dict[str, Any]
     if src_idx < 0 or src_idx >= len(prevResults):
         return plan
     prev = prevResults[src_idx]
-    prev_refs = (prev.get("result") or {}).refs if hasattr(prev.get("result") or {}, "refs") else []
+    prev_refs = getattr(prev.get("result"), "refs", [])
     # ref payload 안 stockCode 후보 추출
     candidates: list[str] = []
     for ref in prev_refs or []:

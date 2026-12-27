@@ -11,6 +11,7 @@ P-revised: chat-native runAgent 도 본 helper 호출 → SSOT.md Principle 6
 from __future__ import annotations
 
 from collections.abc import Iterable
+from dataclasses import asdict
 from typing import Any
 
 from dartlab.ai.contracts import Ref
@@ -82,7 +83,7 @@ def wireSessionMemory(
 def fetchRecallContext(question: str, *, k: int = 5) -> list[dict[str, Any]]:
     """BM25 recall — 다음 세션 컨텍스트 주입용. 실패 시 빈 list."""
     try:
-        return recall(question, k=k) or []
+        return [{**asdict(memo), "text": memo.text} for memo in recall(question, k=k)]
     except Exception:  # noqa: BLE001
         return []
 

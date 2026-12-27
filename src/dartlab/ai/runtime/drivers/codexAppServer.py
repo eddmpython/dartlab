@@ -113,7 +113,8 @@ class CodexAppServerDriver:
         except Exception:
             supervisor.stop()
             raise
-        thread = result.get("thread") if isinstance(result.get("thread"), dict) else {}
+        rawThread = result.get("thread")
+        thread = rawThread if isinstance(rawThread, dict) else {}
         resolvedNativeId = str(thread.get("id") or result.get("threadId") or nativeSessionId or "")
         if not resolvedNativeId:
             supervisor.stop()
@@ -162,7 +163,8 @@ class CodexAppServerDriver:
             },
             timeout=min(30.0, remainingTurnSeconds(deadline, timeoutSeconds)),
         )
-        turn = result.get("turn") if isinstance(result.get("turn"), dict) else {}
+        rawTurn = result.get("turn")
+        turn = rawTurn if isinstance(rawTurn, dict) else {}
         turnId = str(turn.get("id") or result.get("turnId") or uuid.uuid4().hex)
         handle.activeTurnId = turnId
         completed = False

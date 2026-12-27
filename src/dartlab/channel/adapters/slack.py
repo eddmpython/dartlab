@@ -9,10 +9,26 @@ from __future__ import annotations
 import asyncio
 import inspect
 import logging
+from collections.abc import Callable
+from importlib import import_module
+from typing import Protocol
 
 from dartlab.channel.adapters.base import ChannelAdapter
 
 logger = logging.getLogger(__name__)
+
+
+class _SlackClient(Protocol):
+    chat_postMessage: Callable[..., object]
+
+
+class _SlackApp(Protocol):
+    client: _SlackClient
+    event: Callable[[str], Callable]
+
+
+class _SocketHandler(Protocol):
+    start: Callable[[], None]
 
 
 class SlackAdapter(ChannelAdapter):
@@ -24,26 +40,26 @@ class SlackAdapter(ChannelAdapter):
     def __init__(self, botToken: str, appToken: str):
         self._bot_token = botToken
         self._app_token = appToken
-        self._app = None
-        self._client = None
-        self._handler = None
+        self._app: _SlackApp | None = None
+        self._client: _SlackClient | None = None
+        self._handler: _SocketHandler | None = None
 
     async def start(self) -> None:
         """Slack 봇을 Socket Mode로 시작."""
         try:
-            from slack_bolt import App
-            from slack_bolt.adapter.socket_mode import SocketModeHandler
+            bolt = import_module("slack_bolt")
+            socketMode = import_module("slack_bolt.adapter.socket_mode")
         except ImportError as exc:
             raise RuntimeError("Slack 어댑터를 사용하려면:\n  uv pip install slack-bolt") from exc
 
-        app = App(token=self._bot_token)
+        app: _SlackApp = bolt.App(token=self._bot_token)
         self._app = app
         self._client = app.client
         adapter = self
 
         @app.event("app_mention")
-        def onMention(event, _say):
-            """onMention — TODO 한국어 동작 설명."""
+        def onMention(event):
+            """채널 메시지에서 멘션을 지우고 질문을 분석기에 전달한다."""
             text = event.get("text", "")
             # @bot 멘션 제거
             import re
@@ -56,8 +72,8 @@ class SlackAdapter(ChannelAdapter):
             asyncio.run(adapter.handleAsk(channel, text))
 
         @app.event("message")
-        def onDm(event, _say):
-            """onDm — TODO 한국어 동작 설명."""
+        def onDm(event):
+            """일대일 대화의 메시지에만 멘션 없이 응답한다."""
             # DM에서는 멘션 없이 바로 처리
             if event.get("channel_type") != "im":
                 return
@@ -69,7 +85,7 @@ class SlackAdapter(ChannelAdapter):
             asyncio.run(adapter.handleAsk(channel, text))
 
         logger.info("Slack 봇 시작 (Socket Mode)")
-        handler = SocketModeHandler(app, self._app_token)
+        handler: _SocketHandler = socketMode.SocketModeHandler(app, self._app_token)
         self._handler = handler
         await asyncio.to_thread(handler.start)
 

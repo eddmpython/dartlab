@@ -98,7 +98,7 @@ def statementTable(company: Any, topic: str, *, scope: str = "consolidated", fre
     if callable(selector):
         options = {"freq": freq} if freq != "Q" else {}
         result = selector(topic, scope=scope, strict=False, **options)
-        return result.df if result is not None else None
+        return getattr(result, "df", None)
     return company.panel(topic)
 
 

@@ -1,18 +1,22 @@
 from __future__ import annotations
 
 import re as _re
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from dartlab.company import Company
+from dartlab.core.protocols import CompanyProtocol
 
 from ..api.common import HANDLED_API_ERRORS
 from ..cache import companyCache
 from ..models import TocBlock, TocChapter, TocResponse, TocSection
 
+if TYPE_CHECKING:
+    from dartlab.providers.dart.viewer import ViewerBlock
+
 _VALID_CODE = _re.compile(r"^[A-Za-z0-9가-힣]{1,20}$")
 
 
-def getCompany(code: str) -> Company:
+def getCompany(code: str) -> CompanyProtocol:
     """종목코드로 Company를 조회하거나 생성한다 (캐시 활용)."""
     if not _VALID_CODE.match(code):
         raise ValueError(f"유효하지 않은 종목코드: {code!r}")
@@ -55,7 +59,7 @@ def _periodToReportPattern(period: str) -> str | None:
     return None
 
 
-def _dartUrlForPeriod(company: Company, period: str | None = None) -> str | None:
+def _dartUrlForPeriod(company: CompanyProtocol, period: str | None = None) -> str | None:
     """period 에 해당하는 정기보고서의 DART 뷰어 URL.
 
     period=None → 최신 보고서. period 매칭 row 없으면 최신으로 fallback.
@@ -85,8 +89,18 @@ def _dartUrlForPeriod(company: Company, period: str | None = None) -> str | None
 _latestDartUrl = _dartUrlForPeriod
 
 
+def viewerBlocksFor(company: CompanyProtocol, topic: str) -> list[ViewerBlock]:
+    """DART 패널과 EDGAR 내부 본문에서 동일한 공시 블록 형식을 반환한다."""
+    if getattr(company, "market", "") == "US":
+        from dartlab.providers.edgar.docs.viewer import viewerBlocks
+    else:
+        from dartlab.providers.dart.viewer import viewerBlocks
+
+    return viewerBlocks(company, topic)
+
+
 def buildViewer(
-    company: Company,
+    company: CompanyProtocol,
     topic: str,
     *,
     compact: bool = False,
@@ -97,21 +111,10 @@ def buildViewer(
     The current product UI uses panel grid endpoints.  This wrapper keeps audit
     scripts and older consumers on the source-specific viewer block path.
     """
-    if getattr(company, "market", "") == "US":
-        from dartlab.providers.edgar.docs.viewer import (
-            serializeViewerBlock,
-            serializeViewerTextDocument,
-            viewerBlocks,
-            viewerTextDocument,
-        )
-    else:
-        from dartlab.providers.dart.viewer import viewerBlocks, viewerTextDocument
-        from dartlab.providers.dart.viewerSerialize import (
-            serializeViewerBlock,
-            serializeViewerTextDocument,
-        )
+    from dartlab.providers.dart.viewer import viewerTextDocument
+    from dartlab.providers.dart.viewerSerialize import serializeViewerBlock, serializeViewerTextDocument
 
-    blocks = viewerBlocks(company, topic)
+    blocks = viewerBlocksFor(company, topic)
     if limit is not None:
         blocks = blocks[: max(0, int(limit))]
     payload = {
@@ -126,7 +129,7 @@ def buildViewer(
     return payload
 
 
-def _panelFor(company: Company, *, periods: list[str] | None = None):
+def _panelFor(company: CompanyProtocol, *, periods: list[str] | None = None):
     """Company 의 panel wide (항목 × 기간) — viewer/TOC 의 단일 데이터 소스 (SSOT).
 
     ``marketNs`` 는 ``Company.market`` 으로 분기 (DART=kr, EDGAR=us). ``periods``
@@ -161,7 +164,7 @@ def splitSectionKey(sectionKey: str) -> tuple[str | None, str]:
     return None, sectionKey
 
 
-def buildToc(company: Company, *, metaOnly: bool = False) -> dict[str, Any]:
+def buildToc(company: CompanyProtocol, *, metaOnly: bool = False) -> dict[str, Any]:
     """뷰어 목차 — panel 의 chapter > sectionLeaf > blockLeaf 트리.
 
     panel 이 정부 표준 서식(SPINE)으로 이미 정렬·라벨링하므로 chapter/sectionLeaf 를
@@ -199,7 +202,8 @@ def buildToc(company: Company, *, metaOnly: bool = False) -> dict[str, Any]:
     from dartlab.providers.dart.panel.canonical import REPORT_CHAPTER_LABELS
 
     isUs = getattr(company, "market", "") == "US"
-    edgarStatus = stmtLabels = None
+    edgarStatus = None
+    stmtLabels: dict[str, str] = {}
     if isUs:
         from dartlab.providers.edgar.panel.build.mapper import STMT_LABELS, edgarSectionStatus
 
@@ -217,13 +221,13 @@ def buildToc(company: Company, *, metaOnly: bool = False) -> dict[str, Any]:
         for sectionLeaf in chFrame["sectionLeaf"].unique(maintain_order=True).to_list():
             if not sectionLeaf:
                 continue  # 빈 절 제외
-            displayLeaf = sectionLeaf
-            if isUs:
+            displayLeaf = str(sectionLeaf)
+            if edgarStatus is not None:
                 status = edgarStatus(chapter, sectionLeaf)
                 if status == "junk":
                     continue  # 오검출 Item·표지 제외 (panel 데이터엔 보존)
                 if status == "stmt":
-                    displayLeaf = stmtLabels.get(sectionLeaf, sectionLeaf)  # BS → "Balance Sheet"
+                    displayLeaf = stmtLabels.get(displayLeaf, displayLeaf)  # BS → "Balance Sheet"
             secFrame = chFrame.filter(pl.col("sectionLeaf") == sectionLeaf)
             blocks: list[TocBlock] = []
             for blockLeaf in secFrame["blockLeaf"].unique(maintain_order=True).to_list():
@@ -276,7 +280,9 @@ def _viewerUrlForFiling(*, isUs: bool, rceptNo: str, cik: str | None) -> str | N
     return _SEC_VIEWER.format(cik=c, accDash=rceptNo.replace("-", ""), acc=rceptNo)
 
 
-def _panelViewerUrls(company: Company, periodCols: list[str], periods: list[str] | None) -> dict[str, str | None]:
+def _panelViewerUrls(
+    company: CompanyProtocol, periodCols: list[str], periods: list[str] | None
+) -> dict[str, str | None]:
     """period → 공시 뷰어 URL — panel artifact 의 rceptNo 로 생성 (docs 미로드, 시장분기 KR/US).
 
     옛 ``_dartUrlForPeriod`` 는 ``filings()`` → docs(2GB) 를 로드해 panel 엔드포인트에서
@@ -331,7 +337,7 @@ def serializePanelRows(wide, periodCols: list[str]) -> list[dict[str, Any]]:
 
 
 def buildPanelGrid(
-    company: Company,
+    company: CompanyProtocol,
     *,
     chapter: str | None = None,
     section: str | None = None,

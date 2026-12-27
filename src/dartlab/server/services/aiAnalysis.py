@@ -7,7 +7,7 @@ import json
 
 from fastapi import HTTPException
 
-from dartlab import Company
+from dartlab.core.protocols import CompanyProtocol
 from dartlab.server.chat import buildTopicSummaryQuestion
 from dartlab.server.models import AskRequest
 from dartlab.server.streaming import AnalysisStreamError, collectAnalysisResult, streamAnalysis
@@ -15,7 +15,7 @@ from dartlab.server.streaming import AnalysisStreamError, collectAnalysisResult,
 collect_analysis_result = collectAnalysisResult
 
 
-def buildTopicSummaryViewContext(company: Company, topic: str) -> dict:
+def buildTopicSummaryViewContext(company: CompanyProtocol, topic: str) -> dict:
     """topic 요약용 뷰 컨텍스트를 구성한다."""
     return {
         "type": "viewer",
@@ -30,7 +30,7 @@ def buildTopicSummaryViewContext(company: Company, topic: str) -> dict:
 
 
 async def streamTopicSummary(
-    company: Company,
+    company: CompanyProtocol,
     topic: str,
     *,
     provider: str | None = None,

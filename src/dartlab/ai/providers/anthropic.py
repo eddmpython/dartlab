@@ -15,7 +15,7 @@ from __future__ import annotations
 import os
 from typing import Any, Iterator
 
-from dartlab.ai.providers.base import BaseProvider, LLMEvent, Msg
+from dartlab.ai.providers.base import LLMEvent, Msg, _EventProvider
 from dartlab.ai.tools.types import ToolSpec
 
 
@@ -24,7 +24,7 @@ def _cacheEnabled() -> bool:
     return os.getenv("DARTLAB_ANTHROPIC_CACHE", "0").strip().lower() in {"1", "true", "yes", "on"}
 
 
-class AnthropicProvider(BaseProvider):
+class AnthropicProvider(_EventProvider):
     """Anthropic (Claude) provider adapter — anthropic SDK 래핑 + native tool."""
 
     name = "anthropic"
@@ -62,7 +62,7 @@ class AnthropicProvider(BaseProvider):
     def supportsCacheControl(self) -> bool:
         """캐시 활성 여부 — ``DARTLAB_ANTHROPIC_CACHE`` 환경변수 게이트.
 
-        BaseProvider 의 ``@property supportsCacheControl`` 시그니처를 그대로 override.
+        _EventProvider 의 ``@property supportsCacheControl`` 시그니처를 그대로 override.
         OFF 가 기본 — provider 호환성 회귀 즉시 토글.
         """
         return _cacheEnabled()
@@ -111,7 +111,7 @@ class AnthropicProvider(BaseProvider):
                 t = getattr(ev, "type", "")
                 if t == "content_block_start":
                     block = getattr(ev, "content_block", None)
-                    if getattr(block, "type", "") == "tool_use":
+                    if block is not None and getattr(block, "type", "") == "tool_use":
                         tool_buf[ev.index] = {
                             "id": block.id,
                             "name": block.name,
@@ -119,6 +119,8 @@ class AnthropicProvider(BaseProvider):
                         }
                 elif t == "content_block_delta":
                     delta = getattr(ev, "delta", None)
+                    if delta is None:
+                        continue
                     dt = getattr(delta, "type", "")
                     if dt == "text_delta":
                         yield LLMEvent("text", {"delta": delta.text})

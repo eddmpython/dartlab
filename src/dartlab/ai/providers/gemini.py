@@ -139,11 +139,11 @@ class GeminiProvider(BaseProvider):
         toolConfig = None
         if toolChoice == "any":
             toolConfig = types.ToolConfig(
-                function_calling_config=types.FunctionCallingConfig(mode="ANY"),
+                function_calling_config=types.FunctionCallingConfig(mode=types.FunctionCallingConfigMode.ANY),
             )
         elif toolChoice == "none":
             toolConfig = types.ToolConfig(
-                function_calling_config=types.FunctionCallingConfig(mode="NONE"),
+                function_calling_config=types.FunctionCallingConfig(mode=types.FunctionCallingConfigMode.NONE),
             )
 
         config = types.GenerateContentConfig(
@@ -176,11 +176,12 @@ class GeminiProvider(BaseProvider):
 
         if response.candidates:
             candidate = response.candidates[0]
-            for part in candidate.content.parts:
+            parts = candidate.content.parts if candidate.content else None
+            for part in parts or ():
                 if part.text:
                     answer += part.text
-                if part.function_call:
-                    fc = part.function_call
+                fc = part.function_call
+                if fc and fc.name:
                     args = dict(fc.args) if fc.args else {}
                     toolCalls.append(
                         ToolCall(
@@ -273,7 +274,7 @@ def _convertToolsToGemini(tools: list[dict]) -> list:
             types.FunctionDeclaration(
                 name=func["name"],
                 description=func.get("description", ""),
-                parameters=cleanedParams if cleanedParams.get("properties") else None,
+                parameters=types.Schema(**cleanedParams) if cleanedParams.get("properties") else None,
             )
         )
 

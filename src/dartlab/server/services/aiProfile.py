@@ -38,8 +38,7 @@ def shouldPreloadOllama() -> bool:
 
 def probeProviderAvailability(prov: str) -> tuple[bool | None, str | None, bool]:
     """provider 사용 가능 여부와 모델을 실제로 점검한다."""
-    from dartlab.ai import getConfig
-    from dartlab.ai.providers import createProvider
+    from dartlab.ai.providers import createProvider, getConfig
 
     try:
         config = getConfig(prov)
@@ -172,26 +171,20 @@ def buildOauthCodexDetail(*, probe: bool) -> dict[str, Any]:
 
 def validateProviderConnection(req: ConfigureRequest) -> dict[str, Any]:
     """LLM provider 연결 가능 여부만 검증한다."""
-    from dartlab.ai import getConfig
-    from dartlab.ai.providers import createProvider
-    from dartlab.ai.settings.types import LLMConfig
+    from dartlab.ai.providers import createProvider, getConfig
 
     effective_provider = normalizeProvider(req.provider) or req.provider
     current = getConfig(effective_provider, role=normalizeRole(req.role) or DEFAULT_ROLE)
-    kwargs: dict[str, Any] = {
-        "provider": effective_provider,
+    overrides = {
         "model": req.model or current.model,
         "apiKey": req.apiKey if req.apiKey is not None else current.apiKey,
         "baseUrl": req.baseUrl or current.baseUrl,
-        "temperature": current.temperature,
-        "maxTokens": current.maxTokens,
-        "systemPrompt": current.systemPrompt,
     }
 
     available = False
     model = None
     try:
-        config = LLMConfig(**kwargs)
+        config = current.merge(overrides)
         provider = createProvider(config)
         available = provider.checkAvailable()
         model = provider.resolvedModel

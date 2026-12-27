@@ -36,4 +36,4 @@ def createAdapter(platform: str, **kwargs) -> ChannelAdapter:
     return mod.create(**kwargs)
 
 
-__all__ = ["ChannelAdapter", "create_adapter"]
+__all__ = ["ChannelAdapter", "createAdapter"]

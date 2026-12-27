@@ -16,6 +16,7 @@ def defaultHost() -> str:
 
 def _isDartlabAlive(port: int) -> bool:
     """DartLab 서버가 살아있는지 health check."""
+    import urllib.error
     import urllib.request
 
     try:

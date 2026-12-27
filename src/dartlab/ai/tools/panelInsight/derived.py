@@ -223,7 +223,7 @@ def profitBridge(summary: dict[str, Any]) -> list[str]:
     salesPrev = _numeric(sales.get("values"), prior)
     profitNow = _numeric(profit.get("values"), current)
     profitPrev = _numeric(profit.get("values"), prior)
-    if None in (salesNow, salesPrev, profitNow, profitPrev) or not salesNow or not salesPrev:
+    if not salesNow or not salesPrev or profitNow is None or profitPrev is None:
         return []
 
     marginNow = profitNow / salesNow

@@ -374,12 +374,89 @@ def _responseTools(tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return response_tools
 
 
-def _parseSseResponse(raw: str) -> ProviderTurn:
-    text_parts: list[str] = []
-    completed_text: list[str] = []
-    buffers: dict[str, dict[str, str]] = {}
-    finished: list[dict[str, str]] = []
+class _ResponseAccumulator:
+    """일괄 응답과 실시간 응답의 동일한 SSE 이벤트를 하나의 차례로 합친다."""
 
+    def __init__(self) -> None:
+        self._deltas: list[str] = []
+        self._messages: list[str] = []
+        self._buffers: dict[str, dict[str, str]] = {}
+        self._finished: list[dict[str, str]] = []
+
+    def _finishCall(self, itemId: str, arguments: object) -> None:
+        buffer = self._buffers.pop(itemId, None)
+        if buffer is None:
+            return
+        if isinstance(arguments, str):
+            buffer["args"] = arguments
+        self._finished.append(buffer)
+
+    def _acceptOutput(self, response: dict) -> None:
+        messages = []
+        for item in response.get("output") or []:
+            if not isinstance(item, dict):
+                continue
+            if item.get("type") == "message":
+                messages.extend(_textFromMessageItem(item))
+            elif item.get("type") == "function_call":
+                self._finished.append(
+                    {
+                        "id": str(item.get("call_id") or item.get("id") or f"fc_{len(self._finished)}"),
+                        "name": str(item.get("name") or ""),
+                        "args": str(item.get("arguments") or "{}"),
+                    }
+                )
+        # completed는 앞서 output_item.done으로 받은 본문 전체를 다시 담기도 한다.
+        if messages:
+            self._messages = messages
+
+    def _consume(self, event: dict[str, Any]) -> str:
+        kind = event.get("type")
+        item = event.get("item")
+        if kind == "response.output_text.delta":
+            delta = event.get("delta")
+            if isinstance(delta, str):
+                self._deltas.append(delta)
+                return delta
+        elif kind == "response.output_item.added" and isinstance(item, dict):
+            if item.get("type") == "function_call":
+                itemId = str(item.get("id") or f"fc_{len(self._buffers)}")
+                self._buffers[itemId] = {
+                    "id": str(item.get("call_id") or itemId),
+                    "name": str(item.get("name") or ""),
+                    "args": "",
+                }
+        elif kind == "response.function_call_arguments.delta":
+            itemId = str(event.get("item_id") or "")
+            if itemId in self._buffers:
+                self._buffers[itemId]["args"] += str(event.get("delta") or "")
+        elif kind == "response.function_call_arguments.done":
+            self._finishCall(str(event.get("item_id") or ""), event.get("arguments"))
+        elif kind == "response.output_item.done" and isinstance(item, dict):
+            if item.get("type") == "function_call":
+                self._finishCall(str(item.get("id") or ""), item.get("arguments"))
+            elif item.get("type") == "message":
+                self._messages.extend(_textFromMessageItem(item))
+        elif kind == "response.completed":
+            response = event.get("response")
+            if isinstance(response, dict):
+                self._acceptOutput(response)
+        return ""
+
+    def _turn(self) -> ProviderTurn:
+        calls = []
+        seen = set()
+        for item in self._finished:
+            key = (item["id"], item["name"])
+            if not item["name"] or key in seen:
+                continue
+            seen.add(key)
+            calls.append(ToolCall(id=item["id"], name=item["name"], args=_parseArgs(item["args"])))
+        return ProviderTurn(content="".join(self._messages) or "".join(self._deltas), toolCalls=calls)
+
+
+def _parseSseResponse(raw: str) -> ProviderTurn:
+    state = _ResponseAccumulator()
     for line in raw.splitlines():
         if not line.startswith("data: "):
             continue
@@ -390,71 +467,9 @@ def _parseSseResponse(raw: str) -> ProviderTurn:
             event = json.loads(data)
         except json.JSONDecodeError:
             continue
-        eventType = event.get("type")
-        if eventType == "response.output_text.delta":
-            delta = event.get("delta")
-            if isinstance(delta, str):
-                text_parts.append(delta)
-        elif eventType == "response.output_item.added":
-            item = event.get("item") if isinstance(event.get("item"), dict) else {}
-            if item.get("type") == "function_call":
-                item_id = str(item.get("id") or f"fc_{len(buffers)}")
-                buffers[item_id] = {
-                    "id": str(item.get("call_id") or item_id),
-                    "name": str(item.get("name") or ""),
-                    "args": "",
-                }
-        elif eventType == "response.function_call_arguments.delta":
-            item_id = str(event.get("item_id") or "")
-            if item_id in buffers:
-                buffers[item_id]["args"] += str(event.get("delta") or "")
-        elif eventType == "response.function_call_arguments.done":
-            item_id = str(event.get("item_id") or "")
-            buffer = buffers.pop(item_id, None)
-            if buffer is not None:
-                final_args = event.get("arguments") if isinstance(event.get("arguments"), str) else None
-                if final_args is not None:
-                    buffer["args"] = final_args
-                finished.append(buffer)
-        elif eventType == "response.output_item.done":
-            item = event.get("item") if isinstance(event.get("item"), dict) else {}
-            if item.get("type") == "function_call":
-                item_id = str(item.get("id") or "")
-                buffer = buffers.pop(item_id, None)
-                if buffer is not None:
-                    final_args = item.get("arguments") if isinstance(item.get("arguments"), str) else None
-                    if final_args is not None:
-                        buffer["args"] = final_args
-                    finished.append(buffer)
-            elif item.get("type") == "message":
-                completed_text.extend(_textFromMessageItem(item))
-        elif eventType == "response.completed":
-            response = event.get("response") if isinstance(event.get("response"), dict) else {}
-            for item in response.get("output") or []:
-                if not isinstance(item, dict):
-                    continue
-                if item.get("type") == "message":
-                    completed_text.extend(_textFromMessageItem(item))
-                elif item.get("type") == "function_call":
-                    finished.append(
-                        {
-                            "id": str(item.get("call_id") or item.get("id") or f"fc_{len(finished)}"),
-                            "name": str(item.get("name") or ""),
-                            "args": str(item.get("arguments") or "{}"),
-                        }
-                    )
-
-    calls: list[ToolCall] = []
-    seen: set[tuple[str, str]] = set()
-    for item in finished:
-        if not item.get("name"):
-            continue
-        key = (item.get("id") or "", item.get("name") or "")
-        if key in seen:
-            continue
-        seen.add(key)
-        calls.append(ToolCall(id=item["id"], name=item["name"], args=_parseArgs(item.get("args") or "{}")))
-    return ProviderTurn(content="".join(completed_text) or "".join(text_parts), toolCalls=calls)
+        if isinstance(event, dict):
+            state._consume(event)
+    return state._turn()
 
 
 def _textFromMessageItem(item: dict[str, Any]) -> list[str]:
@@ -490,79 +505,12 @@ def _streamProviderTurnFromSse(token: str, body: dict[str, Any]) -> Iterator[Str
 
     retry policy 는 *첫 응답 도착 전* 만. stream 시작 후 중단은 abort (재시도 X).
     """
-    text_parts: list[str] = []
-    completed_text: list[str] = []
-    buffers: dict[str, dict[str, str]] = {}
-    finished: list[dict[str, str]] = []
-
+    state = _ResponseAccumulator()
     for event in _iterSseRawEvents(token, body):
-        eventType = event.get("type")
-        if eventType == "response.output_text.delta":
-            delta = event.get("delta")
-            if isinstance(delta, str) and delta:
-                text_parts.append(delta)
-                yield StreamChunk(text=delta)
-        elif eventType == "response.output_item.added":
-            item = event.get("item") if isinstance(event.get("item"), dict) else {}
-            if item.get("type") == "function_call":
-                item_id = str(item.get("id") or f"fc_{len(buffers)}")
-                buffers[item_id] = {
-                    "id": str(item.get("call_id") or item_id),
-                    "name": str(item.get("name") or ""),
-                    "args": "",
-                }
-        elif eventType == "response.function_call_arguments.delta":
-            item_id = str(event.get("item_id") or "")
-            if item_id in buffers:
-                buffers[item_id]["args"] += str(event.get("delta") or "")
-        elif eventType == "response.function_call_arguments.done":
-            item_id = str(event.get("item_id") or "")
-            buffer = buffers.pop(item_id, None)
-            if buffer is not None:
-                final_args = event.get("arguments") if isinstance(event.get("arguments"), str) else None
-                if final_args is not None:
-                    buffer["args"] = final_args
-                finished.append(buffer)
-        elif eventType == "response.output_item.done":
-            item = event.get("item") if isinstance(event.get("item"), dict) else {}
-            if item.get("type") == "function_call":
-                item_id = str(item.get("id") or "")
-                buffer = buffers.pop(item_id, None)
-                if buffer is not None:
-                    final_args = item.get("arguments") if isinstance(item.get("arguments"), str) else None
-                    if final_args is not None:
-                        buffer["args"] = final_args
-                    finished.append(buffer)
-            elif item.get("type") == "message":
-                completed_text.extend(_textFromMessageItem(item))
-        elif eventType == "response.completed":
-            response = event.get("response") if isinstance(event.get("response"), dict) else {}
-            for item in response.get("output") or []:
-                if not isinstance(item, dict):
-                    continue
-                if item.get("type") == "message":
-                    completed_text.extend(_textFromMessageItem(item))
-                elif item.get("type") == "function_call":
-                    finished.append(
-                        {
-                            "id": str(item.get("call_id") or item.get("id") or f"fc_{len(finished)}"),
-                            "name": str(item.get("name") or ""),
-                            "args": str(item.get("arguments") or "{}"),
-                        }
-                    )
-
-    calls: list[ToolCall] = []
-    seen: set[tuple[str, str]] = set()
-    for item in finished:
-        if not item.get("name"):
-            continue
-        key = (item.get("id") or "", item.get("name") or "")
-        if key in seen:
-            continue
-        seen.add(key)
-        calls.append(ToolCall(id=item["id"], name=item["name"], args=_parseArgs(item.get("args") or "{}")))
-    turn = ProviderTurn(content="".join(completed_text) or "".join(text_parts), toolCalls=calls)
-    yield StreamChunk(text="", final=True, turn=turn)
+        delta = state._consume(event)
+        if delta:
+            yield StreamChunk(text=delta)
+    yield StreamChunk(text="", final=True, turn=state._turn())
 
 
 def _iterSseRawEvents(token: str, body: dict[str, Any]) -> Iterator[dict[str, Any]]:

@@ -61,7 +61,7 @@ class AiProfile:
 
 
 def _defaultRoles(provider: str, providers: dict[str, ProviderProfile]) -> dict[str, RoleBinding]:
-    defaultModel = providers.get(provider).model if provider in providers else None
+    defaultModel = providers[provider].model if provider in providers else None
     return {role: RoleBinding(provider=provider, model=defaultModel) for role in AI_ROLES}
 
 
@@ -199,7 +199,7 @@ class AiProfileManager:
             raise ValueError(f"지원하지 않는 role: {role}")
         if normalized not in profile.roles:
             defaultModel = (
-                profile.providers.get(profile.default_provider).model
+                profile.providers[profile.default_provider].model
                 if profile.default_provider in profile.providers
                 else None
             )

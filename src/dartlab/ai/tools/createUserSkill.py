@@ -165,6 +165,11 @@ def _writeAndValidate(targetPath: Path, content: str) -> None:
         temp_path.unlink(missing_ok=True)
 
 
+def _cleanReferences(values: list[str] | None) -> list[str]:
+    """입력 순서대로 참조의 양쪽 공백과 빈 항목을 정리한다."""
+    return [value for item in values or [] if (value := str(item).strip())]
+
+
 def createUserSkill(
     title: str,
     *,
@@ -198,8 +203,8 @@ def createUserSkill(
     if blocked:
         return ToolResult(False, f"untrusted instruction pattern 차단: {blocked}", error="untrusted_instruction")
 
-    caps = [str(item).strip() for item in capabilityRefs or [] if str(item).strip()]
-    visuals = [str(item).strip() for item in visualRefs or [] if str(item).strip()]
+    caps = _cleanReferences(capabilityRefs)
+    visuals = _cleanReferences(visualRefs)
     visual_error = _validateVisualRefs(visuals)
     if visual_error:
         return ToolResult(False, visual_error, error="invalid_visual_ref")
@@ -253,11 +258,11 @@ def createUserSkill(
     optional_lists = {
         "capabilityRefs": caps,
         "toolRefs": tools,
-        "linkedSkills": [str(item).strip() for item in linkedSkills or [] if str(item).strip()],
-        "requiredEvidence": [str(item).strip() for item in requiredEvidence or [] if str(item).strip()],
-        "expectedOutputs": [str(item).strip() for item in expectedOutputs or [] if str(item).strip()],
+        "linkedSkills": _cleanReferences(linkedSkills),
+        "requiredEvidence": _cleanReferences(requiredEvidence),
+        "expectedOutputs": _cleanReferences(expectedOutputs),
         "visualRefs": visuals,
-        "visualGuidance": [str(item).strip() for item in visualGuidance or [] if str(item).strip()],
+        "visualGuidance": _cleanReferences(visualGuidance),
     }
     for key, value in optional_lists.items():
         if value:

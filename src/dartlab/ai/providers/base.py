@@ -4,9 +4,16 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import Any, Generator
+from typing import TYPE_CHECKING, Any, Generator, Iterator, cast
 
 from dartlab.ai.types import LLMConfig, LLMResponse, ToolResponse
+
+if TYPE_CHECKING:
+    from openai.types.chat import ChatCompletionMessageParam
+
+    from dartlab.ai.providers import ProviderTurn
+    from dartlab.ai.settings.types import LLMConfig as EventConfig
+    from dartlab.ai.tools.types import ToolSpec
 
 
 # 새 provider adapter 들 (anthropic / openai / google / dartlab) 이 stream API 로
@@ -33,6 +40,51 @@ class RateLimitError(Exception):
         self.provider = provider
         self.retryAfter = retryAfter
         super().__init__(message or f"{provider}: rate limit 초과")
+
+
+class _EventProvider(ABC):
+    """도구 명세와 메시지를 받아 이벤트를 순서대로 돌려주는 공급자."""
+
+    name: str
+    defaultModel: str
+
+    def __init__(self, config: EventConfig):
+        self.config = config
+
+    @property
+    def resolvedModel(self) -> str:
+        """요청 모델이 비었을 때 공급자의 기본 모델을 사용한다."""
+        return self.config.model or self.defaultModel
+
+    @property
+    def supportsCacheControl(self) -> bool:
+        """공급자가 메시지 캐시를 명시적으로 요청할 수 있는지 반환한다."""
+        return False
+
+    @abstractmethod
+    def checkAvailable(self) -> bool:
+        """인증과 SDK 준비 상태를 점검한다."""
+
+    @abstractmethod
+    def complete(self, messages: list[Msg], tools: list[ToolSpec], *, stream: bool = True) -> Iterator[LLMEvent]:
+        """모델 응답을 텍스트, 도구 호출, 종료 이벤트로 나눠 전달한다."""
+
+
+def _chatMessages(messages: list[dict[str, str]]) -> list[ChatCompletionMessageParam]:
+    """문자열 메시지의 역할과 필수 식별자를 SDK에 넘기기 전에 검증한다."""
+    result = []
+    for message in messages:
+        role = message.get("role")
+        if role not in {"system", "developer", "user", "assistant", "tool", "function"}:
+            raise ValueError(f"지원하지 않는 메시지 역할입니다. {role}")
+        if not isinstance(message.get("content"), str):
+            raise ValueError("메시지 본문은 문자열이어야 합니다.")
+        if role == "tool" and not message.get("tool_call_id"):
+            raise ValueError("도구 응답에 tool_call_id가 필요합니다.")
+        if role == "function" and not message.get("name"):
+            raise ValueError("함수 응답에 name이 필요합니다.")
+        result.append(cast("ChatCompletionMessageParam", message))
+    return result
 
 
 class BaseProvider(ABC):
@@ -96,6 +148,25 @@ class BaseProvider(ABC):
             usage=response.usage,
             context_tables=response.context_tables,
         )
+
+    def generate(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> ProviderTurn:
+        """도구 호출 응답을 워크벤치가 사용하는 단일 결과로 변환한다.
+
+        Args:
+            messages: 공급자 형식의 대화 내역.
+            tools: 노출할 도구 정의.
+        Returns:
+            답변과 구조화한 도구 호출.
+        Raises:
+            ValueError: 공급자가 인자를 처리하지 못했을 때.
+        Example:
+            provider.generate([{"role": "user", "content": "요약"}], [])
+        """
+        from dartlab.ai.providers import ProviderTurn, ToolCall
+
+        response = self.completeWithTools(messages, tools)
+        calls = [ToolCall(id=call.id, name=call.name, args=call.arguments) for call in response.toolCalls]
+        return ProviderTurn(content=response.answer, toolCalls=calls)
 
     def streamWithTools(
         self,

@@ -137,23 +137,21 @@ async def collectAnalysisResult(question: str = "", **kwargs) -> dict:
                 activity_count += 1
             if event.kind == "chunk":
                 chunks.append(event.data.get("text", ""))
-            elif event.kind == "tool_result":
-                artifacts.extend(event.data.get("artifacts") or [])
-            elif event.kind == "artifact":
+            elif event.kind in {"tool_result", "artifact"}:
                 artifacts.extend(event.data.get("artifacts") or [])
             elif event.kind == "evidence":
                 evidence.append(event.data)
             elif event.kind == "claim":
                 claims.append(event.data)
             elif event.kind in {"chart", "visual"}:
-                visuals.extend([v for v in event.data.get("visuals") or [] if isinstance(v, dict)])
+                visuals.extend(_eventRows(event.data.get("visuals")))
             elif event.kind == "done":
-                evidence = _dedupeById(evidence + [v for v in event.data.get("evidence") or [] if isinstance(v, dict)])
-                claims = _dedupeById(claims + [v for v in event.data.get("claims") or [] if isinstance(v, dict)])
-                visuals = _dedupeVisuals(visuals + [v for v in event.data.get("visuals") or [] if isinstance(v, dict)])
+                evidence = _dedupeById(evidence + _eventRows(event.data.get("evidence")))
+                claims = _dedupeById(claims + _eventRows(event.data.get("claims")))
+                visuals = _dedupeVisuals(visuals + _eventRows(event.data.get("visuals")))
                 limits.extend(str(v) for v in event.data.get("limits") or [])
-                refs = _dedupeById([v for v in event.data.get("refs") or [] if isinstance(v, dict)])
-                trace = [v for v in event.data.get("trace") or [] if isinstance(v, dict)]
+                refs = _dedupeById(_eventRows(event.data.get("refs")))
+                trace = _eventRows(event.data.get("trace"))
                 verification = event.data.get("verification") or {}
                 responseMeta = event.data.get("responseMeta") or {}
                 responseMeta.setdefault("activityCount", activity_count)
@@ -172,20 +170,33 @@ async def collectAnalysisResult(question: str = "", **kwargs) -> dict:
                 )
     finally:
         auditor.flush()
-    return _sanitizeNanInf(
-        {
-            "answer": "".join(chunks),
-            "artifacts": _dedupeArtifacts(artifacts),
-            "evidence": _dedupeById(evidence),
-            "claims": _dedupeById(claims),
-            "visuals": _dedupeVisuals(visuals),
-            "limits": _dedupeStrings(limits),
-            "refs": refs,
-            "trace": trace,
-            "verification": verification,
-            "responseMeta": responseMeta,
-        }
-    )
+    result = {
+        "answer": "".join(chunks),
+        "artifacts": _dedupeArtifacts(artifacts),
+        "evidence": _dedupeById(evidence),
+        "claims": _dedupeById(claims),
+        "visuals": _dedupeVisuals(visuals),
+        "limits": _dedupeStrings(limits),
+        "refs": refs,
+        "trace": trace,
+        "verification": verification,
+        "responseMeta": responseMeta,
+    }
+    return {key: _sanitizeNanInf(value) for key, value in result.items()}
+
+
+def _eventList(value: object) -> list:
+    """선택 목록 필드가 누락되거나 형식이 다르면 빈 목록으로 처리한다."""
+    return value if isinstance(value, list) else []
+
+
+def _eventRows(value: object) -> list[dict]:
+    return [row for row in _eventList(value) if isinstance(row, dict)]
+
+
+def _eventDict(value: object) -> dict:
+    """선택 구조 필드가 누락되거나 형식이 다르면 빈 사전으로 처리한다."""
+    return value if isinstance(value, dict) else {}
 
 
 def _sanitizeNanInf(obj):
@@ -327,71 +338,14 @@ def _activityFromEvent(kind: str, data: dict) -> dict | None:
 
     채팅 본문은 raw trace를 직접 보지 않고 이 1줄 payload만 렌더한다.
     """
-    if kind == "plan":
-        skills = data.get("selectedSkillIds") if isinstance(data.get("selectedSkillIds"), list) else []
-        target = ", ".join(str(item) for item in skills[:3])
-        return _activity(
-            "plan", "계획 수립", "done", f"분석 경로를 정했습니다{': ' + target if target else ''}", target
-        )
-    if kind == "reference":
-        if data.get("action"):
-            return None
-        action = str(data.get("action") or "search reference").replace("_", " ")
-        refs = data.get("refs") if isinstance(data.get("refs"), list) else []
-        ref = data.get("ref") if isinstance(data.get("ref"), dict) else None
-        target = _targetFromReference(data, ref)
-        if action == "read context":
-            summary = f"read context 실행함{': ' + target if target else ''}"
-        else:
-            summary = f"search reference 실행함{': ' + target if target else ''} · refs {len(refs)}개"
-        return _activity(action, _displayToolName(action), "done", summary, target, refs=_refIds(refs, ref))
-    if kind in {"inspect", "execute", "visual"}:
-        if data.get("action"):
-            return None
-        action = str(data.get("action") or ("run_python" if kind == "execute" else kind))
-        return _activity(
-            action,
-            _displayToolName(action),
-            "done",
-            _summaryForTrace(kind, data),
-            _targetFromTrace(kind, data),
-            refs=_refsFromTrace(data),
-        )
-    if kind in {"tool_start", "tool_call"}:
-        name = str(data.get("name") or data.get("tool") or "tool")
-        if name not in _SPINNER_ACTIVITY_TOOLS:
-            return None
-        target = _targetFromToolPayload(data)
-        return _activity(
-            name,
-            _displayToolName(name),
-            "running",
-            f"{_displayToolName(name)} 실행함{': ' + target if target else ''}",
-            target,
-            activityId=_toolActivityId(data, name),
-        )
-    if kind == "tool_result":
-        name = str(data.get("name") or data.get("tool") or "tool")
-        status = "error" if data.get("status") == "error" else "done"
-        summary = str(data.get("outputSummary") or data.get("summary") or "")
-        target = _targetFromToolPayload(data)
-        line = f"{_displayToolName(name)} {'실패' if status == 'error' else '완료'}"
-        if summary:
-            line += f": {summary}"
-        return _activity(
-            name,
-            _displayToolName(name),
-            status,
-            line,
-            target,
-            refs=[str(v) for v in data.get("evidenceRefs") or []],
-            error=_errorFromPayload(data) if status == "error" else None,
-            activityId=_toolActivityId(data, name),
-        )
+    if kind in {"plan", "reference", "inspect", "execute", "visual"}:
+        return _traceActivity(kind, data)
+    if kind in {"tool_start", "tool_call", "tool_result"}:
+        return _toolActivity(kind, data)
     if kind == "verify":
-        result = data.get("result") if isinstance(data.get("result"), dict) else {}
+        result = _eventDict(data.get("result"))
         ok = bool(result.get("ok"))
-        issues = result.get("issues") if isinstance(result.get("issues"), list) else []
+        issues = _eventList(result.get("issues"))
         summary = "verify 실행함: 숫자/날짜/근거 검증 통과" if ok else f"verify 실패: {_issueCodes(issues)}"
         return _activity(
             "verify",
@@ -413,7 +367,7 @@ def _activityFromEvent(kind: str, data: dict) -> dict | None:
     if kind == "draft_rejected":
         return None
     if kind == "artifact":
-        artifacts = data.get("artifacts") if isinstance(data.get("artifacts"), list) else []
+        artifacts = _eventList(data.get("artifacts"))
         return _activity(
             "artifact",
             "artifact",
@@ -426,6 +380,64 @@ def _activityFromEvent(kind: str, data: dict) -> dict | None:
         reason = _readableFailure(str(data.get("error") or data.get("detail") or "실행 오류"))
         return _activity("error", "error", "error", f"오류 발생: {reason}", str(data.get("action") or ""), error=reason)
     return None
+
+
+def _traceActivity(kind: str, data: dict) -> dict | None:
+    if kind == "plan":
+        skills = _eventList(data.get("selectedSkillIds"))
+        target = ", ".join(str(item) for item in skills[:3])
+        return _activity(
+            "plan", "계획 수립", "done", f"분석 경로를 정했습니다{': ' + target if target else ''}", target
+        )
+    if data.get("action"):
+        return None
+    if kind == "reference":
+        action = "search reference"
+        refs = _eventList(data.get("refs"))
+        ref = data.get("ref") if isinstance(data.get("ref"), dict) else None
+        target = _targetFromReference(data, ref)
+        summary = f"search reference 실행함{': ' + target if target else ''} · refs {len(refs)}개"
+        return _activity(action, _displayToolName(action), "done", summary, target, refs=_refIds(refs, ref))
+    action = "run_python" if kind == "execute" else kind
+    return _activity(
+        action,
+        _displayToolName(action),
+        "done",
+        _summaryForTrace(kind, data),
+        _targetFromTrace(kind, data),
+        refs=_refsFromTrace(data),
+    )
+
+
+def _toolActivity(kind: str, data: dict) -> dict | None:
+    name = str(data.get("name") or data.get("tool") or "tool")
+    target = _targetFromToolPayload(data)
+    if kind in {"tool_start", "tool_call"}:
+        if name not in _SPINNER_ACTIVITY_TOOLS:
+            return None
+        return _activity(
+            name,
+            _displayToolName(name),
+            "running",
+            f"{_displayToolName(name)} 실행함{': ' + target if target else ''}",
+            target,
+            activityId=_toolActivityId(data, name),
+        )
+    status = "error" if data.get("status") == "error" else "done"
+    summary = str(data.get("outputSummary") or data.get("summary") or "")
+    line = f"{_displayToolName(name)} {'실패' if status == 'error' else '완료'}"
+    if summary:
+        line += f": {summary}"
+    return _activity(
+        name,
+        _displayToolName(name),
+        status,
+        line,
+        target,
+        refs=[str(v) for v in data.get("evidenceRefs") or []],
+        error=_errorFromPayload(data) if status == "error" else None,
+        activityId=_toolActivityId(data, name),
+    )
 
 
 def _activity(
@@ -480,16 +492,16 @@ def _readableFailure(value: str) -> str:
 
 def _targetFromReference(data: dict, ref: dict | None) -> str:
     if ref:
-        payload = ref.get("payload") if isinstance(ref.get("payload"), dict) else {}
+        payload = _eventDict(ref.get("payload"))
         return str(payload.get("path") or payload.get("title") or ref.get("id") or "")
     query = data.get("query")
     if isinstance(query, str) and query:
         return f'"{query[:120]}"'
-    refs = data.get("refs") if isinstance(data.get("refs"), list) else []
+    refs = _eventList(data.get("refs"))
     for item in refs:
         if not isinstance(item, dict):
             continue
-        payload = item.get("payload") if isinstance(item.get("payload"), dict) else {}
+        payload = _eventDict(item.get("payload"))
         title = payload.get("title") or payload.get("skillId") or payload.get("path")
         if title:
             return str(title)
@@ -500,7 +512,7 @@ def _targetFromTrace(kind: str, data: dict) -> str:
     if kind == "inspect":
         return str(data.get("target") or data.get("datasetId") or "")
     if kind == "execute":
-        result = data.get("result") if isinstance(data.get("result"), dict) else {}
+        result = _eventDict(data.get("result"))
         return str(data.get("refId") or result.get("id") or "")
     if kind == "visual":
         return str(data.get("refId") or "")
@@ -509,9 +521,9 @@ def _targetFromTrace(kind: str, data: dict) -> str:
 
 def _summaryForTrace(kind: str, data: dict) -> str:
     if kind == "inspect":
-        result = data.get("result") if isinstance(data.get("result"), dict) else {}
+        result = _eventDict(data.get("result"))
         rows = result.get("rows") or result.get("rowCount") or result.get("row_count")
-        latest = result.get("latest") if isinstance(result.get("latest"), dict) else {}
+        latest = _eventDict(result.get("latest"))
         parts = [
             f"rows {rows}" if rows is not None else "",
             f"latest {latest.get('value')}" if latest.get("value") else "",
@@ -519,7 +531,7 @@ def _summaryForTrace(kind: str, data: dict) -> str:
         suffix = " · ".join(part for part in parts if part)
         return f"inspect dataset 실행함{': ' + suffix if suffix else ''}"
     if kind == "execute":
-        result = data.get("result") if isinstance(data.get("result"), dict) else {}
+        result = _eventDict(data.get("result"))
         ok = result.get("ok")
         return f"run python 실행함: ok={ok}"
     if kind == "visual":
@@ -574,8 +586,8 @@ def _issueCodes(issues: list) -> str:
 
 
 def _responseStatusFromDone(data: dict) -> str:
-    verification = data.get("verification") if isinstance(data.get("verification"), dict) else {}
-    meta = data.get("responseMeta") if isinstance(data.get("responseMeta"), dict) else {}
+    verification = _eventDict(data.get("verification"))
+    meta = _eventDict(data.get("responseMeta"))
     final_event = meta.get("finalEvent")
     if verification.get("ok") is True and final_event != "unable":
         return "ok"
@@ -583,11 +595,11 @@ def _responseStatusFromDone(data: dict) -> str:
 
 
 def _failureReasonFromDone(data: dict) -> str:
-    verification = data.get("verification") if isinstance(data.get("verification"), dict) else {}
-    issues = verification.get("issues") if isinstance(verification.get("issues"), list) else []
+    verification = _eventDict(data.get("verification"))
+    issues = _eventList(verification.get("issues"))
     if issues:
         return _issueCodes(issues)
-    limits = data.get("limits") if isinstance(data.get("limits"), list) else []
+    limits = _eventList(data.get("limits"))
     return _readableFailure(str(limits[0])) if limits else "최종 답변 생성 실패"
 
 

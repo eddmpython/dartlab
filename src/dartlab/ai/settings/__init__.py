@@ -20,7 +20,7 @@ __all__ = [
     "SecretStore",
     "buildProviderCatalog",
     "cliProviderChoices",
-    "get_profile_manager",
+    "getProfileManager",
     "getProviderSpec",
     "getSecretStore",
     "LLMConfig",

@@ -11,6 +11,7 @@ graph 회귀 방지: agent.py 본체·노드 추가 0. LLM 자율 호출 도구.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 from dartlab.ai.contracts import Ref
@@ -227,7 +228,7 @@ def peerCompareN(
     )
 
 
-def _peerMissingCells(rows: list[dict[str, Any]], metrics: list[str]) -> list[dict[str, str]]:
+def _peerMissingCells(rows: list[dict[str, Any]], metrics: Sequence[str]) -> list[dict[str, str]]:
     """요청한 비교축에서 값이 비어 있는 종목·지표 쌍을 반환한다."""
     return [
         {"stockCode": str(row.get("stockCode") or ""), "metric": metric}
@@ -240,7 +241,7 @@ def _peerMissingCells(rows: list[dict[str, Any]], metrics: list[str]) -> list[di
 def _peerEvidenceRefs(
     codes: list[str],
     rows: list[dict[str, Any]],
-    metrics: list[str],
+    metrics: Sequence[str],
     payload: dict[str, Any],
     title: str,
 ) -> list[Ref]:
@@ -260,10 +261,11 @@ def _peerEvidenceRefs(
     return refs
 
 
-def _peerRowValueRefs(row: dict[str, Any], metrics: list[str], tableRef: Ref) -> list[Ref]:
+def _peerRowValueRefs(row: dict[str, Any], metrics: Sequence[str], tableRef: Ref) -> list[Ref]:
     """peer 한 행의 scalar 비교 지표를 value ref로 만든다."""
     stockCode = str(row.get("stockCode") or "")
-    sourcePeriods = row.get("sourcePeriods") if isinstance(row.get("sourcePeriods"), dict) else {}
+    rawSourcePeriods = row.get("sourcePeriods")
+    sourcePeriods = rawSourcePeriods if isinstance(rawSourcePeriods, dict) else {}
     refs: list[Ref] = []
     for metric in metrics:
         value = row.get(metric)
@@ -292,7 +294,8 @@ def _peerRowValueRefs(row: dict[str, Any], metrics: list[str], tableRef: Ref) ->
 def _peerRowDateRefs(row: dict[str, Any], tableRef: Ref) -> list[Ref]:
     """peer 한 행의 재무제표별 기준시점을 date ref로 만든다."""
     stockCode = str(row.get("stockCode") or "")
-    sourcePeriods = row.get("sourcePeriods") if isinstance(row.get("sourcePeriods"), dict) else {}
+    rawSourcePeriods = row.get("sourcePeriods")
+    sourcePeriods = rawSourcePeriods if isinstance(rawSourcePeriods, dict) else {}
     refs: list[Ref] = []
     for statement, period in sourcePeriods.items():
         if not period:
@@ -309,7 +312,7 @@ def _peerRowDateRefs(row: dict[str, Any], tableRef: Ref) -> list[Ref]:
     return refs
 
 
-def _peerExecutionRef(codes: list[str], metrics: list[str], payload: dict[str, Any]) -> Ref:
+def _peerExecutionRef(codes: list[str], metrics: Sequence[str], payload: dict[str, Any]) -> Ref:
     """peer 비교의 대상·지표·결손을 실행 영수증으로 만든다."""
     return Ref(
         id=f"execution:PeerCompareN:{':'.join(codes)}",

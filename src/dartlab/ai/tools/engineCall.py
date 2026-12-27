@@ -217,8 +217,11 @@ def _dataHubAxisCall(axis: str, plan: dict[str, Any]) -> ToolResult:
     from .queryTable import capturePartition
 
     tables = []
+    status = getattr(result, "status", None)
+    if not isinstance(status, str):
+        return output
     for partition in getattr(result, "partitions", ())[:8]:
-        handle = capturePartition(partition, output.refs, status=result.status)
+        handle = capturePartition(partition, output.refs, status=status)
         if handle:
             tables.append({"assetId": partition.asset.assetId, "truncated": partition.truncated, **handle})
     if tables:
@@ -545,7 +548,7 @@ def _isAnnualRequest(plan: dict[str, Any]) -> bool:
     )
 
 
-def _requestedStatementSummary(company: Any, plan: dict, table: pl.DataFrame, topic: str) -> dict | ToolResult:
+def _requestedStatementSummary(company: Any, plan: dict, table: pl.DataFrame, topic: str) -> dict | ToolResult | None:
     """요청 기간의 존재를 확인하고 기업 통화로 재무 표를 요약한다."""
     raw = str(plan.get("period") or "").strip().upper()
     quarterSelection = bool(
@@ -1700,7 +1703,7 @@ def _simulationRefs(apiRef: str, payload: Any, *, target: str) -> list[Ref]:
     if apiRef not in {"simulate", "Company.simulate"} or not isinstance(payload, dict):
         return []
     pathKeys = ("revenuePath", "marginPath", "fcfPath")
-    paths = {key: payload.get(key) for key in pathKeys if isinstance(payload.get(key), list)}
+    paths = {key: values for key in pathKeys if isinstance(values := payload.get(key), list)}
     period = str(payload.get("requestedAsOf") or payload.get("asOf") or payload.get("latestAsOf") or "")
     stockCode = str(payload.get("stockCode") or target or "")
     horizon = max((len(values) for values in paths.values()), default=0)

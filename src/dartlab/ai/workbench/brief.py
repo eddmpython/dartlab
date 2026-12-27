@@ -6,7 +6,7 @@ from collections.abc import Iterator
 
 from dartlab.ai.contracts import TraceEvent
 from dartlab.ai.lenses import LENSES
-from dartlab.ai.memory import recall
+from dartlab.ai.memory.wiring import fetchRecallContext
 from dartlab.ai.providers import WorkbenchProvider
 
 from .prompts import BRIEF_PROMPT
@@ -17,7 +17,7 @@ from .state import WorkbenchState
 def runBrief(state: WorkbenchState, provider: WorkbenchProvider) -> Iterator[TraceEvent]:
     """BRIEF 패스 — 회상 + lens 분기 + plan 생성 (TraceEvent stream)."""
     # P5 wiring: 기억 회상
-    state.recall = recall(state.question, k=5) or []
+    state.recall = fetchRecallContext(state.question, k=5)
 
     # P5 wiring: 질문 난이도 → lens 패널 분기
     selected_lenses = _selectLenses(state.question)

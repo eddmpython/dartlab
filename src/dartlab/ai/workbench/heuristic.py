@@ -61,6 +61,15 @@ from .targets import (
 )
 
 
+def _collectRequiredEvidence(state: WorkbenchState) -> None:
+    """선택한 스킬이 요구하는 증거를 중복 없이 실행 계획에 반영한다."""
+    for ref in state.selectedSkillRefs:
+        payload = ref.payload if isinstance(ref.payload, dict) else {}
+        for ev in payload.get("requiredEvidence") or []:
+            if ev not in state.requiredEvidence:
+                state.requiredEvidence.append(str(ev))
+
+
 def streamHeuristic(question: str, *, graphNodes: tuple[str, ...], **kwargs: Any) -> Iterator[TraceEvent]:
     """휴리스틱 path — 5 패스 노드명을 발행하며 답을 합성한다.
 
@@ -93,12 +102,7 @@ def streamHeuristic(question: str, *, graphNodes: tuple[str, ...], **kwargs: Any
     state.toolCalls.append({"pass": "brief", "tool": "ReadCapability", "ok": spec_result.ok})
     yield _toolResult(state, "ReadCapability", spec_result)
 
-    # selectedSkillRefs 의 requiredEvidence 통합 → state.requiredEvidence
-    for ref in state.selectedSkillRefs:
-        payload = ref.payload if isinstance(ref.payload, dict) else {}
-        for ev in payload.get("requiredEvidence") or []:
-            if ev not in state.requiredEvidence:
-                state.requiredEvidence.append(str(ev))
+    _collectRequiredEvidence(state)
 
     state.plan = _planEvidence(state)
     yield TraceEvent(

@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Generator
+from typing import TYPE_CHECKING, Generator
 
-from dartlab.ai.providers.base import BaseProvider
+from dartlab.ai.providers.base import BaseProvider, _chatMessages
 from dartlab.ai.types import LLMConfig, LLMResponse, ToolCall, ToolResponse
+
+if TYPE_CHECKING:
+    from openai.types.chat.completion_create_params import ResponseFormat
 
 OLLAMA_DEFAULT_URL = "http://localhost:11434"
 
@@ -48,7 +51,7 @@ def recommendModel(vramMb: int | None = None) -> dict:
         from dartlab.ai.providers.support.ollamaSetup import _detectGpu
 
         gpu = _detectGpu()
-        vramMb = gpu.get("vram_mb") or 0
+        vramMb = int(gpu.get("vram_mb") or 0)
 
     for minVram, model, desc in _VRAM_MODEL_TIERS:
         if vramMb >= minVram:
@@ -173,7 +176,7 @@ class OllamaProvider(BaseProvider):
         client = self._getClient()
         response = client.chat.completions.create(
             model=self.resolvedModel,
-            messages=messages,
+            messages=_chatMessages(messages),
             temperature=self.config.temperature,
         )
         return LLMResponse(
@@ -187,7 +190,7 @@ class OllamaProvider(BaseProvider):
         client = self._getClient()
         stream = client.chat.completions.create(
             model=self.resolvedModel,
-            messages=messages,
+            messages=_chatMessages(messages),
             temperature=self.config.temperature,
             stream=True,
         )
@@ -202,6 +205,7 @@ class OllamaProvider(BaseProvider):
     ) -> LLMResponse:
         """JSON schema 강제 응답 모드 (response_format=json_schema 또는 json_object)."""
         client = self._getClient()
+        response_format: ResponseFormat
         if schema:
             response_format = {
                 "type": "json_schema",
@@ -212,7 +216,7 @@ class OllamaProvider(BaseProvider):
 
         response = client.chat.completions.create(
             model=self.resolvedModel,
-            messages=messages,
+            messages=_chatMessages(messages),
             temperature=self.config.temperature,
             response_format=response_format,
         )

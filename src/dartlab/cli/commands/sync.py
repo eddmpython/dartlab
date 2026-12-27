@@ -32,13 +32,16 @@ def run(args) -> int:
         종료코드(0 성공, 1 실패).
 
     Raises:
-        없음.
+        ValueError: 지원하지 않는 수집 모드.
 
     Example:
         >>> run(argparse.Namespace(list_stages=True))  # doctest: +SKIP
         0
     """
+    from typing import cast, get_args
+
     from dartlab.pipeline.orchestrator import describeStages, runPipeline, runStage
+    from dartlab.pipeline.types import PipelineMode
 
     if getattr(args, "list_stages", False):
         for d in describeStages():
@@ -46,7 +49,10 @@ def run(args) -> int:
         return 0
 
     upload = not getattr(args, "no_upload", False)
-    mode = getattr(args, "mode", "recent")
+    rawMode = getattr(args, "mode", "recent")
+    if rawMode not in get_args(PipelineMode):
+        raise ValueError(f"지원하지 않는 수집 모드입니다. {rawMode}")
+    mode = cast(PipelineMode, rawMode)
     stage = getattr(args, "stage", None)
     if getattr(args, "all", False) or not stage:
         results = runPipeline(mode=mode, upload=upload)

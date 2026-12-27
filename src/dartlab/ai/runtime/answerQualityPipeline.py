@@ -541,7 +541,8 @@ def _coversDocumentaryClaims(question: str, prose: str, cited: list[dict[str, An
         """문서 payload와 구조화 fields에서 지정 claim 값을 모은다."""
         found: list[str] = []
         for payload in documentPayloads:
-            fields = payload.get("fields") if isinstance(payload.get("fields"), dict) else {}
+            rawFields = payload.get("fields")
+            fields = rawFields if isinstance(rawFields, dict) else {}
             for key in keys:
                 value = fields.get(key) or payload.get(key)
                 if isinstance(value, str) and value.strip():

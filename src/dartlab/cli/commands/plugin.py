@@ -56,12 +56,61 @@ def _listPlugins() -> int:
 
 
 def _createPlugin(args) -> int:
-    from dartlab.ai.tools.plugin_creator import create_plugin
+    import json
+    from pathlib import Path
 
-    result = create_plugin(
-        name=args.name,
-        description=args.description or f"{args.name} 플러그인",
-        plugin_type=args.type,
+    from dartlab.cli.services.errors import CLIError
+    from dartlab.plugins import PluginMeta
+
+    try:
+        meta = PluginMeta(
+            name=args.name,
+            version="0.1.0",
+            author="",
+            description=args.description or f"{args.name} 플러그인",
+            plugin_type=args.type,
+        )
+    except ValueError as exc:
+        raise CLIError(str(exc)) from exc
+    if not meta.name.isascii() or meta.name.strip() != meta.name:
+        raise CLIError("플러그인 이름에 공백이나 제어 문자를 사용할 수 없습니다.")
+    package = f"dartlab-plugin-{meta.name}"
+    module = package.replace("-", "_")
+    root = Path(package)
+    try:
+        root.mkdir()
+    except FileExistsError as exc:
+        raise CLIError(f"이미 있는 경로입니다. {root}") from exc
+    manifest = (
+        f'[project]\nname = "{package}"\nversion = "{meta.version}"\n'
+        f"description = {json.dumps(meta.description, ensure_ascii=False)}\n"
+        'dependencies = ["dartlab"]\n\n'
+        '[project.entry-points."dartlab.plugins"]\n'
+        f'{meta.name} = "{module}:register"\n'
     )
-    print(result)
+    (root / "pyproject.toml").write_text(manifest, encoding="utf-8")
+    (root / module).mkdir()
+    (root / module / "__init__.py").write_text(_pluginSource(meta), encoding="utf-8")
+    print(f"플러그인 생성 완료. {root}")
     return 0
+
+
+def _pluginSource(meta) -> str:
+    bindings = {
+        "tool": "ctx.addTool(analyze, name=META.name, meta=META)",
+        "engine": "ctx.addEngine(META.name, analyze, meta=META)",
+        "data": (
+            "from dartlab.core.dataEntry import DataEntry\n"
+            "    entry = DataEntry(META.name, META.name, 'plugin', 'raw', META.description, __name__, 'analyze')\n"
+            "    ctx.addDataEntry(entry, meta=META)"
+        ),
+    }
+    return (
+        "from dartlab.plugins import PluginContext, PluginMeta\n\n"
+        f"META = {meta!r}\n\n\n"
+        "def analyze():\n"
+        '    """플러그인의 결과를 반환한다."""\n'
+        "    return {}\n\n\n"
+        "def register(ctx: PluginContext) -> None:\n"
+        f"    {bindings[meta.plugin_type]}\n"
+    )

@@ -5,11 +5,11 @@ from __future__ import annotations
 import os
 from typing import Any, Iterator
 
-from dartlab.ai.providers.base import BaseProvider, LLMEvent, Msg
+from dartlab.ai.providers.base import LLMEvent, Msg, _EventProvider
 from dartlab.ai.tools.types import ToolSpec
 
 
-class GoogleProvider(BaseProvider):
+class GoogleProvider(_EventProvider):
     """Google Gemini provider adapter — google-genai SDK 래핑 + native tool."""
 
     name = "google"

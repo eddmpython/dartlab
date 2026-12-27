@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, TypeGuard
 
 from dartlab.ai.contracts import Ref
 
@@ -243,7 +243,7 @@ _MAX_STEP_ROWS = 24
 _STEP_SPARSITY = 10
 
 
-def _isPlainNumber(value: Any) -> bool:
+def _isPlainNumber(value: Any) -> TypeGuard[int | float]:
     """bool 을 수치로 세지 않는다. 파이썬에서 True 는 1 이라 조용히 섞인다."""
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
@@ -253,8 +253,8 @@ def _stepValueColumn(allRows: list[Mapping[str, Any]], columns: list[str]) -> st
     if len(columns) != 2:
         return None
     for column in columns:
-        values = [row.get(column) for row in allRows]
-        if not values or not all(_isPlainNumber(value) for value in values):
+        values = [value for row in allRows if _isPlainNumber(value := row.get(column))]
+        if not values or len(values) != len(allRows):
             continue
         if len({float(value) for value in values}) <= max(2, len(values) // _STEP_SPARSITY):
             return column

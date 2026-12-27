@@ -25,16 +25,19 @@ import json
 import logging
 import os
 import time
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .contracts import TraceEvent
 from .toolAdmission import executeAllowedTool
 from .tools.formatting import wrapExternalInResult
 from .tools.registry import CANONICAL_V2, executeTool, isToolReadOnly, toolSpecs
 from .toolStorage import buildPersistedContent, exceedsSizeCap, persistLargeResult
+
+if TYPE_CHECKING:
+    from .providers import ProviderTurn
 
 logger = logging.getLogger(__name__)
 
@@ -106,22 +109,13 @@ def runAgent(
         yield from raw_iter
 
 
-def _runAgentImpl(
-    question: str,
-    *,
-    provider: Any,
-    history: list[dict[str, Any]] | None = None,
-    toolNames: tuple[str, ...] = _DEFAULT_TOOL_NAMES,
-    maxIterations: int = 30,
-    **_unused: Any,
-) -> Iterator[TraceEvent]:
-    """runAgent 본체 — public alias 는 ``runAgent``."""
+def _agentMessages(
+    question: str, history: list[dict[str, Any]] | None, context: dict[str, Any]
+) -> tuple[list[dict[str, Any]], str]:
+    """직전 대화와 이번 질문을 시스템 지침에 한 번만 연결한다."""
     history = history or []
-    # ⚠ question 을 반드시 실어 보낸다. 예전엔 `_unused` 만 넘겨서 intent block 이 항상
-    # 빈 문자열이었고 (kwargs 에 question 키가 없다), 그 결과 DCFValuation·PeerCompareN 등
-    # 금융 primitive 8 종의 라우팅 힌트가 프로덕션에서 100% 죽어 있었다.
-    # 시스템 프롬프트의 static 매핑 표를 dynamic inline 으로 대체한 뒤라 순증 소실이었다.
-    intentKwargs = {**_unused, "question": str(question or "").strip()}
+    userText = str(question or "").strip()
+    intentKwargs = {**context, "question": userText}
     from .workbench.prompts import DARTLAB_CHAT_SYSTEM
 
     systemPrompt = _injectPastContextIfAvailable(DARTLAB_CHAT_SYSTEM, intentKwargs, history=history)
@@ -133,9 +127,124 @@ def _runAgentImpl(
         content = entry.get("content") or entry.get("text") or ""
         if role in {"user", "assistant"} and content:
             messages.append({"role": role, "content": str(content)})
-    userText = str(question or "").strip()
     if userText:
         messages.append({"role": "user", "content": userText})
+    return messages, userText
+
+
+def _advertisedNames(tools: list[dict[str, Any]]) -> frozenset[str]:
+    """해당 차례에 모델에 공개한 도구만 실행할 수 있다."""
+    return frozenset(
+        name
+        for tool in tools
+        if isinstance(tool, dict) and isinstance(function := tool.get("function"), dict)
+        if isinstance(name := function.get("name"), str)
+    )
+
+
+def _runToolTurn(
+    turn: ProviderTurn,
+    messages: list[dict[str, Any]],
+    refs: list[dict[str, Any]],
+    artifacts: list[dict[str, Any]],
+    tracker: _ToolCallTracker,
+    recentlyUsed: set[str],
+    advertisedNames: frozenset[str],
+) -> Generator[TraceEvent, None, bool]:
+    """조회는 병렬로, 쓰기는 순차로 실행하고 새 호출이 있었는지 알린다."""
+    assistant_msg: dict[str, Any] = {
+        "role": "assistant",
+        "content": turn.content or None,
+        "tool_calls": [
+            {
+                "id": tc.id,
+                "type": "function",
+                "function": {
+                    "name": tc.name,
+                    "arguments": json.dumps(tc.args, ensure_ascii=False),
+                },
+            }
+            for tc in turn.toolCalls
+        ],
+    }
+    messages.append(assistant_msg)
+
+    fresh_read: list[tuple[Any, tuple[str, str]]] = []
+    fresh_write: list[tuple[Any, tuple[str, str]]] = []
+    blocked_or_cached_in_turn = 0
+    for tc in turn.toolCalls:
+        cache_key = _ToolCallTracker.keyOf(tc.name, tc.args)
+        if tracker.isBlocked(cache_key):
+            yield from _emitBlocked(tc, messages)
+            blocked_or_cached_in_turn += 1
+            continue
+        cached = tracker.cachedResult(cache_key)
+        if cached is not None:
+            hits = tracker.recordCacheHit(cache_key)
+            yield from _emitCached(tc, cached, hits, tracker.hitLimit, messages)
+            blocked_or_cached_in_turn += 1
+            continue
+        (fresh_read if isToolReadOnly(tc.name) else fresh_write).append((tc, cache_key))
+        recentlyUsed.add(tc.name)
+    if blocked_or_cached_in_turn and not fresh_read and not fresh_write:
+        logger.info("dead-loop: all %d tool_calls blocked/cached → finalize", blocked_or_cached_in_turn)
+        return False
+
+    # Phase 2: read-only 병렬 — tool_start 모두 즉시 + as_completed 로 결과 도착순 emit.
+    if fresh_read:
+        for tc, _ in fresh_read:
+            yield TraceEvent(
+                "tool_start",
+                {"id": tc.id, "tool": tc.name, "input": tc.args, "summary": f"{tc.name} 호출"},
+            )
+        # 작업 단위 함수 (thread 안에서 호출). registry.executeTool 자체는 thread-safe —
+        # 각 도구가 자체 캐시/IO 만 건드리고 agent.py 의 mutable state 는 메인 thread 만 변경.
+        with ThreadPoolExecutor(max_workers=_PARALLEL_READ_WORKERS) as ex:
+            fut_to_meta = {
+                ex.submit(executeAllowedTool, executeTool, tc.name, tc.args, advertisedNames): (
+                    tc,
+                    cache_key,
+                )
+                for tc, cache_key in fresh_read
+            }
+            for fut in as_completed(fut_to_meta):
+                tc, cache_key = fut_to_meta[fut]
+                resultDict = _runOrFallback(fut.result, tc.name, parallel=True)
+                tracker.recordResult(cache_key, tc.name, resultDict)
+                yield from _finalizeResult(tc, resultDict, refs, artifacts, messages)
+
+    # Phase 3: write 시퀀셜 — 순서 의존 가능 (SaveArtifact 덮어쓰기 등).
+    for tc, cache_key in fresh_write:
+        yield TraceEvent(
+            "tool_start",
+            {"id": tc.id, "tool": tc.name, "input": tc.args, "summary": f"{tc.name} 호출"},
+        )
+        resultDict = _runOrFallback(
+            lambda tc=tc: executeAllowedTool(
+                executeTool,
+                tc.name,
+                tc.args,
+                advertisedNames,
+            ),
+            tc.name,
+            parallel=False,
+        )
+        tracker.recordResult(cache_key, tc.name, resultDict)
+        yield from _finalizeResult(tc, resultDict, refs, artifacts, messages)
+    return True
+
+
+def _runAgentImpl(
+    question: str,
+    *,
+    provider: Any,
+    history: list[dict[str, Any]] | None = None,
+    toolNames: tuple[str, ...] = _DEFAULT_TOOL_NAMES,
+    maxIterations: int = 30,
+    **_unused: Any,
+) -> Iterator[TraceEvent]:
+    """runAgent 본체 — public alias 는 ``runAgent``."""
+    messages, userText = _agentMessages(question, history, _unused)
 
     tools = _selectTools(toolNames)
     # PR-L4 — turn 2+ tool spec narrowing 용 누적 (LLM 이 본 세션에 실제 호출한 도구 names).
@@ -183,11 +292,7 @@ def _runAgentImpl(
         # PR-O2 — turn timing. stream 진입/종료 ms 분리 측정.
         turn_start_ms = time.monotonic()
         stream_first_chunk_ms: float | None = None
-        advertised_tool_names = frozenset(
-            tool.get("function", {}).get("name")
-            for tool in tools
-            if isinstance(tool, dict) and isinstance(tool.get("function"), dict)
-        )
+        advertised_tool_names = _advertisedNames(tools)
 
         # lazy 소비 — provider 가 토큰 yield 하는 즉시 SSE chunk emit (typing 효과).
         # 회귀 가드: list(streamProvider(...)) 로 한 번에 모은 뒤 풀면 LLM 응답 끝까지 블록 →
@@ -235,103 +340,19 @@ def _runAgentImpl(
             yield TraceEvent("error", {"error": "no_final_turn"})
             return
 
+        # 일괄 응답만 보내는 공급자도 본문을 한 번만 표시한다.
+        if turn.content and not text_emitted:
+            text_emitted = turn.content
+            for piece in _chunks(turn.content, size=64):
+                yield TraceEvent("chunk", {"text": piece})
         if turn.toolCalls:
-            # streaming 미지원 provider 가 final 만 emit 하면 turn.content 가 그대로 텍스트일 수 있음.
-            # 단 tool_calls 가 있으면 사용자에게 텍스트보다 도구 결과가 본체 — 텍스트는 일단 보존.
-            if turn.content and not text_emitted:
-                text_emitted = turn.content
-                for piece in _chunks(turn.content, size=64):
-                    yield TraceEvent("chunk", {"text": piece})
-
-            assistant_msg: dict[str, Any] = {
-                "role": "assistant",
-                "content": turn.content or None,
-                "tool_calls": [
-                    {
-                        "id": tc.id,
-                        "type": "function",
-                        "function": {
-                            "name": tc.name,
-                            "arguments": json.dumps(tc.args, ensure_ascii=False),
-                        },
-                    }
-                    for tc in turn.toolCalls
-                ],
-            }
-            messages.append(assistant_msg)
-
-            # ── 2 단 fan-out: read-only 병렬 + write 시퀀셜 ──
-            # turn 안 toolCalls 는 호출자가 의존성 없음 보증 (의존 있으면 다른 turn 분리).
-            # blocked / cached path 는 외부 호출 0 ms 라 분류 후 즉시 emit. 새 실행만 partition.
-            fresh_read: list[tuple[Any, tuple[str, str]]] = []
-            fresh_write: list[tuple[Any, tuple[str, str]]] = []
-            blocked_or_cached_in_turn = 0
-            for tc in turn.toolCalls:
-                cache_key = _ToolCallTracker.keyOf(tc.name, tc.args)
-                if tracker.isBlocked(cache_key):
-                    yield from _emitBlocked(tc, messages)
-                    blocked_or_cached_in_turn += 1
-                    continue
-                cached = tracker.cachedResult(cache_key)
-                if cached is not None:
-                    hits = tracker.recordCacheHit(cache_key)
-                    yield from _emitCached(tc, cached, hits, tracker.hitLimit, messages)
-                    blocked_or_cached_in_turn += 1
-                    continue
-                (fresh_read if isToolReadOnly(tc.name) else fresh_write).append((tc, cache_key))
-                recently_used_tools.add(tc.name)
-
-            # 한 turn 의 모든 tool_calls 가 blocked/cached (새 실행 0 건) → 호출자 헛돌이.
-            # 사용자 화면 회귀: EngineCall 한 번 차단 → 또 같은 args → 또 차단 → turn 무한 → OAuth
-            # timeout 으로 대화 종료. 도구 한 번 막힌 게 대화 종료까지 가던 흐름의 진짜 원인.
-            dead_loop = blocked_or_cached_in_turn > 0 and not fresh_read and not fresh_write
-            if dead_loop:
-                logger.info("dead-loop: all %d tool_calls blocked/cached → finalize", blocked_or_cached_in_turn)
+            executed = yield from _runToolTurn(
+                turn, messages, refs, artifacts, tracker, recently_used_tools, advertised_tool_names
+            )
+            if not executed:
                 yield from _finalize(provider, messages, refs, artifacts, reason="dead_loop")
                 _wireChatNativeMemory(question=userText, answerText=text_emitted, refs=refs, kwargs=_unused)
                 return
-
-            # Phase 2: read-only 병렬 — tool_start 모두 즉시 + as_completed 로 결과 도착순 emit.
-            if fresh_read:
-                for tc, _ in fresh_read:
-                    yield TraceEvent(
-                        "tool_start",
-                        {"id": tc.id, "tool": tc.name, "input": tc.args, "summary": f"{tc.name} 호출"},
-                    )
-                # 작업 단위 함수 (thread 안에서 호출). registry.executeTool 자체는 thread-safe —
-                # 각 도구가 자체 캐시/IO 만 건드리고 agent.py 의 mutable state 는 메인 thread 만 변경.
-                with ThreadPoolExecutor(max_workers=_PARALLEL_READ_WORKERS) as ex:
-                    fut_to_meta = {
-                        ex.submit(executeAllowedTool, executeTool, tc.name, tc.args, advertised_tool_names): (
-                            tc,
-                            cache_key,
-                        )
-                        for tc, cache_key in fresh_read
-                    }
-                    for fut in as_completed(fut_to_meta):
-                        tc, cache_key = fut_to_meta[fut]
-                        resultDict = _runOrFallback(fut.result, tc.name, parallel=True)
-                        tracker.recordResult(cache_key, tc.name, resultDict)
-                        yield from _finalizeResult(tc, resultDict, refs, artifacts, messages)
-
-            # Phase 3: write 시퀀셜 — 순서 의존 가능 (SaveArtifact 덮어쓰기 등).
-            for tc, cache_key in fresh_write:
-                yield TraceEvent(
-                    "tool_start",
-                    {"id": tc.id, "tool": tc.name, "input": tc.args, "summary": f"{tc.name} 호출"},
-                )
-                resultDict = _runOrFallback(
-                    lambda tc=tc: executeAllowedTool(
-                        executeTool,
-                        tc.name,
-                        tc.args,
-                        advertised_tool_names,
-                    ),
-                    tc.name,
-                    parallel=False,
-                )
-                tracker.recordResult(cache_key, tc.name, resultDict)
-                yield from _finalizeResult(tc, resultDict, refs, artifacts, messages)
 
             # PR-O2 — turn 종료 timing emit. stream_first_chunk_ms 는 None 가능 (tool_calls only turn).
             yield TraceEvent(
@@ -345,12 +366,6 @@ def _runAgentImpl(
             )
             continue  # 다시 호출
 
-        # tool_calls 없음 → 정상 종료 (LLM 이 답안 작성 완료)
-        if not text_emitted and turn.content:
-            # streaming 미지원 provider 가 final.turn.content 에 전체 텍스트
-            text_emitted = turn.content
-            for piece in _chunks(turn.content, size=64):
-                yield TraceEvent("chunk", {"text": piece})
         # PR-O2 — 정상 종료 turn timing.
         yield TraceEvent(
             "turn_timing",
@@ -1093,6 +1108,31 @@ def _wrapWithAuditDump(*, question: str, provider: Any, rawIter: Iterator[TraceE
             logger.exception("ai trace dump failed")
 
 
+def _partialRuntimeAnswer(
+    answerParts: list[str], evidenceRefs: list[dict[str, Any]], runtimeErrorReason: str | None
+) -> Iterator[TraceEvent]:
+    """완료 이벤트 없이 중단된 응답의 작성분과 미검증 표시를 함께 전달한다."""
+    partial = "".join(answerParts).strip()
+    if partial:
+        yield TraceEvent("chunk", {"text": partial})
+    yield TraceEvent(
+        "done",
+        {
+            "refs": evidenceRefs,
+            "artifacts": [],
+            "responseMeta": {
+                "finalEvent": "answer" if partial else "runtime_error",
+                "responseStatus": "ok" if partial else "failed",
+                "verificationStatus": "unverified" if partial else "failed",
+                "evidenceCount": len(evidenceRefs),
+                "verificationNotes": ["런타임이 끝나기 전에 중단돼 분석이 미완입니다"] if partial else [],
+                "candidateRefs": [],
+                "failureReason": None if partial else (runtimeErrorReason or "런타임이 답변을 내지 못했습니다"),
+            },
+        },
+    )
+
+
 def runRuntimeAgent(question: str, **kwargs: Any) -> Iterator[TraceEvent]:
     """Sig: runRuntimeAgent(question, **kwargs) -> Iterator[TraceEvent].
 
@@ -1189,29 +1229,7 @@ def runRuntimeAgent(question: str, **kwargs: Any) -> Iterator[TraceEvent]:
             elif event.kind == "turnCompleted":
                 terminalEvent = event
         if terminalEvent is None:
-            # 턴이 끝나지 않았어도 그때까지 쓴 본문과 근거는 버리지 않는다. 실측
-            # (2026-08-05): 무거운 스크리닝 질문이 10분 상한을 치면 9분간 만든 분석이
-            # 통째로 사라지고 사용자는 빈 오류만 봤다. 부분 결과를 미완 표시와 함께
-            # 전달하는 것이 정직하고 쓸모도 있다.
-            partial = "".join(answerParts).strip()
-            if partial:
-                yield TraceEvent("chunk", {"text": partial})
-            yield TraceEvent(
-                "done",
-                {
-                    "refs": evidenceRefs,
-                    "artifacts": [],
-                    "responseMeta": {
-                        "finalEvent": "answer" if partial else "runtime_error",
-                        "responseStatus": "ok" if partial else "failed",
-                        "verificationStatus": "unverified" if partial else "failed",
-                        "evidenceCount": len(evidenceRefs),
-                        "verificationNotes": ["런타임이 끝나기 전에 중단돼 분석이 미완입니다"] if partial else [],
-                        "candidateRefs": [],
-                        "failureReason": None if partial else (runtimeErrorReason or "런타임이 답변을 내지 못했습니다"),
-                    },
-                },
-            )
+            yield from _partialRuntimeAnswer(answerParts, evidenceRefs, runtimeErrorReason)
             return
 
         answer = "".join(answerParts).strip()
@@ -1479,7 +1497,8 @@ _QUALITY_ISSUE_LABELS = {
 
 def _qualityNotes(report: dict[str, Any]) -> list[str]:
     """미검증 사유를 뱃지용 한국어 문구 목록으로 만든다(차단 아님, 표시용)."""
-    issues = report.get("issues") if isinstance(report.get("issues"), (list, tuple)) else []
+    rawIssues = report.get("issues")
+    issues = rawIssues if isinstance(rawIssues, (list, tuple)) else []
     return [_QUALITY_ISSUE_LABELS.get(str(issue), str(issue)) for issue in issues]
 
 
@@ -1510,7 +1529,8 @@ def _emptyTurnReason(payload: dict[str, Any]) -> str | None:
     Example:
         `reason = _emptyTurnReason(event.payload)`
     """
-    turn = payload.get("turn") if isinstance(payload.get("turn"), dict) else {}
+    rawTurn = payload.get("turn")
+    turn = rawTurn if isinstance(rawTurn, dict) else {}
     raw = str(payload.get("status") or turn.get("status") or payload.get("stopReason") or "").strip()
     status = raw.lower()
     if status in _TERMINAL_OK_STATUSES:
@@ -1555,7 +1575,8 @@ def _runtimeToolData(payload: dict[str, Any], *, status: str) -> dict[str, Any]:
     Returns: Agent Gateway가 이미 이해하는 tool event data다.
     Example: `_runtimeToolData({"item": {"name": "ReadSkill"}}, status="done")`.
     """
-    item = payload.get("item") if isinstance(payload.get("item"), dict) else payload
+    rawItem = payload.get("item")
+    item = rawItem if isinstance(rawItem, dict) else payload
     nativeName = str(
         _firstRuntimeValue(
             (payload, "nativeName"),

@@ -100,4 +100,7 @@ class ChannelAdapter(ABC):
         """AI 분석을 실행하고 텍스트를 반환한다 (동기)."""
         from dartlab.ai.kernel import ask
 
-        return ask(question, company=company, stream=False)
+        answer = ask(question, company=company, stream=False)
+        if not isinstance(answer, str):
+            raise TypeError("메시지 채널에는 완료된 텍스트 답변이 필요합니다.")
+        return answer

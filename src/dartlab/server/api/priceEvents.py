@@ -111,30 +111,7 @@ def _fetchEvents(
     # disclosure
     if want_disc:
         try:
-            import dartlab
-
-            c = dartlab.Company(stockCode)
-            filings = c.filings(topK=500)
-            if filings is not None and not filings.is_empty():
-                fdf = (
-                    filings.filter(
-                        pl.col("date").cast(pl.Utf8).str.slice(0, 10).is_between(start.isoformat(), end.isoformat())
-                    )
-                    if "date" in filings.columns
-                    else filings
-                )
-                for row in fdf.to_dicts():
-                    d = str(row.get("date", ""))[:10]
-                    if not d:
-                        continue
-                    events.setdefault(d, {}).setdefault("disclosures", []).append(
-                        {
-                            "title": row.get("title") or row.get("report_nm") or "",
-                            "rceptNo": row.get("rceptNo") or row.get("rcept_no") or "",
-                            "url": row.get("url") or "",
-                            "discType": row.get("discType") or row.get("disc_type") or "etc",
-                        }
-                    )
+            _addDisclosures(events, stockCode, start, end)
         except Exception as exc:
             _log.debug("disclosure fetch fail %s: %s", logSafe(stockCode), exc)
 
@@ -174,6 +151,33 @@ def _fetchEvents(
             _log.debug("news archive fetch fail: %s", exc)
 
     return events
+
+
+def _addDisclosures(events: dict[str, dict[str, list[dict]]], stockCode: str, start: _date, end: _date) -> None:
+    from dartlab.company import Company
+
+    filings = Company(stockCode).filings()
+    if filings is None or filings.is_empty():
+        return
+    dateColumn = next((key for key in ("date", "rceptDate", "filedAt") if key in filings.columns), None)
+    if dateColumn is None:
+        return
+    for row in filings.head(500).to_dicts():
+        raw = str(row.get(dateColumn) or "")[:10]
+        try:
+            filed = _date.fromisoformat(raw)
+        except ValueError:
+            continue
+        if not start <= filed <= end:
+            continue
+        events.setdefault(filed.isoformat(), {}).setdefault("disclosures", []).append(
+            {
+                "title": row.get("title") or row.get("reportNm") or row.get("report_nm") or row.get("formType") or "",
+                "rceptNo": row.get("rceptNo") or row.get("rcept_no") or row.get("accessionNo") or "",
+                "url": row.get("url") or row.get("viewerUrl") or "",
+                "discType": row.get("discType") or row.get("disc_type") or "etc",
+            }
+        )
 
 
 @withMemoryBudget(1500)
@@ -216,8 +220,10 @@ def buildPriceEventsPayload(
         raise ValueError(f"sources must be one of {_VALID_SOURCES}")
     market = _canonicalMarket(market)
 
-    endDate = _date.fromisoformat(_toIso(end)) if end else _date.today()
-    startDate = _date.fromisoformat(_toIso(start)) if start else (endDate - timedelta(days=365))
+    endIso = _toIso(end)
+    startIso = _toIso(start)
+    endDate = _date.fromisoformat(endIso) if endIso else _date.today()
+    startDate = _date.fromisoformat(startIso) if startIso else (endDate - timedelta(days=365))
 
     cacheKey = f"_price_events_{market}_{stockCode}_{startDate.isoformat()}_{endDate.isoformat()}_{sources}_{discType}_{keyword or ''}_{includeShocks}_{includeRegime}"
     cacheHit, cached = _CACHE.lookup(cacheKey)

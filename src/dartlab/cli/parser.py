@@ -6,7 +6,7 @@ import argparse
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as pkg_version
 
-from dartlab.cli.context import DEPRECATED_ALIASES, CommandSpec
+from dartlab.cli.context import CommandSpec
 from dartlab.cli.services.runtime import loadCommandModule
 
 COMMAND_SPECS = (
@@ -107,7 +107,7 @@ class DartLabArgumentParser(argparse.ArgumentParser):
     """Parser that exits with stable CLI usage codes."""
 
     def error(self, message):
-        """error — TODO 한국어 동작 설명."""
+        """잘못된 명령의 사용법을 출력하고 오류 설명과 함께 종료한다."""
         self.print_usage()
         raise SystemExit(f"{self.prog}: error: {message}")
 
@@ -131,9 +131,5 @@ def buildParser() -> argparse.ArgumentParser:
     for spec in COMMAND_SPECS:
         command_module = loadCommandModule(spec)
         command_module.configureParser(subparsers)
-
-    for alias, target in DEPRECATED_ALIASES.items():
-        if alias in subparsers.choices:
-            subparsers.choices[alias].help = argparse.SUPPRESS
 
     return parser

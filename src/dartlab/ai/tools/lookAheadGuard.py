@@ -56,7 +56,7 @@ def lookAheadGuard(
     try:
         from dartlab.core.companyAccess import openCompany
 
-        kwargs = {"asOf": asOf, "freq": freq, "scope": scope}
+        kwargs: dict[str, str | list[str]] = {"asOf": asOf, "freq": freq, "scope": scope}
         if period is not None:
             kwargs["period"] = period
         # block(docs 블록 인덱스)은 panel 미지원 — finance asOf 가드는 block 불요(무시).

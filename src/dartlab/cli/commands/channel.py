@@ -105,9 +105,10 @@ def _ensureQrcode() -> bool:
 
 def _renderQr(url: str) -> str:
     """URL을 QR 코드 ASCII로 렌더링."""
-    import qrcode  # type: ignore[import-untyped]
+    from qrcode import QRCode
+    from qrcode.constants import ERROR_CORRECT_L
 
-    qr = qrcode.QRCode(border=2, error_correction=qrcode.constants.ERROR_CORRECT_L)
+    qr = QRCode(border=2, error_correction=ERROR_CORRECT_L)
     qr.add_data(url)
     qr.make(fit=True)
     buf = io.StringIO()

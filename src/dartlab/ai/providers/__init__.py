@@ -12,6 +12,7 @@ from dataclasses import asdict, dataclass
 from typing import Any, Protocol
 
 from dartlab.ai.settings.modelResolver import resolveDefaultModel
+from dartlab.ai.types import LLMConfig as CompletionConfig
 
 
 @dataclass(frozen=True)
@@ -202,7 +203,19 @@ class StreamChunk:
 class WorkbenchProvider(Protocol):
     """LLM provider 가 충족해야 할 최소 Protocol — config + generate()."""
 
-    config: ProviderConfig
+    @property
+    def config(self) -> ProviderConfig | CompletionConfig:
+        """선택된 공급자의 설정."""
+        ...
+
+    @property
+    def resolvedModel(self) -> str | None:
+        """기본값까지 반영한 모델 이름."""
+        ...
+
+    def checkAvailable(self) -> bool:
+        """공급자 연결 준비 상태."""
+        ...
 
     def generate(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> ProviderTurn:
         """messages + tools → ProviderTurn 생성. provider 별 LLM 호출 본체."""
@@ -707,13 +720,13 @@ def _makeOauthCodex(config: ProviderConfig) -> WorkbenchProvider:
 def _makeCodex(config: ProviderConfig) -> WorkbenchProvider:
     from .codex import CodexProvider
 
-    return CodexProvider(config)
+    return CodexProvider(CompletionConfig(**asdict(config)))
 
 
 def _makeGemini(config: ProviderConfig) -> WorkbenchProvider:
     from .gemini import GeminiProvider
 
-    return GeminiProvider(config)
+    return GeminiProvider(CompletionConfig(**asdict(config)))
 
 
 def _makeOpenaiCompat(config: ProviderConfig) -> WorkbenchProvider:
@@ -732,7 +745,7 @@ _PROVIDER_FACTORIES: dict[str, Any] = {
     "cerebras": _makeOpenaiCompat,
     "mistral": _makeOpenaiCompat,
     "ollama": _makeOpenaiCompat,
-    # legacy aliases — get_config normalizes but kept for safety.
+    # legacy aliases — getConfig normalizes but kept for safety.
     "openai-compatible": _makeOpenaiCompat,
     "openai_compat": _makeOpenaiCompat,
 }
@@ -874,7 +887,7 @@ __all__ = [
     "WorkbenchProvider",
     "availableProviders",
     "createProvider",
-    "get_config",
+    "getConfig",
     "routeModelByComplexity",
-    "stream_provider",
+    "streamProvider",
 ]

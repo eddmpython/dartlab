@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from typing import Any
 
-from dartlab.ai.providers.base import LLMProvider
+from dartlab.ai.providers.base import LLMProvider, _EventProvider
 from dartlab.ai.settings.types import LLMConfig
+from dartlab.ai.types import LLMConfig as CompletionConfig
 
 ProviderConfig = LLMConfig
 
@@ -17,7 +19,7 @@ def availableProviders() -> list[str]:
     return list(_PROVIDERS)
 
 
-def createProvider(config: LLMConfig | dict[str, Any] | None = None) -> LLMProvider:
+def createProvider(config: LLMConfig | dict[str, Any] | None = None) -> LLMProvider | _EventProvider:
     """LLMConfig.provider 로 adapter 선택 — 미지정 시 DartLabProvider fallback."""
     cfg = _coerceConfig(config)
     name = (cfg.provider or "dartlab").lower()
@@ -40,7 +42,7 @@ def createProvider(config: LLMConfig | dict[str, Any] | None = None) -> LLMProvi
     if name == "ollama":
         from dartlab.ai.providers.ollama import OllamaProvider
 
-        return OllamaProvider(cfg)
+        return OllamaProvider(CompletionConfig(**asdict(cfg)))
     from dartlab.ai.providers.dartlab import DartLabProvider
 
     return DartLabProvider(cfg)

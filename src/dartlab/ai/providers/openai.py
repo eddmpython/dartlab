@@ -6,11 +6,11 @@ import json
 import os
 from typing import Any, Iterator
 
-from dartlab.ai.providers.base import BaseProvider, LLMEvent, Msg
+from dartlab.ai.providers.base import LLMEvent, Msg, _EventProvider
 from dartlab.ai.tools.types import ToolSpec
 
 
-class OpenAIProvider(BaseProvider):
+class OpenAIProvider(_EventProvider):
     """OpenAI provider adapter — openai SDK 래핑 + native tool calling."""
 
     name = "openai"

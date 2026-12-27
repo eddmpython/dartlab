@@ -52,29 +52,29 @@ class HistoryMessage(BaseModel):
 class AskRequest(BaseModel):
     """AI 질문 요청 스키마."""
 
-    company: str | None = Field(None, max_length=100)
+    company: str | None = Field(default=None, max_length=100)
     question: str = Field(..., min_length=1, max_length=5000)
-    runtimeId: str | None = Field(None, max_length=50)
-    sessionId: str | None = Field(None, max_length=120)
-    provider: str | None = Field(None, max_length=50)
-    role: str | None = Field(None, max_length=50)
-    model: str | None = Field(None, max_length=100)
-    apiKey: str | None = Field(None, max_length=500)
-    baseUrl: str | None = Field(None, max_length=500)
+    runtimeId: str | None = Field(default=None, max_length=50)
+    sessionId: str | None = Field(default=None, max_length=120)
+    provider: str | None = Field(default=None, max_length=50)
+    role: str | None = Field(default=None, max_length=50)
+    model: str | None = Field(default=None, max_length=100)
+    apiKey: str | None = Field(default=None, max_length=500)
+    baseUrl: str | None = Field(default=None, max_length=500)
     include: list[str] | None = None
     exclude: list[str] | None = None
     stream: bool = False
     reportMode: bool = False
-    history: list[HistoryMessage] | None = Field(None, max_length=50)
+    history: list[HistoryMessage] | None = Field(default=None, max_length=50)
     viewContext: ViewContext | None = None
 
 
 class AgentRunMessage(BaseModel):
     """Agent Gateway 대화 메시지."""
 
-    id: str | None = Field(None, max_length=120)
+    id: str | None = Field(default=None, max_length=120)
     role: str = Field(..., max_length=30)
-    content: str = Field("", max_length=20000)
+    content: str = Field(default="", max_length=20000)
     parts: list[dict[str, Any]] | None = None
     metadata: dict[str, Any] | None = None
 
@@ -82,13 +82,13 @@ class AgentRunMessage(BaseModel):
 class AgentRunRequest(BaseModel):
     """DartLab Agent Gateway 실행 요청."""
 
-    threadId: str | None = Field(None, max_length=120)
+    threadId: str | None = Field(default=None, max_length=120)
     messages: list[AgentRunMessage] = Field(default_factory=list, max_length=80)
-    agentId: str | None = Field("dartlab-research", max_length=100)
-    runtimeId: str | None = Field(None, max_length=50)
-    model: str | None = Field(None, max_length=100)
-    provider: str | None = Field(None, max_length=50)
-    role: str | None = Field(None, max_length=50)
+    agentId: str | None = Field(default="dartlab-research", max_length=100)
+    runtimeId: str | None = Field(default=None, max_length=50)
+    model: str | None = Field(default=None, max_length=100)
+    provider: str | None = Field(default=None, max_length=50)
+    role: str | None = Field(default=None, max_length=50)
     attachments: list[dict[str, Any]] | None = None
     workspaceContext: dict[str, Any] | None = None
     stream: bool = True
@@ -122,7 +122,7 @@ class AiSecretUpdateRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
     provider: str
-    apiKey: str | None = Field(None, validation_alias=AliasChoices("apiKey", "api_key"))
+    apiKey: str | None = Field(default=None, validation_alias=AliasChoices("apiKey", "api_key"))
     clear: bool = False
 
 
@@ -131,15 +131,15 @@ class DartKeyUpdateRequest(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True)
 
-    apiKey: str | None = Field(None, validation_alias=AliasChoices("apiKey", "api_key"), max_length=500)
+    apiKey: str | None = Field(default=None, validation_alias=AliasChoices("apiKey", "api_key"), max_length=500)
 
 
 class ChannelConnectRequest(BaseModel):
     """외부 채널(Telegram/Slack/Discord) 연결 요청."""
 
-    token: str | None = Field(None, max_length=500)
-    botToken: str | None = Field(None, max_length=500)
-    appToken: str | None = Field(None, max_length=500)
+    token: str | None = Field(default=None, max_length=500)
+    botToken: str | None = Field(default=None, max_length=500)
+    appToken: str | None = Field(default=None, max_length=500)
 
 
 # --- Viewer 응답 스키마 ---
@@ -209,7 +209,7 @@ class RoomAskRequest(BaseModel):
     """협업 룸 AI 질문 요청."""
 
     question: str = Field(..., min_length=1, max_length=5000)
-    company: str | None = Field(None, max_length=100)
+    company: str | None = Field(default=None, max_length=100)
 
 
 class RoomNavigateRequest(BaseModel):

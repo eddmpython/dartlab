@@ -16,9 +16,11 @@ from ..services.aiAnalysis import streamTopicSummary
 from ..services.companyApi import (
     buildPanelGrid,
     buildToc,
+    buildViewer,
     getCompany,
     safeTopicLabel,
     splitSectionKey,
+    viewerBlocksFor,
 )
 from .common import (
     HANDLED_API_ERRORS,
@@ -266,51 +268,50 @@ def _findProductsFromBlog(stockCode: str) -> list[str]:
         if fm_end < 0:
             continue
         fm = text[3:fm_end]
-        # tags: 또는 tags:\n  - ... 두 형태 지원.
-        in_tags = False
-        tags: list[str] = []
-        for line in fm.splitlines():
-            stripped = line.strip()
-            if stripped.startswith("tags:"):
-                in_tags = True
-                inline = stripped[len("tags:") :].strip()
-                if inline.startswith("[") and inline.endswith("]"):
-                    inline = inline[1:-1]
-                    for t in inline.split(","):
-                        v = t.strip().strip('"').strip("'")
-                        if v:
-                            tags.append(v)
-                    in_tags = False
-                continue
-            if in_tags:
-                if stripped.startswith("- "):
-                    v = stripped[2:].strip().strip('"').strip("'")
+        return _productTags(fm, code_pad)
+    return []
+
+
+def _productTags(fm: str, code: str) -> list[str]:
+    """태그 순서대로 중복·회사명·종목코드·제외어를 걸러 제품 네 개까지 반환한다."""
+    corpName = next(
+        (
+            line.split(":", 1)[1].strip().strip('"').strip("'")
+            for line in fm.splitlines()
+            if line.strip().startswith("corpName:")
+        ),
+        "",
+    )
+    excluded = {corpName, code}
+    tags = dict.fromkeys(_frontmatterTags(fm))
+    return [name for name in tags if name not in excluded and name not in _PRODUCT_TAG_BLOCKLIST][:4]
+
+
+def _frontmatterTags(fm: str) -> list[str]:
+    # tags: 또는 tags:\n  - ... 두 형태 지원.
+    in_tags = False
+    tags: list[str] = []
+    for line in fm.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("tags:"):
+            in_tags = True
+            inline = stripped[len("tags:") :].strip()
+            if inline.startswith("[") and inline.endswith("]"):
+                inline = inline[1:-1]
+                for t in inline.split(","):
+                    v = t.strip().strip('"').strip("'")
                     if v:
                         tags.append(v)
-                elif stripped and not stripped.startswith("-"):
-                    in_tags = False
-        # 회사명 / 종목코드 / blocklist 제외, 첫 4 개만.
-        out: list[str] = []
-        for t in tags:
-            if t == code_pad or t in _PRODUCT_TAG_BLOCKLIST:
-                continue
-            # 회사명 후보 (보통 첫 tag, 한글) 제외 - frontmatter 의 corpName 매칭 시 skip.
-            if "corpName:" in fm:
-                # rough: corpName 줄 추출.
-                for line in fm.splitlines():
-                    if line.strip().startswith("corpName:"):
-                        corp = line.split(":", 1)[1].strip().strip('"').strip("'")
-                        if t == corp:
-                            t = None  # type: ignore[assignment]
-                        break
-            if t is None:
-                continue
-            if t not in out:
-                out.append(t)
-            if len(out) >= 4:
-                break
-        return out
-    return []
+                in_tags = False
+            continue
+        if in_tags:
+            if stripped.startswith("- "):
+                v = stripped[2:].strip().strip('"').strip("'")
+                if v:
+                    tags.append(v)
+            elif stripped and not stripped.startswith("-"):
+                in_tags = False
+    return tags
 
 
 # 주요 회사 제품 mock map - 사업보고서 "주요제품" 추출 자동화 전 임시.
@@ -549,22 +550,8 @@ def apiViewerDoc(
 def apiCompanyShowAll(code: str, topic: str, raw: bool = Query(False)):
     """topic의 전 기간 viewer 블록 일괄 반환."""
     try:
-        from dartlab.providers.dart.viewer import (
-            serializeViewerBlock,
-            serializeViewerTextDocument,
-            viewerBlocks,
-            viewerTextDocument,
-        )
-
-        company = getCompany(code)
-        blocks = viewerBlocks(company, topic)
-        return {
-            "stockCode": company.stockCode,
-            "corpName": company.corpName,
-            "topic": topic,
-            "blocks": [serializeViewerBlock(block) for block in blocks],
-            "textDocument": serializeViewerTextDocument(viewerTextDocument(topic, blocks)),
-        }
+        payload = buildViewer(getCompany(code), topic)
+        return {key: payload[key] for key in ("stockCode", "corpName", "topic", "blocks", "textDocument")}
     except HANDLED_API_ERRORS as exc:
         raise HTTPException(status_code=404, detail=guideDetail(exc)) from exc
 
@@ -574,11 +561,10 @@ async def apiParseRawTable(code: str, topic: str, blockIdx: int):
     """원문 테이블 블록을 구조화 DataFrame으로 파싱."""
     try:
         from dartlab.providers.dart.tableAI import parseRawMarkdownBlock
-        from dartlab.providers.dart.viewer import viewerBlocks
 
         def _resolveTarget():
             company = getCompany(code)
-            blocks = viewerBlocks(company, topic)
+            blocks = viewerBlocksFor(company, topic)
             target = next(
                 (block for block in blocks if block.block == blockIdx and block.kind == "raw_markdown"),
                 None,

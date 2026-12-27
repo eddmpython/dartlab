@@ -11,6 +11,7 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import FileResponse
 
 from dartlab.company import Company
+from dartlab.core.protocols import CompanyProtocol
 
 
 def _packageVersion() -> str:
@@ -47,9 +48,9 @@ async def apiDataSources(code: str):
     from dartlab.core.registry import getEntries
 
     hasFlags = {
-        "finance": c._hasFinance,
-        "panel": c._hasPanel,
-        "report": c._hasReport,
+        "finance": bool(getattr(c, "_hasFinance", False)),
+        "panel": bool(getattr(c, "_hasPanel", False)),
+        "report": bool(getattr(c, "_hasReport", False)),
     }
 
     categoryOrder = ["finance", "report", "disclosure", "notes", "analysis", "raw"]
@@ -502,7 +503,7 @@ async def apiExportExcelBatch(req: dict):
 # ── Internal Helpers ──
 
 
-def _resolveModuleData(c: Company, entry) -> Any:
+def _resolveModuleData(c: CompanyProtocol, entry) -> Any:
     """registry entry에서 실제 데이터를 추출한다."""
     import dataclasses
     import enum
@@ -553,7 +554,7 @@ def _resolveModuleData(c: Company, entry) -> Any:
     return data
 
 
-def _resolveFinancePanel(c: Company, topic: str, *, freq: str | None = None) -> Any:
+def _resolveFinancePanel(c: CompanyProtocol, topic: str, *, freq: str | None = None) -> Any:
     """Company.panel finance 표면에서 preview용 데이터를 조회한다."""
     panel = getattr(c, "panel", None)
     if panel is None or not callable(panel):

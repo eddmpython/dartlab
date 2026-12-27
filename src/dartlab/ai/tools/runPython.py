@@ -145,6 +145,41 @@ def _diagnoseErrorHint(tracebackText: str) -> str:
     return ""
 
 
+def _sourceRefs(emitted: dict[str, Any], runId: str | None, executionId: str) -> list[Ref]:
+    """문자열 URL과 원문 정보 사전에서 실행 결과의 출처를 만든다."""
+    refs = []
+    sources_raw = emitted.get("sources") or emitted.get("sourceRefs")
+    if isinstance(sources_raw, dict):
+        sources_iter = [sources_raw]
+    elif isinstance(sources_raw, list):
+        sources_iter = []
+        for item in sources_raw:
+            if isinstance(item, dict):
+                sources_iter.append(item)
+            elif isinstance(item, str) and item:
+                # 다수 recipe 의 관행: sources=["dartlab://..."] 또는 ["url..."] 문자열 목록.
+                # dict 래핑 — id/title 동일, url 처럼 보이면 url 도 채움.
+                wrapped: dict[str, Any] = {"id": item, "title": item}
+                if "://" in item:
+                    wrapped["url"] = item
+                sources_iter.append(wrapped)
+    else:
+        sources_iter = []
+    for idx, source_payload in enumerate(sources_iter[:_REF_ITEM_CAP]):
+        source_id = str(source_payload.get("id") or f"source_{idx}")
+        safe_id = re.sub(r"[^A-Za-z0-9_.:-]+", "_", source_id)[:96]
+        refs.append(
+            Ref(
+                id=f"source:{runId or 'local'}:{safe_id}",
+                kind="sourceRef",
+                title=str(source_payload.get("title") or source_id),
+                source=source_payload.get("url") or executionId,
+                payload=source_payload,
+            )
+        )
+    return refs
+
+
 def runPython(code: str, *, runId: str | None = None) -> ToolResult:
     """sandboxed Python 실행 — stdout/stderr 캡처 + emit_result 결과 수집."""
     stdout = _BoundedStringIO(_OUTPUT_STREAM_BYTES)
@@ -374,35 +409,7 @@ def runPython(code: str, *, runId: str | None = None) -> ToolResult:
                 payload={"value": date_str, "specified": date_value is not None},
             )
         )
-    sources_raw = emitted.get("sources") or emitted.get("sourceRefs")
-    if isinstance(sources_raw, dict):
-        sources_iter = [sources_raw]
-    elif isinstance(sources_raw, list):
-        sources_iter = []
-        for item in sources_raw:
-            if isinstance(item, dict):
-                sources_iter.append(item)
-            elif isinstance(item, str) and item:
-                # 다수 recipe 의 관행: sources=["dartlab://..."] 또는 ["url..."] 문자열 목록.
-                # dict 래핑 — id/title 동일, url 처럼 보이면 url 도 채움.
-                wrapped: dict[str, Any] = {"id": item, "title": item}
-                if "://" in item:
-                    wrapped["url"] = item
-                sources_iter.append(wrapped)
-    else:
-        sources_iter = []
-    for idx, source_payload in enumerate(sources_iter[:_REF_ITEM_CAP]):
-        source_id = str(source_payload.get("id") or f"source_{idx}")
-        safe_id = re.sub(r"[^A-Za-z0-9_.:-]+", "_", source_id)[:96]
-        refs.append(
-            Ref(
-                id=f"source:{runId or 'local'}:{safe_id}",
-                kind="sourceRef",
-                title=str(source_payload.get("title") or source_id),
-                source=source_payload.get("url") or refs[0].id,
-                payload=source_payload,
-            )
-        )
+    refs.extend(_sourceRefs(emitted, runId, refs[0].id))
     summary = "run_python 실행 완료"
     if not emitted:
         summary += " (emit_result 호출 없음 — GATE 가 차단할 가능성)"

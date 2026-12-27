@@ -19,7 +19,7 @@ Module-level builders:
 from __future__ import annotations
 
 from functools import lru_cache
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 import polars as pl
 
@@ -29,7 +29,22 @@ from dartlab.core.scanAccess import COMPANY_AXES as _SCAN_AXES
 from dartlab.core.scanAccess import getScanAccess
 
 if TYPE_CHECKING:
+    from dartlab.core.memory import BoundedCache
+    from dartlab.core.protocols import CompanyProtocol
     from dartlab.providers.dart.company import Company
+
+
+@runtime_checkable
+class _NetworkSource(Protocol):
+    """회사별 캐시와 관계망 노드를 찾을 종목코드만 필요하다."""
+
+    @property
+    def stockCode(self) -> str:
+        """관계망에서 회사를 식별하는 종목코드를 반환한다."""
+        ...
+
+    @property
+    def _cache(self) -> BoundedCache | dict[str, object]: ...
 
 
 # ── ensure helpers (Company._cache lazy 저장) ──────────────────────
@@ -49,7 +64,7 @@ def _marketGraph() -> tuple[dict, dict]:
     return getScanAccess().graph()
 
 
-def _ensureNetwork(company: Company) -> tuple[dict, dict] | None:
+def _ensureNetwork(company: _NetworkSource) -> tuple[dict, dict] | None:
     """network 파이프라인 캐싱 → (data, full).
 
     Company 캐시는 같은 인스턴스 안에서의 재조회를 막고, 그 아래 프로세스 캐시가 회사가
@@ -64,7 +79,7 @@ def _ensureNetwork(company: Company) -> tuple[dict, dict] | None:
     return data, full
 
 
-def buildNetworkEgo(company: Company, *, hops: int = 1) -> dict | None:
+def buildNetworkEgo(company: CompanyProtocol | _NetworkSource, *, hops: int = 1) -> dict | None:
     """회사 중심 ego 관계망을 직렬화 가능한 dict 로 낸다. 그래프가 없으면 None.
 
     ``_ensureNetwork`` 는 이 모듈 안쪽 캐시 헬퍼다. 예전에는 Company 메서드였고 서버
@@ -96,6 +111,8 @@ def buildNetworkEgo(company: Company, *, hops: int = 1) -> dict | None:
     AIContext:
         관계망 질문의 JSON 응답 source. 서버 ``/api/company/{code}/network`` 가 소비.
     """
+    if not isinstance(company, _NetworkSource):
+        return None
     result = _ensureNetwork(company)
     if result is None:
         return None

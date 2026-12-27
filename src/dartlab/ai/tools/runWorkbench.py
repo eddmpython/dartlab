@@ -66,7 +66,7 @@ def runWorkbench(
                         kind=str(raw.get("kind") or ""),
                         title=str(raw.get("title") or ""),
                         source=str(raw.get("source") or ""),
-                        payload=raw.get("payload") if isinstance(raw.get("payload"), dict) else {},
+                        payload=payload if isinstance(payload := raw.get("payload"), dict) else {},
                     )
                 )
             verification = event.data.get("verification") or {}

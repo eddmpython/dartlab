@@ -192,13 +192,15 @@ class _OutcomeTracker:
 
 def _toolCallId(payload: dict[str, Any]) -> str:
     """네이티브 tool event payload에서 상관관계용 호출 ID를 읽는다."""
-    item = payload.get("item") if isinstance(payload.get("item"), dict) else payload
+    rawItem = payload.get("item")
+    item = rawItem if isinstance(rawItem, dict) else payload
     return str(item.get("id") or item.get("toolCallId") or item.get("tool_call_id") or item.get("tool_use_id") or "")
 
 
 def _toolName(payload: dict[str, Any]) -> str:
     """네이티브 tool event payload에서 가능한 경우 실제 MCP tool 이름을 읽는다."""
-    item = payload.get("item") if isinstance(payload.get("item"), dict) else payload
+    rawItem = payload.get("item")
+    item = rawItem if isinstance(rawItem, dict) else payload
     return str(payload.get("toolName") or item.get("tool") or item.get("name") or item.get("title") or "")
 
 
@@ -233,7 +235,8 @@ def _runPythonEvidenceHasLineage(refs: list[dict[str, Any]]) -> bool:
 
 def _toolFailed(payload: dict[str, Any]) -> bool:
     """tool completion payload에 명시적인 실패 표식이 있는지 확인한다."""
-    item = payload.get("item") if isinstance(payload.get("item"), dict) else payload
+    rawItem = payload.get("item")
+    item = rawItem if isinstance(rawItem, dict) else payload
     status = str(item.get("status") or "").lower()
     if status in {"failed", "error", "cancelled", "canceled"} or item.get("is_error") is True:
         return True
@@ -258,7 +261,8 @@ def _containsFalseOk(value: Any, *, depth: int = 0) -> bool:
 
 def _turnCompletedSuccessfully(payload: dict[str, Any]) -> bool:
     """runtime별 terminal turn payload가 정상 완료 상태인지 판정한다."""
-    turn = payload.get("turn") if isinstance(payload.get("turn"), dict) else {}
+    rawTurn = payload.get("turn")
+    turn = rawTurn if isinstance(rawTurn, dict) else {}
     status = str(payload.get("status") or turn.get("status") or payload.get("stopReason") or "completed").lower()
     return status not in {"failed", "error", "interrupted", "cancelled", "canceled", "refused"}
 

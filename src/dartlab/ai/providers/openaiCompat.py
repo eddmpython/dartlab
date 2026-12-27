@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from typing import Generator
 
-from dartlab.ai.providers.base import BaseProvider, RateLimitError
+from dartlab.ai.providers.base import BaseProvider, RateLimitError, _chatMessages
 from dartlab.ai.types import LLMConfig, LLMResponse, ToolCall, ToolResponse
 
 try:
@@ -23,8 +23,9 @@ def _wrapRateLimit(provider: str, e: Exception) -> Exception:
     """OpenAI SDK의 RateLimitError를 dartlab RateLimitError로 래핑."""
     if _HAS_OPENAI and isinstance(e, _OpenAIRateLimitError):
         retryAfter = None
-        if hasattr(e, "response") and e.response is not None:
-            ra = e.response.headers.get("retry-after")
+        response = getattr(e, "response", None)
+        if response is not None:
+            ra = response.headers.get("retry-after")
             if ra:
                 try:
                     retryAfter = float(ra)
@@ -57,11 +58,12 @@ class OpenAICompatProvider(BaseProvider):
     """
 
     def __init__(self, config: LLMConfig):
-        super().__init__(config)
         self._client = None
-        self._defaults = _COMPAT_DEFAULTS.get(config.provider, {})
+        self._provider = config.provider or "openai"
+        self._defaults = _COMPAT_DEFAULTS.get(self._provider, {})
         if self._defaults and not config.baseUrl:
-            self.config.baseUrl = self._defaults["base_url"]
+            config = config.merge({"baseUrl": self._defaults["base_url"]})
+        super().__init__(config)
 
     def _getClient(self):
         if self._client is None:
@@ -76,7 +78,7 @@ class OpenAICompatProvider(BaseProvider):
 
                 from dartlab.ai.settings.providerCatalog import getProviderSpec
 
-                spec = getProviderSpec(self.config.provider)
+                spec = getProviderSpec(self._provider)
                 if spec and spec.env_key:
                     apiKey = os.environ.get(spec.env_key)
             if apiKey:
@@ -110,12 +112,12 @@ class OpenAICompatProvider(BaseProvider):
         try:
             response = client.chat.completions.create(
                 model=self.resolvedModel,
-                messages=messages,
+                messages=_chatMessages(messages),
                 temperature=self.config.temperature,
                 max_tokens=self.config.maxTokens,
             )
         except Exception as e:  # noqa: BLE001
-            raise _wrapRateLimit(self.config.provider, e) from e
+            raise _wrapRateLimit(self._provider, e) from e
         choice = response.choices[0]
         usage = None
         if response.usage:
@@ -126,7 +128,7 @@ class OpenAICompatProvider(BaseProvider):
             }
         return LLMResponse(
             answer=choice.message.content or "",
-            provider=self.config.provider,
+            provider=self._provider,
             model=response.model,
             usage=usage,
         )
@@ -137,13 +139,13 @@ class OpenAICompatProvider(BaseProvider):
         try:
             response = client.chat.completions.create(
                 model=self.resolvedModel,
-                messages=messages,
+                messages=_chatMessages(messages),
                 temperature=self.config.temperature,
                 max_tokens=self.config.maxTokens,
                 stream=True,
             )
         except Exception as e:  # noqa: BLE001
-            raise _wrapRateLimit(self.config.provider, e) from e
+            raise _wrapRateLimit(self._provider, e) from e
         for chunk in response:
             if chunk.choices and chunk.choices[0].delta.content:
                 yield chunk.choices[0].delta.content
@@ -174,7 +176,7 @@ class OpenAICompatProvider(BaseProvider):
         try:
             response = client.chat.completions.create(**kwargs)
         except Exception as e:  # noqa: BLE001
-            raise _wrapRateLimit(self.config.provider, e) from e
+            raise _wrapRateLimit(self._provider, e) from e
         choice = response.choices[0]
 
         usage = None
@@ -198,7 +200,7 @@ class OpenAICompatProvider(BaseProvider):
 
         return ToolResponse(
             answer=choice.message.content or "",
-            provider=self.config.provider,
+            provider=self._provider,
             model=response.model,
             toolCalls=toolCalls,
             finish_reason=choice.finish_reason or "stop",

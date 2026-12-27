@@ -47,7 +47,8 @@ def callSessionTool(
     tables = _SESSION_TABLES.getOrCreate(projector.sessionId, lambda: BoundedCache(maxEntries=8))
     with tableScope(tables):
         result = executeAgentTool(name, arguments)
-    data = result.get("data") if isinstance(result.get("data"), dict) else {}
+    rawData = result.get("data")
+    data = rawData if isinstance(rawData, dict) else {}
     handles = [data.get("table"), *(data.get("tables") or [])]
     for handle in handles:
         if not isinstance(handle, dict) or not handle.get("snapshotRef"):

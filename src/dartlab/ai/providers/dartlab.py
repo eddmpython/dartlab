@@ -10,11 +10,11 @@ from __future__ import annotations
 
 from typing import Any, Iterator
 
-from dartlab.ai.providers.base import BaseProvider, LLMEvent, Msg
+from dartlab.ai.providers.base import LLMEvent, Msg, _EventProvider
 from dartlab.ai.tools.types import ToolSpec
 
 
-class DartLabProvider(BaseProvider):
+class DartLabProvider(_EventProvider):
     """research-graph 호환 backward-compat 어댑터 (LLM 직접 호출 없음)."""
 
     name = "dartlab"
