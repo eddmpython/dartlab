@@ -44,9 +44,9 @@ views {
   }
 
   view supplyTarget {
-    title '05  공급망 집중도 비교'
+    title '05  산업지도와 기업 비교'
     description '금액 관측 여부를 먼저 확인한다. 산업별 건수는 건수로 유지하고 유효한 값끼리만 비교한다.'
-    include supply, details, display, card, comparison
+    include supply, details, display, card, comparison, metricRules, compareLink
     include display with { navigateTo conformance }
     exclude details -> card
     autoLayout TopBottom
@@ -55,7 +55,7 @@ views {
   view conformance {
     title '06  설계 유지와 결과 검증'
     description '변경 시 담당과 필수 표본을 검증하고 정기 검사에서 전체 구조와 공시를 대조한다.'
-    include policy, diagram, guard, rules, modelReview, parity, gate, nightly, review
+    include policy, diagram, guard, rules, modelReview, parity, changedSurface, diagnostics, gate, nightly, review
     include diagram with { navigateTo processing }
     include review with { navigateTo changeReview }
     exclude modelReview -> review, parity -> review
@@ -83,7 +83,7 @@ views {
   view sourceReview {
     title '09  공시 판본과 분기 실적의 검증'
     description '국내 공시의 누적액 차감 전 양쪽 원문의 연결·별도 구분을 확인한다. 최근 4분기는 계정별 분기까지 대조한다.'
-    include filings, sheetChoice, quarterDiff, finance, selectedFacts, matchedFlows, annual
+    include filings, sheetChoice, quarterDiff, finance, selectedFacts, matchedFlows, periodTotals, annual
     include annual with { navigateTo valuationTarget }
     autoLayout TopBottom
   }

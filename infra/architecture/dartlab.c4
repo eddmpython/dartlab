@@ -243,12 +243,24 @@ model {
   matchedFlows = result '비교 가능한 분기 실적' {
     description '차분 근거와 계정별 기간 일치 확인'
   }
+  periodTotals = process '누적·연간 실적 산출' {
+    metadata {
+      implementedBy 'finance'
+      entry '_aggregate'
+      targetOwner 'selectedFacts'
+      targetEntry '_flowTotal'
+    }
+    description '공시 누적액을 우선하고 분기 합계의 재무제표·통화·기간을 대조한다.'
+  }
   filings -[data]-> sheetChoice '재무 자료'
   sheetChoice -[data]-> quarterDiff '동일 기준'
   quarterDiff -[data]-> finance '분기 금액'
   filings -[data]-> selectedFacts '판본 선택'
   selectedFacts -[data]-> matchedFlows '양쪽 원문'
   matchedFlows -[data]-> annual '동일 기간'
+  selectedFacts -[data]-> periodTotals '공시 누적액과 선택 근거'
+  finance -[data]-> periodTotals '분기별 값과 출처'
+  periodTotals -[data]-> annual '누적·연간 금액 또는 보류 사유'
 
   // FCFF 경로에서만 WACC를 사용한다. 금액의 귀속과 연도를 먼저 확인한다.
   forecast = process '추정재무제표' {
@@ -324,6 +336,22 @@ model {
     }
   }
 
+  metricRules = process '지표별 비교 기준' {
+    metadata {
+      code 'ui/packages/surfaces/src/map/metricComparison.ts'
+      entry 'compareMetric'
+    }
+    description '지표 방향과 편차 분류를 분리하고 평균이 0에 가까우면 상대 편차 판정을 보류한다.'
+  }
+  compareLink = process '회사와 공시 기간 전달' {
+    metadata {
+      code 'landing/src/lib/companyScreens.ts'
+      entry 'comparisonHref'
+    }
+  }
+  metricRules -[data]-> card '방향과 업종 내 위치'
+  metricRules -[data]-> comparison '표시 방향과 편차'
+  compareLink -[data]-> comparison '회사 목록과 기간'
   supply -[data]-> details '관측 결과'
   details -[data]-> display '관측 여부'
   details -[data]-> card '산업별 건수'
@@ -361,6 +389,18 @@ model {
     }
     description '공시 검산과 경로별 결과 비교'
   }
+  changedSurface = process '테스트 참조 검사' {
+    metadata {
+      code 'tests/audit/testCoverageGate.py'
+      entry 'runGate'
+    }
+  }
+  diagnostics = process '신규 진단 대조' {
+    metadata {
+      code 'tests/audit/checkDiagnostics.py'
+      entry 'check'
+    }
+  }
   gate = process 'CI Fast' {
     metadata {
       code '.github/workflows/ci-fast.yml'
@@ -392,6 +432,12 @@ model {
   rules -[data]-> modelReview '계층과 격리 규칙'
   modelReview -[data]-> gate '경계 위반과 미확정 호출'
   parity -[data]-> gate '고정 표본'
+  referenceRevision -[data]-> changedSurface '변경 기준'
+  referenceRevision -[data]-> diagnostics '동일 도구로 측정한 기존 진단'
+  candidateRevision -[data]-> changedSurface '변경 모듈'
+  candidateRevision -[data]-> diagnostics '후보 진단'
+  changedSurface -[data]-> gate '함수 참조 누락과 비교 실패'
+  diagnostics -[data]-> gate '신규 오류와 검사 실패'
   parity -[data]-> nightly '실제 공시'
   modelReview -[data]-> nightly '전체 대조'
   gate -[data]-> review '변경 영향'

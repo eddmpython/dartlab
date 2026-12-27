@@ -76,7 +76,7 @@ source:
   type: absorbed_skills
   absorbedKey: testing
   format: markdown
-lastUpdated: '2026-08-12'
+lastUpdated: '2026-12-27'
 testUniverse:
   market: KR
   stockCodes:
@@ -144,6 +144,12 @@ python -X utf8 tests/audit/dartlabGuard.py strict --scope l0-l15 --providers dar
 ruff format·check와, Guard Index가 고른 영향 테스트 가운데 test-fast marker에 해당하는 것만
 실행한다. 영향 테스트가 없거나, 공용 계약이 바뀌어 전수가 필요하면 로컬 pytest를 건너뛴다.
 전체 검사는 GitHub CI Fast가 맡는다.
+
+CI Fast는 구조·테스트 참조·타입·의존성·보안 검사에 동일한 기준 커밋을 전달한다.
+변경을 조회하지 못하거나 검사 도구가 유효한 결과를 생성하지 못하면 통합을 차단한다.
+공개 함수 이름 검색은 테스트 참조를 확인한다. 변경 0건과 검사 실패를 구별하고 비교 기준을 보고서에 기록한다.
+타입과 의존성은 파일과 진단 내용별로 증가를 검사한다. 패키지 잠금 파일의 보안 감사는 신규 경고를 차단하고 설치 환경은 전체 경고를 차단한다.
+기존 진단도 로그에 기록한다. 화면 계약은 배포 전에 `npm --workspace landing test`로 검증한다.
 
 CI Fast의 `test-fast`는 `GATES["test-fast"].shards`(8) 묶음으로 나눠 동시에 실행한다.
 `tests/shard.py`가 수집한 테스트를 파일 단위로 묶고 파일마다 테스트 수를 무게로 LPT 배정해
