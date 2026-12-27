@@ -19,7 +19,7 @@ import time
 from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, TypedDict
 
 from dartlab.pipeline.hfUpload import _resolveHfToken, uploadCategoryToHf
 from dartlab.pipeline.types import PipelineMode, StageResult
@@ -66,7 +66,13 @@ def _fallbackSeries(existingObs, seriesId: str):
     return existingObs.filter(pl.col("seriesId") == seriesId)
 
 
-def _stats(df) -> dict[str, object]:
+class _SeriesStats(TypedDict):
+    rowCount: int
+    startDate: str | None
+    latestDate: str | None
+
+
+def _stats(df) -> _SeriesStats:
     if df.is_empty():
         return {"rowCount": 0, "startDate": None, "latestDate": None}
     dates = df.get_column("date").drop_nulls()

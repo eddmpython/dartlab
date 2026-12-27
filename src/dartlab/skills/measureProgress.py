@@ -61,8 +61,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-if hasattr(sys.stdout, "reconfigure"):
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+if callable(reconfigure := getattr(sys.stdout, "reconfigure", None)):
+    reconfigure(encoding="utf-8", errors="replace")
 
 _REPO = Path(__file__).resolve().parents[3]
 _BASELINE_DIR = _REPO / "tests" / "audit" / "_baselines"

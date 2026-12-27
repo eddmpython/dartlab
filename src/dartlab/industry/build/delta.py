@@ -54,7 +54,7 @@ def _extractByIds(rowSub: pl.DataFrame, idList, nmList) -> float | None:
     """
     from dartlab.scan.io.parquet import extractAccount
 
-    return extractAccount(rowSub, list(idList), list(nmList))
+    return extractAccount(rowSub, set(idList), set(nmList))
 
 
 def computeYoyDelta() -> dict[str, dict[str, Any]]:

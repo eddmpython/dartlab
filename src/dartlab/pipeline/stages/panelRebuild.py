@@ -353,8 +353,10 @@ def _checkCompanyBody(task: dict[str, Any]) -> dict[str, Any]:
         return rec
     new = pl.read_parquet(newPath, columns=["period", "rceptNo", "chapter", "contentRaw"])
     rec["newRows"] = new.height
-    newLength = int(new["contentRaw"].str.len_chars().sum() or 0)
-    rec["maxCell"] = int(new["contentRaw"].str.len_chars().max() or 0)
+    cellLengths = new["contentRaw"].str.len_chars()
+    newLength = int(cellLengths.sum() or 0)
+    maxCell = cellLengths.max()
+    rec["maxCell"] = maxCell if isinstance(maxCell, int) else 0
     rec["newQ4"] = new.filter(pl.col("period").str.ends_with("Q4"))["rceptNo"].n_unique()
     rec["newMdna"] = _mdnaReports(new)
     groups = {r: t for r, t in new.group_by("rceptNo").agg(pl.col("contentRaw")).iter_rows()}

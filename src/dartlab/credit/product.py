@@ -66,25 +66,7 @@ def blockedCreditResult(
     return result
 
 
-def buildCreditProduct(
-    company: Any,
-    result: dict[str, Any],
-    *,
-    comparison: dict[str, Any] | None,
-    basePeriod: str | None = None,
-) -> dict[str, Any]:
-    """dCR 결과를 공통 Lens Product v1 문법으로 표현한다."""
-    from dartlab.synth.lensContract import validateLensProduct
-
-    target = str(getattr(company, "stockCode", "") or getattr(company, "ticker", "") or "unknown")
-    market = str(getattr(company, "market", "") or "unknown").upper()
-    today = date.today().isoformat()
-    axes = result.get("axes") if isinstance(result.get("axes"), list) else []
-    validAxes = [row for row in axes if isinstance(row, dict) and _number(row.get("score")) is not None]
-    totalWeight = sum(_number(row.get("weight")) or 0.0 for row in axes if isinstance(row, dict))
-    validWeight = sum(_number(row.get("weight")) or 0.0 for row in validAxes)
-    coverage = round(validWeight / totalWeight * 100, 1) if totalWeight > 0 else 0.0
-
+def _creditGaps(result: dict, axes: list) -> list[dict[str, Any]]:
     gaps: list[dict[str, Any]] = []
     for row in axes:
         if not isinstance(row, dict) or _number(row.get("score")) is not None:
@@ -98,6 +80,36 @@ def buildCreditProduct(
                 "sourceRef": f"axes.{name}",
             }
         )
+    return gaps
+
+
+def _axisCoverage(axes: list) -> tuple[list[dict], float, float, float]:
+    validAxes = [row for row in axes if isinstance(row, dict) and _number(row.get("score")) is not None]
+    totalWeight = sum(_number(row.get("weight")) or 0.0 for row in axes if isinstance(row, dict))
+    validWeight = sum(_number(row.get("weight")) or 0.0 for row in validAxes)
+    coverage = round(validWeight / totalWeight * 100, 1) if totalWeight > 0 else 0.0
+    return validAxes, totalWeight, validWeight, coverage
+
+
+def buildCreditProduct(
+    company: Any,
+    result: dict[str, Any],
+    *,
+    comparison: dict[str, Any] | None,
+    basePeriod: str | None = None,
+) -> dict[str, Any]:
+    """dCR 결과를 공통 Lens Product v1 문법으로 표현한다."""
+    from dartlab.synth.lensContract import validateLensProduct
+
+    target = str(getattr(company, "stockCode", "") or getattr(company, "ticker", "") or "unknown")
+    market = str(getattr(company, "market", "") or "unknown").upper()
+    today = date.today().isoformat()
+    rawAxes = result.get("axes")
+    axes = rawAxes if isinstance(rawAxes, list) else []
+    validAxes, totalWeight, validWeight, coverage = _axisCoverage(axes)
+
+    gaps = _creditGaps(result, axes)
+    blockedReason = result.get("blockedReason")
 
     ignored = result.get("ignoredOverrides")
     if isinstance(ignored, dict):

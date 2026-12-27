@@ -25,7 +25,10 @@ def _ensureLoaded() -> dict[str, dict]:
         if _sortOrderData is not None:
             return _sortOrderData
         with open(_DATA_PATH, encoding="utf-8") as f:
-            _sortOrderData = json.load(f)
+            data = json.load(f)
+            if not isinstance(data, dict):
+                raise ValueError("계정 정렬표가 객체 형식이어야 합니다.")
+            _sortOrderData = data
     return _sortOrderData
 
 

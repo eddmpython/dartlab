@@ -97,32 +97,7 @@ def blockedIndustryResult(company: Any, *, reason: str) -> dict[str, Any]:
     return result
 
 
-def buildIndustryProduct(company: Any, result: dict[str, Any]) -> dict[str, Any]:
-    """Company Industry 결과를 공통 Lens Product v1으로 표현한다."""
-    from dartlab.synth.lensContract import validateLensProduct
-
-    target = str(
-        getattr(company, "stockCode", "") or getattr(company, "ticker", "") or result.get("stockCode") or "unknown"
-    )
-    market = str(getattr(company, "market", "") or result.get("market") or "unknown").upper()
-    today = date.today().isoformat()
-    mappingUpdatedAt = result.get("mappingUpdatedAt") or result.get("updatedAt")
-    mappingUpdatedAt = mappingUpdatedAt if isinstance(mappingUpdatedAt, str) else None
-    financialPeriod = result.get("financialPeriod")
-    financialPeriod = financialPeriod if isinstance(financialPeriod, str) else None
-
-    blocks = {
-        "position": bool(result.get("industry") and result.get("stage")),
-        "sectorMetrics": isinstance(result.get("sectorMetrics"), dict),
-        "sectorCycle": isinstance(result.get("sectorCycle"), dict),
-        "profitPool": isinstance(result.get("profitPool"), dict) and bool(result["profitPool"].get("stage시계열")),
-        "relationships": isinstance(result.get("relationships"), dict)
-        and int(result["relationships"].get("count") or 0) > 0,
-        "concentration": isinstance(result.get("concentration"), dict)
-        and any(isinstance(value, dict) and bool(value) for value in result["concentration"].values()),
-    }
-    observedCount = sum(blocks.values())
-
+def _industryGaps(result: dict, blocks: dict, relationships: dict) -> list[dict[str, Any]]:
     gaps: list[dict[str, Any]] = []
     detailComputed = result.get("detailComputed", True)
     for block, observed in blocks.items():
@@ -160,7 +135,6 @@ def buildIndustryProduct(company: Any, result: dict[str, Any]) -> dict[str, Any]
             },
         )
 
-    relationships = result.get("relationships") if isinstance(result.get("relationships"), dict) else {}
     if relationships and float(relationships.get("evidenceCoverage") or 0) < 50:
         gaps.append(
             {
@@ -179,6 +153,38 @@ def buildIndustryProduct(company: Any, result: dict[str, Any]) -> dict[str, Any]
                 "sourceRef": "relationships.amountCoverage",
             }
         )
+    return gaps
+
+
+def buildIndustryProduct(company: Any, result: dict[str, Any]) -> dict[str, Any]:
+    """Company Industry 결과를 공통 Lens Product v1으로 표현한다."""
+    from dartlab.synth.lensContract import validateLensProduct
+
+    target = str(
+        getattr(company, "stockCode", "") or getattr(company, "ticker", "") or result.get("stockCode") or "unknown"
+    )
+    market = str(getattr(company, "market", "") or result.get("market") or "unknown").upper()
+    today = date.today().isoformat()
+    mappingUpdatedAt = result.get("mappingUpdatedAt") or result.get("updatedAt")
+    mappingUpdatedAt = mappingUpdatedAt if isinstance(mappingUpdatedAt, str) else None
+    financialPeriod = result.get("financialPeriod")
+    financialPeriod = financialPeriod if isinstance(financialPeriod, str) else None
+
+    blocks = {
+        "position": bool(result.get("industry") and result.get("stage")),
+        "sectorMetrics": isinstance(result.get("sectorMetrics"), dict),
+        "sectorCycle": isinstance(result.get("sectorCycle"), dict),
+        "profitPool": isinstance(result.get("profitPool"), dict) and bool(result["profitPool"].get("stage시계열")),
+        "relationships": isinstance(result.get("relationships"), dict)
+        and int(result["relationships"].get("count") or 0) > 0,
+        "concentration": isinstance(result.get("concentration"), dict)
+        and any(isinstance(value, dict) and bool(value) for value in result["concentration"].values()),
+    }
+    observedCount = sum(blocks.values())
+
+    rawRelationships = result.get("relationships")
+    relationships = rawRelationships if isinstance(rawRelationships, dict) else {}
+    gaps = _industryGaps(result, blocks, relationships)
 
     if not blocks["position"]:
         status = "blocked"

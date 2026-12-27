@@ -308,6 +308,7 @@ def _ownerPageFromArtifact(
     from dartlab.dataHub.paging import owner as ownerPaging
 
     session = ownerPaging._decodeSession(sessionPayload)
+    assert launch.artifactRoot is not None and launch.artifactPath is not None
     payload = _readArtifact(
         launch.artifactPath,
         launch.artifactRoot,
@@ -366,7 +367,6 @@ def _settleOwnerOutcome(
             run.status = "childFailed"
             run.errorCode = str(resultFrame["errorCode"])
         else:
-            assert launch.artifactRoot is not None and launch.artifactPath is not None
             try:
                 run.page = _ownerPageFromArtifact(launch, resultFrame, sessionPayload)
                 run.status = "ok"

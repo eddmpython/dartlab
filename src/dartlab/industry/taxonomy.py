@@ -9,6 +9,7 @@ import json
 import logging
 from functools import lru_cache
 from pathlib import Path
+from typing import TypedDict
 
 from dartlab.industry.types import IndustryDef, StageInfo
 
@@ -109,12 +110,18 @@ def getIndustry(industryId: str) -> IndustryDef | None:
     return loadTaxonomy().get(industryId)
 
 
-def listIndustries() -> list[dict[str, str]]:
+class _IndustrySummary(TypedDict):
+    industryId: str
+    name: str
+    stages: int
+
+
+def listIndustries() -> list[_IndustrySummary]:
     """등록된 전체 산업 목록을 반환한다.
 
     Returns
     -------
-    list[dict[str, str]]
+    list[_IndustrySummary]
         각 dict에 industryId (str), name (str), stages (int, 공정 수) 포함.
 
     Raises:

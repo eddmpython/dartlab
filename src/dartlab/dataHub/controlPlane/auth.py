@@ -6,11 +6,12 @@ import hashlib
 import hmac
 import os
 from dataclasses import dataclass
+from typing import TypeGuard
 
 from .errors import DataHubControlError
 
 
-def _validToken(value: str | None) -> bool:
+def _validToken(value: str | None) -> TypeGuard[str]:
     return isinstance(value, str) and 32 <= len(value) <= 4096 and "\x00" not in value
 
 

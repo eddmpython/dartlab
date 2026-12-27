@@ -290,7 +290,7 @@ def _filterAxis(result: dict, axis: str) -> dict | None:
 
 def credit(
     axis: str | None = None, target: str | None = None, *, detail: bool = False, basePeriod: str | None = None
-) -> dict | "pl.DataFrame" | None:
+) -> dict | pl.DataFrame | None:
     """신용등급 산출 단일 진입점 - gather 표준 ``credit(axis, target)`` axis-first.
 
     gather 표준: ``credit("채무상환", "005930")`` (axis, target=stockCode). 종합등급은
@@ -453,7 +453,7 @@ def creditCompany(
     detail: bool = False,
     basePeriod: str | None = None,
     overrides: dict | None = None,
-) -> dict | "pl.DataFrame" | None:
+) -> dict | pl.DataFrame | None:
     """Company 객체로 신용등급 산출 (Company-bound용).
 
     Capabilities:

@@ -15,6 +15,7 @@ from dartlab.credit.scoring._metricsArithmetic import (
     _div,
     _getRatios,
     _isQuarterlyFallback,
+    _positiveBaseRatio,
     _ttmSum,
 )
 from dartlab.credit.scoring._metricsFetchers import (
@@ -121,6 +122,14 @@ def _loadCreditStatements(company) -> tuple[dict, list, dict, dict] | None:
     cfParsed = _toDict(company.select("CF", list(_CF_ACCOUNTS)))
     cfData: dict = cfParsed[0] if cfParsed is not None else {}
     return bsData, bsPeriods, isData, cfData
+
+
+def _debtService(totalBorrowing, ffo, ebitda, fcf, ie) -> tuple:
+    ffoToDebt = _div(ffo, totalBorrowing, pct=True) if totalBorrowing > 0 else (999.0 if ffo and ffo > 0 else None)
+    debtToEbitda = _div(totalBorrowing, ebitda) if totalBorrowing > 0 else (0.0 if ebitda and ebitda > 0 else None)
+    focfToDebt = _div(fcf, totalBorrowing, pct=True) if totalBorrowing > 0 else (999.0 if fcf and fcf > 0 else None)
+    ebitdaInterest = _div(ebitda, ie) if ie and ie > 0 else (999.0 if ebitda and ebitda > 0 else None)
+    return ffoToDebt, debtToEbitda, focfToDebt, ebitdaInterest
 
 
 def calcAllMetrics(company, *, basePeriod: str | None = None) -> dict | None:
@@ -307,28 +316,25 @@ def calcAllMetrics(company, *, basePeriod: str | None = None) -> dict | None:
         netDebt = totalBorrowing - (cashVal or 0) if totalBorrowing > 0 else 0
 
         # ── 축 1: 채무상환능력 ──
-        ffoToDebt = _div(ffo, totalBorrowing, pct=True) if totalBorrowing > 0 else (999.0 if ffo and ffo > 0 else None)
-        debtToEbitda = _div(totalBorrowing, ebitda) if totalBorrowing > 0 else (0.0 if ebitda and ebitda > 0 else None)
-        focfToDebt = _div(fcf, totalBorrowing, pct=True) if totalBorrowing > 0 else (999.0 if fcf and fcf > 0 else None)
-        ebitdaInterest = _div(ebitda, ie) if ie and ie > 0 else (999.0 if ebitda and ebitda > 0 else None)
+        ffoToDebt, debtToEbitda, focfToDebt, ebitdaInterest = _debtService(totalBorrowing, ffo, ebitda, fcf, ie)
 
         # ── 축 2: 자본 구조 ──
-        debtRatio = _div(totalDebt, equity, pct=True) if equity and equity > 0 else None
-        borrowingDep = _div(totalBorrowing, totalAssets, pct=True) if totalAssets and totalAssets > 0 else None
-        netDebtEbitda = _div(netDebt, ebitda) if ebitda and ebitda > 0 else None
+        debtRatio = _positiveBaseRatio(totalDebt, equity, pct=True)
+        borrowingDep = _positiveBaseRatio(totalBorrowing, totalAssets, pct=True)
+        netDebtEbitda = _positiveBaseRatio(netDebt, ebitda)
 
         # ── 축 3: 유동성 ──
-        currentRatio = _div(curAssets, curLiab, pct=True) if curLiab and curLiab > 0 else None
-        cashRatio = _div(cashVal, curLiab, pct=True) if curLiab and curLiab > 0 else None
-        stDebtRatio = _div(stBorrow, totalBorrowing, pct=True) if totalBorrowing > 0 else None
+        currentRatio = _positiveBaseRatio(curAssets, curLiab, pct=True)
+        cashRatio = _positiveBaseRatio(cashVal, curLiab, pct=True)
+        stDebtRatio = _positiveBaseRatio(stBorrow, totalBorrowing, pct=True)
 
         # ── 축 4: 현금흐름 ──
-        ocfToSales = _div(ocfVal, revenue, pct=True) if revenue and revenue > 0 else None
-        fcfToSales = _div(fcf, revenue, pct=True) if revenue and revenue > 0 else None
-        ocfToDebt = _div(ocfVal, totalBorrowing, pct=True) if totalBorrowing > 0 else None
+        ocfToSales = _positiveBaseRatio(ocfVal, revenue, pct=True)
+        fcfToSales = _positiveBaseRatio(fcf, revenue, pct=True)
+        ocfToDebt = _positiveBaseRatio(ocfVal, totalBorrowing, pct=True)
 
         # 축 5용 수집
-        opMargin = _div(opIncome, revenue, pct=True) if revenue and revenue > 0 else None
+        opMargin = _positiveBaseRatio(opIncome, revenue, pct=True)
         opMargins.append(opMargin)
         revenues.append(revenue)
 

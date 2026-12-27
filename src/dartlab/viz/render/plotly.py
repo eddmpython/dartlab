@@ -14,6 +14,7 @@ kind 별 분기:
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 from dartlab.viz.palette import TONE_MAP, resolveColor
@@ -30,7 +31,7 @@ def _ensurePlotly() -> Any:
         raise ImportError("plotly 패키지가 필요합니다. pip install plotly") from exc
 
 
-def _resolved(series: list[dict], override: dict[str, str] | None) -> list[dict]:
+def _resolved(series: Iterable[Mapping[str, Any]], override: dict[str, str] | None) -> list[dict]:
     """series 의 color 를 resolveColor 로 일괄 치환."""
     out: list[dict] = []
     for s in series:
@@ -50,7 +51,7 @@ def _resolved(series: list[dict], override: dict[str, str] | None) -> list[dict]
 
 def _applyTheme(fig: Any, tone: str) -> None:
     """tone (light/dark) 적용."""
-    palette = TONE_MAP.get(tone, TONE_MAP["light"])
+    palette = TONE_MAP["dark"] if tone == "dark" else TONE_MAP["light"]
     fig.update_layout(
         font_family="Pretendard, -apple-system, sans-serif",
         plot_bgcolor=palette["background"],

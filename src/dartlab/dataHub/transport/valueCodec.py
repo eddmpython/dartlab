@@ -105,6 +105,23 @@ def encodedValueSize(value: Any) -> int:
     return len(encodeValueTree(value))
 
 
+def _decodeFrame(value: dict):
+    try:
+        payload = base64.b64decode(value["payload"], validate=True)
+    except (TypeError, ValueError):
+        raise ValueCodecError("PROJECTION_VALUE_CORRUPT") from None
+    if type(value["payloadDigest"]) is not str or not hmac.compare_digest(
+        hashlib.sha256(payload).hexdigest(), value["payloadDigest"]
+    ):
+        raise ValueCodecError("PROJECTION_VALUE_CORRUPT")
+    try:
+        reader = pa.ipc.open_stream(pa.BufferReader(payload))
+        table = reader.read_all()
+    except Exception:
+        raise ValueCodecError("PROJECTION_VALUE_CORRUPT") from None
+    return pl.from_arrow(table)
+
+
 def _decode(value: Any) -> Any:
     if not isinstance(value, dict) or type(value.get("type")) is not str:
         raise ValueCodecError("PROJECTION_VALUE_CORRUPT")
@@ -123,20 +140,7 @@ def _decode(value: Any) -> Any:
         except ValueError:
             raise ValueCodecError("PROJECTION_VALUE_CORRUPT") from None
     if kind == "polars" and set(value) == {"type", "payload", "payloadDigest"}:
-        try:
-            payload = base64.b64decode(value["payload"], validate=True)
-        except (TypeError, ValueError):
-            raise ValueCodecError("PROJECTION_VALUE_CORRUPT") from None
-        if type(value["payloadDigest"]) is not str or not hmac.compare_digest(
-            hashlib.sha256(payload).hexdigest(), value["payloadDigest"]
-        ):
-            raise ValueCodecError("PROJECTION_VALUE_CORRUPT")
-        try:
-            reader = pa.ipc.open_stream(pa.BufferReader(payload))
-            table = reader.read_all()
-        except Exception:
-            raise ValueCodecError("PROJECTION_VALUE_CORRUPT") from None
-        return pl.from_arrow(table)
+        return _decodeFrame(value)
     if kind == "mapping" and set(value) == {"type", "entries"} and isinstance(value["entries"], list):
         result = {}
         for entry in value["entries"]:

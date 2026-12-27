@@ -131,15 +131,24 @@ class AccountNormalizer:
         _populate()  # 모듈 synonym dict in-place 갱신 (identity 보존, stale 차단)
 
     def __init__(self) -> None:
-        if AccountNormalizer._mappings is None:
-            AccountNormalizer._mappings = loadAccounts().get("mappings", {})
+        self._mappingTable()
+
+    @classmethod
+    def _mappingTable(cls) -> dict[str, str]:
+        if cls._mappings is None:
+            table = loadAccounts().get("mappings", {})
+            if not isinstance(table, dict):
+                raise ValueError("계정 매핑 형식이 잘못되었습니다.")
+            cls._mappings = table
+        return cls._mappings
 
     def _getNoHyphenIndex(self) -> dict[str, str]:
         if AccountNormalizer._noHyphenIndex is None:
             idx: dict[str, str] = {}
-            for key, snakeId in self._mappings.items():
+            mappings = self._mappingTable()
+            for key, snakeId in mappings.items():
                 stripped = key.replace("-", "").replace("–", "").replace("—", "")
-                if stripped != key and stripped not in self._mappings:
+                if stripped != key and stripped not in mappings:
                     idx[stripped] = snakeId
             AccountNormalizer._noHyphenIndex = idx
         return AccountNormalizer._noHyphenIndex
@@ -147,9 +156,10 @@ class AccountNormalizer:
     def _getNoSpaceIndex(self) -> dict[str, str]:
         if AccountNormalizer._noSpaceIndex is None:
             idx: dict[str, str] = {}
-            for key, snakeId in self._mappings.items():
+            mappings = self._mappingTable()
+            for key, snakeId in mappings.items():
                 stripped = key.replace(" ", "").replace("\t", "").replace("​", "")
-                if stripped != key and stripped not in self._mappings:
+                if stripped != key and stripped not in mappings:
                     idx[stripped] = snakeId
             AccountNormalizer._noSpaceIndex = idx
         return AccountNormalizer._noSpaceIndex
@@ -157,10 +167,11 @@ class AccountNormalizer:
     def _getNoParenIndex(self) -> dict[str, str]:
         if AccountNormalizer._noParenIndex is None:
             idx: dict[str, str] = {}
-            for key, snakeId in self._mappings.items():
+            mappings = self._mappingTable()
+            for key, snakeId in mappings.items():
                 noSpace = key.replace(" ", "")
                 stripped = _PAREN_RE.sub("", noSpace)
-                if stripped != noSpace and stripped and stripped not in self._mappings:
+                if stripped != noSpace and stripped and stripped not in mappings:
                     idx[stripped] = snakeId
             AccountNormalizer._noParenIndex = idx
         return AccountNormalizer._noParenIndex
@@ -182,7 +193,7 @@ class AccountNormalizer:
             >>> AccountNormalizer.get().normalize("ifrs-full_Revenue", "매출액")
             'sales'
         """
-        m = self._mappings
+        m = self._mappingTable()
         stripped = _PREFIX_RE.sub("", accountId) if accountId else ""
         normalizedId = ID_SYNONYMS.get(stripped, stripped)
 

@@ -136,7 +136,8 @@ def engineCallContract(apiRef: str, entry: dict | None = None) -> dict:
     if not isEngineCallableRef(apiRef):
         return {}
     metadata = entry or {}
-    declared = metadata.get("declared") if isinstance(metadata.get("declared"), dict) else {}
+    rawDeclaration = metadata.get("declared")
+    declared = rawDeclaration if isinstance(rawDeclaration, dict) else {}
     contract: dict = {
         "tool": "EngineCall",
         "apiRef": apiRef,

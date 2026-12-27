@@ -287,6 +287,25 @@ class DataQuery:
     materialization: MaterializationDirective = field(default_factory=MaterializationDirective)
     continuation: str | None = field(default=None, repr=False)
 
+    def _validateContinuation(self, token: str) -> None:
+        if not isinstance(token, str) or not token.strip():
+            raise ValueError("continuation token이 비었습니다")
+        hasOverride = bool(
+            self.subjects
+            or self.measures
+            or self.universe is not None
+            or self.time is not None
+            or self.params
+            or self.requests
+            or not isinstance(self.projection, NativeProjection)
+            or self.budget != QueryBudget()
+            or self.completeness != "allowPartial"
+            or self.lineage != "summary"
+            or self.materialization != MaterializationDirective()
+        )
+        if hasOverride:
+            raise ValueError("continuation query는 저장된 원 질의를 덮어쓸 수 없습니다")
+
     def __post_init__(self) -> None:
         _requireStringTuple(self.subjects, "DataQuery.subjects")
         _requireStringTuple(self.measures, "DataQuery.measures")
@@ -312,23 +331,7 @@ class DataQuery:
         if not isinstance(self.materialization, MaterializationDirective):
             raise TypeError("materialization은 MaterializationDirective여야 합니다")
         if self.continuation is not None:
-            if not isinstance(self.continuation, str) or not self.continuation.strip():
-                raise ValueError("continuation token이 비었습니다")
-            hasOverride = bool(
-                self.subjects
-                or self.measures
-                or self.universe is not None
-                or self.time is not None
-                or self.params
-                or self.requests
-                or not isinstance(self.projection, NativeProjection)
-                or self.budget != QueryBudget()
-                or self.completeness != "allowPartial"
-                or self.lineage != "summary"
-                or self.materialization != MaterializationDirective()
-            )
-            if hasOverride:
-                raise ValueError("continuation query는 저장된 원 질의를 덮어쓸 수 없습니다")
+            self._validateContinuation(self.continuation)
         if self.subjects and self.universe is not None:
             raise ValueError("DataQuery는 subjects와 universe를 동시에 사용할 수 없습니다")
         if len(self.subjects) > self.budget.maxSubjects:

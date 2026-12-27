@@ -187,6 +187,23 @@ def discoverOwnerProviders() -> tuple[tuple[Mapping[str, Any], ...], tuple[DataG
     return providers, gaps
 
 
+def _registrySelector(registrySpec, declared, owner: str, axis: str) -> tuple[_SelectorKind, bool]:
+    selectorKind = registrySpec.get("selectorKind")
+    if selectorKind is None:
+        selectorKind = (
+            "subject" if registrySpec.get("subjectParam") else "measure" if "targetParam" in declared else "none"
+        )
+    if selectorKind not in {"none", "subject", "measure"}:
+        raise ValueError(f"{owner}.{axis} selectorKind가 유효하지 않음")
+    configuredRequired = registrySpec.get("selectorRequired")
+    selectorRequired = (
+        bool(configuredRequired)
+        if configuredRequired is not None
+        else bool(declared.get("stockRequired") or declared.get("targetRequired"))
+    )
+    return cast(_SelectorKind, selectorKind), selectorRequired
+
+
 def _registryAssets(provider: Mapping[str, Any]) -> Iterable[DataAssetDescriptor]:
     owner = str(provider["owner"])
     layer = str(provider["layer"])
@@ -198,23 +215,7 @@ def _registryAssets(provider: Mapping[str, Any]) -> Iterable[DataAssetDescriptor
         sourceDigest = _sourceDigest(module)
         for axis, entry in registry.items():
             declared = _declared(entry)
-            selectorKind = registrySpec.get("selectorKind")
-            if selectorKind is None:
-                selectorKind = (
-                    "subject"
-                    if registrySpec.get("subjectParam")
-                    else "measure"
-                    if "targetParam" in declared
-                    else "none"
-                )
-            if selectorKind not in {"none", "subject", "measure"}:
-                raise ValueError(f"{owner}.{axis} selectorKind가 유효하지 않음")
-            configuredRequired = registrySpec.get("selectorRequired")
-            selectorRequired = (
-                bool(configuredRequired)
-                if configuredRequired is not None
-                else bool(declared.get("stockRequired") or declared.get("targetRequired"))
-            )
+            selectorKind, selectorRequired = _registrySelector(registrySpec, declared, owner, axis)
             concurrencyGroup = (
                 declared.get("concurrencyGroup")
                 or registrySpec.get("concurrencyGroup")

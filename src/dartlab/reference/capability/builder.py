@@ -166,6 +166,41 @@ def _applyExecutionMetadata(entries: dict[str, dict[str, Any]]) -> None:
         )
 
 
+def _addProcessGraph(processMaps: dict, nodes: list, edges: list) -> None:
+    for process_id, process in processMaps.items():
+        nodes.append(
+            {
+                "id": f"process:{process_id}",
+                "kind": "process",
+                "label": process.get("summary") or process_id,
+                "source": process.get("questionType"),
+            }
+        )
+        route_id = f"route:{process.get('questionType')}"
+        edges.append({"from": route_id, "to": f"process:{process_id}", "kind": "usesProcess"})
+        for contractId in process.get("contractIds") or []:
+            edges.append({"from": f"process:{process_id}", "to": f"contract:{contractId}", "kind": "requiresContract"})
+        for step in process.get("steps") or []:
+            tool = step.get("tool")
+            if tool:
+                edges.append({"from": f"process:{process_id}", "to": f"tool:{tool}", "kind": "usesTool"})
+            if step.get("produces") == "evidence":
+                evidence_id = f"evidence:{process_id}:{step.get('id')}"
+                nodes.append({"id": evidence_id, "kind": "evidence", "label": step.get("purpose") or "evidence"})
+                edges.append({"from": f"process:{process_id}", "to": evidence_id, "kind": "producesEvidence"})
+        if process.get("artifactPolicy", {}).get("primaryCsv"):
+            artifact_id = f"artifact:{process_id}:primary_csv"
+            nodes.append({"id": artifact_id, "kind": "artifact", "label": "primary CSV"})
+            edges.append({"from": f"process:{process_id}", "to": artifact_id, "kind": "producesArtifact"})
+        if process.get("visualPolicy", {}).get("requiredFor"):
+            visual_id = f"visual:{process_id}:primary"
+            nodes.append(
+                {"id": visual_id, "kind": "visual", "label": process.get("visualPolicy", {}).get("preferredType")}
+            )
+            edges.append({"from": f"process:{process_id}", "to": visual_id, "kind": "requiresVisual"})
+        edges.append({"from": f"process:{process_id}", "to": "workspace:analysis", "kind": "feedsWorkspace"})
+
+
 def _buildAnalysisGraph(entries: dict[str, dict[str, Any]]) -> dict[str, Any]:
     """CAPABILITIES entries를 Analysis Graph JSON payload로 컴파일."""
     import hashlib
@@ -216,38 +251,7 @@ def _buildAnalysisGraph(entries: dict[str, dict[str, Any]]) -> dict[str, Any]:
             edges.append({"from": route_id, "to": f"contract:{contractId}", "kind": "requiresContract"})
 
     processMaps = _buildProcessMaps(contracts, routes)
-    for process_id, process in processMaps.items():
-        nodes.append(
-            {
-                "id": f"process:{process_id}",
-                "kind": "process",
-                "label": process.get("summary") or process_id,
-                "source": process.get("questionType"),
-            }
-        )
-        route_id = f"route:{process.get('questionType')}"
-        edges.append({"from": route_id, "to": f"process:{process_id}", "kind": "usesProcess"})
-        for contractId in process.get("contractIds") or []:
-            edges.append({"from": f"process:{process_id}", "to": f"contract:{contractId}", "kind": "requiresContract"})
-        for step in process.get("steps") or []:
-            tool = step.get("tool")
-            if tool:
-                edges.append({"from": f"process:{process_id}", "to": f"tool:{tool}", "kind": "usesTool"})
-            if step.get("produces") == "evidence":
-                evidence_id = f"evidence:{process_id}:{step.get('id')}"
-                nodes.append({"id": evidence_id, "kind": "evidence", "label": step.get("purpose") or "evidence"})
-                edges.append({"from": f"process:{process_id}", "to": evidence_id, "kind": "producesEvidence"})
-        if process.get("artifactPolicy", {}).get("primaryCsv"):
-            artifact_id = f"artifact:{process_id}:primary_csv"
-            nodes.append({"id": artifact_id, "kind": "artifact", "label": "primary CSV"})
-            edges.append({"from": f"process:{process_id}", "to": artifact_id, "kind": "producesArtifact"})
-        if process.get("visualPolicy", {}).get("requiredFor"):
-            visual_id = f"visual:{process_id}:primary"
-            nodes.append(
-                {"id": visual_id, "kind": "visual", "label": process.get("visualPolicy", {}).get("preferredType")}
-            )
-            edges.append({"from": f"process:{process_id}", "to": visual_id, "kind": "requiresVisual"})
-        edges.append({"from": f"process:{process_id}", "to": "workspace:analysis", "kind": "feedsWorkspace"})
+    _addProcessGraph(processMaps, nodes, edges)
 
     for route in routes:
         question_type = route.get("questionType")
@@ -580,7 +584,7 @@ def _callableParameters(func: Any) -> dict[str, dict[str, Any]]:
             inspect.Parameter.VAR_KEYWORD,
         }:
             continue
-        row = {"required": parameter.default is inspect.Parameter.empty}
+        row: dict[str, object] = {"required": parameter.default is inspect.Parameter.empty}
         if parameter.annotation is not inspect.Parameter.empty:
             row["type"] = inspect.formatannotation(parameter.annotation)
         if parameter.default is not inspect.Parameter.empty:

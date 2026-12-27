@@ -166,6 +166,8 @@ def _analysisCallSeries(spec: dict[str, Any], stockCode: str, periods: list[str]
     val = _drill(result, outputKey) if outputKey else result
 
     if outputType == "scalar":
+        if isinstance(val, dict):
+            return None
         try:
             num = float(val) if val is not None else None
             return [num] * len(periods)
@@ -460,7 +462,7 @@ def buildView(
     if kind_view is not None:
         return kind_view  # type: ignore[return-value]
 
-    plans = entry["seriesPlan"]
+    plans = entry.get("seriesPlan", [])
     allHaveDataDef = all(
         ("ratio" in p) or ("yoy" in p) or ("compose" in p) or ("account" in p) or ("analysisCall" in p) for p in plans
     )
@@ -473,7 +475,8 @@ def buildView(
         for plan in plans:
             data = _seriesDataFromPlan(plan, norm, periods, stockCode)
             if data is None:
-                data = [None] * len(periods)
+                empty: list[float | None] = [None] * len(periods)
+                data = empty
             series.append(_materializeSeries(plan, data))
         bindingTopic = topic
     else:
@@ -513,7 +516,7 @@ def buildView(
         "options": dict(entry.get("options") or {}),
     }
     if "layout" in entry:
-        view["layout"] = dict(entry["layout"])
+        view["layout"] = entry["layout"].copy()
     return view
 
 

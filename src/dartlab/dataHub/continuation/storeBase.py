@@ -13,6 +13,7 @@ import re
 import sqlite3
 import threading
 import time
+from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -120,8 +121,16 @@ class _LeaseHeartbeat:
         self.thread.join(timeout=max(1.0, self.store.policy.leaseSeconds))
 
 
-class _ContinuationStoreBase:
+class _ContinuationStoreBase(ABC):
     """Continuation ledger 연결, 시각, row 복원 원시 계층."""
+
+    @abstractmethod
+    def _initialize(self) -> None:
+        """원장 스키마를 초기화한다."""
+
+    @abstractmethod
+    def _artifactRegisteredForPublish(self, digest: str, byteCount: int) -> bool:
+        """게시 전 원장의 등록 상태와 크기를 검증한다."""
 
     def __init__(
         self,

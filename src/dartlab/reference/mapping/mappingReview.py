@@ -344,7 +344,7 @@ def cmdExportPr(args: argparse.Namespace) -> int:
 
 
 def _buildParser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
+    p = argparse.ArgumentParser(description=(__doc__ or "").split("\n", 1)[0])
     p.add_argument("--parquet", type=Path, default=_DEFAULT_PARQUET)
     sub = p.add_subparsers(dest="cmd", required=True)
 

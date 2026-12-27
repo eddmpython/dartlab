@@ -178,6 +178,75 @@ def _prepareEntitySources(
     return prepared
 
 
+def _projectEntity(task: _OwnerTask, ordinal: int, raw) -> _OwnerEntry:
+    entity = task.entities[ordinal]
+    descriptor = task.descriptor
+    try:
+        requestRef = _requestRef(task, entity.entityId)
+        partition, gaps = projectOutput(
+            raw,
+            descriptor,
+            task.query,
+            selector={"subject": entity.entityId},
+            receiptRef=requestRef,
+            requestId=task.requestId,
+        )
+    except Exception as error:
+        if getattr(error, "code", None) in {
+            "OFFLINE_NETWORK_BLOCKED",
+            "PAGEABLE_EAGER_WRITE_BLOCKED",
+        }:
+            raise
+        return _failureEntry(
+            task,
+            ordinal,
+            entity,
+            "FEATURE_PROJECTION_FAILED",
+            "owner feature 결과가 공통 factor 계약을 통과하지 못했습니다",
+        )
+    if (
+        partition is None
+        or partition.truncated
+        or not isinstance(partition.data, pl.DataFrame)
+        or partition.data.is_empty()
+        or partition.contentHash is None
+        or partition.lineage is None
+    ):
+        codes = tuple(gap.code for gap in gaps) or ("FEATURE_ENTITY_EMPTY",)
+        messages = tuple(gap.message for gap in gaps) or ("owner가 bounded factor row를 반환하지 않았습니다",)
+        return _OwnerEntry(
+            requestId=task.requestId,
+            assetId=descriptor.assetId,
+            assetVersionId=descriptor.assetVersionId,
+            sourcePin=task.sourcePin,
+            queryPin=task.queryPin,
+            entityOrdinal=ordinal,
+            entityId=entity.entityId,
+            sourceEntityId=entity.sourceEntityId,
+            status="failed",
+            gapCodes=codes[:64],
+            gapMessages=messages[:64],
+        )
+    payload = _framePayload(partition.data)
+    return _OwnerEntry(
+        requestId=task.requestId,
+        assetId=descriptor.assetId,
+        assetVersionId=descriptor.assetVersionId,
+        sourcePin=task.sourcePin,
+        queryPin=task.queryPin,
+        entityOrdinal=ordinal,
+        entityId=entity.entityId,
+        sourceEntityId=entity.sourceEntityId,
+        status="ok",
+        gapCodes=tuple(gap.code for gap in gaps)[:64],
+        gapMessages=tuple(gap.message for gap in gaps)[:64],
+        receiptRef=partition.lineage.runId,
+        contentHash=partition.contentHash,
+        temporalStatus=partition.temporalStatus,
+        payload=payload,
+    )
+
+
 def _executeEntity(
     task: _OwnerTask,
     ordinal: int,
@@ -267,67 +336,4 @@ def _executeEntity(
             "FEATURE_ENTITY_EXECUTION_FAILED",
             "owner feature 실행이 실패했습니다",
         )
-    try:
-        requestRef = _requestRef(task, entity.entityId)
-        partition, gaps = projectOutput(
-            raw,
-            descriptor,
-            task.query,
-            selector={"subject": entity.entityId},
-            receiptRef=requestRef,
-            requestId=task.requestId,
-        )
-    except Exception as error:
-        if getattr(error, "code", None) in {
-            "OFFLINE_NETWORK_BLOCKED",
-            "PAGEABLE_EAGER_WRITE_BLOCKED",
-        }:
-            raise
-        return _failureEntry(
-            task,
-            ordinal,
-            entity,
-            "FEATURE_PROJECTION_FAILED",
-            "owner feature 결과가 공통 factor 계약을 통과하지 못했습니다",
-        )
-    if (
-        partition is None
-        or partition.truncated
-        or not isinstance(partition.data, pl.DataFrame)
-        or partition.data.is_empty()
-        or partition.contentHash is None
-        or partition.lineage is None
-    ):
-        codes = tuple(gap.code for gap in gaps) or ("FEATURE_ENTITY_EMPTY",)
-        messages = tuple(gap.message for gap in gaps) or ("owner가 bounded factor row를 반환하지 않았습니다",)
-        return _OwnerEntry(
-            requestId=task.requestId,
-            assetId=descriptor.assetId,
-            assetVersionId=descriptor.assetVersionId,
-            sourcePin=task.sourcePin,
-            queryPin=task.queryPin,
-            entityOrdinal=ordinal,
-            entityId=entity.entityId,
-            sourceEntityId=entity.sourceEntityId,
-            status="failed",
-            gapCodes=codes[:64],
-            gapMessages=messages[:64],
-        )
-    payload = _framePayload(partition.data)
-    return _OwnerEntry(
-        requestId=task.requestId,
-        assetId=descriptor.assetId,
-        assetVersionId=descriptor.assetVersionId,
-        sourcePin=task.sourcePin,
-        queryPin=task.queryPin,
-        entityOrdinal=ordinal,
-        entityId=entity.entityId,
-        sourceEntityId=entity.sourceEntityId,
-        status="ok",
-        gapCodes=tuple(gap.code for gap in gaps)[:64],
-        gapMessages=tuple(gap.message for gap in gaps)[:64],
-        receiptRef=partition.lineage.runId,
-        contentHash=partition.contentHash,
-        temporalStatus=partition.temporalStatus,
-        payload=payload,
-    )
+    return _projectEntity(task, ordinal, raw)

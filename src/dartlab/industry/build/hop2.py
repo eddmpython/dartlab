@@ -29,6 +29,30 @@ HUB_THRESHOLD = 200
 HOP2_EDGE_LIMIT = 50  # 회사당 2-hop 엣지 최대
 
 
+def _pair(a: str, b: str) -> tuple[str, str]:
+    """양방향 조회에 동일한 회사 쌍 키를 반환한다."""
+    return (a, b) if a <= b else (b, a)
+
+
+def _secondHop(
+    code: str, direct: set[str], adj: dict, edgeDetail: dict, isHub: bool
+) -> tuple[set[str], dict[str, str]]:
+    """허브는 거래금액이 있는 경로에서 최대 100개 회사까지 확장한다."""
+    neighbors: set[str] = set()
+    via: dict[str, str] = {}
+    for mid in direct:
+        if isHub and not any(edge.amount for edge in edgeDetail.get(_pair(code, mid), ())):
+            continue
+        for far in adj.get(mid, ()):
+            if far == code or far in direct or far in neighbors:
+                continue
+            neighbors.add(far)
+            via[far] = mid
+            if isHub and len(neighbors) == 100:
+                return neighbors, via
+    return neighbors, via
+
+
 def computeHop2() -> dict[str, dict]:
     """전 종목 2-hop 공급망 사전 계산 — "내 공급사의 공급사" 를 미리 찾아둔다.
 
@@ -127,7 +151,7 @@ def computeHop2() -> dict[str, dict]:
             continue
         adj.setdefault(e.fromCode, set()).add(e.toCode)
         adj.setdefault(e.toCode, set()).add(e.fromCode)
-        key = tuple(sorted([e.fromCode, e.toCode]))
+        key = _pair(e.fromCode, e.toCode)
         edgeDetail.setdefault(key, []).append(e)
 
     # Degree 계산 → 허브 식별
@@ -139,33 +163,7 @@ def computeHop2() -> dict[str, dict]:
     for code in adj.keys():
         isHub = code in hubs
         direct = adj.get(code, set())
-        hop2_set: set[str] = set()
-        hop2_via: dict[str, str] = {}  # 2-hop 노드 → 경유 노드
-
-        if not isHub:
-            # 일반 노드: 전체 2-hop 계산
-            for mid in direct:
-                for far in adj.get(mid, set()):
-                    if far == code or far in direct:
-                        continue
-                    if far not in hop2_set:
-                        hop2_set.add(far)
-                        hop2_via[far] = mid
-        else:
-            # 허브(degree > 200): 전체 2-hop 은 수천 노드 폭증 → 제한적 확장
-            # amount 있는 1-hop 엣지의 상대만 1단계 더 확장 (1.5-hop)
-            for mid in direct:
-                mid_key = tuple(sorted([code, mid]))
-                mid_edges = edgeDetail.get(mid_key, [])
-                has_amount = any(e.amount for e in mid_edges)
-                if not has_amount:
-                    continue
-                for far in adj.get(mid, set()):
-                    if far == code or far in direct:
-                        continue
-                    if far not in hop2_set and len(hop2_set) < 100:
-                        hop2_set.add(far)
-                        hop2_via[far] = mid
+        hop2_set, hop2_via = _secondHop(code, direct, adj, edgeDetail, isHub)
 
         hop2_neighbors = []
         for far_code in list(hop2_set)[:200]:
@@ -188,7 +186,7 @@ def computeHop2() -> dict[str, dict]:
         # 단순화: 1-hop 엣지 중 amount 있는 Top N + 그 이웃의 또다른 amount 엣지 Top
         edge_candidates = []
         for partner in direct:
-            key = tuple(sorted([code, partner]))
+            key = _pair(code, partner)
             for e in edgeDetail.get(key, []):
                 if e.amount:
                     edge_candidates.append(
@@ -211,7 +209,7 @@ def computeHop2() -> dict[str, dict]:
                 for grand in adj.get(partner, set()):
                     if grand == code or grand in direct:
                         continue
-                    key = tuple(sorted([partner, grand]))
+                    key = _pair(partner, grand)
                     for e in edgeDetail.get(key, []):
                         if e.amount:
                             edge_candidates.append(

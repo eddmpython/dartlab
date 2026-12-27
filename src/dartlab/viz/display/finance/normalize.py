@@ -39,7 +39,7 @@ def _toNum(col: str) -> pl.Expr:
     )
 
 
-def normalize(rawFinance: pl.DataFrame) -> pl.DataFrame:
+def normalize(rawFinance: pl.DataFrame | None) -> pl.DataFrame:
     """rawFinance → 표준 long-form.
 
     Returns:

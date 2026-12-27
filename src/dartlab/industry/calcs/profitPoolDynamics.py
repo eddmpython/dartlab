@@ -115,7 +115,7 @@ def calcProfitPoolDynamics(industryId: str, *, years: list[str] | None = None) -
 
     # 유효 연도 = Σ영업이익(조) > 0 (zero-crossing/전적자 해 제외 — 끝해 가드)
     allYears = sorted(yearCount.keys())
-    validYears = [y for y in allYears if sum(v.get(y) for v in byStage.values() if v.get(y) is not None) > 0]
+    validYears = [y for y in allYears if sum(v[y] for v in byStage.values() if v.get(y) is not None) > 0]
     if len(validYears) < 2:
         return {**empty, "기업수추이": [(y, yearCount[y]) for y in allYears]}
 

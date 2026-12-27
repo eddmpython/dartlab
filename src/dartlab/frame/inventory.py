@@ -234,8 +234,12 @@ def _reportUnits(code: str, marketNs: str) -> list[dict]:
         at = pl.read_parquet(path, columns=["apiType"]).get_column("apiType")
     except (pl.exceptions.PolarsError, OSError):
         return []
-    reportIdx = {c.dart.key: c.conceptId for c in getExtractionConcepts() if _isReport(c)}
-    labelIdx = {c.dart.key: c.label for c in getExtractionConcepts() if _isReport(c)}
+    reportIdx = {}
+    labelIdx = {}
+    for concept in getExtractionConcepts():
+        if isinstance(concept.dart, DartSource) and concept.dart.surface == "report":
+            reportIdx[concept.dart.key] = concept.conceptId
+            labelIdx[concept.dart.key] = concept.label
     from collections import Counter
 
     counts = Counter(x for x in at.drop_nulls().to_list() if x)
@@ -260,11 +264,6 @@ def _reportUnits(code: str, marketNs: str) -> list[dict]:
         )
     units.sort(key=lambda u: u["handle"])
     return units
-
-
-def _isReport(c) -> bool:
-    """개념이 report surface 인지."""
-    return isinstance(c.dart, DartSource) and c.dart.surface == "report"
 
 
 def _itemUnits(code: str) -> list[dict]:
@@ -352,7 +351,11 @@ def _statementUnits(df: pl.DataFrame, marketNs: str = "kr") -> list[dict]:
     """재무 5표 단위 (panel 있으면 상존, native 분해 가능). US 는 영문 라벨."""
     if df.is_empty():
         return []
-    concIdx = {c.dart.key: c.conceptId for c in getExtractionConcepts(category="financialStatement") if c.dart}
+    concIdx = {
+        c.dart.key: c.conceptId
+        for c in getExtractionConcepts(category="financialStatement")
+        if isinstance(c.dart, DartSource)
+    }
     isUs = marketNs == "us"
     units: list[dict] = []
     for key, label in _NATIVE_STATEMENTS:

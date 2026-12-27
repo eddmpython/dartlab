@@ -30,6 +30,7 @@ from openpyxl.utils import get_column_letter
 
 from dartlab.core.panelTableAccessor import PanelExportSheet, getPanelTableAccessor
 from dartlab.synth.ratioCategories import RATIO_CATEGORIES
+from dartlab.viz.export.sources import _hasFinance, _sourceFlags
 
 if TYPE_CHECKING:
     from dartlab.core.protocols import CompanyProtocol as Company
@@ -125,20 +126,14 @@ _FINANCE_SHEETS = frozenset({"IS", "BS", "CF"})
 _SPECIAL_SHEETS = frozenset({"ratios"})
 
 
-def _hasFlag(c: Company, name: str) -> bool:
-    return getattr(c, name, False) is True
-
-
-def _hasFinance(c: Company) -> bool:
-    return _hasFlag(c, "_hasFinance") or _hasFlag(c, "_hasFinanceParquet")
-
-
-def _buildAnnualSeries(c: Company):
+def _buildAnnualSeries(c: Company) -> tuple[dict, list[str]] | None:
     builder = getattr(c, "_buildFinanceSeries", None)
     if callable(builder):
         result = builder(freq="Y")
-        if result:
-            return result
+        if isinstance(result, tuple) and len(result) == 2:
+            series, years = result
+            if isinstance(series, dict) and isinstance(years, list):
+                return series, years
     return None
 
 
@@ -210,7 +205,7 @@ def _writeFinanceSheet(
 def _writeRatiosSheet(wb: Workbook, c: Company, *, label: str = "") -> None:
     from dartlab.analysis.financial.ratios import calcRatioSeries, toSeriesDict
 
-    annualResult = c._buildFinanceSeries(freq="Y")
+    annualResult = _buildAnnualSeries(c)
     if annualResult is None or len(annualResult) != 2:
         return
     annualSeries, years = annualResult
@@ -473,7 +468,7 @@ def exportToExcel(
         targetModules = list(dict.fromkeys(modules))
 
     wb = Workbook()
-    wb.remove(wb.active)
+    wb.remove(wb.worksheets[0])
 
     financeModules = [m for m in targetModules if m in _FINANCE_SHEETS]
     if financeModules and _hasFinance(c):
@@ -528,7 +523,7 @@ def exportWithTemplate(
     from dartlab.viz.export.template import PanelTableSource
 
     wb = Workbook()
-    wb.remove(wb.active)
+    wb.remove(wb.worksheets[0])
 
     annualCache: tuple[dict, list[str]] | None = None
 
@@ -600,11 +595,7 @@ def listAvailableModules(c: Company) -> list[dict[str, str]]:
     """
     from dartlab.core.registry import getEntry
 
-    _DATA_FLAGS = {
-        "panel": c._hasPanel,
-        "finance": _hasFinance(c),
-        "report": c._hasReport,
-    }
+    _DATA_FLAGS = _sourceFlags(c)
 
     result = []
     for name, label in _getAvailableModules(c):

@@ -25,6 +25,12 @@ from typing import Literal
 from .models import SkillSpec
 
 EdgeKind = Literal["successor", "predecessor", "linkedRecipe", "knowledge", "source"]
+_EDGE_FIELDS: tuple[tuple[str, EdgeKind], ...] = (
+    ("successors", "successor"),
+    ("predecessors", "predecessor"),
+    ("linkedSkills", "linkedRecipe"),
+    ("knowledgeRefs", "knowledge"),
+)
 
 
 @dataclass(frozen=True)
@@ -335,12 +341,7 @@ def buildSkillGraph(specs: list[SkillSpec], *, maxHops: int = 6) -> SkillGraph:
             "audiences": audiences,
         }
 
-        for field_name, kind in (
-            ("successors", "successor"),
-            ("predecessors", "predecessor"),
-            ("linkedSkills", "linkedRecipe"),
-            ("knowledgeRefs", "knowledge"),
-        ):
+        for field_name, kind in _EDGE_FIELDS:
             for raw in getattr(spec, field_name, []) or []:
                 if not isinstance(raw, str):
                     continue

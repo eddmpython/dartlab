@@ -13,7 +13,7 @@ SSOT ``edgar`` 소스 (accounts/learnedTags/stmtOverrides) 만 읽어 tagMap·st
 from __future__ import annotations
 
 import threading
-from typing import Optional
+from typing import NamedTuple, Optional
 
 from dartlab.core.accounts.aliases import SNAKEID_ALIASES
 from dartlab.core.accounts.data import loadAccounts
@@ -22,35 +22,40 @@ from dartlab.core.accounts.data import loadAccounts
 EDGAR_TO_DART_ALIASES = SNAKEID_ALIASES
 
 
+class _TagIndex(NamedTuple):
+    accounts: list[dict]
+    tagMap: dict[str, str]
+    stmtTagMap: dict[str, dict[str, str]]
+    commonTags: set[str]
+    stmtOverrides: dict[str, str]
+
+
 class EdgarTagMapper:
     """EDGAR XBRL 태그를 DART canonical snakeId 로 변환하는 매퍼."""
 
-    _accounts: Optional[list[dict]] = None
-    _tagMap: Optional[dict[str, str]] = None
-    _stmtTagMap: Optional[dict[str, dict[str, str]]] = None
-    _commonTags: Optional[set[str]] = None
-    _stmtOverrides: Optional[dict[str, str]] = None
+    _cache: _TagIndex | None = None
     _lock = threading.Lock()
 
     @classmethod
-    def _ensureLoaded(cls) -> None:
-        if cls._tagMap is not None:
-            return
+    def _ensureLoaded(cls) -> _TagIndex:
+        snapshot = cls._cache
+        if snapshot is not None:
+            return snapshot
         with cls._lock:
-            if cls._tagMap is not None:
-                return
-            cls._loadData()
+            if cls._cache is None:
+                cls._cache = cls._loadData()
+            return cls._cache
 
     @classmethod
-    def _loadData(cls) -> None:
+    def _loadData(cls) -> _TagIndex:
         edgar = loadAccounts().get("edgar", {})
-        cls._accounts = edgar.get("accounts", [])
-        cls._stmtOverrides = edgar.get("stmtOverrides", {})
+        accounts = edgar.get("accounts", [])
+        overrides = edgar.get("stmtOverrides", {})
 
         stmtTagMap: dict[str, dict[str, str]] = {}
         commonTags: set[str] = set()
         commonTagMap: dict[str, str] = {}
-        for acct in cls._accounts:
+        for acct in accounts:
             sid = acct["snakeId"]
             stmt = acct["stmt"]
             for tag in acct.get("commonTags", []):
@@ -58,15 +63,13 @@ class EdgarTagMapper:
                 commonTagMap[tagLower] = sid
                 commonTags.add(tagLower)
                 stmtTagMap.setdefault(tagLower, {})[stmt] = sid
-        cls._commonTags = commonTags
-        cls._stmtTagMap = stmtTagMap
 
         tagMap: dict[str, str] = {}
         for tag, sid in edgar.get("learnedTags", {}).items():
             tagMap[tag.lower()] = sid
         for tag, sid in commonTagMap.items():
             tagMap[tag] = sid  # commonTags 우선
-        cls._tagMap = tagMap
+        return _TagIndex(accounts, tagMap, stmtTagMap, commonTags, overrides)
 
     @classmethod
     def release(cls) -> None:
@@ -84,11 +87,8 @@ class EdgarTagMapper:
         Example:
             >>> EdgarTagMapper.release()
         """
-        cls._accounts = None
-        cls._tagMap = None
-        cls._stmtTagMap = None
-        cls._commonTags = None
-        cls._stmtOverrides = None
+        with cls._lock:
+            cls._cache = None
 
     @classmethod
     def isCommonTag(cls, tag: str) -> bool:
@@ -107,8 +107,8 @@ class EdgarTagMapper:
             >>> EdgarTagMapper.isCommonTag("Assets")
             True
         """
-        cls._ensureLoaded()
-        return tag.lower() in cls._commonTags
+        index = cls._ensureLoaded()
+        return tag.lower() in index.commonTags
 
     @classmethod
     def tagMap(cls) -> dict[str, str]:
@@ -127,8 +127,8 @@ class EdgarTagMapper:
             >>> EdgarTagMapper.tagMap()["revenues"]
             'sales'
         """
-        cls._ensureLoaded()
-        return dict(cls._tagMap)
+        index = cls._ensureLoaded()
+        return dict(index.tagMap)
 
     @classmethod
     def map(cls, tag: str, stmtType: str = "") -> Optional[str]:
@@ -148,19 +148,19 @@ class EdgarTagMapper:
             >>> EdgarTagMapper.map("Revenues", "IS")
             'sales'
         """
-        cls._ensureLoaded()
+        index = cls._ensureLoaded()
 
         overrideKey = f"{tag}|{stmtType}"
-        if overrideKey in cls._stmtOverrides:
-            return cls._stmtOverrides[overrideKey]
+        if overrideKey in index.stmtOverrides:
+            return index.stmtOverrides[overrideKey]
 
         tagLower = tag.lower()
-        if stmtType and tagLower in cls._stmtTagMap:
-            stmtMap = cls._stmtTagMap[tagLower]
+        if stmtType and tagLower in index.stmtTagMap:
+            stmtMap = index.stmtTagMap[tagLower]
             if stmtType in stmtMap:
                 return stmtMap[stmtType]
 
-        return cls._tagMap.get(tagLower)
+        return index.tagMap.get(tagLower)
 
     @classmethod
     def mapToDart(cls, tag: str, stmtType: str = "") -> Optional[str]:
@@ -202,9 +202,9 @@ class EdgarTagMapper:
             >>> "IS" in EdgarTagMapper.classifyTagsByStmt()
             True
         """
-        cls._ensureLoaded()
+        index = cls._ensureLoaded()
         stmtTags: dict[str, set[str]] = {"IS": set(), "BS": set(), "CF": set(), "CI": set()}
-        for acct in cls._accounts:
+        for acct in index.accounts:
             stmt = acct["stmt"]
             if stmt in stmtTags:
                 for tag in acct.get("commonTags", []):
@@ -228,9 +228,9 @@ class EdgarTagMapper:
             >>> EdgarTagMapper.getPrimaryStmtMap()["Revenues"]
             'IS'
         """
-        cls._ensureLoaded()
+        index = cls._ensureLoaded()
         result: dict[str, str] = {}
-        for acct in cls._accounts:
+        for acct in index.accounts:
             stmt = acct["stmt"]
             if stmt in ("NT", "EQ"):
                 continue
@@ -256,8 +256,8 @@ class EdgarTagMapper:
             >>> isinstance(EdgarTagMapper.getLineOrder(), dict)
             True
         """
-        cls._ensureLoaded()
-        result = {a["snakeId"]: a.get("line", 9999) for a in cls._accounts}
+        index = cls._ensureLoaded()
+        result = {a["snakeId"]: a.get("line", 9999) for a in index.accounts}
         for src, tgt in EDGAR_TO_DART_ALIASES.items():
             if src in result and tgt not in result:
                 result[tgt] = result[src]
@@ -282,14 +282,14 @@ class EdgarTagMapper:
             >>> EdgarTagMapper.getAccountStmt("revenue")
             'IS'
         """
-        cls._ensureLoaded()
-        for acct in cls._accounts:
+        index = cls._ensureLoaded()
+        for acct in index.accounts:
             if acct["snakeId"] == snakeId:
                 return acct.get("stmt")
         for src, tgt in EDGAR_TO_DART_ALIASES.items():
             if tgt == snakeId or src == snakeId:
                 other = src if tgt == snakeId else tgt
-                for acct in cls._accounts:
+                for acct in index.accounts:
                     if acct["snakeId"] == other:
                         return acct.get("stmt")
         return None
@@ -311,7 +311,7 @@ class EdgarTagMapper:
             >>> isinstance(EdgarTagMapper.getTagsForSnakeIds(["revenue"]), set)
             True
         """
-        cls._ensureLoaded()
+        index = cls._ensureLoaded()
         sidSet = set(snakeIds)
         while True:
             prevSize = len(sidSet)
@@ -323,7 +323,7 @@ class EdgarTagMapper:
             if len(sidSet) == prevSize:
                 break
         tags: set[str] = set()
-        for acct in cls._accounts:
+        for acct in index.accounts:
             if acct["snakeId"] in sidSet:
                 for tag in acct.get("commonTags", []):
                     tags.add(tag)

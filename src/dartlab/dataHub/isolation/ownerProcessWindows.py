@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import os
+import sys
 from dataclasses import dataclass
 from typing import Any
 
@@ -384,4 +385,6 @@ class _ControlTracker:
 
 
 def _windowsError(prefix: str) -> str:
+    if sys.platform != "win32":
+        return prefix
     return f"{prefix}:{ctypes.get_last_error()}"

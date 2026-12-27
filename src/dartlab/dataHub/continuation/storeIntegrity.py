@@ -92,6 +92,56 @@ class _ContinuationStoreIntegrity(_ContinuationStoreGc):
         if not hmac.compare_digest(expected, self._storedDigest(row["result_digest"])):
             raise ContinuationError("CONTINUATION_CORRUPT")
 
+    def _verifyArtifacts(self, connection: sqlite3.Connection, artifacts: list[sqlite3.Row]) -> None:
+        artifactDigests = {self._storedDigest(row["digest"]) for row in artifacts}
+        casDigests = set(self.cas.iterDigests())
+        if artifactDigests != casDigests:
+            raise ContinuationError("CONTINUATION_CORRUPT")
+        for artifact in artifacts:
+            digest = self._storedDigest(artifact["digest"])
+            byteCount = self._storedInt(artifact["byte_count"])
+            if artifact["status"] != "REFERENCED":
+                raise ContinuationError("CONTINUATION_CORRUPT")
+            if artifact["stage_owner"] is not None or artifact["referenced_at"] is None:
+                raise ContinuationError("CONTINUATION_CORRUPT")
+            self._storedFloat(artifact["staged_at"])
+            self._storedFloat(artifact["referenced_at"])
+            if not self._artifactReferenced(connection, digest):
+                raise ContinuationError("CONTINUATION_CORRUPT")
+            payload = self.cas.readBytes(digest)
+            if len(payload) != byteCount:
+                raise ContinuationError("CONTINUATION_CORRUPT")
+
+    def _verifyRowStatus(
+        self, connection: sqlite3.Connection, row: sqlite3.Row, rowsByDigest: dict[str, sqlite3.Row], leaseUntil: float
+    ) -> None:
+        status = row["status"]
+        if status in {"PENDING", "RUNNING"}:
+            if status == "RUNNING":
+                if type(row["owner_id"]) is not str or not row["owner_id"] or leaseUntil <= 0:
+                    raise ContinuationError("CONTINUATION_CORRUPT")
+            elif row["owner_id"] is not None or leaseUntil != 0:
+                raise ContinuationError("CONTINUATION_CORRUPT")
+            if any(
+                row[name] is not None
+                for name in (
+                    "page_digest",
+                    "row_count",
+                    "byte_count",
+                    "next_token_digest",
+                    "next_state_digest",
+                    "result_digest",
+                    "completed_at",
+                )
+            ):
+                raise ContinuationError("CONTINUATION_CORRUPT")
+        elif status == "SUCCEEDED":
+            if row["owner_id"] is not None or leaseUntil != 0 or row["completed_at"] is None:
+                raise ContinuationError("CONTINUATION_CORRUPT")
+            self._verifySucceededRow(connection, row, rowsByDigest)
+        else:
+            raise ContinuationError("CONTINUATION_CORRUPT")
+
     def verifyIntegrity(self) -> bool:
         """SQLite graph, private state, pins, Arrow pages, CAS를 전수 검증한다.
 
@@ -149,24 +199,7 @@ class _ContinuationStoreIntegrity(_ContinuationStoreGc):
                 if sidecar.exists():
                     verifyPrivatePath(sidecar)
 
-            artifactDigests = {self._storedDigest(row["digest"]) for row in artifacts}
-            casDigests = set(self.cas.iterDigests())
-            if artifactDigests != casDigests:
-                raise ContinuationError("CONTINUATION_CORRUPT")
-            for artifact in artifacts:
-                digest = self._storedDigest(artifact["digest"])
-                byteCount = self._storedInt(artifact["byte_count"])
-                if artifact["status"] != "REFERENCED":
-                    raise ContinuationError("CONTINUATION_CORRUPT")
-                if artifact["stage_owner"] is not None or artifact["referenced_at"] is None:
-                    raise ContinuationError("CONTINUATION_CORRUPT")
-                self._storedFloat(artifact["staged_at"])
-                self._storedFloat(artifact["referenced_at"])
-                if not self._artifactReferenced(connection, digest):
-                    raise ContinuationError("CONTINUATION_CORRUPT")
-                payload = self.cas.readBytes(digest)
-                if len(payload) != byteCount:
-                    raise ContinuationError("CONTINUATION_CORRUPT")
+            self._verifyArtifacts(connection, artifacts)
 
             rowsByDigest = {self._storedDigest(row["token_digest"]): row for row in rows}
             for row in rows:
@@ -202,43 +235,5 @@ class _ContinuationStoreIntegrity(_ContinuationStoreGc):
                         raise ContinuationError("CONTINUATION_CORRUPT")
                     if parent["status"] != "SUCCEEDED" or parent["next_token_digest"] != tokenDigestValue:
                         raise ContinuationError("CONTINUATION_CORRUPT")
-                status = row["status"]
-                if status == "PENDING":
-                    if row["owner_id"] is not None or leaseUntil != 0:
-                        raise ContinuationError("CONTINUATION_CORRUPT")
-                    if any(
-                        row[name] is not None
-                        for name in (
-                            "page_digest",
-                            "row_count",
-                            "byte_count",
-                            "next_token_digest",
-                            "next_state_digest",
-                            "result_digest",
-                            "completed_at",
-                        )
-                    ):
-                        raise ContinuationError("CONTINUATION_CORRUPT")
-                elif status == "RUNNING":
-                    if type(row["owner_id"]) is not str or not row["owner_id"] or leaseUntil <= 0:
-                        raise ContinuationError("CONTINUATION_CORRUPT")
-                    if any(
-                        row[name] is not None
-                        for name in (
-                            "page_digest",
-                            "row_count",
-                            "byte_count",
-                            "next_token_digest",
-                            "next_state_digest",
-                            "result_digest",
-                            "completed_at",
-                        )
-                    ):
-                        raise ContinuationError("CONTINUATION_CORRUPT")
-                elif status == "SUCCEEDED":
-                    if row["owner_id"] is not None or leaseUntil != 0 or row["completed_at"] is None:
-                        raise ContinuationError("CONTINUATION_CORRUPT")
-                    self._verifySucceededRow(connection, row, rowsByDigest)
-                else:
-                    raise ContinuationError("CONTINUATION_CORRUPT")
+                self._verifyRowStatus(connection, row, rowsByDigest, leaseUntil)
         return True

@@ -12,23 +12,10 @@ from dartlab.dataHub.paging.composite.models import _AdapterProtocol
 from dartlab.dataHub.paging.composite.payload import _decodeComposite
 
 
-def _resultFromComposite(
-    session: Mapping[str, Any],
-    page: Any,
-    adapters: _AdapterProtocol,
-) -> DataResult:
-    decoded = _decodeComposite(
-        page.payload,
-        claimedRowCount=page.rowCount,
-        maxPageBytes=session["pageMaxBytes"],
-        maxLogicalBytes=session["pageMaxBytes"],
-    )
-    lanes = session["lanes"]
-    if not isinstance(lanes, list):
-        raise ContinuationError("CONTINUATION_CORRUPT")
+def _childResults(lanes: list, rows, page, adapters: _AdapterProtocol) -> list[tuple[int, DataResult]]:
     byRequest = {str(lane["requestId"]): lane for lane in lanes}
     childResults: list[tuple[int, DataResult]] = []
-    for row in decoded.rows:
+    for row in rows:
         lane = byRequest.get(row["requestId"])
         if (
             lane is None
@@ -45,6 +32,24 @@ def _resultFromComposite(
             raise ContinuationError("CONTINUATION_CORRUPT")
         childResults.append((row["requestIndex"], result))
     childResults.sort(key=lambda item: item[0])
+    return childResults
+
+
+def _resultFromComposite(
+    session: Mapping[str, Any],
+    page: Any,
+    adapters: _AdapterProtocol,
+) -> DataResult:
+    decoded = _decodeComposite(
+        page.payload,
+        claimedRowCount=page.rowCount,
+        maxPageBytes=session["pageMaxBytes"],
+        maxLogicalBytes=session["pageMaxBytes"],
+    )
+    lanes = session["lanes"]
+    if not isinstance(lanes, list):
+        raise ContinuationError("CONTINUATION_CORRUPT")
+    childResults = _childResults(lanes, decoded.rows, page, adapters)
     partitions = tuple(partition for _requestIndex, result in childResults for partition in result.partitions)
     currentGaps = tuple(gap for _requestIndex, result in childResults for gap in result.gaps)
     historicalGaps = tuple(

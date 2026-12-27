@@ -306,33 +306,8 @@ def _uncoveredMarkets(
     return rows
 
 
-def executeDataQuery(
-    assetIds: Sequence[str],
-    query: DataQuery,
-    *,
-    runtimeBindings: Mapping[str, Mapping[str, object]] | None = None,
-) -> DataResult:
-    """Asset IDs를 resolve, validate, execute, project해 하나의 DataResult로 반환한다.
-
-    Capabilities:
-        catalog snapshot 결박, temporal fail-closed, owner public engine 호출, typed projection,
-        row budget, systemic failure 구분, receipt와 lineage 동봉을 한 실행 경로에서 제공한다.
-
-    Args:
-        assetIds: stable catalog asset ID sequence.
-        query: subjects, measures, projection, time, params, budget, completeness.
-
-    Returns:
-        DataResult. asset별 native schema는 partition으로 분리된다.
-
-    Raises:
-        ValueError: asset 수가 budget을 넘거나 asset ID가 비어 있을 때.
-    """
-    startedAt = time.perf_counter()
-    deadline = startedAt + query.budget.timeoutMs / 1000
-    materialization = query.materialization
-    runtimeBindings = runtimeBindings or {}
-    if runtimeBindings and (query.continuation is not None or materialization.mode != "runtime"):
+def _validateBindings(query: DataQuery, runtimeBindings: Mapping[str, Mapping[str, object]]) -> None:
+    if runtimeBindings and (query.continuation is not None or query.materialization.mode != "runtime"):
         raise ValueError("runtime binding은 새 runtime query에서만 사용할 수 있습니다")
     if runtimeBindings:
         if set(runtimeBindings) != {"analysis.simulationInputs"}:
@@ -343,81 +318,11 @@ def executeDataQuery(
         companySubject = str(getattr(binding["company"], "stockCode", ""))
         if not companySubject or companySubject != query.subjects[0]:
             raise ValueError("runtime binding Company와 query subject가 일치하지 않습니다")
-    query = dataclasses.replace(
-        query,
-        materialization=MaterializationDirective(),
-    )
-    if query.continuation is not None:
-        if assetIds:
-            raise ValueError("continuation query는 assets override를 허용하지 않습니다")
-        from dartlab.dataHub.paging.router import resumeDataPaging
 
-        try:
-            return resumeDataPaging(
-                query.continuation,
-                deadline=deadline,
-                startedAt=startedAt,
-            )
-        except (ContinuationError, MaterializationError) as error:
-            return _systemicFailureResult(error.code, str(error))
 
-    if materialization.mode in {"reuse", "offline"}:
-        from dartlab.dataHub.materialization.query import replayMaterializedQuery
-
-        try:
-            replayed = replayMaterializedQuery(
-                assetIds,
-                query,
-                materialization,
-                deadline=deadline,
-            )
-        except (ContinuationError, MaterializationError) as error:
-            return _systemicFailureResult(
-                error.code,
-                str(error),
-            )
-        if replayed is not None:
-            return replayed
-
-    requested = _compiledRequests(assetIds, query)
-    catalog = buildCatalog()
-    resolved, gaps = _resolveAgainstCatalog(requested, catalog)
-
-    if materialization.mode != "runtime":
-        return _materializeComposite(
-            assetIds,
-            query,
-            catalog=catalog,
-            requested=requested,
-            resolved=resolved,
-            gaps=gaps,
-            deadline=deadline,
-        )
-
-    from dartlab.dataHub.paging.owner import isPageableOwner
-    from dartlab.dataHub.paging.resource import isPageableResource
-
-    resourcePaging = tuple(isPageableResource(descriptor, activeQuery) for _, descriptor, activeQuery in resolved)
-    ownerPaging = tuple(isPageableOwner(descriptor, activeQuery) for _, descriptor, activeQuery in resolved)
-    pagingEntry = _pageableEntryPoint(resourcePaging, ownerPaging)
-    if pagingEntry is not None:
-        if runtimeBindings:
-            raise ValueError("pageable query는 process-local runtime binding을 지원하지 않습니다")
-        _, contractHash = _resolvedIdentity(resolved, query)
-        return pagingEntry(
-            assetIds,
-            query,
-            requestedAssets=len(requested),
-            snapshotId=catalog.snapshotId,
-            contractHash=contractHash,
-            resolved=resolved,
-            hasPlanningGaps=bool(gaps),
-            deadline=deadline,
-        )
-
-    tasks, planGaps, universeSnapshots, universeCoverage = _planExecutionTasks(resolved)
-    gaps.extend(planGaps)
-
+def _runEagerTasks(
+    tasks, query: DataQuery, deadline: float, runtimeBindings, gaps, universeCoverage
+) -> tuple[list, list[str]]:
     partitions = []
     receipts: list[str] = []
     remainingRows = query.budget.maxRows
@@ -525,30 +430,7 @@ def executeDataQuery(
                     stopExecution = True
                     abandonWindow = True
                     break
-                coverageRow = _universeCoverage(task, raw)
-                if coverageRow is not None:
-                    universeCoverage.append(coverageRow)
-                    if coverageRow.status == "partial":
-                        gaps.append(
-                            DataGap(
-                                "UNIVERSE_COVERAGE_PARTIAL",
-                                (
-                                    f"{coverageRow.market} {coverageRow.matchedEntities}/"
-                                    f"{coverageRow.requestedEntities} entities matched"
-                                ),
-                                task.descriptor.assetId,
-                                requestId=task.requestId,
-                            )
-                        )
-                    elif coverageRow.status == "unverified":
-                        gaps.append(
-                            DataGap(
-                                "UNIVERSE_COVERAGE_UNVERIFIED",
-                                f"{coverageRow.market} owner output에서 entity identity를 확인할 수 없습니다",
-                                task.descriptor.assetId,
-                                requestId=task.requestId,
-                            )
-                        )
+                _recordCoverage(task, raw, universeCoverage, gaps)
                 tasksAfter = len(tasks) - processedTasks - 1
                 reservedRows = min(max(0, remainingRows - 1), tasksAfter)
                 reservedBytes = min(max(0, remainingBytes - 1), tasksAfter * 1024)
@@ -605,6 +487,139 @@ def executeDataQuery(
                 if abandonWindow:
                     future.cancel()
             executor.shutdown(wait=not abandonWindow, cancel_futures=abandonWindow)
+    return partitions, receipts
+
+
+def _recordCoverage(task: _ExecutionTask, raw, universeCoverage, gaps) -> None:
+    coverageRow = _universeCoverage(task, raw)
+    if coverageRow is not None:
+        universeCoverage.append(coverageRow)
+        if coverageRow.status == "partial":
+            gaps.append(
+                DataGap(
+                    "UNIVERSE_COVERAGE_PARTIAL",
+                    (
+                        f"{coverageRow.market} {coverageRow.matchedEntities}/"
+                        f"{coverageRow.requestedEntities} entities matched"
+                    ),
+                    task.descriptor.assetId,
+                    requestId=task.requestId,
+                )
+            )
+        elif coverageRow.status == "unverified":
+            gaps.append(
+                DataGap(
+                    "UNIVERSE_COVERAGE_UNVERIFIED",
+                    f"{coverageRow.market} owner output에서 entity identity를 확인할 수 없습니다",
+                    task.descriptor.assetId,
+                    requestId=task.requestId,
+                )
+            )
+
+
+def executeDataQuery(
+    assetIds: Sequence[str],
+    query: DataQuery,
+    *,
+    runtimeBindings: Mapping[str, Mapping[str, object]] | None = None,
+) -> DataResult:
+    """Asset IDs를 resolve, validate, execute, project해 하나의 DataResult로 반환한다.
+
+    Capabilities:
+        catalog snapshot 결박, temporal fail-closed, owner public engine 호출, typed projection,
+        row budget, systemic failure 구분, receipt와 lineage 동봉을 한 실행 경로에서 제공한다.
+
+    Args:
+        assetIds: stable catalog asset ID sequence.
+        query: subjects, measures, projection, time, params, budget, completeness.
+
+    Returns:
+        DataResult. asset별 native schema는 partition으로 분리된다.
+
+    Raises:
+        ValueError: asset 수가 budget을 넘거나 asset ID가 비어 있을 때.
+    """
+    startedAt = time.perf_counter()
+    deadline = startedAt + query.budget.timeoutMs / 1000
+    materialization = query.materialization
+    runtimeBindings = runtimeBindings or {}
+    _validateBindings(query, runtimeBindings)
+    query = dataclasses.replace(
+        query,
+        materialization=MaterializationDirective(),
+    )
+    if query.continuation is not None:
+        if assetIds:
+            raise ValueError("continuation query는 assets override를 허용하지 않습니다")
+        from dartlab.dataHub.paging.router import resumeDataPaging
+
+        try:
+            return resumeDataPaging(
+                query.continuation,
+                deadline=deadline,
+                startedAt=startedAt,
+            )
+        except (ContinuationError, MaterializationError) as error:
+            return _systemicFailureResult(error.code, str(error))
+
+    if materialization.mode in {"reuse", "offline"}:
+        from dartlab.dataHub.materialization.query import replayMaterializedQuery
+
+        try:
+            replayed = replayMaterializedQuery(
+                assetIds,
+                query,
+                materialization,
+                deadline=deadline,
+            )
+        except (ContinuationError, MaterializationError) as error:
+            return _systemicFailureResult(
+                error.code,
+                str(error),
+            )
+        if replayed is not None:
+            return replayed
+
+    requested = _compiledRequests(assetIds, query)
+    catalog = buildCatalog()
+    resolved, gaps = _resolveAgainstCatalog(requested, catalog)
+
+    if materialization.mode != "runtime":
+        return _materializeComposite(
+            assetIds,
+            query,
+            catalog=catalog,
+            requested=requested,
+            resolved=resolved,
+            gaps=gaps,
+            deadline=deadline,
+        )
+
+    from dartlab.dataHub.paging.owner import isPageableOwner
+    from dartlab.dataHub.paging.resource import isPageableResource
+
+    resourcePaging = tuple(isPageableResource(descriptor, activeQuery) for _, descriptor, activeQuery in resolved)
+    ownerPaging = tuple(isPageableOwner(descriptor, activeQuery) for _, descriptor, activeQuery in resolved)
+    pagingEntry = _pageableEntryPoint(resourcePaging, ownerPaging)
+    if pagingEntry is not None:
+        if runtimeBindings:
+            raise ValueError("pageable query는 process-local runtime binding을 지원하지 않습니다")
+        _, contractHash = _resolvedIdentity(resolved, query)
+        return pagingEntry(
+            assetIds,
+            query,
+            requestedAssets=len(requested),
+            snapshotId=catalog.snapshotId,
+            contractHash=contractHash,
+            resolved=resolved,
+            hasPlanningGaps=bool(gaps),
+            deadline=deadline,
+        )
+
+    tasks, planGaps, universeSnapshots, universeCoverage = _planExecutionTasks(resolved)
+    gaps.extend(planGaps)
+
+    partitions, receipts = _runEagerTasks(tasks, query, deadline, runtimeBindings, gaps, universeCoverage)
 
     _appendUnexecutedCoverage(tasks, universeCoverage)
     return _assembleEagerResult(

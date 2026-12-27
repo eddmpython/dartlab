@@ -121,6 +121,23 @@ def _encodeMultiplex(
     return payload
 
 
+def _multiplexRows(payload: bytes, rowCount: int) -> list[dict]:
+    try:
+        reader = pa.ipc.open_stream(pa.BufferReader(payload))
+        schema = reader.schema
+        batches = tuple(reader)
+        table = pa.Table.from_batches(batches, schema=schema)
+    except Exception:
+        recordFailure(_log, "CONTINUATION_PAYLOAD_INVALID")
+        raise ContinuationError("CONTINUATION_PAYLOAD_INVALID") from None
+    if len(batches) != 1 or not schema.equals(_MULTIPLEX_SCHEMA, check_metadata=True):
+        raise ContinuationError("CONTINUATION_PAYLOAD_INVALID")
+    rows = table.to_pylist()
+    if not rows or len(rows) != rowCount:
+        raise ContinuationError("CONTINUATION_PAYLOAD_INVALID")
+    return rows
+
+
 def _decodeMultiplex(
     payload: bytes,
     *,
@@ -134,19 +151,7 @@ def _decodeMultiplex(
     outerFacts = inspectArrowIpcPayload(payload, maxLogicalBytes=maxLogicalBytes)
     if outerFacts.containerKind != "stream" or outerFacts.schemaDigest != arrowSchemaDigest(_MULTIPLEX_SCHEMA):
         raise ContinuationError("CONTINUATION_PAYLOAD_SCHEMA_MISMATCH")
-    try:
-        reader = pa.ipc.open_stream(pa.BufferReader(payload))
-        schema = reader.schema
-        batches = tuple(reader)
-        table = pa.Table.from_batches(batches, schema=schema)
-    except Exception:
-        recordFailure(_log, "CONTINUATION_PAYLOAD_INVALID")
-        raise ContinuationError("CONTINUATION_PAYLOAD_INVALID") from None
-    if len(batches) != 1 or not schema.equals(_MULTIPLEX_SCHEMA, check_metadata=True):
-        raise ContinuationError("CONTINUATION_PAYLOAD_INVALID")
-    rows = table.to_pylist()
-    if not rows or len(rows) != outerFacts.rowCount:
-        raise ContinuationError("CONTINUATION_PAYLOAD_INVALID")
+    rows = _multiplexRows(payload, outerFacts.rowCount)
     entries: list[_MultiplexEntry] = []
     innerTables: list[pa.Table] = []
     totalRows = 0

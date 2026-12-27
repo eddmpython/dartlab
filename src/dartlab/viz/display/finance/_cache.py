@@ -12,7 +12,7 @@ from collections import OrderedDict
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from dartlab.providers.dart.company import Company
+    from dartlab.core.protocols import CompanyProtocol as Company
 
 
 _CACHE: "OrderedDict[str, Company]" = OrderedDict()
@@ -25,13 +25,13 @@ _TTM_NORM_BY_COMPANY: dict[int, Any] = {}
 
 def getCompany(stockCode: str) -> "Company":
     """stockCode → Company. LRU 최대 8 개 유지."""
-    import dartlab
+    from dartlab.company import Company as createCompany
 
     sc = str(stockCode).strip()
     if sc in _CACHE:
         _CACHE.move_to_end(sc)
         return _CACHE[sc]
-    company = dartlab.Company(sc)
+    company = createCompany(sc)
     _CACHE[sc] = company
     if len(_CACHE) > _LIMIT:
         evicted = _CACHE.popitem(last=False)[1]
@@ -52,7 +52,7 @@ def getNormFinance(company: "Company") -> Any:
     cached = _NORM_BY_COMPANY.get(key)
     if cached is not None:
         return cached
-    norm = _norm.normalize(company.rawFinance)
+    norm = _norm.normalize(getattr(company, "rawFinance", None))
     _NORM_BY_COMPANY[key] = norm
     return norm
 

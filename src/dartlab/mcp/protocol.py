@@ -404,7 +404,8 @@ def boundMcpPayload(payload: dict[str, Any], *, maxBytes: int | None = None) -> 
     if originalBytes <= maxPayloadBytes:
         return payload
 
-    originalRefs = payload.get("refs") if isinstance(payload.get("refs"), list) else []
+    refs = payload.get("refs")
+    originalRefs = refs if isinstance(refs, list) else []
     levels = ((32, 4000, 12), (12, 1200, 10), (4, 400, 8), (1, 160, 6))
     reasons = {
         "keep": "structuredContent 본문이 MCP payload 예산을 초과해 preview로 축약되었습니다. 근거 ref는 보존되었습니다.",

@@ -277,6 +277,12 @@ class Industry:
     ) -> Any:
         """축 → 핸들러 위임 (axis-dispatch SSOT). edges/map/theme 메서드도 본 경로로 통일."""
         target = _resolveIndustryTarget(target)
+        if axis == "edges":
+            return self.edges(target, stockCode)
+        if axis == "theme":
+            return self.theme(themeId=target, stockCode=stockCode, grade=grade, discover=discover)
+        if target is None:
+            return self._guide()
         if axis == "summary":
             return self._summary(target, year=year)
         if axis == "timeline":
@@ -289,12 +295,8 @@ class Industry:
             return self._dynamics(target)
         if axis == "polarization":
             return self._polarization(target)
-        if axis == "edges":
-            return self.edges(target, stockCode)
         if axis == "map":
             return self.map(target)
-        if axis == "theme":
-            return self.theme(themeId=target, stockCode=stockCode, grade=grade, discover=discover)
         return self._query(target, stage)
 
     def _guide(self) -> pl.DataFrame:

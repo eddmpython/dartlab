@@ -777,14 +777,14 @@ def timeline(typeFilter: str | None = None, periodFilter: str | None = None) -> 
     return loadTimeline(typeFilter=typeFilter, periodFilter=periodFilter)
 
 
-def dna(stockCode: str) -> dict:
+def dna(stockCode: str) -> dict | None:
     """회사 1 개의 Disclosure DNA — 114 차원 공시 유형 빈도 벡터.
 
     Args:
         stockCode: KR 종목코드 6 자리 (필수).
 
     Returns:
-        dict — ``{"typeCode": count}`` 형태 또는 추가 메타. derived.dna 구현 의존.
+        공시 유형별 빈도와 메타데이터. 해당 종목의 관측값이 없으면 None.
 
     Example:
         >>> from dartlab.providers.dart.search.api import dna

@@ -174,7 +174,9 @@ def _skillsById(payload: Any) -> dict[str, Any]:
     """payload 의 skills[] 를 id→entry map 으로 (skills 없는 graph payload 는 빈 dict)."""
     if not isinstance(payload, dict):
         return {}
-    return {s.get("id"): s for s in payload.get("skills", []) if isinstance(s, dict)}
+    return {
+        key: s for s in payload.get("skills", []) if isinstance(s, dict) and isinstance(key := s.get("id"), str) and key
+    }
 
 
 def _mcpDoc(skill: Any, *, allSkills: list[Any]) -> dict[str, Any]:

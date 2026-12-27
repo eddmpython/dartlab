@@ -1,7 +1,7 @@
 """HuggingFace 업로드 — 옛 ``uploadData._uploadHf`` 정본 이동.
 
 증분(changed 매니페스트) 우선, 없으면 전체 폴더 fallback. nested 대용량(panel·원본 zip/txt)은
-``upload_large_folder``(resumable·병렬·자체 backoff), 일반은 ``create_commit`` 배치(300/commit).
+지원 SDK에서는 upload_large_folder를 사용하고 그 외에는 300개 단위로 create_commit을 실행한다.
 모든 HF 호출은 ``core.hfRetry.retryHfCall`` 로 감싼다(429·LFS-RuntimeError unwrap).
 
 원본(DART 정기 zip·EDGAR 원본)도 ``nested`` 카테고리로 업로드 가능 — 옛 "원본 비공개"
@@ -75,6 +75,46 @@ def _monitorFileCount(localDir: Path, category: str, repo: str) -> int:
     return n
 
 
+def _nestedFiles(root: Path):
+    """범위가 지정된 디렉터리의 데이터 파일만 순회한다."""
+    for path in root.rglob("*"):
+        if (
+            path.is_file()
+            and not path.is_symlink()
+            and not {".cache", ".git"}.intersection(path.relative_to(root).parts)
+        ):
+            yield path
+
+
+def _commitFiles(
+    api, repo: str, category: str, files, count: int, localDir: Path, dirPath: str, isNested: bool
+) -> None:
+    from itertools import batched
+
+    from huggingface_hub import CommitOperationAdd
+
+    batchSize = 300
+    total = (count + batchSize - 1) // batchSize
+    for n, batch in enumerate(batched(files, batchSize), start=1):
+        ops = [
+            CommitOperationAdd(
+                path_in_repo=(f"{dirPath}/{f.relative_to(localDir).as_posix()}" if isNested else f"{dirPath}/{f.name}"),
+                path_or_fileobj=str(f),
+            )
+            for f in batch
+        ]
+        retryHfCall(
+            api.create_commit,
+            repo_id=repo,
+            repo_type="dataset",
+            operations=ops,
+            commit_message=f"sync {category}: {len(batch)} files ({n}/{total})",
+        )
+        print(f"[hfUpload] {category} batch {n}/{total} 완료", flush=True)
+        if n < total:
+            time.sleep(_BATCH_INTERVAL_SECONDS)
+
+
 def uploadCategoryToHf(
     category: str,
     *,
@@ -87,7 +127,7 @@ def uploadCategoryToHf(
 
     ``changedFiles`` 가 주어지면 그 상대경로만; None 이면 ``dist/changed_{category}.txt``
     매니페스트 확인(존재+빈목록=업로드 skip, 부재=전체 폴더 fallback). nested 대용량은
-    ``upload_large_folder``. 원본 zip/txt 도 nested 카테고리로 업로드(가드 폐기).
+    SDK가 지원하는 대용량 업로드 또는 증분과 동일한 배치로 전송한다.
 
     Args:
         category: DATA_RELEASES 카테고리명.
@@ -105,7 +145,7 @@ def uploadCategoryToHf(
         >>> uploadCategoryToHf("panel", changedFiles=[])  # 변경 0 → skip  # doctest: +SKIP
         0
     """
-    from huggingface_hub import CommitOperationAdd, HfApi
+    from huggingface_hub import HfApi
 
     from dartlab.core.dataConfig import DATA_RELEASES, repoFor
 
@@ -149,37 +189,13 @@ def uploadCategoryToHf(
             print(f"[hfUpload] {category} 변경목록 {len(rels)}건이나 로컬 파일 0 → skip", flush=True)
             return 0
         print(f"[hfUpload] {category} 증분 업로드: {len(files)}개", flush=True)
-        batchSize = 300
-        total = (len(files) + batchSize - 1) // batchSize
-        for i in range(0, len(files), batchSize):
-            batch = files[i : i + batchSize]
-            ops = [
-                CommitOperationAdd(
-                    path_in_repo=(
-                        f"{dirPath}/{f.relative_to(localDir).as_posix()}" if isNested else f"{dirPath}/{f.name}"
-                    ),
-                    path_or_fileobj=str(f),
-                )
-                for f in batch
-            ]
-            n = i // batchSize + 1
-            retryHfCall(
-                api.create_commit,
-                repo_id=repo,
-                repo_type="dataset",
-                operations=ops,
-                commit_message=f"sync {category}: {len(batch)} files ({n}/{total})",
-            )
-            print(f"[hfUpload] {category} batch {n}/{total} 완료", flush=True)
-            if n < total:
-                time.sleep(_BATCH_INTERVAL_SECONDS)
+        _commitFiles(api, repo, category, files, len(files), localDir, dirPath, isNested)
         return len(files)
 
     # 전체 폴더 fallback
     if isNested:
         base = Path(dataDir or os.environ.get("DARTLAB_DATA_DIR") or os.path.join(os.getcwd(), "data"))
-        # 전 파일타입(parquet/arrow + 원본 zip/txt) — allow_patterns=[dir/**] 가 전부 업로드.
-        nFiles = sum(1 for p in localDir.rglob("*") if p.is_file())
+        nFiles = sum(1 for _ in _nestedFiles(localDir))
         if nFiles == 0:
             print(f"[hfUpload] {localDir} 업로드할 파일 없음", flush=True)
             return 0
@@ -194,16 +210,18 @@ def uploadCategoryToHf(
             return 0
         nWorkers = int(os.environ.get("HF_UPLOAD_WORKERS", "2"))
         print(f"[hfUpload] {category} 대용량 업로드: {nFiles}개 {dirPath}/** → {repo} (workers={nWorkers})", flush=True)
-        # retryHfCall 로 감쌈 — upload_large_folder 내부 create_repo 가 429(1000req/5min) 맞으면
-        # 전체 중단되던 것을 5분 윈도 백오프로 재시도(내부 워커 재개성은 별개로 보존).
-        retryHfCall(
-            api.upload_large_folder,
-            repo_id=repo,
-            repo_type="dataset",
-            folder_path=str(base),
-            allow_patterns=[f"{dirPath}/**"],
-            num_workers=nWorkers,
-        )
+        uploadLarge = getattr(api, "upload_large_folder", None)
+        if callable(uploadLarge):
+            retryHfCall(
+                uploadLarge,
+                repo_id=repo,
+                repo_type="dataset",
+                folder_path=str(base),
+                allow_patterns=[f"{dirPath}/**"],
+                num_workers=nWorkers,
+            )
+        else:
+            _commitFiles(api, repo, category, _nestedFiles(localDir), nFiles, localDir, dirPath, True)
         return -1
 
     files = list(localDir.glob("*.parquet")) + list(localDir.glob("*.arrow"))

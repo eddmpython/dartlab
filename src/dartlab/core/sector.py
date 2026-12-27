@@ -144,7 +144,7 @@ def _loadThresholds() -> dict:
     return json.loads((_DATA_DIR / "thresholds.json").read_text(encoding="utf-8"))
 
 
-def _byValue(cls: type, val: str, default: Any = None) -> Any:
+def _byValue(cls: type[Enum], val: str, default: Any = None) -> Any:
     for m in cls:
         if m.value == val:
             return m

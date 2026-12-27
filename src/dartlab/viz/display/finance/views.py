@@ -40,7 +40,7 @@ from dartlab.viz.display.finance.schema import (
 def _ctx(stockCode: str) -> tuple[pl.DataFrame, str | None]:
     """Company 로드 + normalize. (norm, corpName) 반환."""
     company = getCompany(stockCode)
-    norm = normalize(company.rawFinance)
+    norm = normalize(getattr(company, "rawFinance", None))
     return norm, getattr(company, "corpName", None)
 
 

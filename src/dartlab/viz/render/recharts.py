@@ -135,7 +135,7 @@ def toRechartsSpec(
         "layout",  # bento packing (colSpan, rowSpan)
     ):
         if extra in view:
-            out[extra] = view[extra]
+            out[extra] = view.get(extra)
     return out
 
 

@@ -51,6 +51,52 @@ def _fetchProfile(company) -> dict | None:
     return parts if parts else None
 
 
+def _segmentYear(df, yearCols: list[str]) -> str:
+    latestYear = yearCols[0]
+    for yc in yearCols:
+        validCount = sum(
+            1 for row in df.iter_rows(named=True) if isinstance(value := row.get(yc), (int, float)) and value > 0
+        )
+        if validCount >= 2:
+            latestYear = yc
+            break
+    return latestYear
+
+
+def _selectAuditOpinion(result, basePeriod: str | None) -> dict | None:
+    from dartlab.providers._common.auditOpinion import auditOpinionStatus, normalizeAuditOpinion
+
+    years = list(getattr(result, "years", []) or [])
+    opinions = list(getattr(result, "opinions", []) or [])
+    auditors = list(getattr(result, "auditors", []) or [])
+    rceptNos = list(getattr(result, "rceptNos", []) or [])
+    cutoff = _yearOf(basePeriod)
+    candidates = []
+    for i, raw in enumerate(opinions):
+        year = _yearOf(years[i]) if i < len(years) else None
+        if cutoff is not None and (year is None or year > cutoff):
+            continue
+        rceptNo = rceptNos[i] if i < len(rceptNos) else None
+        candidates.append(
+            {
+                "year": year,
+                "raw": raw,
+                "opinion": normalizeAuditOpinion(raw),
+                "status": auditOpinionStatus(raw),
+                "auditor": auditors[i] if i < len(auditors) else None,
+                "rceptNo": rceptNo,
+            }
+        )
+
+    observed = [row for row in candidates if row["opinion"] is not None]
+    selected = max(observed, key=lambda row: (row["year"] or -1, str(row["rceptNo"] or ""))) if observed else None
+    if selected is None:
+        selected = (
+            max(candidates, key=lambda row: (row["year"] or -1, str(row["rceptNo"] or ""))) if candidates else None
+        )
+    return selected
+
+
 def _fetchSegmentComposition(company) -> dict | None:
     """부문별 매출/이익 구성 수집.
 
@@ -79,16 +125,7 @@ def _fetchSegmentComposition(company) -> dict | None:
         if not yearCols:
             return None
         # 최신 연도에 유효 데이터가 2개 미만이면 차선 연도 사용
-        latestYear = yearCols[0]
-        for yc in yearCols:
-            validCount = sum(
-                1
-                for row in df.iter_rows(named=True)
-                if row.get(yc) is not None and isinstance(row.get(yc), (int, float)) and row.get(yc) > 0
-            )
-            if validCount >= 2:
-                latestYear = yc
-                break
+        latestYear = _segmentYear(df, yearCols)
 
         # 부문명 컬럼: 첫 번째 문자열 타입 컬럼
         nameCol = None
@@ -245,7 +282,6 @@ def _fetchAuditOpinionEvidence(company, *, basePeriod: str | None = None) -> dic
     감사 섹션의 존재나 부정 키워드의 부재로 적정을 추론하지 않는다. 구조화
     ``adt_opinion`` 에 네 표준 범주가 명시된 경우만 ``observed`` 이다.
     """
-    from dartlab.providers._common.auditOpinion import auditOpinionStatus, normalizeAuditOpinion
 
     market = str(getattr(company, "market", "KR") or "KR").upper()
     if market not in ("KR", "KOSPI", "KOSDAQ", "KONEX"):
@@ -272,34 +308,7 @@ def _fetchAuditOpinionEvidence(company, *, basePeriod: str | None = None) -> dic
         if result is None:
             raise AttributeError("audit result 없음")
 
-        years = list(getattr(result, "years", []) or [])
-        opinions = list(getattr(result, "opinions", []) or [])
-        auditors = list(getattr(result, "auditors", []) or [])
-        rceptNos = list(getattr(result, "rceptNos", []) or [])
-        cutoff = _yearOf(basePeriod)
-        candidates = []
-        for i, raw in enumerate(opinions):
-            year = _yearOf(years[i]) if i < len(years) else None
-            if cutoff is not None and (year is None or year > cutoff):
-                continue
-            rceptNo = rceptNos[i] if i < len(rceptNos) else None
-            candidates.append(
-                {
-                    "year": year,
-                    "raw": raw,
-                    "opinion": normalizeAuditOpinion(raw),
-                    "status": auditOpinionStatus(raw),
-                    "auditor": auditors[i] if i < len(auditors) else None,
-                    "rceptNo": rceptNo,
-                }
-            )
-
-        observed = [row for row in candidates if row["opinion"] is not None]
-        selected = max(observed, key=lambda row: (row["year"] or -1, str(row["rceptNo"] or ""))) if observed else None
-        if selected is None:
-            selected = (
-                max(candidates, key=lambda row: (row["year"] or -1, str(row["rceptNo"] or ""))) if candidates else None
-            )
+        selected = _selectAuditOpinion(result, basePeriod)
         if selected is None:
             raise AttributeError("audit opinion row 없음")
 

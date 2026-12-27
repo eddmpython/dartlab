@@ -394,7 +394,7 @@ def searchName(keyword: str):
                 us_result = _US.search(en)
                 if us_result.height > 0:
                     # KR + US 합치기
-                    if kr_result.height > 0:
+                    if kr_result is not None and kr_result.height > 0:
                         import polars as _pl
 
                         return _pl.concat([kr_result, us_result], how="diagonal_relaxed")

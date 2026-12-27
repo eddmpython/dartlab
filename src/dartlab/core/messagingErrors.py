@@ -93,6 +93,28 @@ def inferFeature(error: Exception) -> str | None:
     return None
 
 
+def _geminiError(errStr: str, errLow: str) -> str:
+    if "503" in errStr or "unavailable" in errLow or "high demand" in errLow:
+        return "Gemini 서버가 일시적으로 혼잡합니다. 잠시 후 다시 시도해주세요."
+    if "429" in errStr or "rate" in errLow or "quota" in errLow or "resource_exhausted" in errLow:
+        return "Gemini 요청 한도에 도달했습니다. 잠시 후 다시 시도해주세요."
+    if "401" in errStr or "403" in errStr or "unauthenticated" in errLow or "permission" in errLow:
+        return 'Gemini API 키가 유효하지 않습니다.\n  dartlab.setup("gemini")으로 키를 확인하세요.'
+    if "400" in errStr or "invalid" in errLow:
+        return f"Gemini 요청 오류: {errStr}"
+    return f"Gemini 연결 오류: {errStr}\n  잠시 후 다시 시도해주세요."
+
+
+def _tunnelError(errStr: str, errLow: str) -> str:
+    if "cloudflared" in errLow and ("not found" in errLow or "missing" in errLow or "찾을" in errStr):
+        import platform
+
+        return onCloudflaredMissing(platform.system())
+    if "cert" in errLow or "login" in errLow or "unauthenticated" in errLow:
+        return onCloudflareLoginRequired()
+    return onTunnelStartFailed(errStr[-500:])
+
+
 def handleError(error: Exception, *, feature: str | None = None) -> str:
     """Convert an exception to user-friendly guidance.
 
@@ -132,13 +154,7 @@ def handleError(error: Exception, *, feature: str | None = None) -> str:
     errLow = errStr.lower()
 
     if feature == "share" or "cloudflared" in errLow or "tunnel" in errLow:
-        if "cloudflared" in errLow and ("not found" in errLow or "missing" in errLow or "찾을" in errStr):
-            import platform
-
-            return onCloudflaredMissing(platform.system())
-        if "cert" in errLow or "login" in errLow or "unauthenticated" in errLow:
-            return onCloudflareLoginRequired()
-        return onTunnelStartFailed(errStr[-500:])
+        return _tunnelError(errStr, errLow)
 
     if isinstance(error, FileNotFoundError):
         return f"파일을 찾을 수 없습니다: {errStr}\n  dartlab.collect() 또는 Company/loadData 자동 경로로 데이터를 준비하세요."
@@ -161,15 +177,7 @@ def handleError(error: Exception, *, feature: str | None = None) -> str:
         or "google" in errType.lower()
         or "genai" in errType.lower()
     ):
-        if "503" in errStr or "unavailable" in errLow or "high demand" in errLow:
-            return "Gemini 서버가 일시적으로 혼잡합니다. 잠시 후 다시 시도해주세요."
-        if "429" in errStr or "rate" in errLow or "quota" in errLow or "resource_exhausted" in errLow:
-            return "Gemini 요청 한도에 도달했습니다. 잠시 후 다시 시도해주세요."
-        if "401" in errStr or "403" in errStr or "unauthenticated" in errLow or "permission" in errLow:
-            return 'Gemini API 키가 유효하지 않습니다.\n  dartlab.setup("gemini")으로 키를 확인하세요.'
-        if "400" in errStr or "invalid" in errLow:
-            return f"Gemini 요청 오류: {errStr}"
-        return f"Gemini 연결 오류: {errStr}\n  잠시 후 다시 시도해주세요."
+        return _geminiError(errStr, errLow)
 
     if "connection" in errLow and ("refused" in errLow or "11434" in errLow):
         return (

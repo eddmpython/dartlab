@@ -164,14 +164,14 @@ def _bakeOne(ticker: str, start: str, outDir) -> dict | None:
 
     g = getDefaultGather()
     df = g.price(ticker, market="US", start=start)
-    if df is None or not hasattr(df, "height") or df.height == 0:
+    if not isinstance(df, pl.DataFrame) or df.is_empty():
         return None
     # 행수 가드 — 적은 행은 throttle 부분응답(~110행) 의심. 더 긴 sleep 후 검증 재시도: 재시도가 더 주면
     # 첫 응답이 degraded(큰 쪽 채택), 같으면 진짜 짧은 이력(최근 IPO 등 — 그대로). 손상 백필 차단.
     if df.height < _DEGRADED_ROW_FLOOR:
         _time.sleep(_DEGRADED_RETRY_SLEEP)
         df2 = g.price(ticker, market="US", start=start)
-        if df2 is not None and hasattr(df2, "height") and df2.height > df.height:
+        if isinstance(df2, pl.DataFrame) and df2.height > df.height:
             df = df2
     # gather 출력 = [date(Date), open, high, low, close, volume]. date → Utf8 'YYYYMMDD'.
     dateExpr = (

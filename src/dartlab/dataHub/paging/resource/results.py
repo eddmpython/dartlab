@@ -76,6 +76,17 @@ def _universeCoverage(
     return tuple(coverage)
 
 
+def _pageEntries(session: _ResourceSession, page: Any, entries) -> dict[str, _MultiplexEntry]:
+    entryByRequest = {entry.requestId: entry for entry in entries}
+    expectedRequestIds = {task.requestId for task in session.tasks if not task.done}
+    if set(entryByRequest) != expectedRequestIds:
+        raise ContinuationError("CONTINUATION_CORRUPT")
+    pageComplete = all(task.done or entryByRequest[task.requestId].done for task in session.tasks)
+    if (page.nextToken is None) != pageComplete:
+        raise ContinuationError("CONTINUATION_CORRUPT")
+    return entryByRequest
+
+
 def _resultFromPage(session: _ResourceSession, page: Any) -> DataResult:
     decoded = _decodeMultiplex(
         page.payload,
@@ -85,13 +96,7 @@ def _resultFromPage(session: _ResourceSession, page: Any) -> DataResult:
         maxLogicalBytes=session.pageMaxLogicalBytes,
     )
     byRequest = {task.requestId: task for task in session.tasks}
-    entryByRequest = {entry.requestId: entry for entry in decoded.entries}
-    expectedRequestIds = {task.requestId for task in session.tasks if not task.done}
-    if set(entryByRequest) != expectedRequestIds:
-        raise ContinuationError("CONTINUATION_CORRUPT")
-    pageComplete = all(task.done or entryByRequest[task.requestId].done for task in session.tasks)
-    if (page.nextToken is None) != pageComplete:
-        raise ContinuationError("CONTINUATION_CORRUPT")
+    entryByRequest = _pageEntries(session, page, decoded.entries)
     partitions = []
     for entry, table in zip(decoded.entries, decoded.tables, strict=True):
         task = byRequest.get(entry.requestId)

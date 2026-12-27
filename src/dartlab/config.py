@@ -114,7 +114,8 @@ def loadProjectConfig() -> dict:
         import yaml  # type: ignore[import-untyped]
 
         with open(config_path, encoding="utf-8") as f:
-            _projectConfig = yaml.safe_load(f) or {}
+            raw = yaml.safe_load(f)
+            _projectConfig = raw if isinstance(raw, dict) else {}
     except ImportError:
         # PyYAML 없으면 빈 설정
         _projectConfig = {}

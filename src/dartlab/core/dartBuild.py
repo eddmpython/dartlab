@@ -51,6 +51,10 @@ class DartBuildProvider(Protocol):
         """logical key 기준 replace 증분 write."""
         ...
 
+    def xmlChunkToMixed(self, rawXml: str) -> str:
+        """공시 XML의 문단과 표를 원래 순서로 변환한다."""
+        ...
+
     def korColumns(self, *args: Any, **kwargs: Any) -> Any:
         """컬럼명을 한글로 rename."""
         ...

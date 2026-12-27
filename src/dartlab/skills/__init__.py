@@ -7,6 +7,8 @@ of maintaining separate skill resolvers.
 
 from __future__ import annotations
 
+import builtins
+
 from .market import MarketSkillMatch, loadMarketIndex, searchMarketSkills
 from .models import EvidenceCheckResult, SkillCategory, SkillMatch, SkillSpec
 from .registry import checkEvidence, describeSkill, getSkill, lintSkill, listSkills, searchSkills
@@ -32,13 +34,13 @@ __all__ = [
 ]
 
 
-def list(*, includeUser: bool = True) -> list[SkillSpec]:  # noqa: A001 - public API name
+def list(*, includeUser: bool = True) -> builtins.list[SkillSpec]:  # noqa: A001 - public API name
     """공유 SkillSpec 목록 반환."""
 
     return listSkills(includeUser=includeUser)
 
 
-def search(query: str, *, limit: int = 8, includeUser: bool = True) -> list[SkillMatch]:
+def search(query: str, *, limit: int = 8, includeUser: bool = True) -> builtins.list[SkillMatch]:
     """공유 SkillSpec 검색."""
 
     return searchSkills(query, limit=limit, includeUser=includeUser)

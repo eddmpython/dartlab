@@ -14,8 +14,18 @@
 
 from __future__ import annotations
 
+from typing import overload
 
-def get(row: dict | None, col: str, default: float = 0) -> float:
+
+@overload
+def get(row: dict | None, col: str, default: float = 0) -> float: ...
+
+
+@overload
+def get(row: dict | None, col: str, default: None) -> float | None: ...
+
+
+def get(row: dict | None, col: str, default: float | None = 0) -> float | None:
     """dict row 에서 값 안전 추출. None/missing → default.
 
     Args:
@@ -42,7 +52,15 @@ def get(row: dict | None, col: str, default: float = 0) -> float:
     return v if v is not None else default
 
 
-def getFirst(data: dict, keys: list[str], col: str, default: float = 0) -> float:
+@overload
+def getFirst(data: dict, keys: list[str], col: str, default: float = 0) -> float: ...
+
+
+@overload
+def getFirst(data: dict, keys: list[str], col: str, default: None) -> float | None: ...
+
+
+def getFirst(data: dict, keys: list[str], col: str, default: float | None = 0) -> float | None:
     """여러 key 후보 중 첫 유효값 반환.
 
     Args:

@@ -280,7 +280,7 @@ def cfFreeCashFlow(norm: pl.DataFrame, nPeriods: int, periodKind: PeriodKind) ->
     rev = extractSeries(norm, "revenue", periods)
     fcf = [(op[i] or 0) - abs(capex[i] or 0) if op[i] is not None else None for i in range(len(periods))]
     cfToRev = [
-        (op[i] / rev[i] * 100) if op[i] is not None and rev[i] not in (None, 0) else None for i in range(len(periods))
+        cash / revenue * 100 if cash is not None and revenue else None for cash, revenue in zip(op, rev, strict=True)
     ]
     return {
         "periods": periods,

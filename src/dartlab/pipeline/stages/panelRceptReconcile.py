@@ -186,6 +186,70 @@ def _fullPeriodicRcepts(client, code: str) -> set[str]:
     return set(df.filter(periodic).select("rcept_no").to_series().to_list())
 
 
+def _periodicCandidates(df, codeFilter: set[str] | None) -> tuple[dict[str, set[str]], dict[str, str]]:
+    import polars as pl
+
+    filt = df.filter(
+        pl.col("report_nm").str.contains(_PERIODIC_RE)
+        & ~pl.col("report_nm").str.contains(_ATTACHMENT_ONLY_RE)
+        & pl.col("stock_code").is_not_null()
+        & (pl.col("stock_code").str.strip_chars() != "")
+    )
+    cand: dict[str, set[str]] = {}
+    for sc, rc in filt.select(["stock_code", "rcept_no"]).iter_rows():
+        sc = (sc or "").strip()
+        if not sc or not rc:
+            continue
+        if codeFilter is not None and sc not in codeFilter:
+            continue
+        cand.setdefault(sc, set()).add(str(rc))
+    # 공시목록 행에 이미 corp_code 가 있다. 전이력 조회에 넘기면 종목코드 변환용 corpCode.xml 을 받지 않는다
+    # (점검 중 종목마다 받다 실패해 run 하나에서 112 회 요청한 경로).
+    corpOf: dict[str, str] = {}
+    if "corp_code" in filt.columns:
+        for sc, cc in filt.select(["stock_code", "corp_code"]).iter_rows():
+            if sc and cc:
+                corpOf.setdefault(sc.strip(), str(cc).strip())
+    return cand, corpOf
+
+
+def _panelInventory(cand, repo, relDir, tok) -> tuple[dict[str, set[str]], int]:
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    panelHave: dict[str, set[str]] = {}
+    newOrFlaky = 0
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        futs = {ex.submit(_panelRceptsFromHf, repo, relDir, sc, token=tok): sc for sc in cand}
+        for fut in as_completed(futs):
+            sc = futs[fut]
+            have = fut.result()
+            if have is None:
+                newOrFlaky += 1  # 조회 일시 실패 · 다음 run 재시도(미존재는 빈 set 으로 heal 대상)
+                continue
+            panelHave[sc] = have
+    return panelHave, newOrFlaky
+
+
+def _receiptGaps(client, cand, panelHave, corpOf, truncSuspect: int) -> tuple[dict[str, set[str]], list[str], int]:
+    missingByCode: dict[str, set[str]] = {}
+    # ② 최신 분기 누락(025560-class) — 윈도 정기 rcept − panel 보유.
+    for sc, have in panelHave.items():
+        miss = cand[sc] - have
+        if miss:
+            missingByCode[sc] = set(miss)
+    # ③ history 파괴(043260-class) — panel 보유 rcept 가 비정상적으로 적은 종목은 전이력 대조
+    #    (윈도로는 옛 분기를 못 봄). 신규 상장은 전이력도 적어 fullMiss≈∅ → 오회복 0.
+    suspects = sorted(sc for sc, have in panelHave.items() if len(have) <= truncSuspect)
+    truncated = 0
+    for sc in suspects:
+        fullMiss = _fullPeriodicRcepts(client, corpOf.get(sc, sc)) - panelHave[sc]
+        if len(fullMiss) > len(missingByCode.get(sc, set())):
+            truncated += 1
+        if fullMiss:
+            missingByCode.setdefault(sc, set()).update(fullMiss)
+    return missingByCode, suspects, truncated
+
+
 def runPanelRceptReconcile(
     *,
     category: str = "dartOriginal",
@@ -226,7 +290,6 @@ def runPanelRceptReconcile(
         >>> runPanelRceptReconcile(upload=False)  # doctest: +SKIP
         StageResult(category='dartOriginal', ...)
     """
-    import polars as pl
 
     import dartlab.config as cfg
     from dartlab.core.dataConfig import DATA_RELEASES, repoFor
@@ -259,27 +322,7 @@ def runPanelRceptReconcile(
         print(f"[pipeline] panelRceptReconcile {start}~{end}: 정기공시 0", flush=True)
         return res
 
-    filt = df.filter(
-        pl.col("report_nm").str.contains(_PERIODIC_RE)
-        & ~pl.col("report_nm").str.contains(_ATTACHMENT_ONLY_RE)
-        & pl.col("stock_code").is_not_null()
-        & (pl.col("stock_code").str.strip_chars() != "")
-    )
-    cand: dict[str, set[str]] = {}
-    for sc, rc in filt.select(["stock_code", "rcept_no"]).iter_rows():
-        sc = (sc or "").strip()
-        if not sc or not rc:
-            continue
-        if codeFilter is not None and sc not in codeFilter:
-            continue
-        cand.setdefault(sc, set()).add(str(rc))
-    # 공시목록 행에 이미 corp_code 가 있다. 전이력 조회에 넘기면 종목코드 변환용 corpCode.xml 을 받지 않는다
-    # (점검 중 종목마다 받다 실패해 run 하나에서 112 회 요청한 경로).
-    corpOf: dict[str, str] = {}
-    if "corp_code" in filt.columns:
-        for sc, cc in filt.select(["stock_code", "corp_code"]).iter_rows():
-            if sc and cc:
-                corpOf.setdefault(sc.strip(), str(cc).strip())
+    cand, corpOf = _periodicCandidates(df, codeFilter)
 
     if not cand:
         res.report.ok = 1
@@ -287,40 +330,14 @@ def runPanelRceptReconcile(
         return res
 
     # 탐지 1 — HF panel rceptNo 컬럼만 병렬 range-read → 종목별 보유 rcept.
-    from concurrent.futures import ThreadPoolExecutor, as_completed
 
     repo = repoFor("panel")
     relDir = DATA_RELEASES["panel"]["dir"]
     tok = _resolveHfToken(token)
     truncSuspect = int(os.environ.get("DART_PANEL_TRUNC_SUSPECT") or "6")
-    panelHave: dict[str, set[str]] = {}
-    newOrFlaky = 0
-    with ThreadPoolExecutor(max_workers=8) as ex:
-        futs = {ex.submit(_panelRceptsFromHf, repo, relDir, sc, token=tok): sc for sc in cand}
-        for fut in as_completed(futs):
-            sc = futs[fut]
-            have = fut.result()
-            if have is None:
-                newOrFlaky += 1  # 조회 일시 실패 · 다음 run 재시도(미존재는 빈 set 으로 heal 대상)
-                continue
-            panelHave[sc] = have
+    panelHave, newOrFlaky = _panelInventory(cand, repo, relDir, tok)
 
-    missingByCode: dict[str, set[str]] = {}
-    # ② 최신 분기 누락(025560-class) — 윈도 정기 rcept − panel 보유.
-    for sc, have in panelHave.items():
-        miss = cand[sc] - have
-        if miss:
-            missingByCode[sc] = set(miss)
-    # ③ history 파괴(043260-class) — panel 보유 rcept 가 비정상적으로 적은 종목은 전이력 대조
-    #    (윈도로는 옛 분기를 못 봄). 신규 상장은 전이력도 적어 fullMiss≈∅ → 오회복 0.
-    suspects = sorted(sc for sc, have in panelHave.items() if len(have) <= truncSuspect)
-    truncated = 0
-    for sc in suspects:
-        fullMiss = _fullPeriodicRcepts(client, corpOf.get(sc, sc)) - panelHave[sc]
-        if len(fullMiss) > len(missingByCode.get(sc, set())):
-            truncated += 1
-        if fullMiss:
-            missingByCode.setdefault(sc, set()).update(fullMiss)
+    missingByCode, suspects, truncated = _receiptGaps(client, cand, panelHave, corpOf, truncSuspect)
     res.report.ok = 1
     missRcepts = sum(len(v) for v in missingByCode.values())
     print(

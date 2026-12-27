@@ -133,7 +133,7 @@ def _detectFiscalYearEndMonth(df) -> int | None:
     if fyDf.is_empty():
         return None
     maxFy = fyDf["fy"].max()
-    if maxFy is None:
+    if not isinstance(maxFy, (int, float)):
         return None
     recent = fyDf.filter(pl.col("fy") >= maxFy - 2)
     months = [d.month for d in recent["end"].to_list() if d is not None]
@@ -165,6 +165,63 @@ def _expectedQuarterEndYearOffset(fyEndMonth: int, qnum: int) -> int:
     monthsBack = (4 - qnum) * 3
     raw = fyEndMonth - monthsBack
     return 0 if raw > 0 else -1
+
+
+def _fiscalClosingDates(allRows, globalEndMonth: int) -> tuple[dict[int, date], dict[int, int]]:
+    """공시된 결산일과 최근 미결산 기간의 예상 결산월을 구분한다."""
+    import polars as pl
+
+    # 전환 이전 era (globalEndMonth != 12 인데 더 이전엔 12월 결산이던 UA 등) 는
+    # 매핑에서 제외해야 comparative 오염을 피할 수 있음.
+    # 전환 시작 fy = FY row end month 가 globalEndMonth 로 처음 바뀌는 fy.
+    fyRows = allRows.filter(pl.col("fp") == "FY")
+    fyEndsByYear: dict[int, list[date]] = {}
+    for row in fyRows.iter_rows(named=True):
+        fy = row.get("fy")
+        end = row.get("end")
+        if fy is None or end is None:
+            continue
+        fyEndsByYear.setdefault(int(fy), []).append(end)
+
+    # 각 fy 에서 globalEndMonth 일치 end 최신 (전환 후 era 진입한 fy 만 자격).
+    # SEC companyfacts 는 한 filing 에 복수 end (comparative/YTD) 를 fp=FY 로 저장하므로
+    # **end.year == fy** 까지 요구해 cross-year 참조 오염 차단.
+    fyEndPerYear: dict[int, date] = {}
+    for fy, ends in fyEndsByYear.items():
+        matching = [e for e in ends if e.month == globalEndMonth and e.year == fy]
+        if matching:
+            fyEndPerYear[fy] = max(matching)
+
+    if not fyEndPerYear:
+        # FY 공시 없지만 최신 fy Q_n 이 globalEndMonth 기반 예상월과 맞는지 확인
+        fyEndMonthPerYear: dict[int, int] = {}
+    else:
+        fyEndMonthPerYear = {fy: globalEndMonth for fy in fyEndPerYear}
+
+    # FY row 없는 최신 fy (NKE FY26 처럼 아직 FY 미공시) — 조건부 추가.
+    # 해당 fy 의 Q_n 이 전환 이후 era 로 들어왔음을 확인 (예상월 일치 존재).
+    # 전환 이전 era 의 잔존 fy 는 자동으로 제외됨 (예상월 불일치).
+    maxFy = allRows["fy"].max()
+    if isinstance(maxFy, (int, float)):
+        maxFy = int(maxFy)
+        for fy in range(maxFy, maxFy - 3, -1):
+            if fy in fyEndMonthPerYear:
+                continue
+            fyQRows = allRows.filter((pl.col("fy") == fy) & (pl.col("fp") != "FY"))
+            hasMatch = False
+            for row in fyQRows.iter_rows(named=True):
+                fp = row.get("fp")
+                end = row.get("end")
+                if fp is None or end is None:
+                    continue
+                qnum = int(fp[1])
+                expected = _expectedQuarterEndMonth(globalEndMonth, qnum)
+                if end.month == expected:
+                    hasMatch = True
+                    break
+            if hasMatch:
+                fyEndMonthPerYear[fy] = globalEndMonth
+    return fyEndPerYear, fyEndMonthPerYear
 
 
 def buildFiscalToCalendarMap(rawFacts) -> dict[str, str]:
@@ -232,56 +289,7 @@ def buildFiscalToCalendarMap(rawFacts) -> dict[str, str]:
     if globalEndMonth == 12:
         return {}
 
-    # 전환 이전 era (globalEndMonth != 12 인데 더 이전엔 12월 결산이던 UA 등) 는
-    # 매핑에서 제외해야 comparative 오염을 피할 수 있음.
-    # 전환 시작 fy = FY row end month 가 globalEndMonth 로 처음 바뀌는 fy.
-    fyRows = allRows.filter(pl.col("fp") == "FY")
-    fyEndsByYear: dict[int, list[date]] = {}
-    for row in fyRows.iter_rows(named=True):
-        fy = row.get("fy")
-        end = row.get("end")
-        if fy is None or end is None:
-            continue
-        fyEndsByYear.setdefault(int(fy), []).append(end)
-
-    # 각 fy 에서 globalEndMonth 일치 end 최신 (전환 후 era 진입한 fy 만 자격).
-    # SEC companyfacts 는 한 filing 에 복수 end (comparative/YTD) 를 fp=FY 로 저장하므로
-    # **end.year == fy** 까지 요구해 cross-year 참조 오염 차단.
-    fyEndPerYear: dict[int, date] = {}
-    for fy, ends in fyEndsByYear.items():
-        matching = [e for e in ends if e.month == globalEndMonth and e.year == fy]
-        if matching:
-            fyEndPerYear[fy] = max(matching)
-
-    if not fyEndPerYear:
-        # FY 공시 없지만 최신 fy Q_n 이 globalEndMonth 기반 예상월과 맞는지 확인
-        fyEndMonthPerYear: dict[int, int] = {}
-    else:
-        fyEndMonthPerYear = {fy: globalEndMonth for fy in fyEndPerYear}
-
-    # FY row 없는 최신 fy (NKE FY26 처럼 아직 FY 미공시) — 조건부 추가.
-    # 해당 fy 의 Q_n 이 전환 이후 era 로 들어왔음을 확인 (예상월 일치 존재).
-    # 전환 이전 era 의 잔존 fy 는 자동으로 제외됨 (예상월 불일치).
-    maxFy = allRows["fy"].max()
-    if maxFy is not None:
-        maxFy = int(maxFy)
-        for fy in range(maxFy, maxFy - 3, -1):
-            if fy in fyEndMonthPerYear:
-                continue
-            fyQRows = allRows.filter((pl.col("fy") == fy) & (pl.col("fp") != "FY"))
-            hasMatch = False
-            for row in fyQRows.iter_rows(named=True):
-                fp = row.get("fp")
-                end = row.get("end")
-                if fp is None or end is None:
-                    continue
-                qnum = int(fp[1])
-                expected = _expectedQuarterEndMonth(globalEndMonth, qnum)
-                if end.month == expected:
-                    hasMatch = True
-                    break
-            if hasMatch:
-                fyEndMonthPerYear[fy] = globalEndMonth
+    fyEndPerYear, fyEndMonthPerYear = _fiscalClosingDates(allRows, globalEndMonth)
 
     # 예상 월 매칭 row 만 후보 → 그 중 max end 선택.
     # 각 fy 의 자체 결산월 기준으로 Q_n 예상 종료월 계산.

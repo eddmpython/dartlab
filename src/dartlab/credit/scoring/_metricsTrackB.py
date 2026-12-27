@@ -5,7 +5,14 @@ from __future__ import annotations
 import math
 
 from dartlab.core.utils.helpers import annualColsFromPeriods, toDictBySnakeId
-from dartlab.credit.scoring._metricsArithmetic import _cv, _div, _getRatios, _isQuarterlyFallback, _ttmSum
+from dartlab.credit.scoring._metricsArithmetic import (
+    _cv,
+    _div,
+    _getRatios,
+    _isQuarterlyFallback,
+    _positiveBaseRatio,
+    _ttmSum,
+)
 
 _toDict = toDictBySnakeId
 _annualCols = annualColsFromPeriods
@@ -145,12 +152,12 @@ def calcSeparateMetrics(company) -> dict | None:
         "ocf": ocfVal,
         "fcf": fcfVal,
         # 별도 지표
-        "separateDebtRatio": _div(tl, eq, pct=True) if eq and eq > 0 else None,
-        "separateDebtToEbitda": _div(totalBorrowing, ebitda) if ebitda and ebitda > 0 else None,
-        "separateNetDebtToEbitda": _div(netDebt, ebitda) if ebitda and ebitda > 0 else None,
-        "separateBorrowingDep": _div(totalBorrowing, ta, pct=True) if ta > 0 else None,
-        "separateOcfToSales": _div(ocfVal, rev, pct=True) if rev and rev > 0 else None,
-        "separateOcfToDebt": _div(ocfVal, totalBorrowing, pct=True) if totalBorrowing > 0 else None,
+        "separateDebtRatio": _positiveBaseRatio(tl, eq, pct=True),
+        "separateDebtToEbitda": _positiveBaseRatio(totalBorrowing, ebitda),
+        "separateNetDebtToEbitda": _positiveBaseRatio(netDebt, ebitda),
+        "separateBorrowingDep": _positiveBaseRatio(totalBorrowing, ta, pct=True),
+        "separateOcfToSales": _positiveBaseRatio(ocfVal, rev, pct=True),
+        "separateOcfToDebt": _positiveBaseRatio(ocfVal, totalBorrowing, pct=True),
     }
     return result
 

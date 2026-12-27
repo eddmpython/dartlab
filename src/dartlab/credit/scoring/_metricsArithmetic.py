@@ -17,6 +17,8 @@ identity 보존을 위해 metrics.py 가 본 모듈에서 re-export 한다.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 from dartlab.synth.companyAccess import ratiosOf as _getRatios
 
 
@@ -28,6 +30,11 @@ def _div(a, b, pct: bool = False) -> float | None:
     if pct:
         result *= 100
     return round(result, 2)
+
+
+def _positiveBaseRatio(value, base, pct: bool = False) -> float | None:
+    """분모가 양수일 때만 신용 지표를 계산한다."""
+    return _div(value, base, pct=pct) if base is not None and base > 0 else None
 
 
 def _cv(values: list) -> float | None:
@@ -51,7 +58,7 @@ def _isQuarterlyFallback(cols: list[str]) -> bool:
     return bool(cols) and "Q" in cols[0]
 
 
-def _ttmSum(flowData: dict, qCol: str, allPeriods: list[str]) -> float | None:
+def _ttmSum(flowData: dict, qCol: str, allPeriods: Iterable[str]) -> float | None:
     """credit 차입금 산출용 TTM 합산. annualSumFlow credit 모드 alias."""
     from dartlab.core.utils.flow import annualSumFlow
 

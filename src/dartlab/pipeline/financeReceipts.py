@@ -30,8 +30,12 @@ import os
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import polars as pl
+
+if TYPE_CHECKING:
+    from huggingface_hub import HfApi
 
 FINANCE_RECEIPT_SCHEMA = "dart-finance-receipt-v1"
 # HF 데이터셋 안 원장 폴더. finance 본체(dart/finance) 옆에 두고 파일은 run 마다 새로 만든다.
@@ -71,21 +75,23 @@ FINANCE_RECEIPT_CONTENT_RULE = hashlib.sha256(
 _NULL = "\x00"
 _FIELD = "\x1f"
 _ROW = "\x1e"
-_RECEIPT_SCHEMA = {
-    "ledgerSchema": pl.Utf8,
-    "contentRule": pl.Utf8,
-    "runId": pl.Utf8,
-    "observedAtUtc": pl.Utf8,
-    "stockCode": pl.Utf8,
-    "corpCode": pl.Utf8,
-    "rceptNo": pl.Utf8,
-    "receiptDate": pl.Utf8,
-    "bsnsYears": pl.Utf8,
-    "reprtCodes": pl.Utf8,
-    "fsDivs": pl.Utf8,
-    "rowCount": pl.Int64,
-    "contentHash": pl.Utf8,
-}
+_RECEIPT_SCHEMA = pl.Schema(
+    {
+        "ledgerSchema": pl.Utf8,
+        "contentRule": pl.Utf8,
+        "runId": pl.Utf8,
+        "observedAtUtc": pl.Utf8,
+        "stockCode": pl.Utf8,
+        "corpCode": pl.Utf8,
+        "rceptNo": pl.Utf8,
+        "receiptDate": pl.Utf8,
+        "bsnsYears": pl.Utf8,
+        "reprtCodes": pl.Utf8,
+        "fsDivs": pl.Utf8,
+        "rowCount": pl.Int64,
+        "contentHash": pl.Utf8,
+    }
+)
 _ROW_COLUMNS = (
     "stockCode",
     "corpCode",
@@ -378,7 +384,7 @@ def foldFinanceReceipts(ledgers: pl.DataFrame) -> pl.DataFrame:
     )
 
 
-def uploadFinanceReceiptLedger(path: str | Path, *, api: object | None = None, token: str | None = None) -> str:
+def uploadFinanceReceiptLedger(path: str | Path, *, api: HfApi | None = None, token: str | None = None) -> str:
     """원장 파일 한 개를 HF 데이터셋의 ``dart/financeReceipts/`` 에 새 파일로 올린다.
 
     Args:
@@ -452,7 +458,9 @@ def main(argv: list[str] | None = None) -> int:
 
     from dartlab.pipeline.changed import readChanged
 
-    parser = argparse.ArgumentParser(prog="dartlab.pipeline.financeReceipts", description=main.__doc__.split("\n")[0])
+    parser = argparse.ArgumentParser(
+        prog="dartlab.pipeline.financeReceipts", description=(main.__doc__ or "").split("\n")[0]
+    )
     parser.add_argument("--finance-dir", default=None, help="finance parquet 디렉터리 (기본 data/dart/finance)")
     parser.add_argument("--out-dir", default="dist/financeReceipts", help="원장 파일 디렉터리")
     parser.add_argument("--run-id", default=None, help="run 식별자 (기본 GITHUB_RUN_ID-ATTEMPT 또는 local)")

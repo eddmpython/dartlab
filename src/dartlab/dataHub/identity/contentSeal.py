@@ -42,6 +42,16 @@ def _arrowBytes(value: pl.DataFrame | pa.Table | pa.RecordBatch) -> bytes:
     return sink.getvalue().to_pybytes()
 
 
+def _encodeFloat(value: float) -> bytes:
+    if math.isnan(value):
+        payload = b"nan"
+    elif math.isinf(value):
+        payload = b"+inf" if value > 0 else b"-inf"
+    else:
+        payload = value.hex().encode("ascii")
+    return _frame(b"f", payload)
+
+
 def _encoded(value: Any, *, seen: set[int]) -> bytes:
     """지원 값의 typed canonical tree를 만든다."""
 
@@ -52,13 +62,7 @@ def _encoded(value: Any, *, seen: set[int]) -> bytes:
     if type(value) is int:
         return _frame(b"i", str(value).encode("ascii"))
     if type(value) is float:
-        if math.isnan(value):
-            payload = b"nan"
-        elif math.isinf(value):
-            payload = b"+inf" if value > 0 else b"-inf"
-        else:
-            payload = value.hex().encode("ascii")
-        return _frame(b"f", payload)
+        return _encodeFloat(value)
     if isinstance(value, str):
         return _frame(b"s", value.encode("utf-8"))
     if isinstance(value, (bytes, bytearray, memoryview)):

@@ -325,6 +325,91 @@ def _resolveEntityIds(
     return entityIds, None
 
 
+def _observationRows(
+    result,
+    descriptor: DataAssetDescriptor,
+    requestedMarket: str | None,
+    knownAt,
+    receiptRef: str,
+    gaps: tuple[DataGap, ...],
+) -> tuple[pl.DataFrame | None, tuple[DataGap, ...]]:
+    rows = []
+    for item in result.selections:
+        observation = item.observation
+        entityMarket, separator, _entity = observation.entityId.partition(":")
+        if separator and requestedMarket is not None and entityMarket != requestedMarket:
+            # 돌려받은 관측이 요청한 시장과 다르면 그것은 다른 회사다. 붙여서 내보내면
+            # 사용자는 자기가 물어본 종목의 값으로 읽는다.
+            return None, gaps + (
+                DataGap(
+                    "FEATURE_MARKET_MISMATCH",
+                    f"observation market {entityMarket}가 요청 market {requestedMarket}와 다릅니다",
+                    descriptor.assetId,
+                    observation.entityId,
+                ),
+            )
+        effectiveMarket = entityMarket if separator else requestedMarket
+        canonicalEntity = (
+            observation.entityId
+            if separator or effectiveMarket is None
+            else f"{effectiveMarket}:{observation.entityId}"
+        )
+        rows.append(
+            {
+                "assetId": descriptor.assetId,
+                "measureId": item.featureId,
+                "featureVersionId": item.featureVersionId,
+                "entityId": canonicalEntity,
+                "sourceEntityId": _entity if separator else observation.entityId,
+                "market": effectiveMarket,
+                "entityName": None,
+                "eventAt": observation.eventAt,
+                "availableAt": observation.availableAt,
+                "knownAt": observation.knowledgeAsOf,
+                "value": float(observation.value),
+                "valueText": None,
+                "unit": observation.unit,
+                "frequency": observation.frequency,
+                "revisionId": observation.revisionId,
+                "sourceRef": observation.vintage.artifactId,
+                "evidenceRef": receiptRef,
+                "status": "ok" if item.exactAsKnown else "conditional",
+                "gapReason": None if item.exactAsKnown else "conditionalRevisionCoverage",
+                "temporalStatus": "POINT_IN_TIME" if knownAt is not None else "OBSERVATION_HISTORY",
+                "featureRegistryHash": result.registryHash,
+                "featureObservationSetHash": result.observationSetHash,
+                "featureQueryHash": result.queryHash,
+                "providerId": observation.providerId,
+                "datasetId": observation.datasetId,
+                "signalId": observation.signalId,
+                "timing": observation.timing,
+                "transformId": observation.transformId,
+                "evidenceRole": observation.evidenceRole,
+                "availabilityPrecision": observation.availabilityPrecision,
+                "normalizationRuleHash": observation.normalizationRuleHash,
+                "revisionPolicy": observation.vintage.revisionPolicy,
+                "coverage": observation.vintage.coverage,
+                "vintagePayloadHash": observation.vintage.payloadHash,
+                "vintageArtifactHash": observation.vintage.artifactHash,
+                "vintageContractHash": observation.vintage.contractHash or None,
+                "vintageReceiptId": observation.vintage.receiptId or None,
+                "observationId": observation.observationId,
+            }
+        )
+    return pl.DataFrame(rows, strict=False), gaps
+
+
+def _temporalStatus(query: DataQuery, data: Any) -> str:
+    knownAt = query.time.knownAt if query.time else None
+    validAt = query.time.validAt if query.time else None
+    temporalStatus = "POINT_IN_TIME" if knownAt else "VALID_TIME" if validAt else "LATEST_ONLY"
+    if isinstance(data, pl.DataFrame) and data.height and "temporalStatus" in data.columns:
+        statuses = tuple(data["temporalStatus"].drop_nulls().unique().to_list())
+        if len(statuses) == 1:
+            temporalStatus = str(statuses[0])
+    return temporalStatus
+
+
 def _featureObservationFrame(
     dataset: Any,
     descriptor: DataAssetDescriptor,
@@ -396,70 +481,7 @@ def _featureObservationFrame(
             for item in result.selections
             if not item.exactAsKnown
         )
-    rows = []
-    for item in result.selections:
-        observation = item.observation
-        entityMarket, separator, _entity = observation.entityId.partition(":")
-        if separator and requestedMarket is not None and entityMarket != requestedMarket:
-            # 돌려받은 관측이 요청한 시장과 다르면 그것은 다른 회사다. 붙여서 내보내면
-            # 사용자는 자기가 물어본 종목의 값으로 읽는다.
-            return None, gaps + (
-                DataGap(
-                    "FEATURE_MARKET_MISMATCH",
-                    f"observation market {entityMarket}가 요청 market {requestedMarket}와 다릅니다",
-                    descriptor.assetId,
-                    observation.entityId,
-                ),
-            )
-        effectiveMarket = entityMarket if separator else requestedMarket
-        canonicalEntity = (
-            observation.entityId
-            if separator or effectiveMarket is None
-            else f"{effectiveMarket}:{observation.entityId}"
-        )
-        rows.append(
-            {
-                "assetId": descriptor.assetId,
-                "measureId": item.featureId,
-                "featureVersionId": item.featureVersionId,
-                "entityId": canonicalEntity,
-                "sourceEntityId": _entity if separator else observation.entityId,
-                "market": effectiveMarket,
-                "entityName": None,
-                "eventAt": observation.eventAt,
-                "availableAt": observation.availableAt,
-                "knownAt": observation.knowledgeAsOf,
-                "value": float(observation.value),
-                "valueText": None,
-                "unit": observation.unit,
-                "frequency": observation.frequency,
-                "revisionId": observation.revisionId,
-                "sourceRef": observation.vintage.artifactId,
-                "evidenceRef": receiptRef,
-                "status": "ok" if item.exactAsKnown else "conditional",
-                "gapReason": None if item.exactAsKnown else "conditionalRevisionCoverage",
-                "temporalStatus": "POINT_IN_TIME" if knownAt is not None else "OBSERVATION_HISTORY",
-                "featureRegistryHash": result.registryHash,
-                "featureObservationSetHash": result.observationSetHash,
-                "featureQueryHash": result.queryHash,
-                "providerId": observation.providerId,
-                "datasetId": observation.datasetId,
-                "signalId": observation.signalId,
-                "timing": observation.timing,
-                "transformId": observation.transformId,
-                "evidenceRole": observation.evidenceRole,
-                "availabilityPrecision": observation.availabilityPrecision,
-                "normalizationRuleHash": observation.normalizationRuleHash,
-                "revisionPolicy": observation.vintage.revisionPolicy,
-                "coverage": observation.vintage.coverage,
-                "vintagePayloadHash": observation.vintage.payloadHash,
-                "vintageArtifactHash": observation.vintage.artifactHash,
-                "vintageContractHash": observation.vintage.contractHash or None,
-                "vintageReceiptId": observation.vintage.receiptId or None,
-                "observationId": observation.observationId,
-            }
-        )
-    return pl.DataFrame(rows, strict=False), gaps
+    return _observationRows(result, descriptor, requestedMarket, knownAt, receiptRef, gaps)
 
 
 def _semanticContent(data: Any, projection: Any) -> Any:
@@ -596,13 +618,7 @@ def projectOutput(
     finalReceiptRef = executionReceipt(receiptRef, contentHashRef)
     data = _bindReceipt(data, projection, finalReceiptRef)
     rowCount = _rowCount(data)
-    knownAt = query.time.knownAt if query.time else None
-    validAt = query.time.validAt if query.time else None
-    temporalStatus = "POINT_IN_TIME" if knownAt else "VALID_TIME" if validAt else "LATEST_ONLY"
-    if isinstance(data, pl.DataFrame) and data.height and "temporalStatus" in data.columns:
-        statuses = tuple(data["temporalStatus"].drop_nulls().unique().to_list())
-        if len(statuses) == 1:
-            temporalStatus = str(statuses[0])
+    temporalStatus = _temporalStatus(query, data)
     from dartlab.dataHub.transport.valueCodec import encodedValueSize
 
     outputBytes = encodedValueSize(data)

@@ -14,6 +14,7 @@ import binascii
 import hashlib
 import json
 import os
+import sys
 import tempfile
 import threading
 from contextlib import contextmanager
@@ -670,6 +671,8 @@ def _windowsCrypto() -> tuple[Any, ...]:
     global _WINDOWS_CRYPTO_STATE
     if _WINDOWS_CRYPTO_STATE is not None:
         return _WINDOWS_CRYPTO_STATE
+    if sys.platform != "win32":
+        raise OSError("Windows 자격 증명 API는 Windows에서만 지원합니다.")
     with _WINDOWS_CRYPTO_INIT_LOCK:
         if _WINDOWS_CRYPTO_STATE is not None:
             return _WINDOWS_CRYPTO_STATE

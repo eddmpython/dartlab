@@ -97,9 +97,21 @@ _CATEGORY_ORDER = ["finance", "report", "disclosure", "notes", "analysis", "raw"
 _FINANCE_NAMES = frozenset({"IS", "BS", "CF"})
 
 
+def _hasFinance(c: Company) -> bool:
+    return getattr(c, "_hasFinance", False) is True or getattr(c, "_hasFinanceParquet", False) is True
+
+
+def _sourceFlags(c: Company) -> dict[str, bool]:
+    return {
+        "panel": getattr(c, "_hasPanel", False) is True,
+        "finance": _hasFinance(c),
+        "report": getattr(c, "_hasReport", False) is True,
+    }
+
+
 def _probeFinance(c: Company, entry: DataEntry) -> SourceItem:
     """finance 카테고리 엔트리 프로브."""
-    available = c._hasFinance
+    available = _hasFinance(c)
     return SourceItem(
         name=entry.name,
         label=entry.label,
@@ -112,7 +124,7 @@ def _probeFinance(c: Company, entry: DataEntry) -> SourceItem:
 
 def _probeNotes(c: Company, entry: DataEntry) -> SourceItem:
     """notes 카테고리 엔트리 프로브 (lazy — 실제 로드하지 않음)."""
-    available = c._hasPanel
+    available = getattr(c, "_hasPanel", False) is True
     return SourceItem(
         name=entry.name,
         label=entry.label,
@@ -125,7 +137,7 @@ def _probeNotes(c: Company, entry: DataEntry) -> SourceItem:
 
 def _probeRaw(c: Company, entry: DataEntry) -> SourceItem:
     """raw 카테고리 엔트리 프로브."""
-    reqMap = {"panel": c._hasPanel, "finance": c._hasFinance, "report": c._hasReport}
+    reqMap = _sourceFlags(c)
     available = reqMap.get(entry.requires or "", False)
     return SourceItem(
         name=entry.name,
@@ -139,7 +151,7 @@ def _probeRaw(c: Company, entry: DataEntry) -> SourceItem:
 
 def _probeAnalysis(c: Company, entry: DataEntry) -> SourceItem:
     """analysis 카테고리 엔트리 프로브."""
-    reqMap = {"panel": c._hasPanel, "finance": c._hasFinance, "report": c._hasReport}
+    reqMap = _sourceFlags(c)
     available = reqMap.get(entry.requires or "", True)
     return SourceItem(
         name=entry.name,
@@ -156,7 +168,7 @@ def _probeModule(c: Company, entry: DataEntry) -> SourceItem:
 
     실제 데이터를 getattr로 로드하여 available, columns, rowCount를 채운다.
     """
-    reqMap = {"panel": c._hasPanel, "finance": c._hasFinance, "report": c._hasReport}
+    reqMap = _sourceFlags(c)
     reqOk = reqMap.get(entry.requires or "", True)
     if not reqOk:
         return SourceItem(

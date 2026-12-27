@@ -22,6 +22,60 @@ _VALUE_NARROW = 4.0  # < 4 = 좁음
 _SURVIVOR_NOTE = "현재 산업 멤버십을 과거 연도에 소급 적용 — 과거 진입·퇴출 기업 미반영(복원 불가)"
 
 
+def _valueSpread(codes: set[str], priceYear: int) -> dict:
+    import polars as pl
+
+    from dartlab.core.di import getQuantAccessor
+    from dartlab.industry.calcs.companyCalcs import _distribution
+    from dartlab.providers.dart.finance.scanAccount import scanAccount
+
+    valueLens: dict = {}
+    try:
+        px = getQuantAccessor().fetchUniverseBulk(year=priceYear, adjustment="raw")
+        if px is not None and not px.is_empty():
+            latest = (
+                px.filter(pl.col("MKTCAP").is_not_null() & (pl.col("MKTCAP") > 0))
+                .sort("BAS_DD")
+                .group_by("ISU_CD")
+                .last()
+                .select(["ISU_CD", "MKTCAP"])
+            )
+            mcap = {r["ISU_CD"]: r["MKTCAP"] for r in latest.iter_rows(named=True)}
+
+            eq = scanAccount("total_stockholders_equity", freq="Y")
+            eqYears = [c for c in sorted(eq.columns) if c.isdigit() and c >= "2021"]
+            eqMap: dict[str, float] = {}
+            for r in eq.iter_rows(named=True):
+                for y in reversed(eqYears):  # 최신 자본 우선
+                    if r.get(y) is not None:
+                        eqMap[r["stockCode"]] = r[y]
+                        break
+
+            pb, negEq = [], 0
+            for c in codes:
+                m, e = mcap.get(c), eqMap.get(c)
+                if m is None or e is None:
+                    continue
+                if e <= 0:  # 음수자본 제외 + 제외수 인용
+                    negEq += 1
+                    continue
+                pb.append(m / e)
+            dist = _distribution(pb)
+            if dist and dist["p10"] > 0:
+                spread = round(dist["p90"] / dist["p10"], 1)
+                vlevel = "넓음" if spread > _VALUE_WIDE else ("좁음" if spread < _VALUE_NARROW else "보통")
+                valueLens = {
+                    "p90p10": spread,
+                    "중앙PB": dist["median"],
+                    "레벨": vlevel,
+                    "n": dist["n"],
+                    "음수자본제외": negEq,
+                }
+    except Exception:  # noqa: BLE001 — 가격 데이터 결손은 밸류 렌즈만 비우고 진행(마진 렌즈 보존)
+        valueLens = {}
+    return valueLens
+
+
 def calcPolarization(industryId: str, *, years: list[str] | None = None) -> dict:
     """산업 양극화 — 마진분산(재무)·밸류분산(시장) 두 렌즈 교차검증으로 승자독식 vs 평준화 판정.
 
@@ -95,12 +149,9 @@ def calcPolarization(industryId: str, *, years: list[str] | None = None) -> dict
         - ``dartlab.industry.calcs.concentration.calcIndustryConcentration`` : 형제(집중도)
         - ``dartlab.industry.calcs.profitPoolDynamics.calcProfitPoolDynamics`` : 형제(이익 동학)
     """
-    import polars as pl
 
-    from dartlab.core.di import getQuantAccessor
     from dartlab.industry.build.pipeline import loadNodes
     from dartlab.industry.calcs.companyCalcs import _distribution
-    from dartlab.providers.dart.finance.scanAccount import scanAccount
     from dartlab.providers.dart.finance.scanRatio import scanRatio
 
     empty: dict = {
@@ -147,50 +198,7 @@ def calcPolarization(industryId: str, *, years: list[str] | None = None) -> dict
 
     # ── 밸류 렌즈: 최신 시총 ⨝ 최신 자본 → P/B 분포 p90/p10 (스냅샷) ──
     priceYear = int(iqrByYear[-1][0]) if iqrByYear else 2025
-    valueLens: dict = {}
-    try:
-        px = getQuantAccessor().fetchUniverseBulk(year=priceYear, adjustment="raw")
-        if px is not None and not px.is_empty():
-            latest = (
-                px.filter(pl.col("MKTCAP").is_not_null() & (pl.col("MKTCAP") > 0))
-                .sort("BAS_DD")
-                .group_by("ISU_CD")
-                .last()
-                .select(["ISU_CD", "MKTCAP"])
-            )
-            mcap = {r["ISU_CD"]: r["MKTCAP"] for r in latest.iter_rows(named=True)}
-
-            eq = scanAccount("total_stockholders_equity", freq="Y")
-            eqYears = [c for c in sorted(eq.columns) if c.isdigit() and c >= "2021"]
-            eqMap: dict[str, float] = {}
-            for r in eq.iter_rows(named=True):
-                for y in reversed(eqYears):  # 최신 자본 우선
-                    if r.get(y) is not None:
-                        eqMap[r["stockCode"]] = r[y]
-                        break
-
-            pb, negEq = [], 0
-            for c in codes:
-                m, e = mcap.get(c), eqMap.get(c)
-                if m is None or e is None:
-                    continue
-                if e <= 0:  # 음수자본 제외 + 제외수 인용
-                    negEq += 1
-                    continue
-                pb.append(m / e)
-            dist = _distribution(pb)
-            if dist and dist["p10"] > 0:
-                spread = round(dist["p90"] / dist["p10"], 1)
-                vlevel = "넓음" if spread > _VALUE_WIDE else ("좁음" if spread < _VALUE_NARROW else "보통")
-                valueLens = {
-                    "p90p10": spread,
-                    "중앙PB": dist["median"],
-                    "레벨": vlevel,
-                    "n": dist["n"],
-                    "음수자본제외": negEq,
-                }
-    except Exception:  # noqa: BLE001 — 가격 데이터 결손은 밸류 렌즈만 비우고 진행(마진 렌즈 보존)
-        valueLens = {}
+    valueLens = _valueSpread(codes, priceYear)
 
     # ── 교차검증 판정 ──
     verdict, crossCheck = _crossVerdict(marginLens, valueLens)

@@ -171,6 +171,47 @@ def _assignFoldGroups(blocks: list[dict[str, Any]]) -> int:
     return groupId
 
 
+def _periodTexts(
+    filtered: pl.DataFrame, rowIdx: int, basePeriod: str, comparePeriod: str | None
+) -> tuple[str | None, str | None]:
+    baseText = None
+    compareText = None
+    if basePeriod in filtered.columns:
+        val = filtered.item(rowIdx, basePeriod)
+        baseText = str(val) if val is not None else None
+    if comparePeriod and comparePeriod in filtered.columns:
+        val = filtered.item(rowIdx, comparePeriod)
+        compareText = str(val) if val is not None else None
+    return baseText, compareText
+
+
+def _blockChange(baseText: str | None, compareText: str | None) -> str:
+    if compareText is None:
+        return "added"
+    elif baseText is None:
+        return "removed"
+    elif baseText == compareText:
+        return "unchanged"
+    else:
+        return "modified"
+
+
+def _setBlockContent(block: dict, baseText: str | None, compareText: str | None) -> None:
+    kind, status = block["kind"], block["status"]
+    if kind == "table":
+        baseTable = _parseTable(baseText) if baseText else None
+        compareTable = _parseTable(compareText) if compareText else None
+        block["base"] = baseTable or ({"raw": baseText} if baseText else None)
+        block["compare"] = compareTable or ({"raw": compareText} if compareText else None)
+        if status == "modified" and baseTable and compareTable:
+            block["cellDiffs"] = _tableCellDiffs(baseTable, compareTable)
+    else:
+        block["base"] = baseText
+        block["compare"] = compareText
+        if status == "modified" and baseText and compareText:
+            block["diff"] = _charDiffOps(compareText, baseText)
+
+
 def viewer(
     sections: pl.DataFrame,
     topic: str,
@@ -239,28 +280,11 @@ def viewer(
             textPath = lastHeadingPath
 
         # base/compare 텍스트 추출
-        baseText = None
-        compareText = None
-        if basePeriod in filtered.columns:
-            val = filtered.item(rowIdx, basePeriod)
-            baseText = str(val) if val is not None else None
-        if comparePeriod and comparePeriod in filtered.columns:
-            val = filtered.item(rowIdx, comparePeriod)
-            compareText = str(val) if val is not None else None
+        baseText, compareText = _periodTexts(filtered, rowIdx, basePeriod, comparePeriod)
 
-        # status 판정
-        if comparePeriod is None:
-            status = None
-        elif baseText is not None and compareText is None:
-            status = "added"
-        elif baseText is None and compareText is not None:
-            status = "removed"
-        elif baseText is None and compareText is None:
+        if comparePeriod is not None and baseText is None and compareText is None:
             continue
-        elif baseText == compareText:
-            status = "unchanged"
-        else:
-            status = "modified"
+        status = _blockChange(baseText, compareText) if comparePeriod is not None else None
 
         if basePeriod and baseText is None and comparePeriod is None:
             continue
@@ -274,18 +298,7 @@ def viewer(
             "status": status,
         }
 
-        if kind == "table":
-            baseTable = _parseTable(baseText) if baseText else None
-            compareTable = _parseTable(compareText) if compareText else None
-            block["base"] = baseTable or ({"raw": baseText} if baseText else None)
-            block["compare"] = compareTable or ({"raw": compareText} if compareText else None)
-            if status == "modified" and baseTable and compareTable:
-                block["cellDiffs"] = _tableCellDiffs(baseTable, compareTable)
-        else:
-            block["base"] = baseText
-            block["compare"] = compareText
-            if status == "modified" and baseText and compareText:
-                block["diff"] = _charDiffOps(compareText, baseText)
+        _setBlockContent(block, baseText, compareText)
 
         if status:
             counts[status] = counts.get(status, 0) + 1

@@ -263,6 +263,15 @@ class CompanyProtocol(RawProviderCompanyProtocol, Protocol):
         따른다.
     """
 
+    @property
+    def stockCode(self) -> str:
+        """DART 종목 코드 또는 EDGAR 티커."""
+        ...
+
+    def topicSummaries(self) -> dict[str, str]:
+        """공시 주제별 요약. 지원하는 요약이 없으면 빈 매핑이다."""
+        ...
+
     def quant(
         self,
         metric: str | None = None,

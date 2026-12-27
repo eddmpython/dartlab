@@ -30,8 +30,9 @@ def profitability(norm: pl.DataFrame, nPeriods: int, periodKind: PeriodKind) -> 
         """매출총이익 보정."""
         if gp[i] is not None:
             return gp[i]
-        if rev[i] is not None and cos[i] is not None:
-            return rev[i] - cos[i]
+        revenue, cost = rev[i], cos[i]
+        if revenue is not None and cost is not None:
+            return revenue - cost
         return None
 
     return {

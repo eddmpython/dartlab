@@ -24,6 +24,69 @@ def _chsSkip(reason: str) -> dict:
     return {"status": "unavailable", "reason": reason, "adjustedScore": None, "adjustment": 0}
 
 
+def _estimateShares(company, ta, tl, latestPrice):
+    shares = None
+    try:
+        epsData = company.select("IS", ["기본주당이익", "당기순이익"])
+        if epsData is not None:
+            from dartlab.core.utils.helpers import toDictBySnakeId
+
+            epsParsed = toDictBySnakeId(epsData)
+            if epsParsed:
+                epsDict, epsPeriods = epsParsed
+                eps = (epsDict.get("기본주당이익", {}) or {}).get(epsPeriods[0] if epsPeriods else "")
+                niForEps = (epsDict.get("당기순이익", {}) or {}).get(epsPeriods[0] if epsPeriods else "")
+                if eps and abs(eps) > 0 and niForEps:
+                    shares = abs(niForEps / eps)
+    except (TypeError, ValueError, KeyError, AttributeError, ZeroDivisionError):
+        pass
+
+    # fallback: 자본/주가
+    if not shares:
+        eq = ta - tl if ta and tl else None
+        shares = eq / latestPrice if eq and latestPrice > 0 else None
+    return shares
+
+
+def _applyChsScore(chsPd: float, baseScore: float) -> dict:
+    chsScore = _chsPdToScore(chsPd)
+
+    # PD 기반 비대칭 조정 — 안전 기업 상향, 위험 기업 하향
+    diff = chsScore - baseScore
+    if chsPd <= 0.001:  # 극안전 (AAA급 PD)
+        adj = max(-5.0, diff * 0.3)
+    elif chsPd <= 0.01:  # 투자적격 확실 — 상향만 허용
+        adj = max(-3.0, min(0, diff * 0.2))
+    elif chsPd > 0.10:  # 부실 신호 — 하향만
+        adj = min(5.0, max(0, diff * 0.2))
+    else:  # 중간 대역
+        adj = max(min(diff * 0.15, 3.0), -3.0)
+    # 안전장치: BB 이하(score>40)이면 CHS 상향 제한
+    if baseScore > 40:
+        adj = max(adj, -3.0)
+    # 안전장치: AA 이상(score<10)이면 CHS 하향 최대 +1점 (우량 기업 보호)
+    if baseScore < 10 and adj > 0:
+        adj = min(adj, _CONFIG["chs_safe_max_down"])
+
+    return {
+        "status": "ok",
+        "adjustedScore": round(baseScore + adj, 2),
+        "chsScore": chsScore,
+        "chsPd": chsPd,
+        "adjustment": round(adj, 2),
+    }
+
+
+def _annualVolatility(closes: list) -> float | None:
+    returns = [(closes[i] - closes[i - 1]) / closes[i - 1] for i in range(1, len(closes)) if closes[i - 1] != 0]
+    if len(returns) < 10:
+        return None
+    mean_r = sum(returns) / len(returns)
+    var_r = sum((r - mean_r) ** 2 for r in returns) / len(returns)
+    sigma = (var_r**0.5) * (252**0.5)
+    return sigma
+
+
 def _calcCHSAdjustment(company, baseScore: float) -> dict:
     """CHS 부도확률 모델로 기본 점수를 ±2 notch 범위 보정.
 
@@ -90,38 +153,16 @@ def _calcCHSAdjustment(company, baseScore: float) -> dict:
             return _chsSkip("latest_price_nonpositive")
 
         # 주식수 추정: EPS 역산 (가장 신뢰)
-        shares = None
-        try:
-            epsData = company.select("IS", ["기본주당이익", "당기순이익"])
-            if epsData is not None:
-                from dartlab.core.utils.helpers import toDictBySnakeId
-
-                epsParsed = toDictBySnakeId(epsData)
-                if epsParsed:
-                    epsDict, epsPeriods = epsParsed
-                    eps = (epsDict.get("기본주당이익", {}) or {}).get(epsPeriods[0] if epsPeriods else "")
-                    niForEps = (epsDict.get("당기순이익", {}) or {}).get(epsPeriods[0] if epsPeriods else "")
-                    if eps and abs(eps) > 0 and niForEps:
-                        shares = abs(niForEps / eps)
-        except (TypeError, ValueError, KeyError, AttributeError, ZeroDivisionError):
-            pass
-
-        # fallback: 자본/주가
-        if not shares:
-            eq = ta - tl if ta and tl else None
-            shares = eq / latestPrice if eq and latestPrice > 0 else None
+        shares = _estimateShares(company, ta, tl, latestPrice)
         if not shares or shares <= 0:
             return _chsSkip("shares_unknown")
 
         marketCap = shares * latestPrice
 
         # 변동성 (연환산 일별 수익률 표준편차)
-        returns = [(closes[i] - closes[i - 1]) / closes[i - 1] for i in range(1, len(closes)) if closes[i - 1] != 0]
-        if len(returns) < 10:
+        sigma = _annualVolatility(closes)
+        if sigma is None:
             return _chsSkip("returns_series_too_short")
-        mean_r = sum(returns) / len(returns)
-        var_r = sum((r - mean_r) ** 2 for r in returns) / len(returns)
-        sigma = (var_r**0.5) * (252**0.5)
 
         exret = (closes[-1] / closes[0] - 1) if closes[0] != 0 else 0
 
@@ -140,33 +181,7 @@ def _calcCHSAdjustment(company, baseScore: float) -> dict:
             return _chsSkip("chs_model_returned_none")
 
         # CHS PD → 점수 매핑 (0-100 스케일)
-        chsPd = chsResult.probability
-        chsScore = _chsPdToScore(chsPd)
-
-        # PD 기반 비대칭 조정 — 안전 기업 상향, 위험 기업 하향
-        diff = chsScore - baseScore
-        if chsPd <= 0.001:  # 극안전 (AAA급 PD)
-            adj = max(-5.0, diff * 0.3)
-        elif chsPd <= 0.01:  # 투자적격 확실 — 상향만 허용
-            adj = max(-3.0, min(0, diff * 0.2))
-        elif chsPd > 0.10:  # 부실 신호 — 하향만
-            adj = min(5.0, max(0, diff * 0.2))
-        else:  # 중간 대역
-            adj = max(min(diff * 0.15, 3.0), -3.0)
-        # 안전장치: BB 이하(score>40)이면 CHS 상향 제한
-        if baseScore > 40:
-            adj = max(adj, -3.0)
-        # 안전장치: AA 이상(score<10)이면 CHS 하향 최대 +1점 (우량 기업 보호)
-        if baseScore < 10 and adj > 0:
-            adj = min(adj, _CONFIG["chs_safe_max_down"])
-
-        return {
-            "status": "ok",
-            "adjustedScore": round(baseScore + adj, 2),
-            "chsScore": chsScore,
-            "chsPd": chsPd,
-            "adjustment": round(adj, 2),
-        }
+        return _applyChsScore(chsResult.probability, baseScore)
     except (ImportError, TypeError, ValueError, KeyError, AttributeError, ZeroDivisionError) as exc:
         return _chsSkip(f"calc_error:{type(exc).__name__}")
 

@@ -24,6 +24,8 @@ _winMemoryReader: tuple[Any, Any, Any] | object | None = None
 
 def _buildWindowsMemoryReader() -> tuple[Any, Any, Any] | None:
     """프로세스 전용 Win32 RSS reader를 한 번 조립한다."""
+    if sys.platform != "win32":
+        return None
     try:
         import ctypes.wintypes
 

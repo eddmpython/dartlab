@@ -146,3 +146,25 @@ def test_nested_full_upload_gated(monkeypatch, tmp_path) -> None:
 
     hfUpload.uploadCategoryToHf("newsHeadlines", dataDir=str(tmp_path), fullUpload=True)
     assert called["n"] == 1  # 명시 fullUpload → 진행
+
+
+def testNestedModernSdkKeepsCategoryBoundary(monkeypatch, tmp_path):
+    from dartlab.core.dataConfig import DATA_RELEASES
+    from dartlab.pipeline import hfUpload
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delattr(_FakeApi, "upload_large_folder")
+    directory = DATA_RELEASES["newsHeadlines"]["dir"]
+    root = tmp_path / directory
+    (root / "KR").mkdir(parents=True)
+    (root / "KR" / "day.parquet").write_bytes(b"x")
+    (tmp_path / "other.txt").write_bytes(b"other")
+    monkeypatch.delenv("DARTLAB_HF_ALLOW_FULL", raising=False)
+    assert hfUpload.uploadCategoryToHf("newsHeadlines", dataDir=str(tmp_path)) == 0
+    assert not _FakeApi.instances[-1].commits
+    (root / ".cache").mkdir()
+    (root / ".cache" / "local").write_bytes(b"cache")
+    assert hfUpload.uploadCategoryToHf("newsHeadlines", dataDir=str(tmp_path), fullUpload=True) == -1
+    commits = _FakeApi.instances[-1].commits
+    assert len(commits) == 1
+    assert [op.path_in_repo for op in commits[0]["ops"]] == [f"{directory}/KR/day.parquet"]

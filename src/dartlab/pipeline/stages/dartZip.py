@@ -94,7 +94,7 @@ def _seedChangedFromHf(codes: list[str], *, token: str | None) -> tuple[int, set
         (1, {'005930'})
     """
     from huggingface_hub import hf_hub_download
-    from huggingface_hub.utils import EntryNotFoundError, RepositoryNotFoundError
+    from huggingface_hub.errors import EntryNotFoundError, RepositoryNotFoundError
 
     import dartlab.config as cfg
     from dartlab.core.dataConfig import repoFor
@@ -186,7 +186,7 @@ def _seedPanelFromHf(codes: list[str], *, token: str | None) -> tuple[int, set[s
         (1, {'005930'})
     """
     from huggingface_hub import hf_hub_download
-    from huggingface_hub.utils import EntryNotFoundError, RepositoryNotFoundError
+    from huggingface_hub.errors import EntryNotFoundError, RepositoryNotFoundError
 
     import dartlab.config as cfg
     from dartlab.core.dataConfig import DATA_RELEASES, repoFor
@@ -526,10 +526,19 @@ def runDartZip(
         # corpClasses 는 상장 3시장 전부(Y 유가·K 코스닥·N 코넥스). 기본값 ("Y","K") 는 코넥스를
         # 잘라내 코넥스 신규 정기보고서가 forward 로는 영원히 안 들어온다(reconcile 85일 윈도에만 의존).
         stats = archiveDartOriginals(start, end, scope="periodic", corpClasses=("Y", "K", "N"), showProgress=False)
-        changed = list(stats.get("changedCodes") or [])
+        changedCodes = stats.get("changedCodes", [])
+        if not isinstance(changedCodes, list) or not all(isinstance(code, str) for code in changedCodes):
+            raise ValueError("DART 변경 종목 목록 형식 오류")
+        changed = list(changedCodes)
         res.changedFiles = changed
         res.report.ok = 1
-        fetched, noBody, errors = (int(stats.get(key) or 0) for key in ("ok", "noBody", "error"))
+        counts = []
+        for key in ("ok", "noBody", "error"):
+            count = stats.get(key, 0)
+            if not isinstance(count, int) or count < 0:
+                raise ValueError(f"DART 수집 건수 형식 오류 ({key})")
+            counts.append(count)
+        fetched, noBody, errors = counts
         print(
             f"[pipeline] dartZip archive {start}~{end}: 변경 {len(changed)}종목 · "
             f"zip {fetched} · 본문부재 {noBody} · 오류 {errors}",

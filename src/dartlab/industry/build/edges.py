@@ -230,6 +230,44 @@ def _extractCorpNames(content: str) -> list[str]:
     return names
 
 
+def _mentionedCodes(content: str, code: str, n2c: dict, targetNames: dict) -> set[str]:
+    # 방법 1: ㈜ 패턴으로 법인명 추출
+    corpNames = _extractCorpNames(content)
+
+    # 방법 2: 상장사명 직접 매칭
+    foundCodes: set[str] = set()
+    for corpName in corpNames:
+        targetCode = n2c.get(corpName)
+        if targetCode and targetCode != code:
+            foundCodes.add(targetCode)
+
+    # content 2-gram 집합 — 이름 첫 2글자가 없으면 full substring 스캔 skip (조기 reject).
+    # 결과 동일(이름이 content 에 있으면 첫 2글자는 반드시 2-gram), 2800 full-scan 대부분 컷.
+    contentBigrams = {content[k : k + 2] for k in range(len(content) - 1)}
+    for targetName, targetCode in targetNames.items():
+        if targetCode == code or targetCode in foundCodes:
+            continue
+        if targetName[:2] not in contentBigrams:
+            continue
+        if targetName in content:
+            foundCodes.add(targetCode)
+    return foundCodes
+
+
+def _purchaseAmounts(r: dict) -> tuple[float | None, float | None]:
+    from dartlab.providers.dart.tableRows import parseAmount, parsePercent
+
+    # 퍼지 헤더 (레버 A) — 실제 헤더가 매입액/제NN기매입액·비율/비중/비울(오타)·병합셀로 천차만별.
+    amountCol = next((k for k in r.keys() if "매입액" in k), None)
+    ratioCol = next((k for k in r.keys() if ("비율" in k or "비중" in k) and "매입처" not in k), None)
+    amount = parseAmount(r.get(amountCol, "") or "") if amountCol else None
+    ratio = parsePercent(r.get(ratioCol, "") or "") if ratioCol else None
+    # 합쳐진 셀 "138,272 (12.3%)" — 금액 컬럼에서 비율 보강
+    if ratio is None and amountCol:
+        ratio = parsePercent(r.get(amountCol, "") or "")
+    return amount, ratio
+
+
 def extractDocsEdges(nodes: list[IndustryNode]) -> list[IndustryEdge]:
     """panel의 섹션 제목 패턴으로 supplier/customer/affiliate 엣지를 추출한다.
 
@@ -316,26 +354,7 @@ def extractDocsEdges(nodes: list[IndustryNode]) -> list[IndustryEdge]:
             if not isSupplier and not isCustomer and not isRelated:
                 continue
 
-            # 방법 1: ㈜ 패턴으로 법인명 추출
-            corpNames = _extractCorpNames(content)
-
-            # 방법 2: 상장사명 직접 매칭
-            foundCodes: set[str] = set()
-            for corpName in corpNames:
-                targetCode = n2c.get(corpName)
-                if targetCode and targetCode != code:
-                    foundCodes.add(targetCode)
-
-            # content 2-gram 집합 — 이름 첫 2글자가 없으면 full substring 스캔 skip (조기 reject).
-            # 결과 동일(이름이 content 에 있으면 첫 2글자는 반드시 2-gram), 2800 full-scan 대부분 컷.
-            contentBigrams = {content[k : k + 2] for k in range(len(content) - 1)}
-            for targetName, targetCode in targetNames.items():
-                if targetCode == code or targetCode in foundCodes:
-                    continue
-                if targetName[:2] not in contentBigrams:
-                    continue
-                if targetName in content:
-                    foundCodes.add(targetCode)
+            foundCodes = _mentionedCodes(content, code, n2c, targetNames)
 
             # 엣지 생성
             for targetCode in foundCodes:
@@ -479,8 +498,6 @@ def extractRawMaterialEdges(nodes: list[IndustryNode]) -> list[IndustryEdge]:
         extractCorpNames,
         findTableByHeaders,
         normalizeCorpName,
-        parseAmount,
-        parsePercent,
     )
 
     edges: list[IndustryEdge] = []
@@ -529,14 +546,7 @@ def extractRawMaterialEdges(nodes: list[IndustryNode]) -> list[IndustryEdge]:
                 continue
 
             product = r.get("품 목", "").strip()
-            # 퍼지 헤더 (레버 A) — 실제 헤더가 매입액/제NN기매입액·비율/비중/비울(오타)·병합셀로 천차만별.
-            amountCol = next((k for k in r.keys() if "매입액" in k), None)
-            ratioCol = next((k for k in r.keys() if ("비율" in k or "비중" in k) and "매입처" not in k), None)
-            amount = parseAmount(r.get(amountCol, "") or "") if amountCol else None
-            ratio = parsePercent(r.get(ratioCol, "") or "") if ratioCol else None
-            # 합쳐진 셀 "138,272 (12.3%)" — 금액 컬럼에서 비율 보강
-            if ratio is None and amountCol:
-                ratio = parsePercent(r.get(amountCol, "") or "")
+            amount, ratio = _purchaseAmounts(r)
 
             for supName in supNames:
                 # 정규화 매칭

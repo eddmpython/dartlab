@@ -16,7 +16,7 @@ frontend (web · cli · jupyter · blog · mcp) 가 단일 계약으로 분기.
 
 from __future__ import annotations
 
-from typing import Any, Literal, TypedDict
+from typing import Any, Literal, Required, TypedDict
 
 from dartlab.viz.palette import Intent
 
@@ -83,7 +83,7 @@ class SeriesPlan(TypedDict, total=False):
     셋 다 없으면 raw dict 의 key 직접 lookup (legacy statementsCall fallback).
     """
 
-    key: str
+    key: Required[str]
     label: str
     color: str
     intent: Intent
@@ -146,9 +146,9 @@ class Meta(TypedDict, total=False):
 
 
 class LayoutSpec(TypedDict, total=False):
-    """카드 종류별 면적 권한 — 4 col grid + rowSpan."""
+    """카드 크기는 기존 4열과 현재 24열 격자의 열 단위로 지정한다."""
 
-    colSpan: Literal[1, 2, 3, 4]
+    colSpan: Literal[1, 2, 3, 4, 6, 8, 12, 24]
     rowSpan: Literal[1, 2, 3, 4, 5, 6]
 
 
@@ -162,11 +162,12 @@ class CatalogEntry(TypedDict, total=False):
     - seriesPlan: 시리즈 메타 리스트. 색·intent·stack·axis SSOT.
     - options: kind 별 부가 (stacked, dual, secondaryY, refLines 등).
     - xlSpan: web grid col-span 힌트 (legacy 1/2/3 — layout 미지정 시 fallback).
-    - layout: bento packing 권한 (colSpan 1~4, rowSpan 1~3). 미지정 시 kind default.
+    - layout: LayoutSpec에 지정된 열과 행 수. 생략하면 kind 기본값을 사용한다.
     """
 
-    kind: ViewKind
-    title: str
+    kind: Required[ViewKind]
+    title: Required[str]
+    componentType: str
     topic: str
     statementsCall: str
     seriesPlan: list[SeriesPlan]
@@ -191,6 +192,7 @@ class CatalogEntry(TypedDict, total=False):
         "credit",  # 신용분석 — Moody's·S&P·Altman (Z/이자보상/부채만기)
         "quality",  # 이익품질 — Beneish·Sloan·Dechow (M/발생액/CF·NI 디버전스)
         "snowflake",  # 종합 — Simply Wall St (Value·Future·Past·Health·Dividend 5 차원)
+        "overview",
         # legacy (redirect only)
         "performance",
         "capitalStructure",

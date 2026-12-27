@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import importlib
+from collections.abc import Iterable
 from typing import Any
 
 from dartlab.core.logger import getLogger
@@ -18,11 +19,12 @@ from dartlab.core.pluginDiscovery import validateOwnedModule
 from dartlab.viz.data import normalize  # noqa: F401 (_cache.getNormFinance 호출 시 lazy 사용)
 from dartlab.viz.display.finance._cache import getNormFinance
 from dartlab.viz.display.finance.accounts import extractSeries
+from dartlab.viz.display.finance.schema import PeriodKind
 
 _log = getLogger(__name__)
 
 
-def _normAndPeriods(company: Any, limit: int, freq: str = "annual") -> tuple[Any, list[Any]]:
+def _normAndPeriods(company: Any, limit: int, freq: PeriodKind = "annual") -> tuple[Any, list[Any]]:
     """정규화 재무와 최근 `limit` 기간을 함께 얻는다.
 
     이 세 줄을 어댑터 여덟 곳이 그대로 복붙해 쓰고 있었다. 일곱 곳은 `except Exception`
@@ -435,8 +437,10 @@ def buildLifeCyclePhase(company: Any) -> dict[str, Any]:
     # 매출 성장률.
     rev_series = [_toFloat(v) for v in extractSeries(norm, "revenue", periods)]
     growth = None
-    if len(rev_series) >= 2 and rev_series[-2] not in (None, 0):
-        growth = (rev_series[-1] - rev_series[-2]) / abs(rev_series[-2]) * 100
+    if len(rev_series) >= 2:
+        previous, latest = rev_series[-2:]
+        if previous and latest is not None:
+            growth = (latest - previous) / abs(previous) * 100
     # 단계 결정.
     sgn = (1 if cfo > 0 else -1, 1 if cfi > 0 else -1, 1 if cff > 0 else -1)
     if sgn == (1, -1, 1):
@@ -1316,7 +1320,7 @@ def buildSnowflakeRadar(company: Any) -> dict[str, Any]:
     if not periods:
         return {}
 
-    def _avg(values: list[float | None]) -> float | None:
+    def _avg(values: Iterable[float | None]) -> float | None:
         valid = [v for v in values if v is not None]
         return sum(valid) / len(valid) if valid else None
 
@@ -1500,7 +1504,7 @@ def buildQuantPriceTrend(stockCode: str) -> dict[str, Any]:
     if ohlcv is None:
         return {"categories": [], "series": []}
     try:
-        rows = ohlcv.to_dicts() if hasattr(ohlcv, "to_dicts") else list(ohlcv)
+        rows = ohlcv.to_dicts() if hasattr(ohlcv, "to_dicts") else [row for row in ohlcv if isinstance(row, dict)]
     except Exception:  # noqa: BLE001
         return {"categories": [], "series": []}
     if not rows:
@@ -2024,14 +2028,14 @@ def _backtestAllStyles(stockCode: str) -> dict[str, Any] | None:
     if stockCode in _BACKTEST_CACHE:
         return _BACKTEST_CACHE[stockCode]
     try:
-        import dartlab
+        from dartlab.company import Company
         from dartlab.quant.signal.momentum import fetchOhlcv
         from dartlab.quant.strategy import backtest, presets
     except ImportError:
         return None
 
     try:
-        company = dartlab.Company(stockCode)
+        company = Company(stockCode)
         ohlcv = fetchOhlcv(stockCode)
     except Exception:  # noqa: BLE001
         return None
