@@ -15,12 +15,33 @@ from typing import TYPE_CHECKING, Any, Literal
 from dartlab.core.pluginDiscovery import registerBootstrap, registerExports, validateOwnedModule
 
 if TYPE_CHECKING:
+    from typing import TypedDict
+
     import polars as pl
 
     from dartlab.core.companyAccess import CompanyInput
+    from dartlab.providers.edgar.docs import _DownloadListedEdgarDocs, _FetchEdgarDocs
+    from dartlab.providers.edgar.search import _IterHits, _Search
+
+    class _SearchExports(TypedDict):
+        search: _Search
+        fetchHits: _Search
+        iterHits: _IterHits
+
+    class _DocsExports(TypedDict):
+        fetchEdgarDocs: _FetchEdgarDocs
+        downloadListedEdgarDocs: _DownloadListedEdgarDocs
+
 
 _CONFIGURED = False
 _LOCK = threading.Lock()
+
+
+def _providerExports():
+    import dartlab.providers.dart as dart
+    import dartlab.providers.edgar as edgar
+
+    return {"dart": dart, "edgar": edgar}
 
 
 def _dartExports():
@@ -38,13 +59,13 @@ def _edgarExports():
     return {"OpenEdgar": OpenEdgar, "OpenEdgarCompany": OpenEdgarCompany}
 
 
-def _edgarSearchExports():
+def _edgarSearchExports() -> _SearchExports:
     from dartlab.gather.edgar.search import fetchHits, iterHits, search
 
     return {"search": search, "fetchHits": fetchHits, "iterHits": iterHits}
 
 
-def _edgarDocsExports():
+def _edgarDocsExports() -> _DocsExports:
     from dartlab.gather.edgar.docs.fetch import downloadListedEdgarDocs, fetchEdgarDocs
 
     return {"fetchEdgarDocs": fetchEdgarDocs, "downloadListedEdgarDocs": downloadListedEdgarDocs}
@@ -500,6 +521,7 @@ def configureBuiltins() -> None:
     with _LOCK:
         if _CONFIGURED:
             return
+        registerExports("dartlab.providers", _providerExports)
         registerExports("dartlab.providers.dart.openapi", _dartExports)
         registerExports("dartlab.providers.edgar.openapi", _edgarExports)
         registerExports("dartlab.providers.edgar.search", _edgarSearchExports)

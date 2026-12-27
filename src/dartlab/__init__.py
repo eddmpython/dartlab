@@ -5,7 +5,7 @@ import os as _os
 import sys
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _pkg_version
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 # Polars thread-local arena 가드: 스레드당 ~10–50 MB allocator arena 누적.
 # CPU > 4 환경에서 기본값 (= 코어 수) 그대로면 16 코어 노트북 ~100–500 MB 손해.
@@ -50,10 +50,38 @@ if not _IS_PYODIDE:
 
     _loadEnv()
 
-# IDE 자동완성/타입 추론은 PEP 562 ``__getattr__`` + ``__all__`` 로 — 별도 TYPE_CHECKING block
-# 두지 않는다. import-linter 가 TYPE_CHECKING 안 import 도 transitive chain 으로 분석해
-# layered contract 가 root facade 자체로 깨지는 것 회피 (정공법 D Facade — TYPE_CHECKING 제거
-# + PEP 562 만 사용). 런타임 cold-path 효과는 동일.
+# 실행 시에는 아래 등록표와 모듈 프록시만 사용한다. 타입 검사 시에는 호출형 모듈도
+# 실제 위임하는 인스턴스의 시그니처로 노출한다. 함수의 인자를 여기서 재정의하지 않는다.
+if TYPE_CHECKING:
+    from dartlab._aiEntries import ask
+    from dartlab._listingDispatch import listing
+    from dartlab.analysis.financial import Analysis as _Analysis
+    from dartlab.config import dataDir, verbose
+    from dartlab.core.companyAccess import openCompany as Company
+    from dartlab.credit import credit
+    from dartlab.dataHub import DataHub as _DataHub
+    from dartlab.frame.select import ChartResult, SelectResult
+    from dartlab.gather.dart.dart import OpenDart
+    from dartlab.gather.edgar.edgar import OpenEdgar
+    from dartlab.gather.entry import GatherEntry as _GatherEntry
+    from dartlab.gather.fred import Fred
+    from dartlab.gather.krx.listing import codeToName, nameToCode
+    from dartlab.industry import Industry as _Industry
+    from dartlab.macro import Macro as _Macro
+    from dartlab.providers.dart.panel import compare
+    from dartlab.quant import Quant as _Quant
+    from dartlab.scan import Scan as _Scan
+    from dartlab.simulate.entry import simulate
+    from dartlab.story import Story
+
+    analysis: _Analysis
+    dataHub: _DataHub
+    data: _DataHub
+    gather: _GatherEntry
+    industry: _Industry
+    macro: _Macro
+    quant: _Quant
+    scan: _Scan
 
 # PEP 562 lazy attribute resolver — 이름 → (모듈경로, 속성명).
 # `from dartlab import Company` / `dartlab.Company` 두 패턴 모두 PEP 562 가 자동 처리.

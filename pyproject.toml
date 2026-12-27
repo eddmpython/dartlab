@@ -553,6 +553,4 @@ ignore_imports = [
     "dartlab.industry.build.edges -> dartlab.scan.network.scanner",
     "dartlab.industry.build.edges -> dartlab.scan.network.edges",
     "dartlab.analysis.valuation.fitness -> dartlab.scan.builders.kr.extended",
-    "dartlab.analysis.financial._signalsCorporate -> dartlab.scan",
-    "dartlab.analysis.financial._signalsCorporate -> dartlab.scan.network.edges",
 ]

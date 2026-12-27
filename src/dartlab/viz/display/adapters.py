@@ -2028,14 +2028,14 @@ def _backtestAllStyles(stockCode: str) -> dict[str, Any] | None:
     if stockCode in _BACKTEST_CACHE:
         return _BACKTEST_CACHE[stockCode]
     try:
-        from dartlab.company import Company
+        from dartlab.core.companyAccess import openCompany
         from dartlab.quant.signal.momentum import fetchOhlcv
         from dartlab.quant.strategy import backtest, presets
     except ImportError:
         return None
 
     try:
-        company = Company(stockCode)
+        company = openCompany(stockCode)
         ohlcv = fetchOhlcv(stockCode)
     except Exception:  # noqa: BLE001
         return None

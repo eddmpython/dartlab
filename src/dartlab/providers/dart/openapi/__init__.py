@@ -21,6 +21,9 @@ DartApiError 는 gather fetch 전담(core.dartClient seam). zip 병렬 fetch 는
 
 from __future__ import annotations
 
+from functools import partial
+from typing import TYPE_CHECKING
+
 # core 재노출(경량) — gather 가 fetch 전담, providers 소비자 호환용 seam.
 from dartlab.core.dartClient import DartApiError, DartClient
 from dartlab.core.pluginDiscovery import compatibilityAttribute
@@ -35,7 +38,11 @@ __all__ = [
     "korColumns",
 ]
 
+if TYPE_CHECKING:
+    from dartlab.core.dartClient import Dart, DartCompany
+    from dartlab.providers.dart.build.saver import korColumns
 
-def __getattr__(name: str):
-    """기존 공개 이름의 구현을 첫 접근 시 조회한다."""
-    return compatibilityAttribute(__name__, name, __all__)
+    OpenDart = Dart
+    OpenDartCompany = DartCompany
+else:
+    __getattr__ = partial(compatibilityAttribute, __name__, public=__all__)

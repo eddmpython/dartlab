@@ -131,9 +131,9 @@ def _companies(market: str | None = None) -> pl.DataFrame:
 
 def _filings(corp: str) -> pl.DataFrame:
     """기업별 공시 메타. DART/EDGAR 자동 분기 + 공통 컬럼 정규화."""
-    from dartlab.company import Company
+    from dartlab.core.companyAccess import openCompany
 
-    c = Company(corp)
+    c = openCompany(corp)
     df = c.filings()
     if df is None:
         return pl.DataFrame(schema={"id": pl.Utf8, "date": pl.Utf8, "url": pl.Utf8})
@@ -192,9 +192,9 @@ def _normalizeFilings(df: pl.DataFrame, company) -> pl.DataFrame:
 
 def _topics(corp: str) -> pl.DataFrame:
     """기업별 토픽 목록. dict → DataFrame(topic, summary)."""
-    from dartlab.company import Company
+    from dartlab.core.companyAccess import openCompany
 
-    c = Company(corp)
+    c = openCompany(corp)
     summaries = c.topicSummaries() or {}
     if not summaries:
         return pl.DataFrame(schema={"topic": pl.Utf8, "summary": pl.Utf8})

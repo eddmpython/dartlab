@@ -18,11 +18,14 @@ NOTE: OpenEdgar 파사드는 gather/edgar 로 이관(SEC fetch 전담) — 본 �
 
 from __future__ import annotations
 
+from functools import partial
+from typing import TYPE_CHECKING
+
 from dartlab.core.pluginDiscovery import compatibilityAttribute
 
 __all__ = ["OpenEdgar", "OpenEdgarCompany"]
 
-
-def __getattr__(name: str):
-    """기존 공개 이름의 구현을 첫 접근 시 조회한다."""
-    return compatibilityAttribute(__name__, name, __all__)
+if TYPE_CHECKING:
+    from dartlab.core.edgarClient import OpenEdgar, OpenEdgarCompany
+else:
+    __getattr__ = partial(compatibilityAttribute, __name__, public=__all__)

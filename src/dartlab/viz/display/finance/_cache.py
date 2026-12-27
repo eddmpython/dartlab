@@ -25,13 +25,13 @@ _TTM_NORM_BY_COMPANY: dict[int, Any] = {}
 
 def getCompany(stockCode: str) -> "Company":
     """stockCode → Company. LRU 최대 8 개 유지."""
-    from dartlab.company import Company as createCompany
+    from dartlab.core.companyAccess import openCompany
 
     sc = str(stockCode).strip()
     if sc in _CACHE:
         _CACHE.move_to_end(sc)
         return _CACHE[sc]
-    company = createCompany(sc)
+    company = openCompany(sc)
     _CACHE[sc] = company
     if len(_CACHE) > _LIMIT:
         evicted = _CACHE.popitem(last=False)[1]

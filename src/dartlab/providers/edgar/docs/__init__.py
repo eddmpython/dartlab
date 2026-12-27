@@ -9,12 +9,46 @@ lazy ``__getattr__`` re-export(providers↛gather module-level 회피). sections
 
 from __future__ import annotations
 
+from functools import partial
+from typing import TYPE_CHECKING
+
 from dartlab.core.pluginDiscovery import compatibilityAttribute
 from dartlab.providers.edgar.docs.sections import sections
 
 __all__ = ["fetchEdgarDocs", "downloadListedEdgarDocs", "sections"]
 
+if TYPE_CHECKING:
+    from pathlib import Path
+    from typing import Protocol
 
-def __getattr__(name: str):
-    """기존 공개 이름의 구현을 첫 접근 시 조회한다."""
-    return compatibilityAttribute(__name__, name, __all__)
+    import polars as pl
+
+    class _FetchEdgarDocs(Protocol):
+        def __call__(
+            self,
+            ticker: str,
+            outPath: Path,
+            *,
+            sinceYear: int = ...,
+            maxFilings: int | None = None,
+            filingTimeout: int = ...,
+            showProgress: bool = True,
+            sourceMode: str = "sec_api",
+            strictQuality: bool = False,
+        ) -> Path: ...
+
+    class _DownloadListedEdgarDocs(Protocol):
+        def __call__(
+            self,
+            *,
+            limit: int = 2000,
+            sinceYear: int = ...,
+            batchSize: int = ...,
+            cooldownSeconds: float = ...,
+            skipExisting: bool = True,
+        ) -> pl.DataFrame: ...
+
+    fetchEdgarDocs: _FetchEdgarDocs
+    downloadListedEdgarDocs: _DownloadListedEdgarDocs
+else:
+    __getattr__ = partial(compatibilityAttribute, __name__, public=__all__)

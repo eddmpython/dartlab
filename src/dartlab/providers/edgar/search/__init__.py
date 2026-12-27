@@ -23,11 +23,44 @@ NOTE: SEC efts.sec.gov fetch 본체는 gather/edgar/search 로 이관(수집 일
 
 from __future__ import annotations
 
+from functools import partial
+from typing import TYPE_CHECKING
+
 from dartlab.core.pluginDiscovery import compatibilityAttribute
 
 __all__ = ["search", "fetchHits", "iterHits"]
 
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from typing import Protocol
 
-def __getattr__(name: str):
-    """기존 공개 이름의 구현을 첫 접근 시 조회한다."""
-    return compatibilityAttribute(__name__, name, __all__)
+    import polars as pl
+
+    class _Search(Protocol):
+        def __call__(
+            self,
+            query: str,
+            *,
+            cik: str | None = None,
+            forms: list[str] | None = None,
+            dateRange: tuple[str, str] | None = None,
+            limit: int = 10,
+        ) -> pl.DataFrame: ...
+
+    class _IterHits(Protocol):
+        def __call__(
+            self,
+            query: str,
+            *,
+            cik: str | None = None,
+            forms: list[str] | None = None,
+            dateRange: tuple[str, str] | None = None,
+            pageSize: int = 100,
+            maxPages: int = 10,
+        ) -> Iterator[pl.DataFrame]: ...
+
+    search: _Search
+    fetchHits: _Search
+    iterHits: _IterHits
+else:
+    __getattr__ = partial(compatibilityAttribute, __name__, public=__all__)

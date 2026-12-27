@@ -29,7 +29,18 @@
     4. `providers/__init__.py` `__all__` 에 추가 + `tests/test_providerContract.py` baseline 갱신
 """
 
+from functools import partial
+from typing import TYPE_CHECKING
+
+from dartlab.core.pluginDiscovery import compatibilityAttribute
+
 # EDINET 은 API 통신 불가로 동결(frozen) — 활성 advertise 에서 제외. 코드(providers/edinet/**)는
 # 미래 복구 옵션 보존 위해 유지하되 active provider 가 아니다. 직접 import(dartlab.providers.edinet)는
 # 여전히 가능. 게이트는 _EDINET_DEFERRED 로 이미 deferred. (debt-honesty P2-1)
 __all__ = ["dart", "edgar"]
+
+# 하위 모듈을 먼저 import하지 않아도 providers.edgar를 같은 객체로 조회한다.
+if TYPE_CHECKING:
+    from dartlab.providers import dart, edgar
+else:
+    __getattr__ = partial(compatibilityAttribute, __name__, public=__all__)

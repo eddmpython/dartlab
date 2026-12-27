@@ -14,11 +14,106 @@ CredentialProvider/LoaderProvider/DartFetchProvider 와 동일 패턴.
 
 from __future__ import annotations
 
-from typing import Any, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 import polars as pl
 
 from dartlab.core.pluginDiscovery import bootstrap
+
+# 호환 경로는 수집 계층을 직접 참조할 수 없다. 공개 호출 규약만 선언하고
+# 실제 클래스의 생성자와 메서드는 test_lazyExports에서 대조한다.
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    class OpenEdgar:
+        """미국 SEC의 공시와 XBRL 계정 정보를 조회하는 호출 규약이다."""
+
+        def __init__(self, *, userAgent: str | None = None, email: str | None = None) -> None: ...
+        def search(self, query: str, *, limit: int | None = None) -> pl.DataFrame:
+            """티커 또는 회사명으로 SEC 등록 기업을 검색한다."""
+            ...
+
+        def company(self, tickerOrCik: str) -> dict[str, Any]:
+            """티커나 CIK로 발행사의 등록 정보를 조회한다."""
+            ...
+
+        def submissionsJson(self, tickerOrCik: str) -> dict[str, Any]:
+            """발행사의 SEC 제출 이력을 원본 JSON 형식으로 조회한다."""
+            ...
+
+        def filings(
+            self,
+            tickerOrCik: str,
+            *,
+            forms: list[str] | tuple[str, ...] | None = None,
+            since: str | None = None,
+            until: str | None = None,
+        ) -> pl.DataFrame:
+            """제출 양식과 기간에 해당하는 EDGAR 공시 목록을 조회한다."""
+            ...
+
+        def companyFactsJson(self, tickerOrCik: str) -> dict[str, Any]:
+            """발행사의 전체 XBRL 계정 실적을 JSON으로 조회한다."""
+            ...
+
+        def companyConceptJson(self, tickerOrCik: str, taxonomy: str, tag: str) -> dict[str, Any]:
+            """발행사의 특정 XBRL 계정에 대한 기간별 실적을 조회한다."""
+            ...
+
+        def frameJson(self, taxonomy: str, tag: str, unit: str, period: str) -> dict[str, Any]:
+            """계정과 단위, 기간을 기준으로 여러 발행사의 실적을 조회한다."""
+            ...
+
+        def __call__(self, tickerOrCik: str) -> OpenEdgarCompany: ...
+
+    class OpenEdgarCompany:
+        """선택한 발행사의 EDGAR 공시와 재무자료를 다루는 호출 규약이다."""
+
+        def __init__(self, edgar: OpenEdgar, tickerOrCik: str) -> None: ...
+        @property
+        def ticker(self) -> str:
+            """선택한 발행사의 티커를 반환한다."""
+            ...
+
+        @property
+        def cik(self) -> str:
+            """선택한 발행사의 SEC 고유번호를 반환한다."""
+            ...
+
+        def info(self) -> dict[str, Any]:
+            """선택한 발행사의 SEC 등록 정보를 반환한다."""
+            ...
+
+        def submissionsJson(self) -> dict[str, Any]:
+            """발행사의 SEC 제출 이력을 원본 JSON 형식으로 조회한다."""
+            ...
+
+        def filings(
+            self,
+            *,
+            forms: list[str] | tuple[str, ...] | None = None,
+            since: str | None = None,
+            until: str | None = None,
+        ) -> pl.DataFrame:
+            """제출 양식과 기간에 해당하는 EDGAR 공시 목록을 조회한다."""
+            ...
+
+        def companyFactsJson(self) -> dict[str, Any]:
+            """발행사의 전체 XBRL 계정 실적을 JSON으로 조회한다."""
+            ...
+
+        def companyConceptJson(self, taxonomy: str, tag: str) -> dict[str, Any]:
+            """발행사의 특정 XBRL 계정에 대한 기간별 실적을 조회한다."""
+            ...
+
+        def saveDocs(self, *, sinceYear: int = 2009) -> Path:
+            """지정 연도부터 공시 문서를 저장하고 파일 경로를 반환한다."""
+            ...
+
+        def saveFinance(self) -> Path:
+            """발행사의 재무자료를 저장하고 파일 경로를 반환한다."""
+            ...
+
 
 DEFAULT_USER_AGENT = "DartLab eddmpython@gmail.com"
 DEFAULT_BASE_URL = "https://data.sec.gov"

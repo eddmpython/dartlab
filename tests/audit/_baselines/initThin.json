@@ -3,11 +3,7 @@
   "violations": [
     "src/dartlab/providers/_common/__init__.py",
     "src/dartlab/providers/dart/build/__init__.py",
-    "src/dartlab/providers/dart/openapi/__init__.py",
     "src/dartlab/providers/dart/panel/canonical/__init__.py",
-    "src/dartlab/providers/dart/panel/spine/__init__.py",
-    "src/dartlab/providers/edgar/docs/__init__.py",
-    "src/dartlab/providers/edgar/openapi/__init__.py",
-    "src/dartlab/providers/edgar/search/__init__.py"
+    "src/dartlab/providers/dart/panel/spine/__init__.py"
   ]
 }
