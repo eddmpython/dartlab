@@ -25,7 +25,20 @@ class _PanelSource(Protocol):
 
     @property
     def panel(self) -> pl.DataFrame | None:
-        """공시 본문 패널을 반환하며 자료가 없으면 None을 반환한다."""
+        """뷰어에서 공시 항목별 본문과 표를 찾을 패널을 제공한다.
+
+        Returns:
+            ``sectionLeaf``로 항목을 식별하고 기간별 내용을 열로 둔 데이터프레임.
+            자료가 없으면 ``None`` 또는 빈 데이터프레임을 반환할 수 있다.
+
+        Raises:
+            패널을 읽는 구현에서 발생한 예외는 호출자에게 전달된다.
+
+        Example:
+            >>> panel = company.panel
+            >>> if panel is not None and "sectionLeaf" in panel.columns:
+            ...     rows = panel.filter(pl.col("sectionLeaf") == topic)
+        """
         ...
 
 

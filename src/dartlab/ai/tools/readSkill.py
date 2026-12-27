@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import logging
+
 from dartlab.ai.contracts import Ref
 
 from .types import ToolResult
+
+_log = logging.getLogger(__name__)
 
 _BODY_PREVIEW_CHARS = 3000  # 엔진 spec p75 (~3174) 가 한 번에 들어가 GetSkillBody 추가 호출 불필요. 이전 600 자 cap 은 procedure 섹션 못 봤다 (2026-05-17 OAuth probe 회귀 — body 의 ## 공개 호출 방식 / ## 호출 동작 절차 미노출 → LLM 가 직접 dartlab.scan 호출 형태 추측 → company_not_resolved thrashing).
 _PROCEDURE_SECTION_HEADINGS = ("## 공개 호출 방식", "## 호출 동작", "## 대표 반환 형태", "## 절차")
@@ -155,7 +159,8 @@ def _linkedSkillRows(skillId: str, linked: list[str], includeUser: bool) -> list
         seen.add(linked_id)
         try:
             linked_spec = getSkill(linked_id, includeUser=includeUser)
-        except Exception:  # noqa: BLE001
+        except (KeyError, ValueError, OSError) as exc:
+            _log.debug("연결 스킬 미리보기 조회 실패 (%s)", type(exc).__name__)
             continue
         linked_body = _loadBody(linked_spec.id)
         chain_inline.append(

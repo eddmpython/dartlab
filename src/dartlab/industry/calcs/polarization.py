@@ -13,6 +13,10 @@ from __future__ import annotations
 
 from typing import Any
 
+from dartlab.core.logger import getLogger
+
+_log = getLogger(__name__)
+
 # 관측 기반 임계(tests/_attempts/industryAnalysisLab/ROUTES.md 실측 분포) — 절대 진리 아닌 라벨 경계.
 _MARGIN_WIDE = 15.0  # 끝해 OPM IQR(%p) > 15 = 넓음 (반도체 27·제약 78 high vs 철강 4.5·식품 low)
 _MARGIN_NARROW = 8.0  # < 8 = 좁음
@@ -71,7 +75,8 @@ def _valueSpread(codes: set[str], priceYear: int) -> dict:
                     "n": dist["n"],
                     "음수자본제외": negEq,
                 }
-    except Exception:  # noqa: BLE001 — 가격 데이터 결손은 밸류 렌즈만 비우고 진행(마진 렌즈 보존)
+    except Exception as exc:  # noqa: BLE001
+        _log.warning("%s년 P/B 분산 계산 실패(%s). 마진 분산만 제공합니다.", priceYear, type(exc).__name__)
         valueLens = {}
     return valueLens
 

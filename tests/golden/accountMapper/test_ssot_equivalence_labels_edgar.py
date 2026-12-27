@@ -181,12 +181,12 @@ def test_edgar_map_equivalence() -> None:
     """EdgarMapper.map/mapToDart == 독립 spec — commonTags×stmt 전수 0 불일치."""
     from dartlab.providers.edgar.finance.mapper import STMT_OVERRIDES, EdgarMapper
 
-    EdgarMapper._ensureLoaded()
     ssot = _edgarSSOT()
     alias = _snakeAlias()
 
-    tags: set[str] = set(EdgarMapper._tagMap)
-    for acct in EdgarMapper._accounts:
+    # 양쪽 목록의 합집합으로 검사해 구현에서 누락된 태그와 추가된 태그를 모두 비교한다.
+    tags = set(ssot["tagMap"]) | set(EdgarMapper.tagMap())
+    for acct in ssot["accounts"]:
         tags.update(acct.get("commonTags", []))
     for tg, _st in STMT_OVERRIDES:
         tags.add(tg)

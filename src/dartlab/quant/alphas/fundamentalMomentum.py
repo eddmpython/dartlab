@@ -66,7 +66,8 @@ def _priceMomentum(sub, targetCodes) -> dict[str, float]:
         # skip last month (22 일), measure 12m ago = index -252
         try:
             ret = float(np.log(close[-22] / close[-252]))
-        except (ValueError, IndexError):
+        except (ValueError, IndexError) as exc:
+            log.warning("종가로 12개월 모멘텀 계산 실패, 해당 종목 제외 (%s)", type(exc).__name__)
             continue
         if not np.isfinite(ret):
             continue

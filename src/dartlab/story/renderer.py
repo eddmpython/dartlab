@@ -95,14 +95,14 @@ def _renderCirculationSummary(console, summary: str, ly) -> None:
     console.print(Padding(panel, (0, 0, 0, ly.indentH2)))
 
 
-def _renderSectionOpinion(console, section, h2, ly) -> None:
+def _renderSectionOpinion(console, storySection, h2, ly) -> None:
     from rich.padding import Padding
     from rich.text import Text
 
-    if section.aiOpinion:
+    if storySection.aiOpinion:
         console.print()
         console.print(f"{h2}[bold cyan]AI 분석 요약[/]")
-        for aiLine in section.aiOpinion.split("\n"):
+        for aiLine in storySection.aiOpinion.split("\n"):
             if aiLine.strip():
                 console.print(
                     Padding(
@@ -112,11 +112,11 @@ def _renderSectionOpinion(console, section, h2, ly) -> None:
                 )
 
 
-def _renderSectionHelper(console, section, h2) -> bool:
+def _renderSectionHelper(console, storySection, h2) -> bool:
     helperRendered = False
-    if section.helper:
+    if storySection.helper:
         console.print()
-        for line in section.helper.split("\n"):
+        for line in storySection.helper.split("\n"):
             if line.strip():
                 console.print(f"{h2}[dim italic]{line}[/]")
         console.print()
@@ -124,13 +124,13 @@ def _renderSectionHelper(console, section, h2) -> bool:
     return helperRendered
 
 
-def _renderSectionHeading(console, section, block, ly, h1, h2, helperRendered, prevBlockType) -> bool:
+def _renderSectionHeading(console, storySection, block, ly, h1, h2, helperRendered, prevBlockType) -> bool:
     if block.level == 1:
         console.print()
         console.print(f"{h1}[bold cyan]■ {block.title}[/]")
-        _renderSectionOpinion(console, section, h2, ly)
+        _renderSectionOpinion(console, storySection, h2, ly)
         # 헬퍼 텍스트: H2 들여쓰기, 위아래 빈줄
-        if not helperRendered and _renderSectionHelper(console, section, h2):
+        if not helperRendered and _renderSectionHelper(console, storySection, h2):
             helperRendered = True
         else:
             for _ in range(ly.gapAfterH1):

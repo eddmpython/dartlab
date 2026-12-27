@@ -46,7 +46,7 @@ CYCLE_SECTOR_MAP: dict[str, dict[str, str]] = {
 
 
 def _scoreSpreads(
-    hy: float | None, hyChange: float | None, ts: float | None, scores: dict[str, int], signals: list[str]
+    hy: float | None, hyChange: float | None, termSpread: float | None, scores: dict[str, int], signals: list[str]
 ) -> None:
     if hy is not None:
         if hy > 500:
@@ -71,20 +71,20 @@ def _scoreSpreads(
             signals.append(f"HY 스프레드 급등 (3M {hyChange:+.0f}bp)")
 
     # 2. 장단기 스프레드
-    if ts is not None:
-        if ts < 0:
+    if termSpread is not None:
+        if termSpread < 0:
             scores["contraction"] += 2
             scores["slowdown"] += 1
-            signals.append(f"수익률곡선 역전 ({ts:+.2f}%)")
-        elif ts < 0.5:
+            signals.append(f"수익률곡선 역전 ({termSpread:+.2f}%)")
+        elif termSpread < 0.5:
             scores["slowdown"] += 2
-            signals.append(f"수익률곡선 평탄화 ({ts:+.2f}%)")
-        elif ts > 1.5:
+            signals.append(f"수익률곡선 평탄화 ({termSpread:+.2f}%)")
+        elif termSpread > 1.5:
             scores["recovery"] += 2
-            signals.append(f"수익률곡선 가파름 ({ts:+.2f}%)")
+            signals.append(f"수익률곡선 가파름 ({termSpread:+.2f}%)")
         else:
             scores["expansion"] += 1
-            signals.append(f"수익률곡선 정상 ({ts:+.2f}%)")
+            signals.append(f"수익률곡선 정상 ({termSpread:+.2f}%)")
 
 
 def classifyCycle(indicators: dict[str, float | None]) -> CyclePhase:
@@ -166,13 +166,15 @@ def classifyCycle(indicators: dict[str, float | None]) -> CyclePhase:
 
     hy = indicators.get("hy_spread")
     hy_chg = indicators.get("hy_spread_3m_change")
-    ts = indicators.get("term_spread")
+    termSpread = indicators.get("term_spread")
     vix = indicators.get("vix")
     goldYoy = indicators.get("gold_yoy")
     cli_mom = indicators.get("cli_mom")
     cpiYoy = indicators.get("cpi_yoy")
     bei10y = indicators.get("bei_10y")
-    observed_inputs = sum(value is not None for value in (hy, hy_chg, ts, vix, goldYoy, cli_mom, cpiYoy, bei10y))
+    observed_inputs = sum(
+        value is not None for value in (hy, hy_chg, termSpread, vix, goldYoy, cli_mom, cpiYoy, bei10y)
+    )
 
     if observed_inputs < 2:
         return CyclePhase(
@@ -186,7 +188,7 @@ def classifyCycle(indicators: dict[str, float | None]) -> CyclePhase:
         )
 
     # 1. 하이일드 스프레드 — 레벨 + 변화 속도
-    _scoreSpreads(hy, hy_chg, ts, scores, signals)
+    _scoreSpreads(hy, hy_chg, termSpread, scores, signals)
 
     # 3. VIX
     if vix is not None:

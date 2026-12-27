@@ -62,9 +62,9 @@ def _topicLabel(topicId: int, representation: object) -> str:
     return " ".join(word for word, _ in representation[:3])
 
 
-def _topicProbabilities(probabilities: np.ndarray | None, count: int) -> list[float]:
+def _topicProbabilities(probabilities: np.ndarray | None, documentCount: int) -> list[float]:
     """문서별 신뢰도 벡터와 문서·주제별 확률 행렬을 구분한다."""
-    if probabilities is None or len(probabilities) != count:
+    if probabilities is None or len(probabilities) != documentCount:
         raise ValueError("문서별 주제 확률이 없어 분류를 확인할 수 없습니다")
     if probabilities.ndim == 1:
         return [float(value) if value is not None else 0.0 for value in probabilities]

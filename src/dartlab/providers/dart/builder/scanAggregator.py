@@ -40,7 +40,18 @@ class _NetworkSource(Protocol):
 
     @property
     def stockCode(self) -> str:
-        """관계망에서 회사를 식별하는 종목코드를 반환한다."""
+        """출자 관계망의 중심 회사를 식별한다.
+
+        Returns:
+            관계망 노드를 찾는 종목코드 문자열. 선행 0을 유지한다.
+
+        Raises:
+            이 속성의 계약은 별도 예외를 정의하지 않는다.
+
+        Example:
+            >>> code = company.stockCode
+            >>> graph = getScanAccess().ego(data, full, code, 1)
+        """
         ...
 
     @property

@@ -9,6 +9,7 @@ from dartlab.core.utils.safe import get as _get
 
 _getF = _getF2 = _getF3 = _getF4 = _get
 
+import logging
 import re
 from typing import Any
 
@@ -17,6 +18,8 @@ import polars as pl
 from dartlab.analysis.financial.accountSums import sumCostOfSales, sumSGA
 from dartlab.core.memory import memoizedCalc
 from dartlab.core.utils.helpers import annualColsFromPeriods, parseNumStr, toDictBySnakeId
+
+log = logging.getLogger(__name__)
 
 _MAX_YEARS = 8
 
@@ -422,7 +425,8 @@ def _noteResearchCosts(company, revByYear):
     for nt in ("NT_D834310", "NT_D834315"):
         try:
             note = company.panel(nt, freq="year")
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
+            log.warning("연구개발비 주석 %s 조회 실패 (%s)", nt, type(exc).__name__)
             continue
         if note is None or not hasattr(note, "columns"):
             continue

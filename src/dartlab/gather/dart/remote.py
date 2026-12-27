@@ -30,7 +30,42 @@ class RemoteDartClient:
         _log.info("RemoteDartClient: %s", self._base)
 
     def getBytes(self, endpoint: str, params: dict | None = None) -> bytes:
-        """원격 서버가 제공하지 않는 ZIP 다운로드 요청을 명확히 거절한다."""
+        """원격 프록시에서 지원하지 않는 원문 다운로드 요청을 거절한다.
+
+        Args:
+            endpoint: ``corpCode.xml`` 또는 ``document.xml`` 같은 OpenDART 경로.
+            params: 로컬 클라이언트와 같은 형식의 요청 인자. 서버로 전송하지 않는다.
+
+        Capabilities:
+            JSON 조회와 ZIP 다운로드의 지원 범위를 구분한다.
+
+        AIContext:
+            이 예외는 원문 부재를 의미하지 않는다.
+
+        Guide:
+            원문이 필요하면 API 키를 설정한 ``DartClient``를 사용한다.
+
+        When:
+            공통 수집 코드가 원격 클라이언트에 ZIP 자료를 요청할 때 호출된다.
+
+        How:
+            네트워크 요청을 보내기 전에 요청 경로를 포함한 예외를 발생시킨다.
+
+        Requires:
+            원문을 실제로 내려받으려면 로컬 클라이언트에 OpenDART API 키가 필요하다.
+
+        Raises:
+            NotImplementedError: 원격 프록시에서는 모든 경로에 대해 발생한다.
+
+        Example:
+            >>> RemoteDartClient().getBytes("corpCode.xml")
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: corpCode.xml 원문 다운로드에는 OpenDART API 키가 필요합니다.
+
+        See Also:
+            ``DartClient.getBytes``, ``RemoteDartClient.getJson``.
+        """
         raise NotImplementedError(f"{endpoint} 원문 다운로드에는 OpenDART API 키가 필요합니다.")
 
     def getJson(self, endpoint: str, params: dict, *, emptyOn013: bool = False) -> dict:

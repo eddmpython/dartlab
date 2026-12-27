@@ -12,10 +12,13 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from dartlab.analysis.valuation._valuationInputAccess import _getCurrentPriceLight
 from dartlab.analysis.valuation.types import opinionFromUpside, withLabelNotice
+
+log = logging.getLogger(__name__)
 
 _DEFAULT_HOLDING_DISCOUNT = 0.40  # 한국 시장 평균 (Damodaran 0.20 + 한국 갭)
 
@@ -48,7 +51,8 @@ def _affiliateBookValues(company) -> tuple[list[dict], float, int, int] | None:
                 # 지분율 파싱 ("100.00%" → 1.0)
                 try:
                     ratio = float(str(ratio_raw).rstrip("%")) / 100.0
-                except (ValueError, TypeError):
+                except (ValueError, TypeError) as exc:
+                    log.debug("자회사 지분율 변환 실패로 기본값 사용 (%s)", type(exc).__name__)
                     ratio = 0.0
                 listing_flag = "비상장" if "(비상장)" in name else "상장"
                 if listing_flag == "상장":
@@ -65,7 +69,8 @@ def _affiliateBookValues(company) -> tuple[list[dict], float, int, int] | None:
                         "listingFlag": listing_flag,
                     }
                 )
-    except (AttributeError, KeyError, TypeError, ValueError):
+    except (AttributeError, KeyError, TypeError, ValueError) as exc:
+        log.warning("자회사 출자 내역에서 장부가액을 읽지 못함 (%s)", type(exc).__name__)
         return None
 
     if not affiliates or affiliate_book_sum <= 0:

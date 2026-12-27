@@ -122,7 +122,23 @@ class _PassageRanker:
         self._inputs = tuple(param.name for param in session.get_inputs())
 
     def embed(self, texts: list[str]) -> Iterator[np.ndarray]:
-        """질문과 문단에 같은 풀링과 단위 길이 정규화를 적용한다."""
+        """질문과 문단을 동일한 방식으로 벡터화한다.
+
+        Args:
+            texts: 호출자가 각각 ``query: `` 또는 ``passage: ``를 앞에 붙인 문자열 목록.
+
+        Yields:
+            입력 순서대로 마스크가 활성화된 토큰의 평균을 구하고 길이를 1로 맞춘
+            384차원 ``float32`` 벡터.
+
+        Raises:
+            ValueError: 토큰 출력 형태가 맞지 않거나 유효 토큰이 없거나
+                평균 벡터의 길이가 0 또는 유한하지 않은 값일 때 발생한다.
+
+        Example:
+            >>> query, passage = _reranker().embed(["query: 매출", "passage: 연간 매출 실적"])
+            >>> similarity = float(query @ passage)
+        """
         for text in texts:
             encoded = self._tokenizer.encode(text)
             inputs = {

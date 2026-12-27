@@ -167,6 +167,7 @@ def _addDisclosures(events: dict[str, dict[str, list[dict]]], stockCode: str, st
         try:
             filed = _date.fromisoformat(raw)
         except ValueError:
+            _log.debug("공시 날짜 해석 실패 (%s, %s)", dateColumn, "형식 오류" if raw else "값 누락")
             continue
         if not start <= filed <= end:
             continue

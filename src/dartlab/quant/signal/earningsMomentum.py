@@ -29,7 +29,8 @@ def _operatingByYear(annual, edgar) -> dict[str, float]:
             if y and v is not None:
                 try:
                     v = float(v)
-                except (ValueError, TypeError):
+                except (ValueError, TypeError) as exc:
+                    log.warning("EDGAR 영업이익 숫자 변환 실패, 해당 관측치 제외 (%s)", type(exc).__name__)
                     continue
                 if y not in yearly or abs(v) > abs(yearly.get(y, 0)):
                     yearly[y] = v

@@ -268,7 +268,7 @@ def _bestCandidate(sentenceKey: str, value: float, grain: float, candidates: lis
     return best
 
 
-def _appendFilingMatches(hits, accounts, segments, seenSegment, sentences, keys, chapter, section, order):
+def _appendFilingMatches(hits, accounts, segments, seenSegment, sentences, keys, chapter, sectionLeaf, order):
     touched: set[int] = set()
     for i, found in enumerate(hits):
         segNames = []
@@ -279,7 +279,7 @@ def _appendFilingMatches(hits, accounts, segments, seenSegment, sentences, keys,
                     entry["mentions"].append(
                         {
                             "chapter": chapter,
-                            "section": section,
+                            "section": sectionLeaf,
                             "sentence": sentences[i],
                             "amount": amountText,
                             "kind": cand[2],
@@ -299,7 +299,7 @@ def _appendFilingMatches(hits, accounts, segments, seenSegment, sentences, keys,
             segments.append(
                 {
                     "chapter": chapter,
-                    "section": section,
+                    "section": sectionLeaf,
                     "sentence": sentences[i],
                     "segments": segNames,
                     "following": following,
@@ -315,7 +315,9 @@ def _appendFilingMatches(hits, accounts, segments, seenSegment, sentences, keys,
                 continue
             if any(r["sentence"] == sentence for r in entry["reasons"]):
                 continue
-            entry["reasons"].append({"chapter": chapter, "section": section, "sentence": sentence, "_order": order + i})
+            entry["reasons"].append(
+                {"chapter": chapter, "section": sectionLeaf, "sentence": sentence, "_order": order + i}
+            )
 
 
 @memoizedCalc

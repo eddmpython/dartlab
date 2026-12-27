@@ -87,14 +87,14 @@ def _nestedFiles(root: Path):
 
 
 def _commitFiles(
-    api, repo: str, category: str, files, count: int, localDir: Path, dirPath: str, isNested: bool
+    api, repo: str, category: str, files, fileCount: int, localDir: Path, dirPath: str, isNested: bool
 ) -> None:
     from itertools import batched
 
     from huggingface_hub import CommitOperationAdd
 
     batchSize = 300
-    total = (count + batchSize - 1) // batchSize
+    total = (fileCount + batchSize - 1) // batchSize
     for n, batch in enumerate(batched(files, batchSize), start=1):
         ops = [
             CommitOperationAdd(
