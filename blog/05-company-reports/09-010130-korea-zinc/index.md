@@ -144,7 +144,7 @@ import HFDataLink from '$lib/components/blog/HFDataLink.svelte';
 ---
 
 <div style="position:relative;padding-bottom:56.25%;height:0;overflow:hidden;margin:2rem 0 3rem;border-radius:12px;">
-<iframe src="https://www.youtube.com/embed/n9QhLmlvun8" style="position:absolute;top:0;left:0;width:100%;height:100%;border:0;" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+<iframe title="고려아연 기업 분석 영상" src="https://www.youtube.com/embed/n9QhLmlvun8" style="position:absolute;top:0;left:0;width:100%;height:100%;border:0;" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
 </div>
 
 ## 1949년, 두 실향민이 남대문에서 만났다

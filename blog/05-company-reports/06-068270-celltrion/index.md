@@ -168,7 +168,7 @@ import HFDataLink from '$lib/components/blog/HFDataLink.svelte';
 ---
 
 <div style="position:relative;padding-bottom:56.25%;height:0;overflow:hidden;margin:2rem 0 3rem;border-radius:12px;">
-<iframe src="https://www.youtube.com/embed/d7RUQIlimVM" style="position:absolute;top:0;left:0;width:100%;height:100%;border:0;" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+<iframe title="셀트리온 기업 분석 영상" src="https://www.youtube.com/embed/d7RUQIlimVM" style="position:absolute;top:0;left:0;width:100%;height:100%;border:0;" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
 </div>
 
 ![서정진의 25년 시간선](https://huggingface.co/datasets/eddmpython/dartlab-media/resolve/main/objects/sha256/92/923191ea51f0a55272b2221ff62de73c27c1eabbb6cf0cecc65df51865e6ecd8.svg)

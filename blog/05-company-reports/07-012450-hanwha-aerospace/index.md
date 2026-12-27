@@ -192,7 +192,7 @@ import HFDataLink from '$lib/components/blog/HFDataLink.svelte';
 ---
 
 <div style="position:relative;padding-bottom:56.25%;height:0;overflow:hidden;margin:2rem 0 3rem;border-radius:12px;">
-<iframe src="https://www.youtube.com/embed/NvVg08Dzogk" style="position:absolute;top:0;left:0;width:100%;height:100%;border:0;" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+<iframe title="한화에어로스페이스 기업 분석 영상" src="https://www.youtube.com/embed/NvVg08Dzogk" style="position:absolute;top:0;left:0;width:100%;height:100%;border:0;" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
 </div>
 
 ![한화에어로스페이스 72년 타임라인](https://huggingface.co/datasets/eddmpython/dartlab-media/resolve/main/objects/sha256/f4/f4a3db6a849cfb8de24d73d9fba838469d0b8cb56b3e19c591642dd58bb262a3.svg)

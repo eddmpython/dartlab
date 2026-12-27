@@ -197,7 +197,18 @@ const config = {
 					return `{@html \`${tagged.replace(/`/g, '\\`').replace(/\$/g, '\\$')}\`}`;
 				}
 			}
-		})
+		}),
+		{
+			// mdsvex가 frontmatter에서 생성한 첫 모듈만 변환한다. 본문 코드 예시는 보존한다.
+			markup({ content, filename }) {
+				if (!filename?.endsWith('.md')) return;
+				const code = content.replace(
+					/^(\s*)<script context="module">(?=\s*export const metadata\s*=)/,
+					'$1<script module>'
+				);
+				if (code !== content) return { code };
+			}
+		}
 	],
 	adapter: adapter({
 		pages: 'build',
