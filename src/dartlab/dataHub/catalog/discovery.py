@@ -38,8 +38,9 @@ def _canonical(value: Any) -> bytes:
 
         if dataclasses.is_dataclass(item):
             return dataclasses.asdict(cast(Any, item))
-        if isinstance(item, (set, frozenset, tuple)):
-            return list(item)
+        if isinstance(item, (set, frozenset)):
+            # 카탈로그 버전은 프로세스별 집합 순서와 무관해야 한다.
+            return sorted(item, key=_canonical)
         return str(item)
 
     return json.dumps(
