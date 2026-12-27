@@ -53,6 +53,7 @@ import subprocess
 import sys
 import tempfile
 import tomllib
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
@@ -156,7 +157,7 @@ def _typecheckSetup() -> tuple[str, ...]:
     optional = [item for group, items in extras.items() if group != "narrative" for item in items]
     return (
         "python -m pip install " + shlex.join(optional),
-        "python -m pip install --no-deps " + shlex.join(models),
+        'python -m pip install --no-deps --target "${DARTLAB_TYPE_DIR:?}" ' + shlex.join(models),
     )
 
 
@@ -250,7 +251,7 @@ GATES: dict[str, Gate] = {
     "typecheck": Gate(
         name="typecheck",
         tier="fast",
-        deps=("pyright",),
+        deps=("pyright==1.1.414",),
         setup=_typecheckSetup(),
         # 편집 설치의 .pth가 후보 src만 모듈 탐색 경로에 추가하면 같은 파일도 다르게 판정된다.
         install_pkg="non-editable",
@@ -844,9 +845,14 @@ def runGate(name: str, *, dry_run: bool, mp: dict[str, str], strict: bool = Fals
     full_env["PYTHONUTF8"] = "1"
     full_env.update(env_local)
     runArgs, runKwargs = _shellInvocation(shell_cmd)
-    proc = subprocess.run(  # noqa: S603 - CI dispatcher; cmd 는 본 파일 내부 dict 에서만 옴
-        *runArgs, env=full_env, cwd=REPO_ROOT, **runKwargs
-    )
+    # 뉴스 모델의 타입 검사 전용 wheel은 실행 환경에 설치하지 않는다.
+    with tempfile.TemporaryDirectory(prefix="dartlabTypes-") if name == "typecheck" else nullcontext() as typeDir:
+        if typeDir:
+            full_env["DARTLAB_TYPE_DIR"] = typeDir
+            full_env["PYTHONPATH"] = os.pathsep.join(filter(None, (typeDir, full_env.get("PYTHONPATH"))))
+        proc = subprocess.run(  # noqa: S603 - CI dispatcher; cmd 는 본 파일 내부 dict 에서만 옴
+            *runArgs, env=full_env, cwd=REPO_ROOT, **runKwargs
+        )
     if proc.returncode != 0 and not gate.blocking and not strict:
         print(
             f"[run.py] {gate.name} FAILED (non-blocking, exit={proc.returncode}); 필수 게이트 차단만 생략",

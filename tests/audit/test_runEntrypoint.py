@@ -261,6 +261,31 @@ def testMutationIncludesPackageContextAndExistingTargets():
 
 
 @pytest.mark.unit
+def testModelTypesAreIsolatedEvenWhenTheGateFails(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    from tests import run as entrypoint
+
+    captured = []
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    monkeypatch.setenv("DARTLAB_SKIP_PKG_INSTALL", "1")
+    monkeypatch.setattr(entrypoint, "_shellInvocation", lambda command: ([command], {}))
+
+    def run(command, *, env, cwd):
+        target = Path(env["DARTLAB_TYPE_DIR"])
+        assert target.is_dir()
+        assert env["PYTHONPATH"].split(os.pathsep) == [str(target), str(tmp_path)]
+        assert '--no-deps --target "${DARTLAB_TYPE_DIR:?}"' in command
+        captured.append(target)
+        return SimpleNamespace(returncode=1)
+
+    monkeypatch.setattr(entrypoint.subprocess, "run", run)
+    assert entrypoint.runGate("typecheck", dry_run=False, mp={}, strict=True) == 1
+    assert not captured[0].exists()
+    assert os.environ["PYTHONPATH"] == str(tmp_path)
+
+
+@pytest.mark.unit
 def testGatePropagatesUtf8ToChildPython(monkeypatch):
     from tests import run as entrypoint
 
