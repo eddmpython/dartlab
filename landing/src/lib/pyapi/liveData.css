@@ -97,12 +97,17 @@
 }
 
 /* 라이트 테마(콘텐츠 표면) 대응 */
-:global(:root[data-theme='light']) .ld-box,
-:global(.light) .ld-box {
+:root[data-theme='light'] .ld-box,
+.light .ld-box {
 	--dl-border: #e2e8f0;
 	--dl-border-soft: #eef2f7;
 	--dl-surface: #ffffff;
 	--dl-surface-2: #f8fafc;
 	--dl-text: #1e293b;
 	--dl-text-dim: #64748b;
+	color: var(--dl-text);
+}
+
+:is(:root[data-theme='light'], .light) .ld-box .ld-tier {
+	color: var(--dl-text);
 }

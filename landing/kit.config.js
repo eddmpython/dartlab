@@ -202,9 +202,15 @@ const config = {
 			// mdsvex가 frontmatter에서 생성한 첫 모듈만 변환한다. 본문 코드 예시는 보존한다.
 			markup({ content, filename }) {
 				if (!filename?.endsWith('.md')) return;
-				const code = content.replace(
+				const moduleCode = content.replace(
 					/^(\s*)<script context="module">(?=\s*export const metadata\s*=)/,
 					'$1<script module>'
+				);
+				// 제목이 없는 기존 영상에는 글의 제목을 접근성 이름으로 제공한다.
+				if (!/^\s*<script module>\s*export const metadata\s*=/.test(moduleCode)) return;
+				const code = moduleCode.replace(
+					/^(\s*<iframe)(?=\s+src="https:\/\/www\.youtube\.com\/embed\/)(?![^>]*\stitle\s*=)/gm,
+					'$1 title={metadata.title || "영상"}'
 				);
 				if (code !== content) return { code };
 			}
