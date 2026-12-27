@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import ast
+import inspect
 import pathlib
 
 import pytest
@@ -52,6 +53,17 @@ def testLegacyInputReturnsStructuredUnavailable() -> None:
     assert result["zone"] == "unavailable"
     assert result["components"] == {}
     assert result["reasonCode"] == "canonical_inputs_unavailable"
+
+
+def testLegacyKeywordsRemainRequiredAndCannotGenerateAScore() -> None:
+    parameters = inspect.signature(calcBeneishMScore).parameters
+    assert set(parameters) == set(_SOUND_INPUT)
+    assert all(
+        p.kind == inspect.Parameter.KEYWORD_ONLY and p.default is inspect.Parameter.empty for p in parameters.values()
+    )
+    assert calcBeneishMScore(**dict.fromkeys(_SOUND_INPUT, 0.0)) == calcBeneishMScore(**_SOUND_INPUT)
+    with pytest.raises(TypeError):
+        calcBeneishMScore(**{k: v for k, v in _SOUND_INPUT.items() if k != "leverageT"})
 
 
 def testUnavailableNamesCanonicalGaps() -> None:

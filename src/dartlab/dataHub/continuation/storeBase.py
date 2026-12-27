@@ -117,6 +117,7 @@ class _LeaseHeartbeat:
         return self
 
     def __exit__(self, excType: object, exc: object, traceback: object) -> None:
+        del excType, exc, traceback
         self.stopEvent.set()
         self.thread.join(timeout=max(1.0, self.store.policy.leaseSeconds))
 

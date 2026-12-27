@@ -39,6 +39,24 @@ def _panelRow(
     }
 
 
+def testContextRetainsBothBuildAndCleanupErrors(tmp_path: Path, monkeypatch) -> None:
+    from dartlab.providers.dart.panel.build.artifactWriter import PanelArtifactAssembler
+
+    assembler = PanelArtifactAssembler(tmp_path / "test.parquet")
+    cleanup = assembler._temporaryDirectory.cleanup
+    buildError = ValueError("build")
+    cleanupError = OSError("cleanup")
+
+    def failCleanup():
+        cleanup()
+        raise cleanupError
+
+    monkeypatch.setattr(assembler._temporaryDirectory, "cleanup", failCleanup)
+    with pytest.raises(BaseExceptionGroup) as captured, assembler:
+        raise buildError
+    assert captured.value.exceptions == (buildError, cleanupError)
+
+
 def test_company_panel_uses_bounded_row_groups(tmp_path: Path) -> None:
     from dartlab.providers.dart.build.saver import _ROW_GROUP_SIZE
     from dartlab.providers.dart.panel.build.artifactWriter import PanelArtifactAssembler

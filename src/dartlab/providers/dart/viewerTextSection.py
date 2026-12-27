@@ -16,7 +16,6 @@ from dartlab.providers.dart.viewer import (
     ViewerTextTimelineEntry,
     ViewerTextView,
     _classifyTextSectionStatus,
-    _classifyTextViewStatus,
     _extractInlineHeadingLines,
     _findPreviousComparablePeriod,
     _headingLevel,

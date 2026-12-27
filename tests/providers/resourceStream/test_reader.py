@@ -357,6 +357,17 @@ def test_receipt_tracksPinnedBoundedUsage(tmp_path: Path) -> None:
     assert receipt.toBytes()
 
 
+def testContextClosesReaderAndPropagatesConsumerError(tmp_path: Path) -> None:
+    root = tmp_path / "resource"
+    _writeResourceRoot(root)
+    manifest = loadResourceManifest("resource.test", root, useCache=False)
+    reader = openResourceBatchReader(manifest, ResourceReadRequest(("value",)))
+    with pytest.raises(RuntimeError, match="consumer"), reader:
+        raise RuntimeError("consumer")
+    assert reader._connectionClosed
+    assert tuple(reader) == ()
+
+
 def test_close_isIdempotent(tmp_path: Path) -> None:
     root = tmp_path / "resource"
     _writeResourceRoot(root)

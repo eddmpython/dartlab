@@ -9,6 +9,8 @@ plan silly-snacking-yeti — 공시뷰어 panel SSOT 재구축.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import polars as pl
 import pytest
 
@@ -103,6 +105,17 @@ class TestSectionKey:
         chapter, section = splitSectionKey("plain")
         assert chapter is None
         assert section == "plain"
+
+
+@pytest.mark.unit
+def testLegacyMetaOnlyKeepsPanelTreeAndPeriods(monkeypatch):
+    from dartlab.server.services import companyApi
+
+    company = SimpleNamespace(stockCode=SAMSUNG, corpName="삼성전자", market="KR")
+    monkeypatch.setattr(companyApi, "_panelFor", lambda _: _sampleWide())
+    toc = companyApi.buildToc(company)
+    assert toc["chapters"] and toc["periods"] == ["2025Q4", "2024Q4"]
+    assert toc == companyApi.buildToc(company, metaOnly=True) == companyApi.buildToc(company, metaOnly=False)
 
 
 @pytest.mark.requires_data

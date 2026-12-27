@@ -8,6 +8,8 @@ select()로 BS/IS/CF 원본 계정을 가져와서
 from __future__ import annotations
 
 from dartlab.analysis.financial._seriesMath import _yoy
+from dartlab.analysis.financial._stabilityDistress import calcDistressEnsemble as calcDistressEnsemble
+from dartlab.analysis.financial._stabilityDistress import calcDistressScore as calcDistressScore
 from dartlab.analysis.financial.accountSums import sumBorrowings
 from dartlab.analysis.financial.companyContext import getRatios
 from dartlab.core.memory import memoizedCalc
@@ -337,14 +339,6 @@ def calcCoverageTrend(company, *, basePeriod: str | None = None) -> dict | None:
         )
 
     return {"history": history} if history else None
-
-
-# ── 부실 판별: calcDistressScore + calcDistressEnsemble 는 _stabilityDistress.py 로 분리 ──
-
-from dartlab.analysis.financial._stabilityDistress import (  # noqa: E402
-    calcDistressEnsemble,
-    calcDistressScore,
-)
 
 
 @memoizedCalc

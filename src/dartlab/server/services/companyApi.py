@@ -179,6 +179,8 @@ def buildToc(company: CompanyProtocol, *, metaOnly: bool = False) -> dict[str, A
     """
     import polars as pl
 
+    del metaOnly
+
     def _empty() -> dict[str, Any]:
         return TocResponse(stockCode=company.stockCode, corpName=company.corpName, chapters=[], periods=[]).model_dump()
 

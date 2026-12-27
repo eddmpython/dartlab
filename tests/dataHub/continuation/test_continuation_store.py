@@ -419,6 +419,18 @@ def testCallerWaitBudgetCapsSqliteLockWaitBeforeOwnerExecution(tmp_path):
     assert not ownerCalled
 
 
+def testLeaseHeartbeatStopsAndPropagatesOwnerError(tmp_path):
+    from dartlab.dataHub.continuation.storeBase import _LeaseHeartbeat
+
+    store = ContinuationStore(tmp_path / "control", _policy())
+    heartbeat = _LeaseHeartbeat(store, "token", "owner")
+    with pytest.raises(RuntimeError, match="owner"), heartbeat:
+        assert heartbeat.thread.is_alive()
+        raise RuntimeError("owner")
+    assert heartbeat.stopEvent.is_set()
+    assert not heartbeat.thread.is_alive()
+
+
 def testLeaseHeartbeatStaysActiveWhileCommitStagesArtifacts(tmp_path, monkeypatch):
     # 계약: 스테이징이 lease 여러 주기보다 길어도 heartbeat 가 소유권을 유지해
     # 두 번째 redeem 이 owner 를 다시 부르지 않는다. lease 0.2s(갱신 0.067s)로

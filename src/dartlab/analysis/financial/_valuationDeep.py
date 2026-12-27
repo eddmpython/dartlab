@@ -12,8 +12,8 @@ from dartlab.analysis.financial._valuationDeepFuncs import (
     calcValuationFlags,
     calcValuationSynthesis,
 )
+from dartlab.analysis.financial._valuationDeepProxies import __getattr__ as __getattr__
 from dartlab.analysis.financial._valuationDeepProxies import (
-    __getattr__,
     _fetchPriceContext,
     _getSectorParams,
     _getSeriesAndShares,

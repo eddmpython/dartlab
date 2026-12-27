@@ -43,10 +43,6 @@ def _beneishUnavailable() -> dict:
     }
 
 
-# memoizedCalc 를 붙이면 안 된다. 그 래퍼는 첫 인자가 Company 인 계산기 전용이라
-# `wrapper(company, *, basePeriod, overrides)` 로 서명이 바뀐다. 이 함수는 키워드 전용
-# 순수 계산기라 붙는 순간 모든 호출이 TypeError 로 죽었다. 여덟 계정이 다 있는 정상
-# 경로에서만 불리므로, 자료가 갖춰진 회사일수록 확실히 터졌다.
 def calcBeneishMScore(
     *,
     salesT: float,
@@ -77,6 +73,10 @@ def calcBeneishMScore(
     LVGI를 재현할 current maturities, income-tax payable, LTD가 없고 공급자 공통
     depreciation 의미도 보장되지 않는다. 따라서 proxy 점수나 zone을 발행하지 않는다.
     """
+    # 구형 입력은 필수 키워드 계약만 확인하고 원식 입력으로 해석하지 않는다.
+    del salesT, salesT1, receivablesT, receivablesT1, cogsT, cogsT1, sgaT, sgaT1
+    del grossPropertyT, grossPropertyT1, totalAssetsT, totalAssetsT1, netIncomeT, ocfT
+    del leverageT, leverageT1, depreciationT, depreciationT1
     return _beneishUnavailable()
 
 

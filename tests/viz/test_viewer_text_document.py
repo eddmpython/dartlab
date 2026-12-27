@@ -1,19 +1,14 @@
-import pytest
-
-pytestmark = [
-    pytest.mark.unit,
-    pytest.mark.skip(
-        reason="viewer.py Phase B 슬림화로 ViewerTextSection.views + ChangeSummary 폐기 — test 마이그레이션 또는 폐기 결정 필요"
-    ),
-]
-
 import polars as pl
+import pytest
 
 from dartlab.providers.dart.viewer import (
     BlockMeta,
     ViewerBlock,
+    serializeViewerTextDocument,
     viewerTextDocument,
 )
+
+pytestmark = pytest.mark.unit
 
 
 def _text_block(
@@ -39,7 +34,7 @@ def _text_block(
 def test_viewer_text_document_groups_heading_and_builds_timeline_views():
     blocks = [
         _text_block(0, "heading", {"2024": "가. 사업 개요", "2025": "가. 회사의 개요"}),
-        _text_block(1, "body", {"2024": "2024 본문", "2025": "2025 본문"}),
+        _text_block(1, "body", {"2024": "사업 개요 본문", "2025": "사업 개요 본문"}),
     ]
 
     document = viewerTextDocument("businessOverview", blocks)
@@ -54,15 +49,14 @@ def test_viewer_text_document_groups_heading_and_builds_timeline_views():
     assert section.headingPath[0].text == "가. 회사의 개요"
     assert section.latest is not None
     assert section.latest.period.label == "2025"
-    assert section.latest.body == "2025 본문"
+    assert section.latest.body == "사업 개요 본문"
     assert section.latest.prevPeriod is not None
     assert section.latest.prevPeriod.label == "2024"
     assert section.timeline[0].period.label == "2025"
     assert section.timeline[0].prevPeriod is not None
     assert section.timeline[0].prevPeriod.label == "2024"
-    assert section.views["2025"].status == "updated"
-    assert [chunk.kind for chunk in section.views["2025"].diff] == ["removed", "added"]
-    assert section.status == "updated"
+    assert section.status == section.latest.status == section.timeline[0].status == "stable"
+    assert document.stableCount == 1 and document.updatedCount == 0
 
 
 def test_viewer_text_document_marks_stale_latest_sections():
@@ -100,13 +94,11 @@ def test_viewer_text_document_uses_same_freq_for_previous_period():
 
     assert document is not None
     section = document.sections[0]
-    assert section.views["2025"].prevPeriod is not None
-    assert section.views["2025"].prevPeriod.label == "2023"
-    assert section.views["2025Q1"].prevPeriod is not None
-    assert section.views["2025Q1"].prevPeriod.label == "2024Q1"
+    previous = {item.period.label: item.prevPeriod.label if item.prevPeriod else None for item in section.timeline}
+    assert previous == {"2025": "2023", "2025Q1": "2024Q1", "2024Q1": None, "2023": None}
 
 
-def test_viewer_text_document_preserves_diff_order_in_place():
+def testViewerTextDocumentKeepsLatestParagraphOrderWithoutLegacyDiff():
     blocks = [
         _text_block(
             0,
@@ -121,10 +113,9 @@ def test_viewer_text_document_preserves_diff_order_in_place():
     document = viewerTextDocument("audit", blocks)
 
     assert document is not None
-    diff = document.sections[0].views["2025"].diff
-    assert [(chunk.kind, chunk.paragraphs) for chunk in diff] == [
-        ("same", ["문단 A"]),
-        ("removed", ["문단 B"]),
-        ("same", ["문단 C"]),
-        ("added", ["문단 D"]),
-    ]
+    payload = serializeViewerTextDocument(document)
+    assert payload is not None
+    section = payload["sections"][0]
+    assert section["latest"]["body"] == "문단 A\n\n문단 C\n\n문단 D"
+    assert "views" not in section and "diff" not in section["latest"]
+    assert [item["period"]["label"] for item in section["timeline"]] == ["2025", "2024"]

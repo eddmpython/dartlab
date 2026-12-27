@@ -180,6 +180,7 @@ class PanelArtifactAssembler:
         return self
 
     def __exit__(self, excType: object, excValue: object, traceback: object) -> None:
+        del excType, traceback
         try:
             self._temporaryDirectory.cleanup()
         except BaseException as cleanupError:

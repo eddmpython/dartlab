@@ -42,7 +42,6 @@ from dartlab.simulate.worldContracts import (
     _pathSetContentHash,
     _pathSetPayload,
     _validateLawCertificate,
-    actionEvidenceAdmissionArtifact,
     bindActionEvidenceReceipt,
     bindAdmittedPathContent,
     bindPathAdmissionReceipt,
@@ -56,6 +55,7 @@ from dartlab.simulate.worldContracts import (
     strategyContractHash,
     traceRootFor,
 )
+from dartlab.simulate.worldContracts import actionEvidenceAdmissionArtifact as actionEvidenceAdmissionArtifact
 from dartlab.simulate.worldInputs import (
     _checkInputs,
     _cleanIssuedActions,
@@ -64,8 +64,8 @@ from dartlab.simulate.worldInputs import (
     initialStateAdmissionArtifact,
     initialStateAdmissionSubjectHash,
     initialStatePrimitives,
-    worldStateFromCompiled,
 )
+from dartlab.simulate.worldInputs import worldStateFromCompiled as worldStateFromCompiled
 from dartlab.simulate.worldModel import WorldModel
 from dartlab.simulate.worldScoring import (
     _aggregate,

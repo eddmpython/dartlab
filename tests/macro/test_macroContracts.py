@@ -44,6 +44,19 @@ def testLatestMonthBelowOccurrenceThreshold():
     assert (bull.historicalOccurrences, warning.historicalOccurrences) == (1, 1)
 
 
+@pytest.mark.parametrize(("market", "threshold"), [("KR", 0.0), ("US", 1.0)])
+def testBacktestCannotPublishPerformanceWithoutVintage(market, threshold):
+    from dartlab.macro.forecast.macroBacktest import walkForwardBacktest
+
+    result = walkForwardBacktest(market=market, recessionThreshold=threshold)
+    assert result == walkForwardBacktest()
+    assert result.status == "unavailable" and result.reason
+    assert not result.performanceEligible and not result.points
+    assert result.precision is result.recall is None
+    with pytest.raises(ValueError, match="stepMonths"):
+        walkForwardBacktest(stepMonths=0, market=market, recessionThreshold=threshold)
+
+
 def testLeadingClaimsPreserveMissingAndZero():
     from dartlab.macro.forecast.forecast import _leadingComponents
 

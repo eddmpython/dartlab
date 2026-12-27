@@ -1,6 +1,6 @@
 """dart/openapi batch 단일 종목 비동기 수집기 — batch.py 분할 (규칙 3 LoC).
 
-_collectFinance / _collectReport + ProcessPool 헬퍼.
+_collectFinance / _collectReport.
 """
 
 from __future__ import annotations
@@ -234,19 +234,3 @@ async def _collectReport(
             + " | ".join(failedCategories[:5])
         )
     return rows
-
-
-_processPool = None
-
-
-def _getProcessPool():
-    """XML 파싱용 프로세스 풀 (모듈 레벨 싱글톤)."""
-    global _processPool
-    if _processPool is None:
-        import concurrent.futures
-        import os
-
-        _processPool = concurrent.futures.ProcessPoolExecutor(
-            max_workers=min(4, (os.cpu_count() or 4)),
-        )
-    return _processPool

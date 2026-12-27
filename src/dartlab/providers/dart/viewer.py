@@ -288,7 +288,7 @@ def viewerBlocks(company: _PanelSource, topic: str) -> list[ViewerBlock]:
 def viewerTextDocument(topic: str, blocks: list[ViewerBlock]) -> ViewerTextDocument | None:
     """인터리브 문서 — text section과 non-text block을 원본 순서대로 구성.
 
-    - body text block → ViewerTextSection (timeline/diff 포함)
+    - body text block → ViewerTextSection (최신 본문과 기간별 이력)
     - heading block → 다음 body의 headingPath로 흡수
     - non-text block → ViewerDocumentEntry(kind="block_ref")로 원본 위치 보존
     - entries가 원본 blockOrder 순서를 그대로 유지
@@ -645,18 +645,6 @@ def _classifyTextSectionStatus(
     if latestViewStatus == "updated":
         return "updated"
     return "stable"
-
-
-def _classifyTextViewStatus(
-    *,
-    currentText: str,
-    prevText: str | None,
-) -> TextViewStatus:
-    if prevText is None:
-        return "new"
-    if currentText == prevText:
-        return "stable"
-    return "updated"
 
 
 def _findPreviousComparablePeriod(periods: list[str], currentPeriod: str) -> str | None:

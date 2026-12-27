@@ -253,6 +253,7 @@ class BoundedBatchReader:
     def __exit__(self, excType: object, excValue: object, traceback: object) -> None:
         """Context manager 종료 시 reader를 닫는다."""
 
+        del excType, excValue, traceback
         self.close()
 
     def __iter__(self) -> BoundedBatchReader:

@@ -14,6 +14,7 @@ L2 리팩터링으로 분리된 모듈의 BC re-export 보장 + 순수함수 동
 """
 
 import numpy as np
+import pytest
 
 # ══════════════════════════════════════
 # analysis/valuation/dcf.py 순수함수
@@ -205,6 +206,30 @@ def test_proformaBcReexport():
     assert callable(buildProforma)
     assert callable(computeCompanyWacc)
     assert HistoricalRatios is not None
+
+
+@pytest.mark.unit
+def testStabilityRegistryResolvesDistressImplementations():
+    from dartlab.analysis.financial import _registry, _stabilityDistress, stability
+
+    targets = {
+        "distressScore": _stabilityDistress.calcDistressScore,
+        "distressEnsemble": _stabilityDistress.calcDistressEnsemble,
+    }
+    entries = {calc.blockKey: calc for calc in _registry._AXIS_REGISTRY["안정성"].calcs}
+    for blockKey, implementation in targets.items():
+        assert entries[blockKey].module == stability.__name__
+        assert getattr(stability, entries[blockKey].fn) is implementation
+
+
+@pytest.mark.unit
+def testValuationDeepDelegatesMissingAttributes():
+    from dartlab.analysis.financial import _valuationDeep, valuation
+
+    assert "_HOLDING_SUBS" not in vars(_valuationDeep)
+    assert _valuationDeep._HOLDING_SUBS is valuation._HOLDING_SUBS
+    with pytest.raises(AttributeError):
+        getattr(_valuationDeep, "missingValuationAttribute")
 
 
 def test_valuationBcReexport():

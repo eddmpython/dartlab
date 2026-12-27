@@ -760,7 +760,6 @@ def batchCollectAll(
 from dartlab.gather.dart.batchCollectors import (  # noqa: E402  re-export
     _collectFinance,
     _collectReport,
-    _getProcessPool,
 )
 from dartlab.gather.dart.batchWorker import (  # noqa: E402  re-export
     _resolveCorpCode,

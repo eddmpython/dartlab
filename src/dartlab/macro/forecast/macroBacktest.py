@@ -76,8 +76,8 @@ def walkForwardBacktest(
         startDate: 시작 날짜 (YYYY-MM-DD).
         endDate: 종료 날짜.
         stepMonths: 스텝 크기 (개월). 기본 3 (분기).
-        market: ``"US"`` | ``"KR"``.
-        recessionThreshold: 침체 판정 임계 (기본 0.3).
+        market: ``"US"`` | ``"KR"``. 빈티지 미확보 시 호출 호환용.
+        recessionThreshold: 침체 판정 임계 (기본 0.3). 성과 미발행 시 적용하지 않는다.
 
     Returns:
         status="unavailable", precision=None, recall=None인 BacktestResult.
@@ -120,11 +120,12 @@ def walkForwardBacktest(
             releaseLagSafe, performanceEligible, precision, recall)``.
         Prerequisites: ALFRED/FRED vintage + 시리즈별 공표일.
         Freshness: 정적 결과 (한 번 실행).
-        Dataflow: date 순회 → 시점별 분석 → confusion matrix.
+        Dataflow: 날짜와 간격 검증 후 성과 미발행 사유 반환.
         TargetMarkets: US (NBER). KR NBER 대체 (BOK 경기순환) 필요.
     """
     from datetime import datetime
 
+    del market, recessionThreshold
     start = datetime.strptime(startDate, "%Y-%m-%d").date()
     end = datetime.strptime(endDate, "%Y-%m-%d").date()
 
