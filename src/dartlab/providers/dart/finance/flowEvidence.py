@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Any
+from typing import Any, NamedTuple
 
 import polars as pl
 
@@ -50,7 +50,7 @@ def _selectFilingVersions(df: pl.DataFrame, asOf: str | None) -> pl.DataFrame:
     """
     cutoff = date.fromisoformat(asOf) if asOf is not None else None
     if "rcept_no" not in df.columns:
-        return _maskUnknownVersions(df) if cutoff is None else df.clear()
+        return df if cutoff is None else df.clear()
     receipt = pl.col("rcept_no").cast(pl.String).str.strip_chars()
     reported = receipt.str.extract(r"^(\d{8})\d{6}$", 1)
     if "rcept_dt" in df.columns:
@@ -61,8 +61,6 @@ def _selectFilingVersions(df: pl.DataFrame, asOf: str | None) -> pl.DataFrame:
     )
     if cutoff is not None:
         df = df.filter(pl.col("_availableAt") <= cutoff)
-    elif df["rcept_no"].null_count():
-        df = _maskUnknownVersions(df)
     keys = ["bsns_year", "reprt_nm", "sj_div"]
     if "fs_div" in df.columns:
         keys.append("fs_div")
@@ -94,19 +92,51 @@ def _selectFilingVersions(df: pl.DataFrame, asOf: str | None) -> pl.DataFrame:
     )
 
 
-def _maskUnknownVersions(df: pl.DataFrame) -> pl.DataFrame:
-    """접수번호가 없는 이전 자료에서 같은 계정의 상충하는 누적액을 보류한다."""
-    if "thstrm_amount" not in df.columns:
-        return df
-    keys = ["bsns_year", "reprt_nm", "sj_div", "account_id"]
-    keys.extend(col for col in ("fs_div", "account_nm", "account_detail", "rcept_no") if col in df.columns)
-    conflict = (pl.col("sj_div") == "CF") & (pl.col("thstrm_amount").drop_nulls().n_unique().over(keys) > 1)
-    if "rcept_no" in df.columns:
-        conflict &= pl.col("rcept_no").is_null()
-    return df.with_columns(
-        pl.when(~conflict).then(pl.col("thstrm_amount")).alias("thstrm_amount"),
-        conflict.alias("_ambiguousAmount"),
-    )
+class _FlowSource(NamedTuple):
+    """분기 피벗이 채택한 원문 한 행의 계산 기준과 누적액."""
+
+    period: str
+    fsDiv: str | None
+    currency: str | None
+    rceptNo: str | None
+    accountId: str | None
+    accountNm: str | None
+    quarter: float | None
+    reported: float | None
+
+
+class _FlowTotal(NamedTuple):
+    """손익 누적액 또는 합계에 실제 적용한 분기 기준."""
+
+    value: float | None
+    method: str
+    sources: tuple[_FlowSource, ...]
+
+
+def _flowTotal(
+    statement: str,
+    values: list[float | None],
+    indices: tuple[int, ...],
+    sources: list[_FlowSource | None] | None,
+) -> _FlowTotal:
+    """공시 누적액을 우선하고 같은 기준의 연속 분기만 합산한다."""
+    if not indices or max(indices) >= len(values):
+        return _FlowTotal(None, "missing_period", ())
+    rows = tuple(row for i in indices if sources is not None and (row := sources[i]) is not None)
+    last = sources[indices[-1]] if sources is not None else None
+    if statement == "IS" and last is not None and last.reported is not None and len(indices) > 1:
+        return _FlowTotal(last.reported, "reported", (last,))
+    if sources is not None and len(rows) != len(indices):
+        return _FlowTotal(None, "missing_source", rows)
+    if len({(row.fsDiv, row.currency) for row in rows}) > 1:
+        return _FlowTotal(None, "incomparable_basis", rows)
+    total = 0.0
+    for i in indices:
+        amount = values[i]
+        if amount is None:
+            return _FlowTotal(None, "missing_amount", rows)
+        total += amount
+    return _FlowTotal(total, "quarter_sum", rows)
 
 
 def _operand(row: dict, stockCode: str | None) -> dict[str, Any]:
@@ -133,12 +163,14 @@ def _operand(row: dict, stockCode: str | None) -> dict[str, Any]:
 class _FinanceSeries(dict[str, dict[str, list[float | None]]]):
     """기존 시트 키를 유지하고 계산에 사용한 분기 원문만 별도로 보존한다."""
 
-    __slots__ = ("debtEvidence", "flowEvidence")
+    __slots__ = ("aggregateEvidence", "debtEvidence", "flowEvidence", "quarterSources")
 
     def __init__(self, quarterly: dict | None = None) -> None:
         super().__init__(BS={}, IS={}, CF={})
         self.flowEvidence: dict[str, dict[str, dict]] = getattr(quarterly, "flowEvidence", {})
         self.debtEvidence: dict[str, dict[str, dict]] = getattr(quarterly, "debtEvidence", {})
+        self.quarterSources: dict[tuple[str, str], list[_FlowSource | None]] = getattr(quarterly, "quarterSources", {})
+        self.aggregateEvidence: dict[tuple[str, str, str], _FlowTotal] = {}
 
     def _attachDebt(self, df: pl.DataFrame, stockCode: str | None) -> None:
         """같은 '차입금' 이름에 묶이는 유동·비유동 부채를 공시 계정 ID로 구별한다."""
@@ -152,16 +184,36 @@ class _FinanceSeries(dict[str, dict[str, list[float | None]]]):
                 item.update(amount=None, rawAmount=None, reason="duplicate_account")
             period[account] = item
 
-    def _attach(self, df: pl.DataFrame, sources: dict[tuple[str, str], int], stockCode: str | None) -> None:
+    def _attach(
+        self, df: pl.DataFrame, sources: dict[tuple[str, str, int], int], periods: list[str], stockCode: str | None
+    ) -> None:
         self._attachDebt(df, stockCode)
+        columns = (
+            "fs_div",
+            "currency",
+            "rcept_no",
+            "account_id",
+            "account_nm",
+            "_normalized_amount",
+            "thstrm_add_amount",
+        )
+        # 전체 공시 frame을 캐시에 보관하지 않고 채택한 원문에서 필요한 필드만 분리한다.
+        rows = df.select(pl.col(k) if k in df.columns else pl.lit(None).alias(k) for k in columns).rows()
         originals = {}
-        for (period, snakeId), index in sources.items():
+        for (statement, snakeId, slot), index in sources.items():
+            period = periods[slot]
+            key = statement, snakeId
+            if key not in self.quarterSources:
+                self.quarterSources[key] = [None] * len(periods)
+            self.quarterSources[key][slot] = _FlowSource(period, *rows[index])
+            if statement != "CF" or snakeId not in _FLOW_IDS:
+                continue
             row = df.row(index, named=True)
             value = row["_normalized_amount"]
             # _fillSnakeIdGaps가 영업현금흐름의 결측을 동의어로 보완하는 경우에만 참조를 교체한다.
             items = self.flowEvidence.setdefault(period, {})
-            key = _OPERATING if snakeId == _ALIAS else snakeId
-            if key in items and (value is None or (snakeId == _ALIAS and items[key]["value"] is not None)):
+            name = _OPERATING if snakeId == _ALIAS else snakeId
+            if name in items and (value is None or (snakeId == _ALIAS and items[name]["value"] is not None)):
                 continue
             # _normalizeQ4에서 분기순으로 정렬한 같은 그룹에서 직전 행을 차감한다.
             indices = [index, index - 1] if row.get("_hasPrior") else [index]
@@ -169,7 +221,7 @@ class _FinanceSeries(dict[str, dict[str, list[float | None]]]):
                 if i not in originals:
                     originals[i] = _operand(df.row(i, named=True), stockCode)
             current = originals[index]
-            items[key] = {
+            items[name] = {
                 "fsDiv": current["fsDiv"],
                 "currency": current["currency"],
                 "value": value,

@@ -39,8 +39,8 @@ from dartlab.core.polarsUtil import isEmptyDf
 from dartlab.core.utils.ordering import sortSeries
 from dartlab.core.utils.period import extractYear, formatPeriod, parsePeriod
 from dartlab.providers.dart.finance.flowEvidence import (
-    _FLOW_IDS,
     _FinanceSeries,
+    _flowTotal,
     _selectFilingVersions,
     _sourceRevision,
 )
@@ -114,19 +114,22 @@ def _fillSnakeIdGaps(
             continue
         pVals = stmt.get(primary)
         fVals = stmt.get(fallback)
-        if pVals is None and fVals is None:
+        if fVals is None:
             continue
+        sources = getattr(series, "quarterSources", {})
+        fallbackRows = sources.get((sjDiv, fallback))
         if pVals is None:
             # primary 자체가 없으면 fallback을 primary로 승격
-            assert fVals is not None
             stmt[primary] = list(fVals)
-            continue
-        if fVals is None:
+            if fallbackRows is not None:
+                sources[sjDiv, primary] = list(fallbackRows)
             continue
         # 둘 다 있으면 primary의 null을 fallback으로 채움
         for i in range(len(pVals)):
             if pVals[i] is None and i < len(fVals) and fVals[i] is not None:
                 pVals[i] = fVals[i]
+                if fallbackRows is not None:
+                    sources[sjDiv, primary][i] = fallbackRows[i]
 
 
 def _loadAndNormalize(
@@ -286,7 +289,8 @@ def buildAnnual(
 ) -> tuple[dict[str, dict[str, list[float | None]]], list[str]] | None:
     """finance parquet → 연도별 시계열.
 
-    - IS/CF: 해당 연도 분기별 standalone 합산.
+    - IS: 공시 누적액 우선. 누적액이 없으면 비교 가능한 연속 분기만 합산.
+    - CF: 비교 가능한 연속 분기의 현금흐름 합산.
     - BS: 해당 연도 마지막 분기 (Q4 우선) 시점잔액.
 
     Args:
@@ -322,7 +326,8 @@ def buildCumulative(
 ) -> tuple[dict[str, dict[str, list[float | None]]], list[str]] | None:
     """finance parquet → 분기별 누적 시계열.
 
-    - IS/CF: 해당 연도 시작부터 누적합 (Q1, Q1+Q2, Q1+Q2+Q3, Q1+Q2+Q3+Q4).
+    - IS: 공시 누적액 우선. 누적액이 없으면 같은 회계 기준과 통화의 연속 분기만 합산.
+    - CF: 같은 기준의 연속 분기 현금흐름만 합산.
     - BS: 시점잔액 그대로.
 
     Args:
@@ -554,8 +559,8 @@ def _pivotToSeriesLegacy(
         ):
             target[snakeId][idx] = amount
             priorityTrack[slotKey] = priority
-            if sjDiv == "CF" and snakeId in _FLOW_IDS:
-                sources[pKey, snakeId] = sourceIndex
+            if sjDiv != "BS":
+                sources[slotKey] = sourceIndex
 
     if unmappedAccounts:
         nonstdRows = sum(unmappedAccounts.values()) - unmappedRows
@@ -585,110 +590,69 @@ def _pivotToSeriesLegacy(
         ]
         mappingLedger.append(records, stockCode=stockCode)
 
-    result._attach(df, sources, stockCode)
+    result._attach(df, sources, periods, stockCode)
     _fillSnakeIdGaps(result)
     sortSeries(result)
     return result
 
 
-def _sumComplete(values: list[float | None], indices: list[int]) -> float | None:
-    """요청한 모든 위치가 존재하고 유효할 때만 합계를 반환한다."""
-    selected: list[float] = []
-    for index in indices:
-        if index >= len(values):
-            return None
-        value = values[index]
-        if value is None:
-            return None
-        selected.append(value)
-    return sum(selected)
+def _periodsForTotals(periods: list[str], annual: bool) -> list[tuple[str, int, tuple[int, ...]]]:
+    """결산과 누적 계산에 공통으로 사용할 기간과 연속 분기 위치를 확정한다."""
+    parsed = [parsePeriod(p) for p in periods]
+    byYear: dict[str, dict[int, int]] = {}
+    for i, (year, quarter) in enumerate(parsed):
+        byYear.setdefault(year, {})[quarter] = i
+
+    endpoints = [byYear[y][max(byYear[y])] for y in sorted(byYear)] if annual else range(len(periods))
+    windows = []
+    for end in endpoints:
+        year, quarter = parsed[end]
+        quarters = byYear[year]
+        indices = tuple(quarters[q] for q in range(1, quarter + 1) if q in quarters)
+        complete = len(indices) == quarter
+        label = periods[end]
+        if annual:
+            label = year if complete and quarter == 4 else f"{year}Q{quarter}"
+        windows.append((label, end, indices if complete else ()))
+    return windows
+
+
+def _aggregate(
+    qSeries: dict[str, dict[str, list[float | None]]], qPeriods: list[str], *, annual: bool
+) -> tuple[_FinanceSeries, list[str]]:
+    """연간과 분기 누적에 같은 원문, 완전성, 회계 기준을 적용한다."""
+    windows = _periodsForTotals(qPeriods, annual)
+    result = _FinanceSeries(qSeries)
+    for statement, accounts in qSeries.items():
+        for name, values in accounts.items():
+            if statement == "BS":
+                result[statement][name] = [values[end] if end < len(values) else None for _, end, _ in windows]
+                continue
+            totals: list[float | None] = []
+            sources = result.quarterSources.get((statement, name))
+            for label, _, indices in windows:
+                total = _flowTotal(statement, values, indices, sources)
+                if total.sources:
+                    result.aggregateEvidence[statement, name, label] = total
+                totals.append(total.value)
+            result[statement][name] = totals
+    return result, [label for label, _, _ in windows]
 
 
 def _aggregateAnnual(
     qSeries: dict[str, dict[str, list[float | None]]],
     qPeriods: list[str],
 ) -> tuple[dict[str, dict[str, list[float | None]]], list[str]]:
-    """분기별 standalone → 연도별 집계.
-
-    Partial year (4 분기 미만) 은 column label 에 분기 수 표시.
-    예: 2026 에 Q1 만 있으면 label = "2026Q1" (full year "2026" 와 구분).
-    LLM 이 표에서 partial 데이터를 full-year 와 혼동하는 것을 차단.
-    """
-    yearSet: dict[str, dict[int, int]] = {}
-    for i, p in enumerate(qPeriods):
-        year, quarter = parsePeriod(p)
-        yearSet.setdefault(year, {})[quarter] = i
-
-    years = sorted(yearSet.keys())
-    nYears = len(years)
-    yearIdx = {y: i for i, y in enumerate(years)}
-
-    yearLabels: list[str] = []
-    for y in years:
-        quarterIndices = yearSet[y]
-        if set(quarterIndices) == {1, 2, 3, 4}:
-            yearLabels.append(y)
-        else:
-            maxQ = max(quarterIndices)
-            yearLabels.append(f"{y}Q{maxQ}")
-
-    result = _FinanceSeries(qSeries)
-
-    for sjDiv in qSeries:
-        for snakeId, vals in qSeries[sjDiv].items():
-            annual: list[float | None] = [None] * nYears
-
-            for year, quarterIndices in yearSet.items():
-                yIdx = yearIdx[year]
-
-                if sjDiv == "BS":
-                    lastIdx = quarterIndices[max(quarterIndices)]
-                    annual[yIdx] = vals[lastIdx] if lastIdx < len(vals) else None
-                else:
-                    maxQuarter = max(quarterIndices)
-                    expectedQuarters = range(1, maxQuarter + 1)
-                    if not all(q in quarterIndices for q in expectedQuarters):
-                        continue
-                    valueIndices = [quarterIndices[q] for q in expectedQuarters]
-                    annual[yIdx] = _sumComplete(vals, valueIndices)
-
-            result[sjDiv][snakeId] = annual
-
-    return result, yearLabels
+    """결산은 연도, 부분 연도는 마지막 분기를 포함한 이름으로 반환한다."""
+    return _aggregate(qSeries, qPeriods, annual=True)
 
 
 def _aggregateCumulative(
     qSeries: dict[str, dict[str, list[float | None]]],
     qPeriods: list[str],
 ) -> tuple[dict[str, dict[str, list[float | None]]], list[str]]:
-    """분기별 standalone → 분기별 누적."""
-    quarterIndicesByYear: dict[str, dict[int, int]] = {}
-    for i, p in enumerate(qPeriods):
-        year, quarter = parsePeriod(p)
-        quarterIndicesByYear.setdefault(year, {})[quarter] = i
-
-    result = _FinanceSeries(qSeries)
-    nPeriods = len(qPeriods)
-
-    for sjDiv in qSeries:
-        for snakeId, vals in qSeries[sjDiv].items():
-            cum: list[float | None] = [None] * nPeriods
-
-            if sjDiv == "BS":
-                cum = list(vals)
-            else:
-                for i, p in enumerate(qPeriods):
-                    year, quarter = parsePeriod(p)
-                    quarterIndices = quarterIndicesByYear[year]
-                    expectedQuarters = range(1, quarter + 1)
-                    if not all(q in quarterIndices for q in expectedQuarters):
-                        continue
-                    valueIndices = [quarterIndices[q] for q in expectedQuarters]
-                    cum[i] = _sumComplete(vals, valueIndices)
-
-            result[sjDiv][snakeId] = cum
-
-    return result, list(qPeriods)
+    """각 분기에 해당하는 공시 누적액 또는 비교 가능한 분기 합계를 반환한다."""
+    return _aggregate(qSeries, qPeriods, annual=False)
 
 
 # ── SCE helper 는 pivotSce.py 로 분리 (규칙 3 LoC).

@@ -174,7 +174,10 @@ def _runDuckdbPivot(augmented: pl.DataFrame) -> "pl.DataFrame":
         result = rel.to_arrow_table()
         if result.num_rows == 0:
             return pl.DataFrame(schema=_RESULT_SCHEMA)
-        return pl.from_arrow(result)
+        selected = pl.from_arrow(result)
+        if not isinstance(selected, pl.DataFrame):
+            raise TypeError("재무 피벗은 열 이름이 있는 Arrow 테이블을 반환해야 합니다.")
+        return selected
     finally:
         con.close()
 
@@ -221,7 +224,7 @@ def pivotToSeriesArrow(
 
     periodIdx = {p: i for i, p in enumerate(periods)}
     nPeriods = len(periods)
-    from dartlab.providers.dart.finance.flowEvidence import _FLOW_IDS, _FinanceSeries
+    from dartlab.providers.dart.finance.flowEvidence import _FinanceSeries
 
     result = _FinanceSeries()
     sources = {}
@@ -245,11 +248,11 @@ def pivotToSeriesArrow(
             target = result[sj]
             row = target.get(snake)
             if row is None:
-                row = [None] * nPeriods
-                target[snake] = row
+                target[snake] = [None] * nPeriods
+                row = target[snake]
             row[idx] = amountCol[i]
-            if sj == "CF" and snake in _FLOW_IDS:
-                sources[pKey, snake] = indices[i]
+            if sj != "BS":
+                sources[sj, snake, idx] = indices[i]
 
     # mapping 로그 — 구 코드와 같은 형식 (parity).
     totalRows = df.height
@@ -274,5 +277,5 @@ def pivotToSeriesArrow(
         ]
         mappingLedger.append(records, stockCode=stockCode)
 
-    result._attach(df, sources, stockCode)
+    result._attach(df, sources, periods, stockCode)
     return result

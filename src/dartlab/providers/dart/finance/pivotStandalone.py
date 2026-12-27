@@ -229,6 +229,31 @@ def _linkRenamedAccounts(df: pl.DataFrame) -> pl.DataFrame:
     )
 
 
+def _resolveRepeatedFlows(df: pl.DataFrame, groupKey: list[str]) -> pl.DataFrame:
+    """피벗과 다음 분기 차감에 같은 행을 사용한다. 같은 판본에서 상충하는 금액은 보류한다."""
+    keys = [*groupKey, "_qOrd"]
+    flow = pl.col("sj_div").is_in(["IS", "CIS", "CF"])
+    if not df.select((flow & pl.struct(keys).is_duplicated()).any()).item():
+        return df
+
+    amount = pl.col("thstrm_amount")
+    cumulative = pl.col("thstrm_add_amount")
+    conflict = flow & (
+        (amount.drop_nulls().n_unique().over(keys) > 1) | (cumulative.drop_nulls().n_unique().over(keys) > 1)
+    )
+    # 동일액의 복제 행이나 빈 행은 한 번만 사용한다. 상충하는 원문은 추적을 위해 보존한다.
+    df = df.with_columns(conflict.alias("_ambiguousAmount"))
+    ambiguous = pl.col("_ambiguousAmount")
+    return (
+        df.sort([*keys, amount.is_null(), cumulative.is_null()], maintain_order=True)
+        .filter(~flow | ambiguous | pl.struct(keys).is_first_distinct())
+        .with_columns(
+            pl.when(~ambiguous | (pl.col("sj_div") != "CF")).then(amount).alias("thstrm_amount"),
+            pl.when(~ambiguous).then(cumulative).alias("thstrm_add_amount"),
+        )
+    )
+
+
 def _normalizeQ4(df: pl.DataFrame) -> pl.DataFrame:
     """IS/CIS/CF 누적값 → standalone(분기 단독) 변환.
 
@@ -299,6 +324,7 @@ def _normalizeQ4(df: pl.DataFrame) -> pl.DataFrame:
         .alias("thstrm_add_amount")
     )
 
+    df = _resolveRepeatedFlows(df, groupKey)
     # 실제 직전 분기만 차감한다. 존재하는 바로 앞 행을 사용하면 Q2 결손 시
     # Q3에서 Q1을 빼는 잘못된 standalone 값이 만들어진다.
     df = df.with_columns(
@@ -319,8 +345,10 @@ def _normalizeQ4(df: pl.DataFrame) -> pl.DataFrame:
     )  # polars-streaming-unsupported: over
 
     df = df.with_columns(
+        pl.when(pl.col("_ambiguousAmount") if "_ambiguousAmount" in df.columns else pl.lit(False))
+        .then(None)
         # BS: 시점 잔액 그대로
-        pl.when(pl.col("sj_div") == "BS")
+        .when(pl.col("sj_div") == "BS")
         .then(pl.col("thstrm_amount"))
         # CF: Q1 그대로, Q2~Q4 전분기 차분
         .when(pl.col("sj_div") == "CF")
@@ -357,7 +385,6 @@ def _normalizeQ4(df: pl.DataFrame) -> pl.DataFrame:
             "_previousAmountCandidate",
             "_prevAdd",
             "_prevAmount",
-            "thstrm_add_amount",
             "_qOrd",
             "_accountIdentity",
         ]

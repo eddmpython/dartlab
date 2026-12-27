@@ -165,3 +165,93 @@ def testCacheKeyIncludesSourceRevisionAndAsOf(monkeypatch, tmp_path):
     updated, _ = pivot.buildTimeseries("005930", asOf="20250601")
     assert updated["CF"][_CF] == [100]
     assert updated.flowEvidence["2025-Q1"][_CF]["operands"][0]["rceptNo"] == _ORIGINAL
+
+
+def _sales(q: int, quarter: int | None, reported: int | None = None, **fields) -> dict:
+    return _row(
+        q,
+        quarter,
+        sj_div="CIS",
+        account_id="ifrs-full_Revenue",
+        account_nm="매출액",
+        thstrm_add_amount=None if reported is None else str(reported),
+        **fields,
+    )
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def testConflictingAmountsWithReceiptBlockQuarterAndFollowingDifference(reverse):
+    """하나의 접수번호에 여러 누적액이 있으면 분기 피벗과 후속 차분 모두 보류한다."""
+    rows = [_row(1, 100), _row(1, 120), _row(2, 300), _row(3, 400)]
+    series, periods = buildTimeseriesFromFrame(pl.DataFrame(rows[::-1] if reverse else rows))
+    assert series["CF"][_CF] == [None, None, 100]
+    assert series.flowEvidence["2025-Q1"][_CF]["reason"] == "ambiguous_filing"
+    assert series.flowEvidence["2025-Q2"][_CF]["operands"][1]["amount"] is None
+    assert pivot._aggregateCumulative(series, periods)[0]["CF"][_CF] == [None] * 3
+    assert pivot._aggregateAnnual(series, periods)[0]["CF"][_CF] == [None]
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def testSameReceiptCopiesUseOneOperand(reverse):
+    """반복 행이나 빈 행은 분기 결과와 다음 차감의 기준을 변경하지 않는다."""
+    rows = [_row(1, None), _row(1, 100), _row(1, 100), _row(2, 300)]
+    series, _ = buildTimeseriesFromFrame(pl.DataFrame(rows[::-1] if reverse else rows))
+    assert series["CF"][_CF] == [100, 200]
+    evidence = series.flowEvidence
+    assert evidence["2025-Q2"][_CF]["operands"][1] is evidence["2025-Q1"][_CF]["operands"][0]
+
+
+@pytest.mark.parametrize("change", [{"fs_div": "OFS"}, {"currency": "USD"}])
+def testIncomeWithoutReportedTotalRequiresComparableQuarters(change):
+    """서로 다른 기준의 독립된 3개월 금액을 하나의 누적액으로 합산하지 않는다."""
+    series, periods = buildTimeseriesFromFrame(pl.DataFrame([_sales(1, 100), _sales(2, 300, **change)]))
+    assert series["IS"]["sales"] == [100, 300]
+    cumulative, _ = pivot._aggregateCumulative(series, periods)
+    annual, years = pivot._aggregateAnnual(series, periods)
+    assert cumulative["IS"]["sales"] == [100, None]
+    assert annual["IS"]["sales"] == [None]
+    assert annual.aggregateEvidence["IS", "sales", years[0]].method == "incomparable_basis"
+
+
+@pytest.mark.parametrize("basis", [("CFS", "OFS"), ("OFS", "CFS")])
+@pytest.mark.parametrize("reported", [0, 335])
+def testReportedSemiannualAmountAndSourceSurviveScopeChange(basis, reported):
+    """상반기 누적액에 이전 분기의 다른 연결 범위가 유입되지 않는다."""
+    rows = [_sales(1, 100, 100, fs_div=basis[0]), _sales(2, 300, reported, fs_div=basis[1])]
+    raw = pl.DataFrame(rows)
+    series, periods = buildTimeseriesFromFrame(raw)
+    assert series["IS"]["sales"] == [100, 300]
+    normalized, _ = pivot._normalizeFinanceFrame(raw)
+    legacy = pivot._pivotToSeriesLegacy(normalized, periods)
+    for source in (series, legacy):
+        cumulative, _ = pivot._aggregateCumulative(source, periods)
+        annual, years = pivot._aggregateAnnual(source, periods)
+        assert cumulative["IS"]["sales"] == [100, reported]
+        assert annual["IS"]["sales"] == [reported]
+        total = annual.aggregateEvidence["IS", "sales", years[0]]
+        assert total == cumulative.aggregateEvidence["IS", "sales", "2025-Q2"]
+        assert total.value == reported and total.method == "reported"
+        (operand,) = total.sources
+        assert (operand.fsDiv, operand.currency, operand.rceptNo) == (basis[1], "KRW", _RECEIPTS[1])
+        assert (operand.period, operand.quarter, operand.reported) == ("2025-Q2", 300, reported)
+
+
+def testAnnualFilingIsIndependentOfEarlierQuarterScope():
+    """연간 손익은 같은 사업보고서의 누적액으로 확정하고 4분기 단독액과 구분한다."""
+    rows = [_sales(1, 100, 100, fs_div="OFS"), _sales(2, 20, 140), _sales(3, 60, 200), _sales(4, 240)]
+    series, periods = buildTimeseriesFromFrame(pl.DataFrame(rows))
+    assert series["IS"]["sales"] == [100, 20, 60, 40]
+    annual, _ = pivot._aggregateAnnual(series, periods)
+    cumulative, _ = pivot._aggregateCumulative(series, periods)
+    assert annual["IS"]["sales"] == [240]
+    assert cumulative["IS"]["sales"] == [100, 140, 200, 240]
+    assert annual.aggregateEvidence["IS", "sales", "2025"].sources[0].rceptNo == _RECEIPTS[3]
+
+
+def testSameScopeQuarterSumRetainsBothReceipts():
+    """누적액이 없고 단독분기의 기준이 동일하면 합계와 각 근거를 함께 제공한다."""
+    series, periods = buildTimeseriesFromFrame(pl.DataFrame([_sales(1, 100), _sales(2, 0)]))
+    cumulative, _ = pivot._aggregateCumulative(series, periods)
+    total = cumulative.aggregateEvidence["IS", "sales", "2025-Q2"]
+    assert total.value == 100 and total.method == "quarter_sum"
+    assert [row.rceptNo for row in total.sources] == _RECEIPTS[:2]
