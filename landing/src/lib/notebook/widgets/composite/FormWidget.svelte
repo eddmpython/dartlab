@@ -30,7 +30,7 @@
 	}
 </script>
 
-<div class="form-widget" class:bordered>
+<div class={['form-widget', { bordered }]}>
 	{#if innerWidget}
 		<div class="form-inner">
 			<WidgetRenderer descriptor={{
@@ -40,8 +40,7 @@
 		</div>
 	{/if}
 	<button
-		class="form-submit-btn"
-		class:submitted
+		class={['form-submit-btn', { submitted }]}
 		onclick={handleSubmit}
 		type="button"
 	>

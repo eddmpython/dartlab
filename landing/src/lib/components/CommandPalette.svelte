@@ -251,7 +251,7 @@
 					</div>
 				{:else}
 					{#each filtered as item, i (item.href + item.category)}
-						{@const Icon = getCategoryIcon(item.category)}
+						{const Icon = $derived(getCategoryIcon(item.category))}
 						<button
 							class="w-full flex items-center gap-3 px-4 py-2 text-left text-sm cursor-pointer transition-colors {i === selectedIndex ? 'bg-dl-bg-card-hover text-dl-text' : 'text-dl-text-muted hover:bg-dl-bg-card-hover'}"
 							onclick={() => navigate(item.href)}

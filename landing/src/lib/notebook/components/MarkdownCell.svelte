@@ -17,8 +17,8 @@
 
 	let { content, isActive, isEditing, onContentChange, onStartEdit, onStopEdit, onShiftEnter }: Props = $props();
 
-	let textareaEl: HTMLTextAreaElement | null = null;
-	let previewEl: HTMLDivElement | null = null;
+	let textareaEl = $state<HTMLTextAreaElement | null>(null);
+	let previewEl = $state<HTMLDivElement | null>(null);
 
 	const renderedHtml = $derived(renderRichMarkdown(content || '*Empty markdown cell*'));
 
@@ -59,8 +59,7 @@
 </script>
 
 <div
-	class="markdown-cell"
-	class:active={isActive}
+	class={['markdown-cell', { active: isActive }]}
 >
 	{#if isEditing}
 		<textarea

@@ -448,14 +448,14 @@
 	{@render header?.()}
 {/if}
 
-<main class="viewer-page" class:fullscreen={isFullscreen} class:embedded>
+<main class={['viewer-page', { fullscreen: isFullscreen, embedded }]}>
 	<header class="page-head">
 		{#if swapping}<div class="swap-bar" aria-hidden="true"></div>{/if}
 		<div class="ph-left">
 			{#if compareMode}
 				<div class="chips">
 					{#each cmpCompanies as c (c.code)}
-						<span class="chip" class:ref={c.code === code}>
+						<span class={['chip', { ref: c.code === code }]}>
 							<span class="chip-name">{c.corpName}</span>
 							{#if c.code !== code}
 								<button type="button" class="chip-x" onclick={() => removeCompany(c.code)} title="비교에서 제거"><X size={10} /></button>
@@ -483,7 +483,7 @@
 			<CommandPalette index={searchIndex} toc={bundle?.toc ?? null} {indexing} onResult={onSearchResult} onSection={pickSection} />
 			{#if bundle}
 				<div class="add-wrap">
-					<button type="button" class="fs-btn" class:active={compareMode} onclick={() => (addOpen = !addOpen)} title="회사 간 비교 · 회사 추가 (최대 6)" disabled={allBundles.length >= 6}>
+					<button type="button" class={['fs-btn', { active: compareMode }]} onclick={() => (addOpen = !addOpen)} title="회사 간 비교 · 회사 추가 (최대 6)" disabled={allBundles.length >= 6}>
 						<Plus size={13} /> 비교
 					</button>
 					{#if addOpen}
@@ -501,8 +501,7 @@
 			<div class="more-wrap" bind:this={moreEl}>
 				<button
 					type="button"
-					class="fs-btn icon-btn"
-					class:active={moreOpen || stockSearchOpen || askOpen}
+					class={['fs-btn icon-btn', { active: moreOpen || stockSearchOpen || askOpen }]}
 					onclick={() => {
 						stockSearchOpen = false;
 						moreOpen = !moreOpen;
@@ -517,7 +516,7 @@
 				{#if moreOpen}
 					<div class="more-pop" role="menu">
 						<button type="button" role="menuitem" onclick={() => fromMore(() => (stockSearchOpen = true))}><Search size={14} /> 종목 검색</button>
-						<button type="button" role="menuitem" class:on={askOpen} onclick={() => fromMore(openAsk)}>
+						<button type="button" role="menuitem" class={{ on: askOpen }} onclick={() => fromMore(openAsk)}>
 							<picture><source srcset="{basePath}/avatar-detective.webp" type="image/webp" /><img class="ask-ava" src="{basePath}/avatar-detective.png" alt="" width="16" height="16" /></picture> AI 질문
 						</button>
 						<button type="button" role="menuitem" onclick={() => fromMore(() => (financeOpen = true))}><Table2 size={14} /> 재무제표</button>
@@ -560,12 +559,12 @@
 			{#if compareMode}
 				<span class="meta">{cmpCompanies.length}사 · {periodLabel(lockedPeriod, bundle.periodKind[lockedPeriod])} · {compareMeta}</span>
 			{/if}
-			<button type="button" class="annual-btn" class:active={annualOnly} onclick={toggleAnnual} title="사업보고서(연간)만 표시 · 회사 결산월 보정">연간만</button>
+			<button type="button" class={['annual-btn', { active: annualOnly }]} onclick={toggleAnnual} title="사업보고서(연간)만 표시 · 회사 결산월 보정">연간만</button>
 			{#if !compareMode}
 				<div class="cols" title="동시에 볼 기간 수 · 1은 한 기간을 읽기 폭으로">
 					<Columns3 size={13} />
 					{#each COL_CHOICES as n (n)}
-						<button type="button" class="col-btn" class:active={cols === n} onclick={() => (cols = n)}>{n}</button>
+						<button type="button" class={['col-btn', { active: cols === n }]} onclick={() => (cols = n)}>{n}</button>
 					{/each}
 				</div>
 			{/if}
@@ -609,7 +608,7 @@
 			{/if}
 		</div>
 	{:else if bundle}
-		<div class="studio" class:ask-open={askOpen} class:export-open={exportOpen} class:swapping>
+		<div class={['studio', { 'ask-open': askOpen, 'export-open': exportOpen, swapping }]}>
 			<aside class="toc">
 				<PanelTocTree toc={bundle.toc} {activeSectionKey} {activeBlock} onpick={pickSection} onpickBlock={pickBlock} />
 			</aside>

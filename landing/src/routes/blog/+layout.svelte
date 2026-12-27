@@ -19,14 +19,13 @@
 			<div class="dl-blog-sidebar-inner">
 				<nav class="dl-blog-category-nav">
 					<span class="dl-blog-nav-label">분류</span>
-					<a href="{base}/blog/" class="dl-blog-category-link" class:active={currentPath === '/blog' || currentPath === '/blog/'}>
+					<a href="{base}/blog/" class={['dl-blog-category-link', { active: currentPath === '/blog' || currentPath === '/blog/' }]}>
 						전체 글
 					</a>
 					{#each categoryDefinitions.filter((c) => !('hidden' in c) || !c.hidden) as category}
 						<a
 							href="{base}{getCategoryPath(category.id)}"
-							class="dl-blog-category-link"
-							class:active={currentCategory === category.id || currentPath === getCategoryPath(category.id) || currentPath.startsWith(`${getCategoryPath(category.id)}/`)}
+							class={['dl-blog-category-link', { active: currentCategory === category.id || currentPath === getCategoryPath(category.id) || currentPath.startsWith(`${getCategoryPath(category.id)}/`) }]}
 						>
 							{category.label}
 						</a>

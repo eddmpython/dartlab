@@ -344,15 +344,12 @@
 		<!-- header row (sticky top + scrolls horizontally with rows) -->
 		<div class="grid-header" style:grid-template-columns={colWidthCss()}>
 			{#each columns as key (key)}
-				{@const def = METRICS_BY_KEY[key]}
-				{@const sortState = sortEntry(key)}
-				{@const sortDir = sortState?.dir ?? null}
-				{@const sortRank = sortIndex(key)}
+				{const def = $derived(METRICS_BY_KEY[key])}
+				{const sortState = $derived(sortEntry(key))}
+				{const sortDir = $derived(sortState?.dir ?? null)}
+				{const sortRank = $derived(sortIndex(key))}
 				<div
-					class="hcell"
-					class:pinned={isPinned(key)}
-					class:numeric={def?.type === 'number'}
-					class:sort-blocked={!sortableKey(key)}
+					class={['hcell', { pinned: isPinned(key), numeric: def?.type === 'number', 'sort-blocked': !sortableKey(key) }]}
 					style:left={isPinned(key) ? `${stickyOffsets[key]}px` : ''}
 				>
 					<button
@@ -385,15 +382,13 @@
 		{#if topPad > 0}<div style:height="{topPad}px" aria-hidden="true"></div>{/if}
 
 		{#each visibleRows as node, i (rowId(node as RowData, startIdx + i))}
-			{@const idx = startIdx + i}
-			{@const rd = node as RowData}
-			{@const id = rowId(rd, idx)}
-			{@const tint = isTable ? 'transparent' : rowTintColor(rowQualGrade(rd))}
-			{@const isSel = id === selectedId}
+			{const idx = $derived(startIdx + i)}
+			{const rd = $derived(node as RowData)}
+			{const id = $derived(rowId(rd, idx))}
+			{const tint = $derived(isTable ? 'transparent' : rowTintColor(rowQualGrade(rd)))}
+			{const isSel = $derived(id === selectedId)}
 			<div
-				class="row"
-				class:selected={isSel}
-				class:nearmiss={nearMissIds?.has(id)}
+				class={['row', { selected: isSel, nearmiss: nearMissIds?.has(id) }]}
 				role="row"
 				aria-rowindex={idx + 2}
 				aria-selected={isSel}
@@ -406,25 +401,19 @@
 				tabindex="0"
 			>
 				{#each columns as key (key)}
-					{@const def = METRICS_BY_KEY[key]}
-					{@const v = cellValue(rd, key)}
-					{@const notInMarket = cellApplicability(rd as unknown as ScanNode, key) === 'notInMarket'}
-					{@const formatted = def?.format
+					{const def = $derived(METRICS_BY_KEY[key])}
+					{const v = $derived(cellValue(rd, key))}
+					{const notInMarket = $derived(cellApplicability(rd as unknown as ScanNode, key) === 'notInMarket')}
+					{const formatted = $derived(def?.format
 						? def.format(v)
 						: v == null || v === ''
 							? '·'
-							: String(v)}
-					{@const heatBg =
-						!isTable && !notInMarket && def?.type === 'number' && !isPinned(key)
+							: String(v))}
+					{const heatBg = $derived(!isTable && !notInMarket && def?.type === 'number' && !isPinned(key)
 							? cellHeatmapBg(rd, key, v)
-							: 'transparent'}
+							: 'transparent')}
 					<div
-						class="cell"
-						class:pinned={isPinned(key)}
-						class:numeric={def?.type === 'number'}
-						class:enum={!isTable && def?.type === 'enum'}
-						class:not-in-market={notInMarket}
-						class:spark-cell={key === 'spark' || key === 'spark30' || key === 'spark60'}
+						class={['cell', { pinned: isPinned(key), numeric: def?.type === 'number', enum: !isTable && def?.type === 'enum', 'not-in-market': notInMarket, 'spark-cell': key === 'spark' || key === 'spark30' || key === 'spark60' }]}
 						style:left={isPinned(key) ? `${stickyOffsets[key]}px` : ''}
 						style:background={isPinned(key) ? undefined : heatBg}
 						role="gridcell"
@@ -462,8 +451,8 @@
 						{:else if key === 'id'}
 							<span class="code-cell">{id}</span>
 						{:else if key === 'market'}
-							{@const rawMarket = rowMarket(rd, id)}
-							{@const market = normalizeMarket(rawMarket)}
+							{const rawMarket = $derived(rowMarket(rd, id))}
+							{const market = $derived(normalizeMarket(rawMarket))}
 							{#if market !== 'UNKNOWN'}
 								<span
 									class="market-tag market-{market.toLowerCase()}"
@@ -473,14 +462,13 @@
 								<span class="dim">·</span>
 							{/if}
 						{:else if key === 'spark' || key === 'spark30' || key === 'spark60'}
-							{@const sparkData = sparkForCell(rd, key)}
+							{const sparkData = $derived(sparkForCell(rd, key))}
 							{#if Array.isArray(sparkData) && sparkData.length >= 2}
-								{@const trend =
-									sparkData[sparkData.length - 1] > sparkData[0] * 1.005
+								{const trend = $derived(sparkData[sparkData.length - 1] > sparkData[0] * 1.005
 										? 'var(--dl-up)'
 										: sparkData[sparkData.length - 1] < sparkData[0] * 0.995
 											? 'var(--dl-down)'
-											: 'var(--dl-tool-ink-mute)'}
+											: 'var(--dl-tool-ink-mute)')}
 								<span class="spark-wrap" style:color={trend}>
 									<Sparkline data={sparkData} width={88} height={24} stroke="currentColor" smooth />
 								</span>
@@ -488,7 +476,7 @@
 								<span class="dim">·</span>
 							{/if}
 						{:else if def?.type === 'series'}
-							{@const series = seriesForCell(v)}
+							{const series = $derived(seriesForCell(v))}
 							{#if series && series.values.filter((x) => typeof x === 'number' && Number.isFinite(x)).length >= 2}
 								<span class="series-wrap" style:color={seriesTrend(series)} title={formatted}>
 									<Sparkline data={series.values} width={82} height={22} stroke="currentColor" smooth />
@@ -498,7 +486,7 @@
 								<span class="dim">·</span>
 							{/if}
 						{:else if def?.type === 'enum'}
-							{@const tone = gradeTone(key, v)}
+							{const tone = $derived(gradeTone(key, v))}
 							{#if v && v !== ''}
 								<span class="chip" style:--tone={toneColor(tone)}>
 									{v}
@@ -507,7 +495,7 @@
 								<span class="dim">·</span>
 							{/if}
 						{:else if def?.format}
-							<span class:dim={v == null}>{formatted}</span>
+							<span class={{ dim: v == null }}>{formatted}</span>
 						{:else if v == null || v === ''}
 							<span class="dim">·</span>
 						{:else}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { modal } from '../../modal';
 	// 재무 유형 라벨 범례 · "이 유형 칩은 무슨 뜻인가". 좌측 레일 스크리너 TYPE 컬럼(유형 ⓘ)에서 연다.
 	// 라벨이 실제 보이는 곳(좌측 레일) 옆에 범례를 두는 게 직관적 · 옛 위치(데이터 출처 모달)에서 분리해 옮김.
 	// ★신규 능력 0: 기준은 전부 finType SSOT(FIN_TYPES)에서 라이브 렌더 · 손코딩 문안·이름 목록 금지(드리프트 0).
@@ -12,24 +13,10 @@
 	}
 	let { lang, onClose }: Props = $props();
 	const T = (kr: string, en: string) => (lang === 'en' ? en : kr);
-
-	$effect(() => {
-		const onKey = (e: KeyboardEvent) => {
-			if (e.key === 'Escape') onClose();
-		};
-		window.addEventListener('keydown', onKey);
-		return () => window.removeEventListener('keydown', onKey);
-	});
 </script>
 
-<div class="scrimWrap" role="presentation" onclick={onClose}>
-	<div
-		class="scrModal ftModal"
-		role="dialog"
-		aria-modal="true"
-		aria-label={T('재무 유형 라벨 기준', 'Financial type label criteria')}
-		onclick={(e) => e.stopPropagation()}
-	>
+<dialog class="scrimWrap dlModal" aria-label={T('재무 유형 라벨 기준', 'Financial type label criteria')} {@attach modal(() => onClose())}>
+	<div class="scrModal ftModal">
 		<div class="scrHead">
 			<span class="scrTitle">{T('재무 유형 라벨 · 기준', 'FINANCIAL TYPE LABELS · CRITERIA')}</span>
 			<button class="scrClose" onclick={onClose} aria-label="close">✕</button>
@@ -51,7 +38,7 @@
 			</div>
 		</div>
 	</div>
-</div>
+</dialog>
 
 <style>
 	.ftModal {

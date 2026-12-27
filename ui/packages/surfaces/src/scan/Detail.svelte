@@ -272,9 +272,9 @@
 							<line x1={PAD.left} x2={W - PAD.right} y1={PAD.top + plotH} y2={PAD.top + plotH} style="stroke: var(--dl-tool-line-3)" />
 							<line x1={W - PAD.right} x2={W - PAD.right} y1={PAD.top} y2={PAD.top + plotH} style="stroke: var(--dl-tool-line-3)" stroke-dasharray="2 3" />
 							{#each isData as d, i}
-								{@const sales = typeof d.sales === 'number' ? d.sales : 0}
-								{@const barH = (Math.max(0, sales) / isMax) * plotH}
-								{@const bw = barWidth(isData.length, 30)}
+								{const sales = $derived(typeof d.sales === 'number' ? d.sales : 0)}
+								{const barH = $derived((Math.max(0, sales) / isMax) * plotH)}
+								{const bw = $derived(barWidth(isData.length, 30))}
 								<rect
 									role="presentation"
 									x={x(i, isData.length) - bw / 2}
@@ -354,15 +354,15 @@
 				<div class="mini-title">BS</div>
 						<svg viewBox="0 0 {W} {H}">
 							{#each bsData as d, i}
-								{@const bw = barWidth(bsData.length, 28)}
-								{@const opLiab = typeof d.operatingLiabilities === 'number' ? Math.max(0, d.operatingLiabilities) : 0}
-								{@const nonOpLiab = typeof d.nonOperatingLiabilities === 'number' ? Math.max(0, d.nonOperatingLiabilities) : 0}
-								{@const retained = typeof d.retainedEarnings === 'number' ? Math.max(0, d.retainedEarnings) : 0}
-								{@const otherEq = typeof d.otherEquity === 'number' ? Math.max(0, d.otherEquity) : 0}
-								{@const h1 = (opLiab / bsMax) * plotH}
-								{@const h2 = (nonOpLiab / bsMax) * plotH}
-								{@const h3 = (retained / bsMax) * plotH}
-								{@const h4 = (otherEq / bsMax) * plotH}
+								{const bw = $derived(barWidth(bsData.length, 28))}
+								{const opLiab = $derived(typeof d.operatingLiabilities === 'number' ? Math.max(0, d.operatingLiabilities) : 0)}
+								{const nonOpLiab = $derived(typeof d.nonOperatingLiabilities === 'number' ? Math.max(0, d.nonOperatingLiabilities) : 0)}
+								{const retained = $derived(typeof d.retainedEarnings === 'number' ? Math.max(0, d.retainedEarnings) : 0)}
+								{const otherEq = $derived(typeof d.otherEquity === 'number' ? Math.max(0, d.otherEquity) : 0)}
+								{const h1 = $derived((opLiab / bsMax) * plotH)}
+								{const h2 = $derived((nonOpLiab / bsMax) * plotH)}
+								{const h3 = $derived((retained / bsMax) * plotH)}
+								{const h4 = $derived((otherEq / bsMax) * plotH)}
 								<g
 									role="presentation"
 									onmouseenter={(e) =>
@@ -429,8 +429,8 @@
 			<div class="sec-title">scan 등급</div>
 			<div class="grade-grid">
 				{#each GRADE_COLS as g (g.key)}
-					{@const v = (node as Record<string, unknown>)[g.key]}
-					{@const tone = gradeTone(g.key, v)}
+					{const v = $derived((node as Record<string, unknown>)[g.key])}
+					{const tone = $derived(gradeTone(g.key, v))}
 					<div class="grade-cell">
 						<span>{g.label}</span>
 						{#if v && v !== ''}

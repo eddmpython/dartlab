@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { modal } from '@dartlab/ui-surfaces/modal';
 	// 인스타식 포스트 다이얼로그 · 좌 캐러셀(Deck, 스와이프) + 우 캡션(계약 title/caption/pinned). 배경/✕/Esc 닫기.
 	// /cards 피드와 /terminal 회사 네비「카드뉴스」가 공유(단일 SSOT). 계약은 code 로 직접 로드(레이스 가드).
 	import type { DartLabRuntime } from '@dartlab/ui-contracts';
@@ -96,9 +97,6 @@
 	function newsMeta(news: NonNullable<CarouselContract['relatedNews']>[number]): string {
 		return [news.source, news.date, news.track === 'naver' ? '네이버 보관' : ''].filter(Boolean).join(' · ');
 	}
-	function onKey(e: KeyboardEvent) {
-		if (e.key === 'Escape') onClose();
-	}
 
 	// 공유 · cardShare 워커 링크(첫 슬라이드 OG 미리보기 + 이 캐러셀로 딥링크) 복사. 워커 미설정 시 /cards?post= 폴백.
 	let copied = $state(false);
@@ -113,11 +111,9 @@
 	}
 </script>
 
-<svelte:window onkeydown={onKey} />
-
 <!-- 좌 캐러셀(스와이프) + 우 캡션. 배경 클릭/Esc 닫기. -->
-<div class="post" class:light={tone === 'light'} role="dialog" aria-modal="true" aria-label="{corpName} 포스트" onclick={onClose}>
-	<div class="postInner" role="document" onclick={(e) => e.stopPropagation()}>
+<dialog class={['post dlModal', { light: tone === 'light' }]} aria-label="{corpName} 포스트" {@attach modal(() => onClose())}>
+	<div class="postInner">
 		<div class="postLeft">
 			<Deck bind:this={deckRef} {rt} sym={code} {slug} {corpName} heroUrls={heroUrls(media, code)} leadCards={contract ? contractToCards(contract) : []} onSections={(a) => (anchors = a)} />
 		</div>
@@ -210,7 +206,7 @@
 		</aside>
 		<button class="postClose" onclick={onClose} aria-label="닫기">✕</button>
 	</div>
-</div>
+</dialog>
 
 <style>
 	/* 인스타 포스트 모달 · 좌 캐러셀(4:5) + 우 캡션 패널. z-index 는 터미널 오버레이(scrimWrap 10050)

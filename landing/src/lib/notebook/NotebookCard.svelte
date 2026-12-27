@@ -14,13 +14,8 @@
 	let confirming = $state(false);
 </script>
 
-<div
-	class="ncard"
-	role="button"
-	tabindex="0"
-	onclick={onopen}
-	onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && onopen()}
->
+<div class="ncard">
+	<button type="button" class="ncard-open" aria-label={title} disabled={confirming} onclick={onopen}></button>
 	<div class="ncard-head">
 		<span class="ncard-kind">내 노트북</span>
 		<ArrowUpRight size={14} class="ncard-arrow" />
@@ -34,9 +29,7 @@
 
 	{#if ondelete}
 		{#if confirming}
-			<!-- svelte-ignore a11y_click_events_have_key_events -->
-			<!-- svelte-ignore a11y_no_static_element_interactions -->
-			<div class="ncard-confirm" onclick={(e) => e.stopPropagation()}>
+			<div class="ncard-confirm">
 				<span>삭제할까요?</span>
 				<button class="cbtn" onclick={() => (confirming = false)}>취소</button>
 				<button
@@ -52,10 +45,7 @@
 				class="ncard-del"
 				title="삭제"
 				aria-label="삭제"
-				onclick={(e) => {
-					e.stopPropagation();
-					confirming = true;
-				}}><Trash2 size={13} /></button
+				onclick={() => (confirming = true)}><Trash2 size={13} /></button
 			>
 		{/if}
 	{/if}
@@ -80,10 +70,19 @@
 			transform var(--dl-dur-hover) var(--dl-ease-soft);
 	}
 	.ncard:hover,
-	.ncard:focus-visible {
+	.ncard:focus-within {
 		background: var(--dl-bg-overlay);
 		transform: translateY(-1px);
 		border-color: var(--dl-accent);
+	}
+
+	.ncard-open {
+		position: absolute;
+		inset: 0;
+		border: none;
+		border-radius: inherit;
+		background: transparent;
+		cursor: pointer;
 	}
 
 	.ncard-head {
@@ -121,6 +120,7 @@
 		color: var(--dl-ink);
 		display: -webkit-box;
 		-webkit-line-clamp: 2;
+		line-clamp: 2;
 		-webkit-box-orient: vertical;
 		overflow: hidden;
 	}
@@ -159,7 +159,8 @@
 		opacity: 0;
 		transition: all 0.12s ease;
 	}
-	.ncard:hover .ncard-del {
+	.ncard:hover .ncard-del,
+	.ncard-del:focus-visible {
 		opacity: 1;
 	}
 	.ncard-del:hover {

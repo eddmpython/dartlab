@@ -77,8 +77,6 @@
 	}
 
 	function onHeaderMouseDown(e: MouseEvent) {
-		// 닫기 버튼 등 내부 인터랙션은 제외
-		if ((e.target as Element).closest('.fc-close, .fc-actions')) return;
 		e.preventDefault();
 		dragging = true;
 		dragStart = { mx: e.clientX, my: e.clientY, x, y };
@@ -89,6 +87,25 @@
 		if (!dragging) return;
 		const nx = dragStart.x + (e.clientX - dragStart.mx);
 		const ny = dragStart.y + (e.clientY - dragStart.my);
+		moveTo(nx, ny);
+	}
+
+	function onTitleKey(e: KeyboardEvent) {
+		switch (e.key) {
+			case 'Enter':
+			case ' ':
+				if (!e.repeat) toggleCompact();
+				break;
+			case 'ArrowLeft': moveTo(x - 10, y); break;
+			case 'ArrowRight': moveTo(x + 10, y); break;
+			case 'ArrowUp': moveTo(x, y - 10); break;
+			case 'ArrowDown': moveTo(x, y + 10); break;
+			default: return;
+		}
+		e.preventDefault();
+	}
+
+	function moveTo(nx: number, ny: number) {
 		// viewport 밖 방지
 		const maxX = window.innerWidth - 80;
 		const maxY = window.innerHeight - 48;
@@ -124,9 +141,7 @@
 
 <div
 	bind:this={rootEl}
-	class="fc"
-	class:dragging
-	class:shaking
+	class={['fc', { dragging, shaking }]}
 	style:left="{x}px"
 	style:top="{y}px"
 	style:width="{w}px"
@@ -137,10 +152,13 @@
 	tabindex="-1"
 	aria-label={title}
 >
-	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<header class="fc-head" onmousedown={onHeaderMouseDown} ondblclick={toggleCompact}>
-		<div class="fc-titles">
+	<header class="fc-head">
+		<div
+			class="fc-titles" role="button" tabindex="0" aria-expanded={!compact}
+			title="두 번 클릭 또는 Enter로 접고 펴기 · 방향키로 이동"
+			onmousedown={onHeaderMouseDown} ondblclick={toggleCompact}
+			onfocus={() => onFocus?.()} onkeydown={onTitleKey}
+		>
 			<div class="fc-title">{title}</div>
 			{#if subtitle}
 				<div class="fc-subtitle">{subtitle}</div>
@@ -226,6 +244,7 @@
 		cursor: grabbing;
 	}
 	.fc-titles {
+		flex: 1;
 		min-width: 0;
 	}
 	.fc-title {

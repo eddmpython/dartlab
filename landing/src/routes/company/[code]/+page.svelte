@@ -171,7 +171,7 @@
 <main class="company">
 	<div class="wrap">
 		{#if hero}
-			<section class="hero" class:solo={!leadCard && !freshLead}>
+			<section class={['hero', { solo: !leadCard && !freshLead }]}>
 				<div class="heroText">
 					<p class="kicker">{hero.kicker}</p>
 					<h1>{data.corpName}</h1>
@@ -251,7 +251,7 @@
 									<tr>
 										<td>{row.label}</td>
 										<td>{row.revenue}</td>
-										<td class:neg={row.op.startsWith('-')}>{row.op}</td>
+										<td class={{ neg: row.op.startsWith('-') }}>{row.op}</td>
 										<td>{row.opMargin == null ? '-' : `${row.opMargin.toFixed(1)}%`}</td>
 									</tr>
 								{/each}
@@ -284,7 +284,7 @@
 		{/if}
 
 		{#if data.place}
-			<section class="mapBlock" class:noFigure={!data.place.suppliers.length}>
+			<section class={['mapBlock', { noFigure: !data.place.suppliers.length }]}>
 				{#if data.place.suppliers.length}
 					<div class="mapFigure">
 						<SupplierMap code={data.code} name={data.corpName} suppliers={data.place.suppliers} />
@@ -339,7 +339,7 @@
 						<PostCard post={item} />
 					{/each}
 					{#each moreCards as card (card.slug)}
-						{@const bg = card.leadCards[0]?.bg ?? heroUrl(media, card.code)}
+						{const bg = $derived(card.leadCards[0]?.bg ?? heroUrl(media, card.code))}
 						<button type="button" class="cardTile" onclick={() => (post = { code: card.code, slug: card.slug, corpName: data.corpName })}>
 							<span class="tileImg" style={bg ? `background-image:url('${bg}')` : undefined}></span>
 							<span class="tileBody">

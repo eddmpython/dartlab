@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { modal } from '../../modal';
 	// 거시 국면 상세 · 판정 + 자산함의 + 전이 + 모델 합류(probit/sahm/lei/hamilton·금리커브·GaR·Hamilton밴드)
 	// + 테마별 고밀도 복합차트(성장/물가/금리/금융조건). KR/US 탭. 차트 = MiniFinChart SSOT(손수 차트 0).
 	// 데이터: 판정·타일 = macro.json(라이브) / 시계열 = observations.parquet via loadSeries(rt.macro.getSeries).
@@ -25,11 +26,6 @@
 
 	let market = $state<'KR' | 'US'>('KR');
 
-	$effect(() => {
-		const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-		window.addEventListener('keydown', onKey);
-		return () => window.removeEventListener('keydown', onKey);
-	});
 
 	const mv = $derived(regime.markets.find((m) => m.market === market) ?? null);
 	const lens = $derived(market === 'KR' ? regimeView.kr : regimeView.us);
@@ -109,8 +105,8 @@
 	};
 </script>
 
-<div class="scrimWrap" role="presentation" onclick={onClose}>
-	<div class="scrModal mrModal" role="dialog" aria-modal="true" aria-label={T('거시 국면 상세', 'macro regime detail')} onclick={(e) => e.stopPropagation()}>
+<dialog class="scrimWrap dlModal" aria-label={T('거시 국면 상세', 'macro regime detail')} {@attach modal(() => onClose())}>
+	<div class="scrModal mrModal">
 		<div class="scrHead">
 			<span class="scrTitle">{T('거시 국면', 'MACRO REGIME')}</span>
 			<div class="mrTabs">
@@ -127,7 +123,7 @@
 		<div class="mrBody">
 		{#if view === 'current'}
 			<!-- 상단 2단 · 판정(좌) + 국면 모델 합류(우). 빈 공간 없이 한눈에. -->
-			<div class="mrTop" class:two={!!lens}>
+			<div class={['mrTop', { two: !!lens }]}>
 			<!-- 1. 판정 -->
 			{#if mv}
 				<div class="mrSec">
@@ -233,7 +229,7 @@
 			<!-- 전망 시뮬레이션 · BVAR 팬 + 국면경로 (macro/sim/{market}.json via getSim) -->
 			{#if simView.status === 'ok'}
 				{#if simView.regimePath}
-					{@const rp = regimePoly(simView.regimePath.history, simView.regimePath.forward)}
+					{const rp = $derived(regimePoly(simView.regimePath.history, simView.regimePath.forward))}
 					<div class="mrSec">
 						<div class="mrSecHd">
 							<span class="mrSecTitle">{T('국면 경로 · 수축확률', 'REGIME PATH · P(contraction)')}</span>
@@ -285,4 +281,4 @@
 			<div class="mrFoot">{macro.asOf ? `${T('기준', 'as of')} ${macro.asOf} · ` : ''}{MACRO_ATTRIBUTION}</div>
 		</div>
 	</div>
-</div>
+</dialog>

@@ -102,7 +102,7 @@
 	}
 </script>
 
-<div class="notebook-editor" class:embedded class:sidebar-open={showSidebar && $sidebarOpen}>
+<div class={['notebook-editor', { embedded, 'sidebar-open': showSidebar && $sidebarOpen }]}>
 	{#if showSidebar}
 		<Sidebar />
 	{/if}

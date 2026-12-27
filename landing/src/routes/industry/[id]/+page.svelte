@@ -165,7 +165,7 @@
 			{#if stats?.avgRoe !== null && stats?.avgRoe !== undefined}
 				<div class="stat">
 					<div class="label">평균 ROE</div>
-					<div class="value" class:pos={stats.avgRoe > 0} class:neg={stats.avgRoe < 0}>
+					<div class={['value', { pos: stats.avgRoe > 0, neg: stats.avgRoe < 0 }]}>
 						{stats.avgRoe}%
 					</div>
 				</div>
@@ -173,7 +173,7 @@
 			{#if stats?.avgOpMargin !== null && stats?.avgOpMargin !== undefined}
 				<div class="stat">
 					<div class="label">평균 영업이익률</div>
-					<div class="value" class:pos={stats.avgOpMargin > 0} class:neg={stats.avgOpMargin < 0}>
+					<div class={['value', { pos: stats.avgOpMargin > 0, neg: stats.avgOpMargin < 0 }]}>
 						{stats.avgOpMargin}%
 					</div>
 				</div>
@@ -181,7 +181,7 @@
 			{#if stats?.avgCagr !== null && stats?.avgCagr !== undefined}
 				<div class="stat">
 					<div class="label">평균 CAGR 3Y</div>
-					<div class="value" class:pos={stats.avgCagr > 0} class:neg={stats.avgCagr < 0}>
+					<div class={['value', { pos: stats.avgCagr > 0, neg: stats.avgCagr < 0 }]}>
 						{stats.avgCagr}%
 					</div>
 				</div>
@@ -315,8 +315,7 @@
 					<div class="pool-zeroline"></div>
 					{#each poolPlot.bubbles as b}
 						<div
-							class="pool-bubble"
-							class:neg={(b.opMarginPct ?? 0) < 0}
+							class={['pool-bubble', { neg: (b.opMarginPct ?? 0) < 0 }]}
 							style="left:{b.xPct}%; bottom:{b.yPct}%; width:{b.size}px; height:{b.size}px"
 							title="{b.name} · 영업이익률 {fmtMargin(b.opMarginPct)} · 매출 {formatRev(b.revenue)} · {b.companyCount}사 · 커버리지 {Math.round(b.coverageRatio * 100)}%"
 						>
@@ -459,9 +458,7 @@
 								<td class="num dep">{e.ratio != null ? e.ratio.toFixed(1) + '%' : '·'}</td>
 								<td>
 									<span
-										class="src-chip"
-										class:strong={e.source === 'docs_table'}
-										class:weak={e.source === 'docs'}
+										class={['src-chip', { strong: e.source === 'docs_table', weak: e.source === 'docs' }]}
 										title={e.source === 'docs_table' ? '공시 표 추출(강)' : e.source === 'docs' ? '본문 언급(약)' : e.source === 'network' ? '출자 관계' : e.source}
 									>{e.source || '·'}</span>
 								</td>
@@ -599,9 +596,6 @@
 		align-items: center;
 		gap: 8px;
 		margin-bottom: 10px;
-	}
-	.rank-icon {
-		font-size: 18px;
 	}
 	.rank-title {
 		font-size: 13px;

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { mapButtonKey } from '../../keyboard';
 	import { treemap, hierarchy, treemapSquarify } from 'd3-hierarchy';
 
 	interface Props {
@@ -190,6 +191,10 @@
 		if (colorMetric === 'revenue') return `${(v / 1e8).toLocaleString('ko-KR', { maximumFractionDigits: 0 })}억`;
 		return `${v.toFixed(1)}%`;
 	}
+
+	let focusedCompany = $state<string | null>(null);
+	const companyTabStop = $derived(cells.some((cell) => cell.type === 'leaf' && cell.id === focusedCompany)
+		? focusedCompany : cells.find((cell) => cell.type === 'leaf')?.id);
 </script>
 
 <div class="treemap-container" bind:this={containerEl}>
@@ -198,8 +203,7 @@
 		<span class="tm-label">크기</span>
 		{#each Object.entries(SIZE_LABELS) as [key, label]}
 			<button
-				class="tm-btn"
-				class:active={sizeMetric === key}
+				class={['tm-btn', { active: sizeMetric === key }]}
 				onclick={() => (sizeMetric = key as any)}
 			>{label}</button>
 		{/each}
@@ -229,10 +233,13 @@
 				{/if}
 			{:else}
 				<!-- Company cell -->
-				<!-- svelte-ignore a11y_no_static_element_interactions -->
 				<g
-					class="tm-cell"
-					class:hovered={hoveredId === cell.id}
+					class={['tm-cell', { hovered: hoveredId === cell.id }]}
+					role="button" tabindex={cell.id === companyTabStop ? 0 : -1}
+					aria-label="{cell.label} · {metricDisplay(cell._node)}"
+					onfocus={() => { focusedCompany = cell.id; hoveredId = cell.id; }}
+					onblur={() => (hoveredId = null)}
+					onkeydown={(e) => mapButtonKey(e, () => onNodeClick?.(cell._node))}
 					onmouseenter={() => (hoveredId = cell.id)}
 					onmouseleave={() => (hoveredId = null)}
 					onclick={() => onNodeClick?.(cell._node)}
@@ -247,7 +254,7 @@
 						opacity={hoveredId && hoveredId !== cell.id ? 0.5 : 0.85}
 					/>
 					{#if cell.signal && cell.w > 12 && cell.h > 12}
-						{@const sigColor = cell.signal.includes('Improve') || cell.signal === 'revenueSpike' ? 'var(--dl-good)' : cell.signal === 'extremeWarning' ? 'var(--dl-warn)' : 'var(--dl-bad)'}
+						{const sigColor = $derived(cell.signal.includes('Improve') || cell.signal === 'revenueSpike' ? 'var(--dl-good)' : cell.signal === 'extremeWarning' ? 'var(--dl-warn)' : 'var(--dl-bad)')}
 						<circle
 							cx={cell.x0 + cell.w - 6}
 							cy={cell.y0 + 6}
@@ -281,7 +288,7 @@
 
 	<!-- Tooltip -->
 	{#if hoveredId}
-		{@const hc = cells.find((c) => c.type === 'leaf' && c.id === hoveredId)}
+		{const hc = $derived(cells.find((c) => c.type === 'leaf' && c.id === hoveredId))}
 		{#if hc}
 			<div
 				class="tm-tooltip"

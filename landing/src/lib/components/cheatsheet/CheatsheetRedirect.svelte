@@ -5,7 +5,7 @@
 	const landscapePdfUrl = `${base}/cheatsheets/dartlab-cheatsheet-landscape.pdf#page=1&zoom=page-width`;
 	const portraitPdfUrl = `${base}/cheatsheets/dartlab-cheatsheet-portrait.pdf#page=1&zoom=page-width`;
 
-	let pdfUrl = landscapePdfUrl;
+	let pdfUrl = $state(landscapePdfUrl);
 
 	onMount(() => {
 		const { innerWidth: width, innerHeight: height } = window;

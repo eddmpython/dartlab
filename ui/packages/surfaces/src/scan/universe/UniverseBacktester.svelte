@@ -145,15 +145,15 @@
 	{:else if loadState === 'error'}
 		<div class="ubMsg err">{T('로드 실패', 'load failed')}: {errMsg}</div>
 	{:else if result && result.status === 'ok'}
-		{@const r = result}
-		{@const consTop = r.conservative.navByBucket[1] ?? []}
-		{@const optTop = r.optimistic.navByBucket[1] ?? []}
-		{@const ew = r.conservative.ewBench}
+		{const r = $derived(result)}
+		{const consTop = $derived(r.conservative.navByBucket[1] ?? [])}
+		{const optTop = $derived(r.optimistic.navByBucket[1] ?? [])}
+		{const ew = $derived(r.conservative.ewBench)}
 		<!-- ★NAV 분위 곡선 (공유 절대축·계단). 분위 끝만 라벨, 중간 dim. -->
 		<svg class="ubSvg" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-label={T('분위 NAV', 'quantile NAV')}>
 			<line x1={PAD.l} y1={H - PAD.b} x2={W - PAD.r} y2={H - PAD.b} class="ubAxis" />
 			{#each Array.from({ length: buckets }, (_, i) => i + 1) as b (b)}
-				{@const nav = r.conservative.navByBucket[b] ?? []}
+				{const nav = $derived(r.conservative.navByBucket[b] ?? [])}
 				<path d={path(nav)} fill="none" stroke={BUCKET_COLOR[Math.min(4, Math.round(((b - 1) / Math.max(1, buckets - 1)) * 4))]} stroke-width={b === 1 || b === buckets ? 1.6 : 0.9} opacity={b === 1 || b === buckets ? 1 : 0.5} />
 				{#if (b === 1 || b === buckets) && nav.length}
 					<text x={W - PAD.r + 3} y={PAD.t + (1 - ((nav.at(-1) ?? 100) - bounds.lo) / (bounds.hi - bounds.lo || 1)) * (H - PAD.t - PAD.b)} class="ubLab">Q{b} {fmt((nav.at(-1) ?? 100) - 100)}</text>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { modal } from '../../modal';
 	// 출자 관계 · 양방향 관계망 다이얼로그. 위=나를 소유한 주주(reverse)·중앙=본체·아래=내가 출자한 자회사(forward, tier 레인).
 	// 모든 변수를 채널에 배정: 크기=장부가/지분, 색=이익기여(forward)·주주유형(reverse), 테두리=상장, 모양=법인/개인, 엣지=지분%·방향.
 	// 좌표는 holdings.ts buildNetworkLayout(순수). 정직: 매수/목표주가·인과 금지, 개인주주 익명, 근사 명기, null '·' 분리.
@@ -165,18 +166,10 @@
 	// 호버 툴팁 · 상시 라벨 대신 회사명 + 기본정보. hoverName 으로 forward/reverse 노드 데이터 조회.
 	const hoverFwd = $derived(hoverName ? (m.rows.find((h) => h.name === hoverName) ?? null) : null);
 	const hoverRev = $derived(hoverName && !hoverFwd ? (reverseNamed.find((s) => s.name === hoverName) ?? null) : null);
-
-	$effect(() => {
-		const onKey = (e: KeyboardEvent) => {
-			if (e.key === 'Escape') onClose();
-		};
-		window.addEventListener('keydown', onKey);
-		return () => window.removeEventListener('keydown', onKey);
-	});
 </script>
 
-<div class="scrimWrap" role="presentation" onclick={onClose}>
-	<div class="scrModal hdModal" role="dialog" aria-modal="true" aria-label={T('출자 관계', 'holdings relationship')} onclick={(e) => e.stopPropagation()}>
+<dialog class="scrimWrap dlModal" aria-label={T('출자 관계', 'holdings relationship')} {@attach modal(() => onClose())}>
+	<div class="scrModal hdModal">
 		<div class="scrHead">
 			<span class="scrTitle">{T('출자 관계', 'HOLDINGS · relationship')} · {co.name.kr} · {m.year}</span>
 			<span class="hdSub dim">{T('피출자사', 'holdings')} {m.rows.length}{T('개', '')}{#if selSh} · {T('주주', 'holders')} {reverseNamed.length + (selSh.person ? 1 : 0)}{/if}</span>
@@ -235,7 +228,6 @@
 			<div class="hdMapSec hdPane">
 				<div class="hdMapTitle">
 					<span class="hdMapH">{T('관계망', 'Network')}</span>
-					<!-- svelte-ignore a11y_no_static_element_interactions -->
 					<span class="hdHelp" tabindex="0" role="button" aria-label={T('읽는 법 · 데이터 품질', 'how to read · data quality')} onmouseenter={() => (helpOpen = true)} onmouseleave={() => (helpOpen = false)} onfocus={() => (helpOpen = true)} onblur={() => (helpOpen = false)}>!</span>
 					{#if lossPct != null && lossBook > 0}<span class="hdTake tDn">{T('적자 피출자', 'loss-making')} {krw(lossBook)} ({lossPct.toFixed(0)}%)</span>{/if}
 					{#if m.pctOfParentCap != null}<span class="hdTake dim">{T('상장지분 = 본체 시총', 'listed stake = parent cap')} {m.pctOfParentCap.toFixed(1)}%</span>{/if}
@@ -261,7 +253,6 @@
 						</div>
 					{/if}
 				</div>
-				<!-- svelte-ignore a11y_no_static_element_interactions -->
 				<div class="hdNetCanvas" bind:clientWidth={mapW} bind:clientHeight={mapH} role="presentation" onmousemove={(e) => { hx = e.clientX; hy = e.clientY; }}>
 					{#if layout}
 						<svg width={mapW} height={NET_H} role="img" aria-label={T('출자 관계망', 'holdings network')}>
@@ -281,9 +272,9 @@
 							<!-- 노드 -->
 							{#each layout.nodes as n (n.key)}
 								{#if n.kind === 'forward' && n.h}
-									{@const h = n.h}
-									{@const dim = hoverName && hoverName !== h.name}
-									{@const tt = h.name + ' · ' + (h.stakePct != null ? h.stakePct.toFixed(1) + '%' : '·') + ' · ' + T('장부', 'book') + ' ' + krw(h.bookValue) + (h.marketStake != null ? ' · ' + T('시가', 'mkt') + ' ' + krw(h.marketStake) + (h.gapRatio != null ? '(' + h.gapRatio.toFixed(1) + '×)' : '') : '') + (h.equityEarn != null ? ' · ' + T('이익기여', 'earn') + ' ' + (h.equityEarn < 0 ? '-' : '') + fmtKRW(Math.abs(h.equityEarn)) : '') + (h.purpose ? ' · ' + h.purpose : '')}
+									{const h = $derived(n.h)}
+									{const dim = $derived(hoverName && hoverName !== h.name)}
+									{const tt = $derived(h.name + ' · ' + (h.stakePct != null ? h.stakePct.toFixed(1) + '%' : '·') + ' · ' + T('장부', 'book') + ' ' + krw(h.bookValue) + (h.marketStake != null ? ' · ' + T('시가', 'mkt') + ' ' + krw(h.marketStake) + (h.gapRatio != null ? '(' + h.gapRatio.toFixed(1) + '×)' : '') : '') + (h.equityEarn != null ? ' · ' + T('이익기여', 'earn') + ' ' + (h.equityEarn < 0 ? '-' : '') + fmtKRW(Math.abs(h.equityEarn)) : '') + (h.purpose ? ' · ' + h.purpose : ''))}
 									{#if h.code}
 										<g class="hdNode click" role="button" tabindex={0} aria-label={h.name} onmouseenter={() => (hoverName = h.name)} onmouseleave={() => (hoverName = null)} onclick={() => onPick(h.code!)} onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(h.code!); } }}>
 											<circle cx={n.x} cy={n.y} r={n.r} fill={signColor(h.equityEarn)} fill-opacity={dim ? 0.25 : 0.9} stroke={hoverName === h.name ? 'var(--amber)' : h.gapRatio != null && h.gapRatio > 1.15 ? 'var(--up)' : h.gapRatio != null && h.gapRatio < 0.85 ? 'var(--dn)' : 'rgba(255,255,255,0.6)'} stroke-width={hoverName === h.name || (h.gapRatio != null && (h.gapRatio > 1.15 || h.gapRatio < 0.85)) ? 2.4 : 1.2} />
@@ -292,7 +283,6 @@
 											<title>{tt}</title>
 										</g>
 									{:else}
-										<!-- svelte-ignore a11y_no_static_element_interactions -->
 										<g class="hdNode" role="img" aria-label={h.name} onmouseenter={() => (hoverName = h.name)} onmouseleave={() => (hoverName = null)}>
 											<circle cx={n.x} cy={n.y} r={n.r} fill={signColor(h.equityEarn)} fill-opacity={dim ? 0.2 : 0.7} stroke={hoverName === h.name ? 'var(--amber)' : 'var(--bd)'} stroke-width={hoverName === h.name ? 2.4 : 1} stroke-dasharray="2 2" />
 											{#if h.intent}<circle cx={n.x + n.r * 0.66} cy={n.y - n.r * 0.66} r="2.4" fill="var(--amber)" />{/if}
@@ -302,9 +292,9 @@
 									<text class={'hdNodeLab' + (hoverName === h.name ? ' hl' : '')} x={n.x} y={n.y + n.r + 12} text-anchor="middle">{clip(h.name, 11)}</text>
 										{#if h.stakePct != null}<text class="hdNodeSub" x={n.x} y={n.y + n.r + 22} text-anchor="middle">{h.stakePct.toFixed(1)}%</text>{/if}
 								{:else if n.kind === 'reverseNamed' && n.sh}
-									{@const sh = n.sh}
-									{@const dim = hoverName && hoverName !== sh.name}
-									{@const tt = sh.name + ' · ' + KIND_LABEL[sh.kind][lang === 'en' ? 'en' : 'kr'] + (sh.relate ? ' · ' + sh.relate : '') + ' · ' + (sh.ratio != null ? sh.ratio.toFixed(2) + '%' : '·')}
+									{const sh = $derived(n.sh)}
+									{const dim = $derived(hoverName && hoverName !== sh.name)}
+									{const tt = $derived(sh.name + ' · ' + KIND_LABEL[sh.kind][lang === 'en' ? 'en' : 'kr'] + (sh.relate ? ' · ' + sh.relate : '') + ' · ' + (sh.ratio != null ? sh.ratio.toFixed(2) + '%' : '·'))}
 									{#if n.code}
 										<g class="hdNode click" role="button" tabindex={0} aria-label={sh.name} onmouseenter={() => (hoverName = sh.name)} onmouseleave={() => (hoverName = null)} onclick={() => onPick(n.code!)} onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(n.code!); } }}>
 											<rect x={n.x - n.r} y={n.y - n.r} width={n.r * 2} height={n.r * 2} rx="3" fill={HOLDER_COLOR[sh.kind]} fill-opacity={dim ? 0.25 : 0.9} stroke={hoverName === sh.name ? 'var(--amber)' : 'rgba(255,255,255,0.6)'} stroke-width={hoverName === sh.name ? 2.4 : 1.2} />
@@ -312,7 +302,6 @@
 											<title>{tt}</title>
 										</g>
 									{:else}
-										<!-- svelte-ignore a11y_no_static_element_interactions -->
 										<g class="hdNode" role="img" aria-label={sh.name} onmouseenter={() => (hoverName = sh.name)} onmouseleave={() => (hoverName = null)}>
 											<rect x={n.x - n.r} y={n.y - n.r} width={n.r * 2} height={n.r * 2} rx="3" fill={HOLDER_COLOR[sh.kind]} fill-opacity={dim ? 0.2 : 0.85} stroke={hoverName === sh.name ? 'var(--amber)' : 'var(--bd)'} stroke-width={hoverName === sh.name ? 2.4 : 1} />
 											<title>{tt}</title>
@@ -321,7 +310,6 @@
 									<text class={'hdNodeLab' + (hoverName === sh.name ? ' hl' : '')} x={n.x} y={n.y - n.r - 16} text-anchor="middle">{clip(sh.name, 11)}</text>
 										{#if sh.ratio != null}<text class="hdNodeSub" x={n.x} y={n.y - n.r - 6} text-anchor="middle">{sh.ratio.toFixed(1)}%</text>{/if}
 								{:else if n.kind === 'reversePerson' && n.person}
-									<!-- svelte-ignore a11y_no_static_element_interactions -->
 									<g class="hdNode" role="img" aria-label={T('특수관계인 개인', 'individuals')}>
 										<rect x={n.x - n.r} y={n.y - n.r} width={n.r * 2} height={n.r * 2} transform={`rotate(45 ${n.x} ${n.y})`} fill={HOLDER_COLOR.person} fill-opacity="0.7" stroke="var(--bd)" stroke-width="1" />
 										<title>{T('특수관계인 개인', 'related individuals')} {n.person.count}{T('인', '')} · {n.person.ratio != null ? n.person.ratio.toFixed(2) + '%' : '·'} ({T('익명 집계', 'aggregated')})</title>
@@ -461,7 +449,7 @@
 			</div>
 		</div>
 	</div>
-</div>
+</dialog>
 
 <style>
 	.hdModal {

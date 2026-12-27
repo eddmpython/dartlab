@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { mapButtonKey } from '../../keyboard';
 	import { onMount, onDestroy } from 'svelte';
 	import { siteColor } from '../../siteColors';
 
@@ -361,6 +362,10 @@
 		if (ids && ids.length) graph.selectNodesByIds(ids);
 		else graph.unselectNodes();
 	}
+
+	let focusedIndustry = $state<string | null>(null);
+	const industryTabStop = $derived(industryNodesOnScreen.some((ind) => ind.id === focusedIndustry)
+		? focusedIndustry : industryNodesOnScreen[0]?.id);
 </script>
 
 <div bind:this={container} class="ecosystem-container">
@@ -368,7 +373,7 @@
 	<svg class="label-overlay" xmlns="http://www.w3.org/2000/svg">
 		<!-- 산업 semantic zoom 레이어 (줌 < 2.5에서 atlas처럼 보임) -->
 		{#if !isAtlas && industryNodesOnScreen.length > 0}
-			{@const overlayOpacity = currentZoom < 2 ? 1 : currentZoom < 2.5 ? (2.5 - currentZoom) * 2 : 0}
+			{const overlayOpacity = $derived(currentZoom < 2 ? 1 : currentZoom < 2.5 ? (2.5 - currentZoom) * 2 : 0)}
 			{#if overlayOpacity > 0}
 				<g class="industry-layer" style="opacity:{overlayOpacity}; pointer-events:{currentZoom < 2.5 ? 'auto' : 'none'}">
 					<!-- 산업간 flow 엣지 (곡선) -->
@@ -394,6 +399,10 @@
 							stroke-width="2"
 							stroke-opacity="0.9"
 							class="ind-bubble"
+							role="button" tabindex={ind.id === industryTabStop ? 0 : -1}
+							aria-label="{ind.name} · {ind.count}사 · {ind.revLabel}"
+							onfocus={() => (focusedIndustry = ind.id)}
+							onkeydown={(e) => mapButtonKey(e, () => onIndustryClick?.(ind.id))}
 							onclick={() => onIndustryClick?.(ind.id)}
 						/>
 						<text
@@ -527,6 +536,7 @@
 		cursor: pointer;
 		transition: fill-opacity 150ms ease;
 	}
+	.ind-bubble:focus-visible,
 	.ind-bubble:hover {
 		fill-opacity: 0.4;
 	}

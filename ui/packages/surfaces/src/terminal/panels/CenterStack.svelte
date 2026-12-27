@@ -464,10 +464,10 @@
 {#if kpis.length}
 	<div class="kpiTicker"><div class="kpiTrack">
 		{#each kpis.concat(kpis) as k, i (`${k.id ?? k.l}__${i < kpis.length ? 0 : 1}`)}
-			{@const on = !!k.id && ctl.econ.includes(k.id)}
-			{@const blocked = !!k.id && !on && ctl.econ.length >= ECON_MAX}
+			{const on = $derived(!!k.id && ctl.econ.includes(k.id))}
+			{const blocked = $derived(!!k.id && !on && ctl.econ.length >= ECON_MAX)}
 			{#if k.id}
-				<button class="kpiItem kpiBtn" class:on disabled={blocked} title={blocked ? (lang === 'en' ? 'up to 3 economy series' : '경제지표는 동시 3개까지') : lang === 'en' ? 'overlay on chart' : '차트에 겹쳐보기'} onclick={() => { if (!k.id) return; ctl.toggleEcon(k.id); }}><i>{k.l}</i>{#if k.s && k.s.length > 1}<svg class={'kpiSpark ' + k.t} viewBox="0 0 34 11" preserveAspectRatio="none" aria-hidden="true"><polyline points={kpiSpark(k.s)} fill="none" stroke="currentColor" stroke-width="1.1" /></svg>{/if}<b class={k.t}>{k.v}</b></button>
+				<button class={['kpiItem kpiBtn', { on }]} disabled={blocked} title={blocked ? (lang === 'en' ? 'up to 3 economy series' : '경제지표는 동시 3개까지') : lang === 'en' ? 'overlay on chart' : '차트에 겹쳐보기'} onclick={() => { if (!k.id) return; ctl.toggleEcon(k.id); }}><i>{k.l}</i>{#if k.s && k.s.length > 1}<svg class={'kpiSpark ' + k.t} viewBox="0 0 34 11" preserveAspectRatio="none" aria-hidden="true"><polyline points={kpiSpark(k.s)} fill="none" stroke="currentColor" stroke-width="1.1" /></svg>{/if}<b class={k.t}>{k.v}</b></button>
 			{:else}
 				<span class="kpiItem"><i>{k.l}</i>{#if k.s && k.s.length > 1}<svg class={'kpiSpark ' + k.t} viewBox="0 0 34 11" preserveAspectRatio="none" aria-hidden="true"><polyline points={kpiSpark(k.s)} fill="none" stroke="currentColor" stroke-width="1.1" /></svg>{/if}<b class={k.t}>{k.v}</b></span>
 			{/if}
@@ -683,8 +683,8 @@
 	{#if v}
 		<Panel {lang} className="eValuation" prov="derived" title={{ kr: '밸류에이션 위치', en: 'VALUATION' }} sub={{ kr: '업종 중앙값 대비', en: 'vs peer median' }} flush>
 			{#snippet right()}
-				{@const cheap = v.upside != null && v.upside > 8}
-				{@const rich = v.upside != null && v.upside < -8}
+				{const cheap = $derived(v.upside != null && v.upside > 8)}
+				{const rich = $derived(v.upside != null && v.upside < -8)}
 				<span class={cheap ? 'tUp' : rich ? 'tDn' : 'tNeu'}>{v.upside != null ? (v.upside >= 0 ? '+' : '') + v.upside.toFixed(0) + '%' : '·'}</span>
 			{/snippet}
 			<div class="valTop">

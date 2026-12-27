@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { modal } from '../../modal';
 	// 사업 서술 표 상세. 생산능력·가동률·원재료·주요제품·매출수주 (II.사업의내용 HTML 표 격자전개).
 	// 데이터 = panel contentRaw 런타임 직독(reportSource.businessTables). 종합점수·판정 0(NEVER-CLAIM).
 	import type { Company, Lang } from '../lib/types';
@@ -13,13 +14,6 @@
 	let { co, lang, tables, onClose }: Props = $props();
 	const T = (kr: string, en: string): string => (lang === 'en' ? en : kr);
 
-	$effect(() => {
-		const onKey = (e: KeyboardEvent) => {
-			if (e.key === 'Escape') onClose();
-		};
-		window.addEventListener('keydown', onKey);
-		return () => window.removeEventListener('keydown', onKey);
-	});
 
 	const TOPIC_LABEL: Record<string, { kr: string; en: string }> = {
 		salesOrder: { kr: '매출·수주 실적', en: 'SALES & ORDERS' },
@@ -29,8 +23,8 @@
 	const isNum = (s: string): boolean => /\d{2,}/.test(s);
 </script>
 
-<div class="scrimWrap" role="presentation" onclick={onClose}>
-	<div class="scrModal btModal" role="dialog" aria-modal="true" tabindex="-1" aria-label={T('사업 표 상세', 'business tables')} onclick={(e) => e.stopPropagation()}>
+<dialog class="scrimWrap dlModal" aria-label={T('사업 표 상세', 'business tables')} {@attach modal(() => onClose())}>
+	<div class="scrModal btModal">
 		<div class="scrHead">
 			<span class="scrTitle">{T('사업 서술 표', 'BUSINESS TABLES')} · {co.name.kr}</span>
 			<span class="btHeadMeta">{T('II.사업의내용 · 최신 사업보고서', 'business overview · latest annual')}</span>
@@ -62,7 +56,7 @@
 			{/if}
 		</div>
 	</div>
-</div>
+</dialog>
 
 <style>
 	.btHeadMeta {

@@ -27,9 +27,7 @@
 				{#each ch.sections as sec (sec.sectionKey)}
 					<button
 						type="button"
-						class="section"
-						class:active={sec.sectionKey === activeSectionKey && !activeBlock}
-						class:open={sec.sectionKey === activeSectionKey}
+						class={['section', { active: sec.sectionKey === activeSectionKey && !activeBlock, open: sec.sectionKey === activeSectionKey }]}
 						onclick={() => onpick(sec.sectionKey)}
 						title={sec.sectionLeaf}
 					>
@@ -41,8 +39,7 @@
 							{#each sec.blocks as b (b.blockLeaf)}
 								<button
 									type="button"
-									class="block"
-									class:active={activeBlock === b.blockLeaf}
+									class={['block', { active: activeBlock === b.blockLeaf }]}
 									onclick={() => onpickBlock(sec.sectionKey, b.blockLeaf)}
 									title={b.blockLeaf}
 								>

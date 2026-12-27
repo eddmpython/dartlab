@@ -93,7 +93,7 @@
 							<code class="card-id">{skill.id}</code>
 							<div class="card-runtimes">
 								{#each runtimeChips(skill) as chip}
-									<span class="rt-chip" class:limited={chip.status === 'limited'}>
+									<span class={['rt-chip', { limited: chip.status === 'limited' }]}>
 										{chip.label}
 									</span>
 								{/each}
@@ -258,6 +258,7 @@
 		color: var(--dl-ink-mute);
 		display: -webkit-box;
 		-webkit-line-clamp: 3;
+		line-clamp: 3;
 		-webkit-box-orient: vertical;
 		overflow: hidden;
 	}

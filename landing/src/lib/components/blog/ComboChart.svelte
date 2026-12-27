@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { chartKey } from '@dartlab/ui-surfaces/keyboard';
 	interface DataPoint {
 		year: string;
 		[key: string]: string | number | null;
@@ -31,7 +32,7 @@
 	const W = 720;
 	const PAD = { top: 30, right: 70, bottom: 65, left: 70 };
 	const plotW = W - PAD.left - PAD.right;
-	const plotH = height - PAD.top - PAD.bottom;
+	const plotH = $derived(height - PAD.top - PAD.bottom);
 
 	// 라인 값 (좌축)
 	const lineVals = $derived(
@@ -100,6 +101,11 @@
 	const rFmt = $derived(axisFmt(rTicks));
 
 	let hoverIdx = $state<number | null>(null);
+	const pointText = $derived.by(() => {
+		const d = data[hoverIdx ?? 0];
+		if (!d) return '자료 없음';
+		return [d.year, ...[...lineKeys, ...barKeys].map((k) => k + ' ' + (d[k] == null ? '자료 없음' : d[k].toLocaleString() + unit))].join(', ');
+	});
 
 	// legend 위치 계산
 	const totalLegendItems = $derived(lineKeys.length + barKeys.length);
@@ -111,7 +117,13 @@
 	{#if title}
 		<div class="chart-title">{title}</div>
 	{/if}
-	<svg viewBox="0 0 {W} {height}" xmlns="http://www.w3.org/2000/svg">
+	<svg viewBox="0 0 {W} {height}" xmlns="http://www.w3.org/2000/svg"
+		role="slider" aria-label={title || '복합 차트'} tabindex={data.length ? 0 : -1}
+		aria-valuemin={0} aria-valuemax={Math.max(0, data.length - 1)} aria-valuenow={hoverIdx ?? 0}
+		aria-valuetext={pointText}
+		onfocus={() => (hoverIdx = data.length ? 0 : null)} onblur={() => (hoverIdx = null)}
+		onkeydown={(e) => chartKey(e, hoverIdx ?? 0, data.length, (index) => (hoverIdx = index))}
+	>
 		<!-- 좌축 grid + labels -->
 		{#each lTicks as tick}
 			<line x1={PAD.left} y1={yL(tick)} x2={W - PAD.right} y2={yL(tick)} stroke="#1e293b" stroke-width="0.5" />
@@ -144,12 +156,12 @@
 		<!-- 막대 (우축 스케일) -->
 		{#each data as d, i}
 			{#each barKeys as bk, bi}
-				{@const val = d[bk] as number | null}
+				{const val = $derived(d[bk] as number | null)}
 				{#if val != null}
-					{@const bx = xCenter(i) - barGroupW / 2 + bi * singleBarW + 1}
-					{@const baseY = zeroYR ?? yR(0)}
-					{@const byTop = val >= 0 ? yR(val) : baseY}
-					{@const bh = Math.abs(yR(val) - baseY)}
+					{const bx = $derived(xCenter(i) - barGroupW / 2 + bi * singleBarW + 1)}
+					{const baseY = $derived(zeroYR ?? yR(0))}
+					{const byTop = $derived(val >= 0 ? yR(val) : baseY)}
+					{const bh = $derived(Math.abs(yR(val) - baseY))}
 					<rect
 						x={bx} y={byTop} width={singleBarW - 2} height={Math.max(bh, 1)}
 						rx="2" fill={barColors[bi % barColors.length]}
@@ -161,10 +173,10 @@
 
 		<!-- 라인 (좌축 스케일) -->
 		{#each lineKeys as lk, li}
-			{@const pts = data.map((d, i) => {
+			{const pts = $derived(data.map((d, i) => {
 				const val = d[lk] as number | null;
 				return val != null ? `${xCenter(i)},${yL(val)}` : null;
-			}).filter(Boolean)}
+			}).filter(Boolean))}
 			<polyline points={pts.join(' ')} fill="none" stroke={lineColors[li % lineColors.length]}
 				stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
 			{#each data as d, i}
@@ -182,26 +194,27 @@
 
 		<!-- hover zones -->
 		{#each data as _, i}
-			{@const gap = plotW / data.length}
+			{const gap = $derived(plotW / data.length)}
 			<rect x={PAD.left + i * gap} y={PAD.top} width={gap} height={plotH}
 				fill="transparent"
+				role="presentation"
 				onmouseenter={() => (hoverIdx = i)} onmouseleave={() => (hoverIdx = null)} />
 		{/each}
 
 		<!-- tooltip -->
 		{#if hoverIdx != null}
-			{@const d = data[hoverIdx]}
-			{@const allK = [...lineKeys, ...barKeys]}
-			{@const tw = 160}
-			{@const th = allK.length * 18 + 24}
-			{@const tx = Math.min(Math.max(xCenter(hoverIdx) - tw / 2, PAD.left), W - PAD.right - tw)}
+			{const d = $derived(data[hoverIdx])}
+			{const allK = $derived([...lineKeys, ...barKeys])}
+			{const tw = $derived(160)}
+			{const th = $derived(allK.length * 18 + 24)}
+			{const tx = $derived(Math.min(Math.max(xCenter(hoverIdx) - tw / 2, PAD.left), W - PAD.right - tw))}
 			<rect x={tx} y={PAD.top} width={tw} height={th} rx="6"
 				fill="#0f172a" fill-opacity="0.95" stroke="#334155" />
 			<text x={tx + tw / 2} y={PAD.top + 14} text-anchor="middle"
 				fill="#f1f5f9" font-size="11" font-weight="bold">{d.year}</text>
 			{#each allK as k, ki}
-				{@const isLine = lineKeys.includes(k)}
-				{@const color = isLine ? lineColors[lineKeys.indexOf(k)] : barColors[barKeys.indexOf(k)]}
+				{const isLine = $derived(lineKeys.includes(k))}
+				{const color = $derived(isLine ? lineColors[lineKeys.indexOf(k)] : barColors[barKeys.indexOf(k)])}
 				<text x={tx + tw / 2} y={PAD.top + 14 + (ki + 1) * 18} text-anchor="middle"
 					fill={color} font-size="11">
 					{k}: {d[k] != null ? fmt(d[k] as number) : '·'}

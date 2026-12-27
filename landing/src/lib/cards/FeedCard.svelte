@@ -120,7 +120,7 @@
 		{/if}
 		{#if title || hasCaption}
 			<div class="fcCap">
-				{#if title}<p class="fcCapTitle" class:clamp={!expanded}>{title}</p>{/if}
+				{#if title}<p class={['fcCapTitle', { clamp: !expanded }]}>{title}</p>{/if}
 				{#if expanded}
 					{#each captionParas(caption) as para (para)}<p class="fcCapPara">{para}</p>{/each}
 					{#if !standalone}

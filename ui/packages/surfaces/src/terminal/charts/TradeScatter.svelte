@@ -3,6 +3,7 @@
 	// x=최대역행(MAE%, 보유 중 worst 미실현), y=실현수익%. 점=거래(초록 승/빨강 패). 점 클릭 → 해당 진입봉.
 	// "이 승자는 거의 손절당할 뻔"(왼쪽 위) / "곱게 순항한 거래"(오른쪽 위)를 한눈에 · 닫힌 P&L 숫자가 못 보여주는 보유 중 열(heat).
 	// EquityChart 와 동일 실측 px 좌표계(preserveAspectRatio 왜곡 박멸) · niceTicks 그리드.
+	import { mapButtonKey } from '../../keyboard';
 	import type { Lang } from '../lib/types';
 	import { niceTicks } from './chartFrame';
 	import { markColors } from './chartPalette';
@@ -58,6 +59,7 @@
 	const fmtD = (t: string) => (t && t.length >= 8 ? `${t.slice(2, 4)}.${t.slice(4, 6)}.${t.slice(6, 8)}` : '');
 
 	let hover = $state<number | null>(null);
+	let focusIdx = $state(0);
 	const hv = $derived(hover == null || hover >= pts.length ? null : pts[hover]);
 	const tipLeft = $derived.by(() => {
 		if (hv == null) return 0;
@@ -69,7 +71,7 @@
 
 {#if pts.length}
 	<div class="tsWrap" bind:clientWidth={cw}>
-		<svg bind:this={svgEl} width="100%" height={H} role="img" aria-label={T('거래별 MAE 산점도', 'per-trade MAE scatter')}>
+		<svg bind:this={svgEl} width="100%" height={H} role="group" aria-label={T('거래별 MAE 산점도', 'per-trade MAE scatter')}>
 			<!-- y 그리드 + 라벨(실현수익%) -->
 			{#each yt as tick (tick)}
 				<line x1={AX.l} y1={yAt(tick)} x2={AX.l + plotW} y2={yAt(tick)} stroke="rgba(var(--tl-slate-rgb, 139, 145, 158), 0.09)" stroke-width="1" />
@@ -86,7 +88,6 @@
 			{/if}
 			<!-- 점 · 초록 승 / 빨강 패. 클릭 → 진입봉. -->
 			{#each pts as p, i (p.entryT + '-' + i)}
-				<!-- svelte-ignore a11y_click_events_have_key_events -->
 				<circle
 					class="tsDot"
 					cx={xAt(p.maePct)}
@@ -96,8 +97,11 @@
 					stroke={hover === i ? mc.hoverInk : 'none'}
 					stroke-width="1"
 					role="button"
-					tabindex="-1"
-					aria-label={fmtD(p.entryT)}
+					tabindex={i === Math.min(focusIdx, pts.length - 1) ? 0 : -1}
+					aria-label="{fmtD(p.entryT)} · {T('실현', 'ret')} {sgn(p.retPct)}% · MAE {p.maePct.toFixed(1)}%"
+					onkeydown={(e) => mapButtonKey(e, () => onPick?.(p.entryT))}
+					onfocus={() => { focusIdx = hover = i; }}
+					onblur={() => (hover = null)}
 					onmouseenter={() => (hover = i)}
 					onmouseleave={() => (hover = null)}
 					onclick={() => onPick?.(p.entryT)}

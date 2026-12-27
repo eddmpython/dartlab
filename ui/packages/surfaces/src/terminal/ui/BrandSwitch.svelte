@@ -121,14 +121,14 @@
 			<div class="bswHead">브랜드색 · 한 곳에서 전 화면(메인 랜딩 포함) 적용</div>
 			<div class="bswRow">
 				{#each PRESETS as p (p.id)}
-					<button class="bswSwatch" class:on={brand === p.id} style="background:{p.hex}" title={p.name} aria-label={p.name} onclick={() => pickPreset(p.id)}></button>
+					<button class={['bswSwatch', { on: brand === p.id }]} style="background:{p.hex}" title={p.name} aria-label={p.name} onclick={() => pickPreset(p.id)}></button>
 				{/each}
 			</div>
 			<label class="bswCustom">
 				<span>커스텀 (선택색에서 시작)</span>
 				<input type="color" value={custom} oninput={(e) => pickCustom(e.currentTarget.value)} />
 			</label>
-			<button class="bswConv" class:on={greenUp} onclick={toggleConv}>
+			<button class={['bswConv', { on: greenUp }]} onclick={toggleConv}>
 				상승색 <b>{greenUp ? '초록(green-up)' : '빨강(KR)'}</b>
 			</button>
 		</div>

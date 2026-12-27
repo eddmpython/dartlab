@@ -2,6 +2,7 @@
 	// 인스타그램에 게시한 카드뉴스 한 편을 여는 창. 왼쪽은 다 그린 장 그림(4:5)을 넘겨 보고, 오른쪽은 설명 글과
 	// 다운로드, 인스타그램 게시물, 기업 페이지 링크다. 바탕 클릭과 Esc 로 닫고 방향키로 장을 넘긴다.
 	import { Download, ExternalLink, Building2, X } from 'lucide-svelte';
+	import { modal } from '@dartlab/ui-surfaces/modal';
 	import ImageDeck from './ImageDeck.svelte';
 	import type { PublishedCardNews } from '$lib/instagram';
 
@@ -35,19 +36,13 @@
 	);
 
 	function onKey(e: KeyboardEvent) {
-		if (e.key === 'Escape') onClose();
-		else if (e.key === 'ArrowRight') deck?.go(current + 1);
+		if (e.key === 'ArrowRight') deck?.go(current + 1);
 		else if (e.key === 'ArrowLeft') deck?.go(current - 1);
 	}
 </script>
 
-<svelte:window onkeydown={onKey} />
-
-<!-- 키보드는 창 전체(svelte:window)에서 Esc 와 방향키로 받는다. 바탕 클릭은 마우스로 닫는 보조 수단이다. -->
-<!-- svelte-ignore a11y_click_events_have_key_events -->
-<div class="post" role="dialog" tabindex="-1" aria-modal="true" aria-label="{post.corpName} 카드뉴스" onclick={onClose}>
-	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-	<div class="inner" role="document" onclick={(e) => e.stopPropagation()}>
+<dialog class="post dlModal" aria-label="{post.corpName} 카드뉴스" onkeydown={onKey} {@attach modal(() => onClose())}>
+	<div class="inner">
 		<div class="left">
 			<ImageDeck bind:this={deck} bind:current {images} alt="{post.corpName} 카드뉴스" />
 		</div>
@@ -76,7 +71,7 @@
 		</aside>
 		<button type="button" class="close" onclick={onClose} aria-label="닫기"><X size={20} /></button>
 	</div>
-</div>
+</dialog>
 
 <style>
 	.post {

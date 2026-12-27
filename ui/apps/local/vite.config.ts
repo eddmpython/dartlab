@@ -4,7 +4,7 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { naverPriceDevPlugin } from '../../shared/vite/naverPriceDev';
+import { naverPriceDevPlugin } from '../../shared/vite/naverPriceDev.mts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // 워크스페이스 패키지 소스(@dartlab/ui-*)는 ui/packages 아래 심볼릭링크 — dev fs.allow 로 읽기 허용.

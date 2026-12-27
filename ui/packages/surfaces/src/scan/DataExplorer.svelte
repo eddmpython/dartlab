@@ -172,11 +172,10 @@
 				<!-- 좌측 탭 list -->
 				<aside class="de-tabs" aria-label="테이블 list">
 					{#each TABLE_SOURCES as t (t.id)}
-						{@const Icon = t.icon}
+						{const Icon = $derived(t.icon)}
 						<button
 							type="button"
-							class="de-tab"
-							class:active={t.id === activeTabId}
+							class={['de-tab', { active: t.id === activeTabId }]}
 							onclick={() => (activeTabId = t.id)}
 							title={t.desc}
 						>

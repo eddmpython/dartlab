@@ -16,8 +16,8 @@
 </script>
 
 <label class="switch-widget">
-	<button class="switch-track" class:on={checked} onclick={toggle} type="button" role="switch" aria-checked={checked} aria-label={label || 'Toggle'}>
-		<span class="switch-thumb" class:on={checked}></span>
+	<button class={['switch-track', { on: checked }]} onclick={toggle} type="button" role="switch" aria-checked={checked} aria-label={label || 'Toggle'}>
+		<span class={['switch-thumb', { on: checked }]}></span>
 	</button>
 	{#if label}
 		<span class="switch-label">{label}</span>

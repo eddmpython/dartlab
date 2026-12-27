@@ -8,6 +8,7 @@
 	let { config, value, onChange }: Props = $props();
 
 	const options = $derived((config.options as string[]) || []);
+	const labelId = $props.id();
 	const label = $derived((config.label as string) || '');
 	const fullWidth = $derived(Boolean(config.full_width));
 
@@ -16,11 +17,11 @@
 	}
 </script>
 
-<div class="dropdown-widget" class:full-width={fullWidth}>
+<div class={['dropdown-widget', { 'full-width': fullWidth }]}>
 	{#if label}
-		<label class="widget-label">{label}</label>
+		<label class="widget-label" for={labelId}>{label}</label>
 	{/if}
-	<select class="dropdown-select" value={String(value ?? '')} onchange={handleChange}>
+	<select id={labelId} aria-label={label ? undefined : 'Select an option'} class="dropdown-select" value={String(value ?? '')} onchange={handleChange}>
 		{#each options as opt}
 			<option value={opt} selected={String(value) === opt}>{opt}</option>
 		{/each}

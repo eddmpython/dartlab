@@ -139,7 +139,6 @@
 </script>
 
 <!-- generated citation은 실제 button이며 이 div는 click delegation만 담당한다. -->
-<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
 <div class="md" role="presentation" onclick={handleRefClick}>{@html html}</div>
 
 <style>

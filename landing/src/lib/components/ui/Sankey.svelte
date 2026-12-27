@@ -116,7 +116,7 @@
 
 	<!-- nodes -->
 	{#each nodes as n}
-		{@const p = nodePos.get(n.id)}
+		{const p = $derived(nodePos.get(n.id))}
 		{#if p}
 			<rect x={p.x} y={p.y} width={nodeW} height={p.h} rx="2" fill="var(--dl-ink-mute)" opacity="0.6" />
 			<text

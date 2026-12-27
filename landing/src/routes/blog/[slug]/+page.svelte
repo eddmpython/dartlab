@@ -517,16 +517,14 @@
 			</footer>
 		</div>
 
-		<aside class="blog-toc" class:toc-hidden={!tocVisible}>
+		<aside class={['blog-toc', { 'toc-hidden': !tocVisible }]}>
 			{#if tocItems.length > 0}
 				<div class="blog-toc-inner">
 					<span class="blog-toc-heading">On this page</span>
 					<nav class="blog-toc-list">
 						{#each tocItems as item}
 							<button
-								class="blog-toc-item"
-								class:h3={item.level === 3}
-								class:active={activeId === item.id}
+								class={['blog-toc-item', { h3: item.level === 3, active: activeId === item.id }]}
 								onclick={() => scrollToHeading(item.id)}
 								title={item.text}
 							>
@@ -550,6 +548,7 @@
 		font-weight: 800;
 		background: linear-gradient(135deg, var(--dl-red), var(--p-red-400));
 		-webkit-background-clip: text;
+		background-clip: text;
 		-webkit-text-fill-color: transparent;
 	}
 	.not-found p { color: var(--dl-ink-mute); margin: 1rem 0; }
@@ -688,6 +687,7 @@
 		border-top: 1px solid rgba(148, 163, 184, 0.12);
 		background: linear-gradient(135deg, var(--dl-ink-print), var(--dl-ink-mute));
 		-webkit-background-clip: text;
+		background-clip: text;
 		-webkit-text-fill-color: transparent;
 	}
 

@@ -72,7 +72,7 @@
 </script>
 
 {#if multiDefVars.length > 0 || (output && (output.data || output.type === 'error'))}
-	<div class="output-panel" class:error={output?.type === 'error'}>
+	<div class={['output-panel', { error: output?.type === 'error' }]}>
 		{#if multiDefVars.length > 0}
 			<div class="multidef-banner">
 				<span class="multidef-icon">⚠</span>

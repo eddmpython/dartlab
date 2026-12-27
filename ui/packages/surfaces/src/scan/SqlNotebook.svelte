@@ -305,7 +305,7 @@ ORDER BY avg_roe DESC`
 						{:else}
 							<div class="nb-menu-divider"></div>
 							{#each saved as nb (nb.id)}
-								<div class="nb-menu-row" class:active={currentNbId === nb.id}>
+								<div class={['nb-menu-row', { active: currentNbId === nb.id }]}>
 									<button type="button" class="nb-menu-load" onclick={() => handleLoad(nb)}>
 										<span class="nb-menu-name">{nb.name}</span>
 										<span class="nb-menu-meta">{nb.cells.length} 셀</span>

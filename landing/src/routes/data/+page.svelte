@@ -536,8 +536,8 @@
 
 	<section class="panel">
 		<div class="modes">
-			<button class="modetab" class:on={mode === 'sets'} onclick={() => (mode = 'sets')}>데이터셋</button>
-			<button class="modetab" class:on={mode === 'browse'} onclick={switchBrowse}>탐색 · 파일 브라우저</button>
+			<button class={['modetab', { on: mode === 'sets' }]} onclick={() => (mode = 'sets')}>데이터셋</button>
+			<button class={['modetab', { on: mode === 'browse' }]} onclick={switchBrowse}>탐색 · 파일 브라우저</button>
 		</div>
 
 		{#if mode === 'sets'}
@@ -562,7 +562,7 @@
 				<span class="fld-label">{dir?.shardKind === 'company' ? '종목' : '항목'}</span>
 				<input class="id-input" placeholder={isPriceInd ? '005930 · NVDA' : dir ? ID_HINT[dir.shardKind] : ''} bind:value={id} aria-label="종목·항목 ID" onkeydown={(ev) => ev.key === 'Enter' && probe()} onblur={idBlur} />
 			</label>
-			{#if dir}<span class="tag" class:live={eligible || isTransform}>{eligible || isTransform ? '라이브 API' : '다운로드 전용'}</span>{/if}
+			{#if dir}<span class={['tag', { live: eligible || isTransform }]}>{eligible || isTransform ? '라이브 API' : '다운로드 전용'}</span>{/if}
 		</div>
 		{#if dir && BULK_OBS.has(dir.dir)}<p class="micro">시리즈ID 입력 · 목록은 <code>{dir.dir}/manifest</code></p>{/if}
 		{#if probeErr}<p class="err">{probeErr}</p>{/if}
@@ -594,7 +594,7 @@
 						<span class="opt-k">컬럼</span>
 						<div class="colwrap">
 							<button class="link-btn" onclick={() => (showCols = !showCols)} aria-expanded={showCols}>{cols.length === 0 || cols.length === allCols.length ? `전체 ${allCols.length}열` : `${cols.length} / ${allCols.length}열`} <span class="caret">{showCols ? '▾' : '▸'}</span></button>
-							{#if showCols}<div class="cols">{#each allCols as c (c)}<label class="chip" class:on={pickedCols.has(c)}><input type="checkbox" checked={pickedCols.has(c)} onchange={() => toggleCol(c)} />{c}</label>{/each}</div>{/if}
+							{#if showCols}<div class="cols">{#each allCols as c (c)}<label class={['chip', { on: pickedCols.has(c) }]}><input type="checkbox" checked={pickedCols.has(c)} onchange={() => toggleCol(c)} />{c}</label>{/each}</div>{/if}
 						</div>
 					</div>
 					<div class="opt">
@@ -651,7 +651,7 @@
 						{/if}
 						<div class="apitabs">
 							{#each CONSUMERS as c (c.key)}
-								<button class="apitab" class:on={apiTab === c.key} onclick={() => (apiTab = c.key)}>{c.label}</button>
+								<button class={['apitab', { on: apiTab === c.key }]} onclick={() => (apiTab = c.key)}>{c.label}</button>
 							{/each}
 						</div>
 						<div class="snippet">

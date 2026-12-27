@@ -3,6 +3,7 @@
 	// 본문검색은 searchIndex(gridBySection BM25) 결과를 그대로 격자로 데려간다(pickSection+pickPeriod+glow).
 	// scan 검색 디자인 언어(다크 #050811 · 오렌지 var(--amber)).
 	import { onMount } from 'svelte';
+	import { modal } from '../../modal';
 	import { Search } from 'lucide-svelte';
 	import { search, type SearchIndex, type SearchHit } from '../lib/searchIndex';
 	import type { PanelTocResponse } from '../lib/types';
@@ -25,7 +26,6 @@
 	let query = $state('');
 	let sel = $state(0);
 	let expand = $state(true);
-	let inputEl = $state<HTMLInputElement | null>(null);
 	// 단축키 표시 · 맥은 ⌘K, 그 밖은 Ctrl K(사이트 머리글 검색 창과 같은 표기). SSR 은 Ctrl K.
 	let keyHint = $state('Ctrl K');
 
@@ -66,7 +66,6 @@
 		open = true;
 		query = '';
 		sel = 0;
-		queueMicrotask(() => inputEl?.focus());
 	}
 	function close() {
 		open = false;
@@ -84,19 +83,16 @@
 	}
 
 	function onKeydown(e: KeyboardEvent) {
-		if (!open) return;
+		if (!open || e.isComposing) return;
 		if (e.key === 'ArrowDown') {
 			e.preventDefault();
-			sel = Math.min(count - 1, sel + 1);
+			sel = Math.max(0, Math.min(count - 1, sel + 1));
 		} else if (e.key === 'ArrowUp') {
 			e.preventDefault();
 			sel = Math.max(0, sel - 1);
 		} else if (e.key === 'Enter') {
 			e.preventDefault();
 			if (count) pickAt(sel);
-		} else if (e.key === 'Escape') {
-			e.preventDefault();
-			close();
 		}
 	}
 
@@ -127,14 +123,11 @@
 </button>
 
 {#if open}
-	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-	<div class="backdrop" onclick={close}>
-		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-		<div class="palette" onclick={(e) => e.stopPropagation()}>
+	<dialog class="backdrop dlModal" aria-label="공시 본문 검색" {@attach modal(close)}>
+		<div class="palette">
 			<div class="input-row">
 				<Search size={15} class="ic" />
 				<input
-					bind:this={inputEl}
 					bind:value={query}
 					class="palette-input"
 					type="text"
@@ -143,7 +136,7 @@
 					aria-label="화면내검색"
 				/>
 				{#if mode === 'body'}
-					<button class="exp-toggle" class:on={expand} type="button" onclick={() => (expand = !expand)} title="동의어 확장">동의어</button>
+					<button class={['exp-toggle', { on: expand }]} type="button" onclick={() => (expand = !expand)} title="동의어 확장">동의어</button>
 				{/if}
 			</div>
 
@@ -162,7 +155,7 @@
 					<div class="hint">결과 없음</div>
 				{:else if mode === 'body'}
 					{#each bodyRes.hits as h, i (h.sectionKey + '#' + h.rowIndex + '#' + i)}
-						<button class="row" class:sel={i === sel} type="button" onmousedown={() => pickAt(i)} onmouseenter={() => (sel = i)}>
+						<button class={['row', { sel: i === sel }]} type="button" onclick={() => pickAt(i)} onmouseenter={() => (sel = i)}>
 							<div class="row-main">
 								<span class="row-label">{hitLabel(h)}</span>
 								<span class="row-period">{h.period}</span>
@@ -172,14 +165,14 @@
 					{/each}
 				{:else}
 					{#each sectionRes as s, i (s.key)}
-						<button class="row" class:sel={i === sel} type="button" onmousedown={() => pickAt(i)} onmouseenter={() => (sel = i)}>
+						<button class={['row', { sel: i === sel }]} type="button" onclick={() => pickAt(i)} onmouseenter={() => (sel = i)}>
 							<span class="row-label">{s.label}</span>
 						</button>
 					{/each}
 				{/if}
 			</div>
 		</div>
-	</div>
+	</dialog>
 {/if}
 
 <style>

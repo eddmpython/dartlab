@@ -79,7 +79,6 @@
 	const tipLeft = $derived(hv == null ? 0 : Math.max(4, Math.min(hv.x > AX.l + plotW / 2 ? hv.x - 184 : hv.x + 12, fullW - 176)));
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="eqWrap" bind:clientWidth={cw} onpointermove={onMove} onpointerleave={onLeave} role="img" aria-label={T('자산 곡선', 'equity curve')}>
 	<!-- 상단: 자산곡선 -->
 	<svg class="eqSvg" bind:this={eqSvg} width="100%" height={H_EQ} role="presentation">

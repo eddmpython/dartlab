@@ -132,8 +132,7 @@
 		</span>
 		<div class="df-controls">
 			<button
-				class="df-ctrl-btn"
-				class:active={showSearch}
+				class={['df-ctrl-btn', { active: showSearch }]}
 				onclick={() => {
 					showSearch = !showSearch;
 					if (!showSearch) {
@@ -172,17 +171,15 @@
 				<tr>
 					<th class="df-th df-idx-th">&nbsp;</th>
 					{#each data.columns as col, i (col.name + i)}
-						{@const kind = dtypeKind(col.dtype)}
+						{const kind = $derived(dtypeKind(col.dtype))}
 						<th
-							class="df-th"
-							class:numeric={kind === 'number'}
-							class:sorted={sortCol === i}
+							class={['df-th', { numeric: kind === 'number', sorted: sortCol === i }]}
 							onclick={() => handleSort(i)}
 						>
 							<div class="df-th-inner">
 								<div class="df-th-top">
 									<span class="df-th-name">{col.name}</span>
-									<span class="df-th-sort" class:on={sortCol === i}>
+									<span class={['df-th-sort', { on: sortCol === i }]}>
 										{#if sortCol === i}
 											{#if sortAsc}<ArrowUp size={12} />{:else}<ArrowDown size={12} />{/if}
 										{:else}<ChevronsUpDown size={12} />{/if}
@@ -206,11 +203,9 @@
 					<tr>
 						<td class="df-td df-idx-td">{row.idx}</td>
 						{#each row.values as val, ci (ci)}
-							{@const kind = dtypeKind(data.columns[ci].dtype)}
+							{const kind = $derived(dtypeKind(data.columns[ci].dtype))}
 							<td
-								class="df-td"
-								class:numeric={kind === 'number'}
-								class:nullv={val === null || val === undefined}
+								class={['df-td', { numeric: kind === 'number', nullv: val === null || val === undefined }]}
 								title={typeof val === 'string' && val.length > 40 ? val : undefined}
 							>
 								{formatCell(val)}

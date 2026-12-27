@@ -143,6 +143,9 @@
 		if (!track) return;
 		const n = Math.max(0, Math.min(total - 1, to));
 		idx = n;
+		if (root?.querySelector('.dot:focus, .nav:focus')) {
+			root.querySelectorAll<HTMLButtonElement>('.dot')[n]?.focus({ preventScroll: true });
+		}
 		(track.children[n] as HTMLElement | undefined)?.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' });
 	}
 	function onScroll() {
@@ -178,11 +181,9 @@
 <section
 	class="deck"
 	bind:this={root}
-	tabindex="0"
 	role="group"
 	aria-roledescription="carousel"
 	aria-label="{corpName} 카드 캐러셀"
-	onkeydown={onKey}
 >
 	<div class="frame">
 		<div class="track" bind:this={track} onscroll={onScroll}>
@@ -195,14 +196,14 @@
 		     캐러셀 이미지엔 안 얹는다(중복 + 슬라이드 본문과 겹침 방지). -->
 		<div class="badge">{badgeName}{sym ? ` · ${sym}` : ''}</div>
 		{#if total > 1}<div class="pageBadge">{idx + 1} / {total}</div>{/if}
-		{#if onEnlarge}<button class="enlarge" onclick={onEnlarge} title="확대" aria-label="확대">⤢</button>{/if}
+		{#if onEnlarge}<button onkeydown={onKey} class="enlarge" onclick={onEnlarge} title="확대" aria-label="확대">⤢</button>{/if}
 
 		<!-- 좌우 네비 -->
 		{#if total > 1}
-			<button class="nav left" onclick={() => go(idx - 1)} disabled={idx === 0} aria-label="이전">‹</button>
-			<button class="nav right" onclick={() => go(idx + 1)} disabled={idx >= total - 1} aria-label="다음">›</button>
+			<button onkeydown={onKey} class="nav left" onclick={() => go(idx - 1)} disabled={idx === 0} aria-label="이전">‹</button>
+			<button onkeydown={onKey} class="nav right" onclick={() => go(idx + 1)} disabled={idx >= total - 1} aria-label="다음">›</button>
 			<div class="dots">
-				<button class="playBtn" class:on={playing} onclick={togglePlay} aria-label={playing ? '자동재생 정지' : '자동재생'} title={playing ? '정지' : '자동재생 (3초)'}>
+				<button onkeydown={onKey} class={['playBtn', { on: playing }]} onclick={togglePlay} aria-label={playing ? '자동재생 정지' : '자동재생'} title={playing ? '정지' : '자동재생 (3초)'}>
 					{#if playing}
 						<svg viewBox="0 0 10 10" width="8" height="8" aria-hidden="true"><rect x="1.5" y="1" width="2.5" height="8" /><rect x="6" y="1" width="2.5" height="8" /></svg>
 					{:else}
@@ -212,7 +213,7 @@
 				<div class="dotWin" style="width:{winCount * DOT_STEP - 5}px">
 						<div class="dotStrip" style="transform: translateX({-winStart * DOT_STEP}px)">
 							{#each deck.cards as _, i (i)}
-								<button class="dot" class:on={i === idx} style="transform: scale({dotScale(i)})" onclick={() => go(i)} aria-label="{i + 1}번" aria-current={i === idx}></button>
+								<button onkeydown={onKey} class={['dot', { on: i === idx }]} tabindex={i === idx ? 0 : -1} style="transform: scale({dotScale(i)})" onclick={() => go(i)} aria-label="{i + 1}번" aria-current={i === idx}></button>
 							{/each}
 						</div>
 					</div>
@@ -226,7 +227,7 @@
 	.deck {
 		outline: none;
 	}
-	.deck:focus-visible .frame {
+	.deck:focus-within .frame {
 		box-shadow: 0 0 0 2px var(--dl-accent);
 	}
 	.frame {

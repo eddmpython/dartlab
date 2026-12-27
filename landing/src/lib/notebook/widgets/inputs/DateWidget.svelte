@@ -7,6 +7,7 @@
 
 	let { config, value, onChange }: Props = $props();
 
+	const labelId = $props.id();
 	const label = $derived((config.label as string) || '');
 	const dateValue = $derived(String(value ?? ''));
 
@@ -17,9 +18,9 @@
 
 <div class="date-widget">
 	{#if label}
-		<label class="widget-label">{label}</label>
+		<label class="widget-label" for={labelId}>{label}</label>
 	{/if}
-	<input
+	<input id={labelId} aria-label={label ? undefined : 'Date'}
 		type="date"
 		value={dateValue}
 		onchange={handleChange}

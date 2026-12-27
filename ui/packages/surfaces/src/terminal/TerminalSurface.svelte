@@ -4,6 +4,7 @@
 	// 중앙 스택            = 시각화 중심 (차트·그래프·전체화면 분석)
 	// 우측 스택            = 테이블·텍스트·수치·정성 · 그래프 배치 금지 (그래프는 중앙으로)
 	import './terminal.css';
+	import { untrack } from 'svelte';
 	import type { DartLabRuntime, LensProductBundle, MacroLatest } from '@dartlab/ui-contracts';
 	import { setDartLabRuntime } from '@dartlab/ui-runtime';
 	import type { Engine } from './lib/engine';
@@ -56,20 +57,20 @@
 	}
 	let { eng, runtime, hosts, links, cardsCodes, onOpenCards, initial = '005930', companyScreens, onCompanyChange, theme, onToggleTheme }: Props = $props();
 	// 하위 패널 전체가 useDartLabRuntime() 컨텍스트로 같은 인스턴스를 본다 (컴포넌트 init 시 1회).
-	setDartLabRuntime(runtime);
+	setDartLabRuntime(untrack(() => runtime));
 	// base path · $app/paths 대신 runtime 환경 계약 (ui/web 셸에서도 동작)
-	const base = runtime.env.basePath;
+	const base = $derived(runtime.env.basePath);
 	const allowTerminalAsk = $derived(runtime.env.kind === 'local');
 
 	// 종목 결정 우선순위: ?sym= 딥링크(산업·인사이트 등 내부 링크) > 마지막 본 종목(localStorage) > initial
 	const urlSym = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('sym') : null;
 	const lastSym = typeof localStorage !== 'undefined' ? localStorage.getItem(LAST_SYM_KEY) : null;
-	const first = eng.featured(1)[0] || initial;
-	let sym = $state(
-		urlSym && eng.buildCompany(urlSym) ? urlSym
-		: lastSym && eng.buildCompany(lastSym) ? lastSym
-		: eng.buildCompany(initial) ? initial : first
-	);
+	function initialSymbol() {
+		if (urlSym && eng.buildCompany(urlSym)) return urlSym;
+		if (lastSym && eng.buildCompany(lastSym)) return lastSym;
+		return eng.buildCompany(initial) ? initial : eng.featured(1)[0] || initial;
+	}
+	let sym = $state(initialSymbol());
 	let lang = $state<Lang>('kr');
 	let sourcesOpen = $state(false);
 	let discussOpen = $state(false); // 종목 토론 드로어 (giscus)
@@ -85,7 +86,12 @@
 	const chartCtl = new ChartCtl();
 	// GitHub 스타 수 · SNS 버튼 옆 라이브 배지(사회적 증명). null = 미조회/실패(배지 숨김).
 	let ghStars = $state<number | null>(null);
-	fetchGithubStars(links.repo).then((n) => (ghStars = n));
+	$effect(() => {
+		let active = true;
+		ghStars = null;
+		void fetchGithubStars(links.repo).then((n) => { if (active) ghStars = n; });
+		return () => { active = false; };
+	});
 	// 출처 모달 "최근 일자" · 라이브 재무 최신 분기 (finance.bundle in-flight dedup, 추가 다운로드 0)
 	let finLatest = $state('');
 	$effect(() => {
@@ -209,7 +215,12 @@
 	const tickerCodes = $derived(eng.featured(14));
 	// 실 경제지표 최신값 (ECOS·FRED 시계열) · 종목명·주가차트 윗단 KPI 티커에 합류.
 	let macroLatest = $state<MacroLatest[]>([]);
-	runtime.macro.getLatest().then((m) => (macroLatest = m));
+	$effect(() => {
+		let active = true;
+		macroLatest = [];
+		void runtime.macro.getLatest().then((m) => { if (active) macroLatest = m; });
+		return () => { active = false; };
+	});
 	const fmtMacro = (m: MacroLatest): string => {
 		const v = m.v.toLocaleString('en-US', { maximumFractionDigits: m.def.digits ?? 2 });
 		const signed = m.def.yoy && m.v > 0 ? '+' + v : v;

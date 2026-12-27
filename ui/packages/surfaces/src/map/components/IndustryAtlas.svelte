@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
+	import { mapButtonKey } from '../../keyboard';
 	import {
 		forceSimulation,
 		forceManyBody,
@@ -101,13 +102,15 @@
 		zoom = newZoom;
 	}
 
-	function onSvgMouseDown(e: MouseEvent) {
+	function onSvgPointerDown(e: PointerEvent) {
+		if (!e.isPrimary) return;
 		if ((e.target as Element).closest('.node')) return; // 노드는 별도 처리
 		isPanning = true;
 		panStart = { x: e.clientX, y: e.clientY, px: panX, py: panY };
 	}
 
-	function onNodeMouseDown(e: MouseEvent, n: any) {
+	function onNodePointerDown(e: PointerEvent, n: any) {
+		if (!e.isPrimary) return;
 		e.stopPropagation();
 		dragNode = n;
 		dragMoved = false;
@@ -116,7 +119,8 @@
 		n.fy = n.y;
 	}
 
-	function onWindowMouseMove(e: MouseEvent) {
+	function onWindowPointerMove(e: PointerEvent) {
+		if (!e.isPrimary) return;
 		if (dragNode && container) {
 			dragMoved = true;
 			const rect = container.getBoundingClientRect();
@@ -136,12 +140,13 @@
 		}
 	}
 
-	function onWindowMouseUp() {
+	function onWindowPointerUp(e: PointerEvent) {
+		if (!e.isPrimary) return;
 		if (dragNode && !dragMoved) {
 			// 클릭으로 간주 · 고정 해제 + select
 			dragNode.fx = null;
 			dragNode.fy = null;
-			onSelect?.(dragNode);
+			if (e.type !== 'pointercancel') onSelect?.(dragNode);
 		} else if (dragNode) {
 			// 드래그 완료 · 고정 해제 (force 다시 흘러가게 하려면 null, 고정하려면 유지)
 			// 사용자가 배치한 위치 유지: fx/fy 그대로. 두 번 클릭하면 해제.
@@ -381,15 +386,14 @@
 	}
 </script>
 
-<svelte:window onmousemove={onWindowMouseMove} onmouseup={onWindowMouseUp} />
+<svelte:window onpointermove={onWindowPointerMove} onpointerup={onWindowPointerUp} onpointercancel={onWindowPointerUp} />
 
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
 	bind:this={container}
 	class="atlas-container"
 	onwheel={onWheel}
-	onmousedown={onSvgMouseDown}
-	role="application"
+	onpointerdown={onSvgPointerDown}
+	role="group"
 	aria-label="산업 지도"
 >
 	<svg width={w} height={h} viewBox="0 0 {w} {h}">
@@ -420,7 +424,7 @@
 					orient="auto"
 					markerUnits="userSpaceOnUse"
 				>
-					<path class="arrow-head" class:on={mid === 'atlas-arrow-on'} d="M0,0 L0,8 L8,4 z" />
+					<path class={['arrow-head', { on: mid === 'atlas-arrow-on' }]} d="M0,0 L0,8 L8,4 z" />
 				</marker>
 			{/each}
 		</defs>
@@ -428,13 +432,13 @@
 		<!-- 엣지: supplier flow · 화살표 끝이 받는 산업의 원 테두리에 닿게 끝점을 원 밖으로 뺀다 -->
 		<g class="flows" filter="url(#flow-glow)">
 			{#each simLinks as l, i (i)}
-				{@const on = hovered !== null && edgeConnected(l)}
+				{const on = $derived(hovered !== null && edgeConnected(l))}
 				<path
 					d={flowPath(l)}
 					fill="none"
 					style="stroke-width: calc({edgeWidth(l)}px * var(--dl-tool-flow-scale, 1))"
 					stroke-linecap="round"
-					class:on
+					class={{ on }}
 					opacity={edgeConnected(l) ? (hovered ? 0.95 : 0.7) : 0.12}
 					marker-end={on ? 'url(#atlas-arrow-on)' : 'url(#atlas-arrow)'}
 				/>
@@ -444,19 +448,17 @@
 		<!-- 노드 -->
 		<g class="nodes">
 			{#each simNodes as n (n.id)}
-				{@const moverCount = moversByIndustry.get(n.id) || 0}
+				{const moverCount = $derived(moversByIndustry.get(n.id) || 0)}
 				<g
-					class="node"
-					class:dim={!isConnected(n.id)}
-					class:fixed={n.fx != null}
+					class={['node', { dim: !isConnected(n.id), fixed: n.fx != null }]}
 					transform="translate({n.x ?? 0}, {n.y ?? 0})"
 					onmouseenter={() => (hovered = n.id)}
 					onmouseleave={() => (hovered = null)}
-					onmousedown={(e: MouseEvent) => onNodeMouseDown(e, n)}
+					onpointerdown={(e: PointerEvent) => onNodePointerDown(e, n)}
 					ondblclick={() => onNodeDoubleClick(n)}
 					role="button"
 					tabindex="0"
-					onkeydown={(e: KeyboardEvent) => e.key === 'Enter' && onSelect?.(n)}
+					onkeydown={(e) => mapButtonKey(e, () => onSelect?.(n))}
 				>
 					<!-- 허브 glow -->
 					{#if n.isHub}
@@ -487,8 +489,7 @@
 					<!-- 바탕 원 · 색 원이 반투명이어도 뒤의 거래 선이 비치지 않게 한다 -->
 					<circle class="base" r={n.r} />
 					<circle
-						class="body"
-						class:hub={n.isHub}
+						class={['body', { hub: n.isHub }]}
 						r={n.r}
 						fill={n.color}
 						fill-opacity={hovered === n.id ? 0.95 : 0.85}
@@ -534,7 +535,7 @@
 					</text>
 					<!-- metric 숫자 (colorMetric != industry 일 때) -->
 					{#if colorMetric !== 'industry'}
-						{@const ml = metricLabel(n)}
+						{const ml = $derived(metricLabel(n))}
 						{#if ml}
 							<text
 								class="ind-metric"

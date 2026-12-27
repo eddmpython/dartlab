@@ -40,8 +40,8 @@
 	<div class="controls">
 		<div class="control-group">
 			<span class="control-label">레이아웃</span>
-			<button class:active={mode === 'force'} onclick={() => (mode = 'force')}>분류 맵</button>
-			<button class:active={mode === 'tree'} onclick={() => (mode = 'tree')}>Tree</button>
+			<button class={{ active: mode === 'force' }} onclick={() => (mode = 'force')}>분류 맵</button>
+			<button class={{ active: mode === 'tree' }} onclick={() => (mode = 'tree')}>Tree</button>
 		</div>
 		<div class="control-group">
 			<label for="skill-graph-category">카테고리</label>

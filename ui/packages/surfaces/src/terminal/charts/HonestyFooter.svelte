@@ -48,7 +48,7 @@
 	};
 </script>
 
-<div class="btFooter" class:btLag={headRet < bhRet}>
+<div class={['btFooter', { btLag: headRet < bhRet }]}>
 	<div class="btHead">
 		<b class={'btRet mono ' + cls(headRet)}>{headLabel} {sgn(headRet)}%</b>
 		<span class="btVs">vs</span>
@@ -60,8 +60,8 @@
 	<!-- 전략별 미니행 · 색칩 + 라벨 + 수익률(입력 순서, 승자 정렬·강조 금지). 클릭 = 포커스(마커·리포트 전환). -->
 	<div class="btChips">
 		{#each pf.slots as s (s.id)}
-			{@const meta = metaOf(s.id)}
-			<button class="btChip" class:on={s.id === focusId} onclick={() => onFocus(idxOf(s.id))} title={T('이 전략에 포커스 (마커·상세)', 'focus this strategy')}>
+			{const meta = $derived(metaOf(s.id))}
+			<button class={['btChip', { on: s.id === focusId }]} onclick={() => onFocus(idxOf(s.id))} title={T('이 전략에 포커스 (마커·상세)', 'focus this strategy')}>
 				<i class="btSw" style={`background:${stratColor(meta?.color, uiTheme())}`}></i>
 				<span class="btChipLbl">{meta?.label ?? s.id}</span>
 				<b class={'mono ' + cls(s.result.metrics.retPct)}>{sgn(s.result.metrics.retPct)}%</b>
@@ -87,7 +87,7 @@
 		<span class="btStamp">{adjusted ? T('배당미반영·수정주가', 'div excl·adj') : T('배당미반영·무수정주가', 'div excl·unadj')}</span>
 		<span class="btStamp">{T('단일구간', 'single window')}</span>
 		{#if focusRes?.runSpec}<span class="btStamp">{T('기준일', 'as of')} {fmtDate(focusRes.runSpec.dataAsOf)}</span>{/if}
-		<button class="btMethod" class:on={methodOpen} onclick={() => (methodOpen = !methodOpen)} title={T('방법론·가정 펼치기', 'methodology')}>ⓘ {T('방법론', 'method')}</button>
+		<button class={['btMethod', { on: methodOpen }]} onclick={() => (methodOpen = !methodOpen)} title={T('방법론·가정 펼치기', 'methodology')}>ⓘ {T('방법론', 'method')}</button>
 	</div>
 	{#if methodOpen}
 		<div class="btLedger">

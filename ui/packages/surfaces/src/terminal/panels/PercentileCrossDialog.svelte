@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { modal } from '../../modal';
 	// 유니버스 교차 백분위 다이얼로그 · 한 회사의 분야별 백분위를 *여러 잣대*(업종 / 소속시장 / 전체상장사)에서 한 좌표로.
 	// ★핵심 통찰: "잣대를 바꾸니 순위가 뒤집힌다"(유니버스-민감도). scan-grade(종합평가·판정)와 레인 분리 · 본 화면은 *분포 사실(상위 N%)만, 판정 0*.
 	// ★신규 능력 0: 데이터는 engine.percentileIn(code, universe)(EcoNode 전종목 raw 재필터·새 데이터 0). 모달 크롬은 전역 .scrimWrap/.scrModal/.scrHead/.scrClose 재사용.
@@ -68,23 +69,10 @@
 		return '·';
 	};
 	const fmtX = (v: number | null): string => (v == null ? '·' : v.toFixed(v < 10 ? 2 : 1) + (lang === 'en' ? 'x' : '배'));
-
-	$effect(() => {
-		const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-		window.addEventListener('keydown', onKey);
-		return () => window.removeEventListener('keydown', onKey);
-	});
 </script>
 
-<div class="scrimWrap" role="presentation" onclick={onClose}>
-	<div
-		class="scrModal pcxModal"
-		role="dialog"
-		aria-modal="true"
-		aria-label={lang === 'en' ? 'Cross-universe percentile' : '유니버스 교차 백분위'}
-		onclick={(e) => e.stopPropagation()}
-		style={`--ucols:${data.length}`}
-	>
+<dialog class="scrimWrap dlModal" aria-label={lang === 'en' ? 'Cross-universe percentile' : '유니버스 교차 백분위'} {@attach modal(() => onClose())}>
+	<div class="scrModal pcxModal" style={`--ucols:${data.length}`}>
 		<div class="scrHead">
 			<span class="scrTitle">{lang === 'en' ? 'CROSS-UNIVERSE PERCENTILE' : '유니버스 교차 백분위'}</span>
 			<span class="pcxWho">{co.name.kr}<i>{co.marketLabel} · {co.sector.kr}</i></span>
@@ -109,19 +97,19 @@
 				</div>
 				<div class="pcxTable">
 					{#each rowDefs as row (row.en)}
-						{@const flip = spreadOf(row.en) >= SPREAD_FLIP}
+						{const flip = $derived(spreadOf(row.en) >= SPREAD_FLIP)}
 						<div class="pcxRow">
 							<span class="pcxNameCell">
 								<span class="pcxName">{#if flip}<span class="pcxFlip" title={lang === 'en' ? 'lens-sensitive (rank flips by universe)' : '잣대 민감 · 유니버스 따라 순위 뒤집힘'}>⇄</span>{/if}{lang === 'en' ? row.en : row.kr}</span>
 								<span class="pcxNameVal mono">{valOf(row.en)}</span>
 							</span>
 							{#each data as d, i (d.universe)}
-								{@const m = uniMaps[i].get(row.en)}
+								{const m = $derived(uniMaps[i].get(row.en))}
 								<span class={'pcxCell' + (d.universe === 'industry' ? ' anchor' : '')}>
 									{#if d.n < MIN_N}
 										<span class="pcxThin">{lang === 'en' ? 'n<10' : '표본부족'}</span>
 									{:else if m && m.p != null && (m.hist || m.band)}
-										<span class="pcxCurve"><DistCurve hist={m.hist} band={m.band} value={m.v} p={m.p} unit={m.unit} {lang} h={36} /><span class="pcxDir" class:low={m.lowerBetter}></span></span>
+										<span class="pcxCurve"><DistCurve hist={m.hist} band={m.band} value={m.v} p={m.p} unit={m.unit} {lang} h={36} /><span class={['pcxDir', { low: m.lowerBetter }]}></span></span>
 										<span class="pcxP" style={`color:${pcCol(m.p)}`}>{topPct(m.p)}</span>
 									{:else if m && m.p != null}
 										<span class="pcxTrack"><span class="pcxFill" style={`width:${m.p}%;background:${pcCol(m.p)}`}></span></span>
@@ -143,7 +131,7 @@
 							<div class="pcxRow qual">
 								<span class="pcxNameCell"><span class="pcxName">{lang === 'en' ? q.en : q.kr}</span></span>
 								{#each data as d, i (d.universe)}
-									{@const g = qualMaps[i].get(q.key)}
+									{const g = $derived(qualMaps[i].get(q.key))}
 									<span class={'pcxCell' + (d.universe === 'industry' ? ' anchor' : '')}>
 										{#if g}
 											<span class="pcxQTop"><span class={'pcxChip ' + tcls(g.tone)}>{g.v}</span>{#if g.sameShare != null}<span class="pcxShare">{lang === 'en' ? g.sameShare + '%' : '동급 ' + g.sameShare + '%'}</span>{/if}</span>
@@ -173,7 +161,7 @@
 									<span class="pcxNameVal mono">{fmtX(pr.k === 'per' ? data[0]?.price.per.v ?? null : data[0]?.price.pbr.v ?? null)}</span>
 								</span>
 								{#each data as d, i (d.universe)}
-									{@const ps = pr.k === 'per' ? d.price.per : d.price.pbr}
+									{const ps = $derived(pr.k === 'per' ? d.price.per : d.price.pbr)}
 									<span class={'pcxCell' + (d.universe === 'industry' ? ' anchor' : '')}>
 										{#if ps.v != null && ps.p != null && (ps.hist || ps.band) && ps.n >= MIN_N}
 											<span class="pcxCurve"><DistCurve hist={ps.hist} band={ps.band} value={ps.v} p={ps.p} unit={lang === 'en' ? 'x' : '배'} {lang} h={36} neutral /></span>
@@ -209,7 +197,7 @@
 			{/if}
 		</div>
 	</div>
-</div>
+</dialog>
 
 <style>
 	.pcxModal {

@@ -64,8 +64,7 @@
 	}
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="shc" onmousedown={(e) => e.stopPropagation()}>
+<div class="shc">
 	<header class="shc-head">
 		<div class="shc-title">
 			<h3>{industryName}</h3>
@@ -80,7 +79,7 @@
 			{#if stat?.avgRoe != null}
 				<div class="avg-item">
 					<span class="avg-label">평균 ROE</span>
-					<span class="avg-value" class:positive={stat.avgRoe > 0} class:negative={stat.avgRoe < 0}>
+					<span class={['avg-value', { positive: stat.avgRoe > 0, negative: stat.avgRoe < 0 }]}>
 						{stat.avgRoe.toFixed(1)}%
 					</span>
 				</div>
@@ -88,7 +87,7 @@
 			{#if stat?.avgOpMargin != null}
 				<div class="avg-item">
 					<span class="avg-label">평균 OPM</span>
-					<span class="avg-value" class:positive={stat.avgOpMargin > 0} class:negative={stat.avgOpMargin < 0}>
+					<span class={['avg-value', { positive: stat.avgOpMargin > 0, negative: stat.avgOpMargin < 0 }]}>
 						{stat.avgOpMargin.toFixed(1)}%
 					</span>
 				</div>
@@ -96,7 +95,7 @@
 			{#if stat?.avgCagr != null}
 				<div class="avg-item">
 					<span class="avg-label">매출 CAGR</span>
-					<span class="avg-value" class:positive={stat.avgCagr > 0} class:negative={stat.avgCagr < 0}>
+					<span class={['avg-value', { positive: stat.avgCagr > 0, negative: stat.avgCagr < 0 }]}>
 						{stat.avgCagr.toFixed(1)}%
 					</span>
 				</div>

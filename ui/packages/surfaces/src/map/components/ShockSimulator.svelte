@@ -145,7 +145,7 @@
 		<h4>영향 Top 10</h4>
 		{#each impactResult.topImpacted as item}
 			<div class="shock-row">
-				<span class="shock-hop" class:hop1={item.hop === 1} class:hop2={item.hop === 2}>
+				<span class={['shock-hop', { hop1: item.hop === 1, hop2: item.hop === 2 }]}>
 					{item.hop}홉
 				</span>
 				<span class="shock-name">{item.name}</span>

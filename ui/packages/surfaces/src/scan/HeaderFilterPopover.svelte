@@ -140,8 +140,7 @@
 <span class="filter-wrap">
 	<button
 		type="button"
-		class="filter-btn"
-		class:active={hasFilter}
+		class={['filter-btn', { active: hasFilter }]}
 		aria-label="{label} 필터"
 		title="{label} 필터"
 		onclick={toggle}

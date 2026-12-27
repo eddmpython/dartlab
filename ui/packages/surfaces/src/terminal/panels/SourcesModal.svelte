@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { modal } from '../../modal';
 	// 데이터 출처 모달 · 터미널 전 패널의 원천·갱신주기·라이선스를 한 표로 명시 (공공누리 출처표시 의무 포함).
 	import type { Lang } from '../lib/types';
 	import { GOV_ATTRIBUTION, MACRO_ATTRIBUTION } from '@dartlab/ui-contracts';
@@ -114,9 +115,6 @@
 		}
 	];
 	const T = (kr: string, en: string) => (lang === 'en' ? en : kr);
-	function onKey(e: KeyboardEvent) {
-		if (e.key === 'Escape') onClose();
-	}
 
 	// 동기화 실측 · 모달 첫 오픈 시 1회 (syncStatus 세션 캐시), 행별 독립 스트림-인.
 	// undefined=조회 중(…) / null=실패('·' 정직) / ISO=실측 시각.
@@ -143,11 +141,9 @@
 	});
 </script>
 
-<svelte:window onkeydown={open ? onKey : undefined} />
-
 {#if open}
-	<div class="scrimWrap" role="presentation" onclick={onClose}>
-		<div class="scrModal srcModal" role="dialog" aria-modal="true" aria-label={T('데이터 출처', 'Data sources')} onclick={(e) => e.stopPropagation()}>
+	<dialog class="scrimWrap dlModal" aria-label={T('데이터 출처', 'Data sources')} {@attach modal(() => onClose())}>
+		<div class="scrModal srcModal">
 			<div class="scrHead">
 				<span class="scrTitle">{T('데이터 출처', 'DATA SOURCES')}</span>
 				<span class="scrCount">{ROWS.length} {T('원천 · 전 데이터 EOD/배치 (실시간 아님)', 'sources · all EOD/batch (not realtime)')}</span>
@@ -175,12 +171,12 @@
 								<td class="l mono srcStat">
 									{#if r.check || r.sync}
 										{#if r.check}
-											{@const c = checkAt[r.path]}
-											<div class="statLine"><span class="statLabel">{T('점검', 'check')}</span>{#if c === undefined}<span class="dim">…</span>{:else if c === null}<span class="dim">·</span>{:else}{@const f = fmtSyncParts(c.at, lang)}<span class={'syncDot ' + syncTone(c.at, r.check.expectDays)} title={(c.conclusion ? 'run: ' + c.conclusion + ' · ' : '') + f.abs}>●</span> {f.rel}{/if}</div>
+											{const c = $derived(checkAt[r.path])}
+											<div class="statLine"><span class="statLabel">{T('점검', 'check')}</span>{#if c === undefined}<span class="dim">…</span>{:else if c === null}<span class="dim">·</span>{:else}{const f = $derived(fmtSyncParts(c.at, lang))}<span class={'syncDot ' + syncTone(c.at, r.check.expectDays)} title={(c.conclusion ? 'run: ' + c.conclusion + ' · ' : '') + f.abs}>●</span> {f.rel}{/if}</div>
 										{/if}
 										{#if r.sync}
-											{@const iso = syncAt[r.path]}
-											<div class="statLine"><span class="statLabel">{T('변경', 'change')}</span>{#if iso === undefined}<span class="dim">…</span>{:else if iso === null}<span class="dim">·</span>{:else}{@const f = fmtSyncParts(iso, lang)}<span class={'syncDot ' + syncTone(iso, r.sync.expectDays)} title={f.abs}>●</span> {f.rel}{/if}</div>
+											{const iso = $derived(syncAt[r.path])}
+											<div class="statLine"><span class="statLabel">{T('변경', 'change')}</span>{#if iso === undefined}<span class="dim">…</span>{:else if iso === null}<span class="dim">·</span>{:else}{const f = $derived(fmtSyncParts(iso, lang))}<span class={'syncDot ' + syncTone(iso, r.sync.expectDays)} title={f.abs}>●</span> {f.rel}{/if}</div>
 										{/if}
 									{:else}·{/if}
 								</td>
@@ -196,5 +192,5 @@
 				</div>
 			</div>
 		</div>
-	</div>
+	</dialog>
 {/if}

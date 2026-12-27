@@ -62,7 +62,7 @@
 	{#if bundle}
 		<div class="lensStateRail" aria-label={lang === 'en' ? 'lens evidence states' : '렌즈 근거 상태'}>
 			{#each order as engine (engine)}
-				{@const product = bundle.products[engine]}
+				{const product = $derived(bundle.products[engine])}
 				<span class="lensStateChip" data-status={product?.status ?? 'missing'} title={`${shortName[engine].kr}: ${statusText(product)}`}>
 					<b>{lang === 'en' ? shortName[engine].en : shortName[engine].kr}</b><i>{statusText(product)}</i>
 				</span>
@@ -102,8 +102,8 @@
 
 <style>
 	.tensionCount { color: var(--amber); font-family: var(--mono); font-size: 9px; }
-	.tensionMessage, .tensionClear { min-height: 78px; display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 9px 11px; color: var(--dim); font-size: 10px; line-height: 1.35; }
-	.tensionMessage b, .tensionClear b { color: var(--text); font-size: 10.5px; }
+	.tensionClear { min-height: 78px; display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 9px 11px; color: var(--dim); font-size: 10px; line-height: 1.35; }
+	.tensionClear b { color: var(--text); font-size: 10.5px; }
 	.lensStateRail { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-bottom: 1px solid var(--bd); }
 	.lensStateChip { min-width: 0; padding: 5px 2px 4px; text-align: center; border-right: 1px solid var(--bd); border-top: 2px solid var(--good); }
 	.lensStateChip:last-child { border-right: 0; }

@@ -7,6 +7,7 @@
 
 	let { config, value, onChange }: Props = $props();
 
+	const labelId = $props.id();
 	const label = $derived((config.label as string) || '');
 	const placeholder = $derived((config.placeholder as string) || '');
 	const fullWidth = $derived(Boolean(config.full_width));
@@ -19,11 +20,11 @@
 	}
 </script>
 
-<div class="text-widget" class:full-width={fullWidth}>
+<div class={['text-widget', { 'full-width': fullWidth }]}>
 	{#if label}
-		<label class="widget-label">{label}</label>
+		<label class="widget-label" for={labelId}>{label}</label>
 	{/if}
-	<input
+	<input id={labelId} aria-label={label ? undefined : placeholder || 'Text'}
 		type="text"
 		class="text-input"
 		value={String(value ?? '')}

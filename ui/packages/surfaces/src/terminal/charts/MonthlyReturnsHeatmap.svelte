@@ -40,14 +40,14 @@
 			</thead>
 			<tbody>
 				{#each mr.years as y (y)}
-					{@const yr = mr.ytd(y)}
+					{const yr = $derived(mr.ytd(y))}
 					<tr>
 						<th class="yh">{y}</th>
 						{#each MONTHS as _m, mi (mi)}
-							{@const r = mr.cell(y, mi + 1)}
-							<td class="cell" class:empty={r == null} style={`background:${bg(r)}`} title={tip(y, mi + 1, r)}>{fmt(r)}</td>
+							{const r = $derived(mr.cell(y, mi + 1))}
+							<td class={['cell', { empty: r == null }]} style={`background:${bg(r)}`} title={tip(y, mi + 1, r)}>{fmt(r)}</td>
 						{/each}
-						<td class="cell ytd" class:empty={yr == null} style={`background:${bg(yr)}`} title={`${y} ${yr == null ? '' : fmt(yr) + '%'}`}><b>{fmt(yr)}</b></td>
+						<td class={['cell ytd', { empty: yr == null }]} style={`background:${bg(yr)}`} title={`${y} ${yr == null ? '' : fmt(yr) + '%'}`}><b>{fmt(yr)}</b></td>
 					</tr>
 				{/each}
 			</tbody>

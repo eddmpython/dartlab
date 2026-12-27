@@ -35,7 +35,7 @@
 	<div class="ct-scrim"></div>
 	<div class="ct-overlay">
 		{#if kicker}<span class="ct-kicker"><i></i>{kicker}</span>{/if}
-		<p class="ct-kw">{#each segs as p}<span class:hl={p.hl}>{p.t}</span>{/each}</p>
+		<p class="ct-kw">{#each segs as p}<span class={{ hl: p.hl }}>{p.t}</span>{/each}</p>
 	</div>
 </div>
 
@@ -99,6 +99,7 @@
 		display: -webkit-box;
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 3;
+		line-clamp: 3;
 		overflow: hidden;
 	}
 	.ct-kw .hl {

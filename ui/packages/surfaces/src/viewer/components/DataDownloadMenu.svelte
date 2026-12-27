@@ -45,7 +45,7 @@
 </script>
 
 			<div class="data-dl">
-				<button type="button" class="fs-btn" class:active={exportOpen}><Download size={13} /> 다운로드</button>
+				<button type="button" class={['fs-btn', { active: exportOpen }]}><Download size={13} /> 다운로드</button>
 				<div class="data-pop">
 					{#if onExport}
 						<button type="button" class="dp-link dp-btn" onclick={onExport}>

@@ -9,14 +9,12 @@
 		// 단축키 안내는 넣지 않는다. 입력칸은 무엇을 쓰는 곳인지만 말하면 되고,
 		// Enter 전송과 Shift+Enter 줄바꿈은 이미 보편 규범이라 배울 필요가 없다.
 		placeholder = '무엇이든 물어보세요',
-		autofocus = false,
 		onsend,
 		onstop
 	}: {
 		value?: string;
 		busy?: boolean;
 		placeholder?: string;
-		autofocus?: boolean;
 		onsend?: () => void;
 		onstop?: () => void;
 	} = $props();
@@ -66,16 +64,16 @@
 		bind:this={ta}
 		bind:value
 		{placeholder}
+		aria-label={placeholder}
 		rows="1"
 		oninput={autosize}
 		onkeydown={onkeydown}
 		oncompositionstart={() => (composing = true)}
 		oncompositionend={() => (composing = false)}
-		{autofocus}
 		data-qa="chat-input"
 		data-qa-fill="true"
 		data-qa-value="safe"
-	></textarea><!-- svelte-ignore a11y_autofocus -->
+	></textarea>
 	{#if busy}
 		<button type="button" class="btn stop" data-qa="chat-stop" onclick={() => onstop?.()} aria-label="중단 (ESC)">
 			<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">

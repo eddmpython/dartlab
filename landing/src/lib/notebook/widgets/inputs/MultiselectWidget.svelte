@@ -8,6 +8,7 @@
 	let { config, value, onChange }: Props = $props();
 
 	const options = $derived((config.options as string[]) || []);
+	const labelId = $props.id();
 	const label = $derived((config.label as string) || '');
 	const fullWidth = $derived(Boolean(config.full_width));
 	const selected = $derived(Array.isArray(value) ? (value as string[]) : []);
@@ -28,15 +29,15 @@
 	}
 </script>
 
-<div class="multiselect-widget" class:full-width={fullWidth}>
+<div class={['multiselect-widget', { 'full-width': fullWidth }]}>
 	{#if label}
-		<label class="widget-label">{label}</label>
+		<span class="widget-label" id={labelId}>{label}</span>
 	{/if}
-	<div class="options-list">
+	<div class="options-list" role="group" aria-labelledby={label ? labelId : undefined}>
 		{#each options as opt}
 			<button
-				class="option-chip"
-				class:selected={isSelected(opt)}
+				class={['option-chip', { selected: isSelected(opt) }]}
+				aria-pressed={isSelected(opt)}
 				onclick={() => toggleOption(opt)}
 				type="button"
 			>

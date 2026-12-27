@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { chartKey } from '@dartlab/ui-surfaces/keyboard';
 	interface DataPoint {
 		label: string;
 		value: number;
@@ -24,7 +25,7 @@
 	const W = 700;
 	const PAD = { top: 40, right: 20, bottom: 50, left: 90 };
 	const plotW = W - PAD.left - PAD.right;
-	const plotH = height - PAD.top - PAD.bottom;
+	const plotH = $derived(height - PAD.top - PAD.bottom);
 
 	const vals = $derived(data.map((d) => d.value));
 	const rawMax = $derived(Math.max(...vals, 0));
@@ -52,13 +53,24 @@
 	}
 
 	let hoverIdx = $state<number | null>(null);
+	const pointText = $derived.by(() => {
+		const d = data[hoverIdx ?? 0];
+		if (!d) return '자료 없음';
+		return [d.label, d.value.toLocaleString('ko-KR') + unit].join(' ');
+	});
 </script>
 
 <div class="chart-wrap">
 	{#if title}
 		<div class="chart-title">{title}</div>
 	{/if}
-	<svg viewBox="0 0 {W} {height}" xmlns="http://www.w3.org/2000/svg">
+	<svg viewBox="0 0 {W} {height}" xmlns="http://www.w3.org/2000/svg"
+		role="slider" aria-label={title || '막대 차트'} tabindex={data.length ? 0 : -1}
+		aria-valuemin={0} aria-valuemax={Math.max(0, data.length - 1)} aria-valuenow={hoverIdx ?? 0}
+		aria-valuetext={pointText}
+		onfocus={() => (hoverIdx = data.length ? 0 : null)} onblur={() => (hoverIdx = null)}
+		onkeydown={(e) => chartKey(e, hoverIdx ?? 0, data.length, (index) => (hoverIdx = index))}
+	>
 		<!-- zero line -->
 		<line
 			x1={PAD.left}
@@ -71,9 +83,9 @@
 
 		<!-- bars -->
 		{#each data as d, i}
-			{@const bx = PAD.left + i * gap + (gap - barW) / 2}
-			{@const byTop = d.value >= 0 ? y(d.value) : zeroY}
-			{@const bh = Math.abs(y(d.value) - zeroY)}
+			{const bx = $derived(PAD.left + i * gap + (gap - barW) / 2)}
+			{const byTop = $derived(d.value >= 0 ? y(d.value) : zeroY)}
+			{const bh = $derived(Math.abs(y(d.value) - zeroY))}
 			<rect
 				x={bx}
 				y={byTop}
@@ -82,6 +94,7 @@
 				rx="3"
 				fill={barColor(d)}
 				opacity={hoverIdx === i ? 1 : 0.85}
+				role="presentation"
 				onmouseenter={() => (hoverIdx = i)}
 				onmouseleave={() => (hoverIdx = null)}
 			/>

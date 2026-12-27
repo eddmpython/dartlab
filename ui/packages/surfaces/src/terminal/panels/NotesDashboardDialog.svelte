@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { modal } from '../../modal';
 	// 주석 상세 · 비용 체질 + 부문별 매출. 카드별 = 100% 스택바(당기 구성 한눈에) + 분기별 구성 테이블(밀도).
 	// 데이터 = panel 정부 XBRL 태그 런타임 직독(reportSource.noteSeries). 종합점수·판정 0(NEVER-CLAIM).
 	import type { Company, Lang } from '../lib/types';
@@ -15,13 +16,6 @@
 	let { co, lang, cost, segment, onClose }: Props = $props();
 	const T = (kr: string, en: string): string => (lang === 'en' ? en : kr);
 
-	$effect(() => {
-		const onKey = (e: KeyboardEvent) => {
-			if (e.key === 'Escape') onClose();
-		};
-		window.addEventListener('keydown', onKey);
-		return () => window.removeEventListener('keydown', onKey);
-	});
 
 	const PAL = ['var(--dl-cat-start)', 'var(--dl-cat-operation)', 'var(--dl-cat-engines)', 'var(--dl-cat-runtime)', 'var(--dl-cat-recipes)', 'var(--dl-accent)', 'var(--up)', 'var(--warn)'];
 	const catColor = (i: number, name: string): string => (name === '기타' ? 'var(--dimmer)' : (PAL[i % PAL.length] ?? 'var(--dim)'));
@@ -85,8 +79,8 @@
 	);
 </script>
 
-<div class="scrimWrap" role="presentation" onclick={onClose}>
-	<div class="scrModal ndModal" role="dialog" aria-modal="true" tabindex="-1" aria-label={T('주석 상세', 'notes detail')} onclick={(e) => e.stopPropagation()}>
+<dialog class="scrimWrap dlModal" aria-label={T('주석 상세', 'notes detail')} {@attach modal(() => onClose())}>
+	<div class="scrModal ndModal">
 		<div class="scrHead">
 			<span class="scrTitle">{T('주석', 'NOTES')} · {co.name.kr}</span>
 			<span class="ndHeadMeta">{T('분기 = YTD 누적', 'quarter = YTD')}</span>
@@ -137,7 +131,7 @@
 			{/if}
 		</div>
 	</div>
-</div>
+</dialog>
 
 <style>
 	.ndHeadMeta {

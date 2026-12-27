@@ -48,7 +48,7 @@
 				<span class="event">{signal.eventName}</span>
 			</div>
 			<div class="cell">
-				<span class="status" class:planned={signal.status === 'planned'} class:excluded={signal.status === 'excluded'} class:active={signal.status === 'active'}>
+				<span class={['status', { planned: signal.status === 'planned', excluded: signal.status === 'excluded', active: signal.status === 'active' }]}>
 					{statusLabel(signal.status)}
 				</span>
 			</div>

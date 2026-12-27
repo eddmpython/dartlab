@@ -83,8 +83,7 @@
 			{#each matches as c, i (c.code)}
 				<button
 					type="button"
-					class="opt"
-					class:active={i === active}
+					class={['opt', { active: i === active }]}
 					onmousedown={(e) => {
 						e.preventDefault();
 						pick(c.code);

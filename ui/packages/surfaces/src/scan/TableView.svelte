@@ -213,9 +213,9 @@
 				<thead>
 					<tr>
 						{#each visibleColumns as col (col)}
-							{@const sortDir = localSort?.key === col ? localSort.dir : null}
-							{@const isNum = isNumericColumn(col)}
-							<th class:numeric={isNum}>
+							{const sortDir = $derived(localSort?.key === col ? localSort.dir : null)}
+							{const isNum = $derived(isNumericColumn(col))}
+							<th class={{ numeric: isNum }}>
 								<button
 									type="button"
 									class="th-btn"
@@ -236,7 +236,7 @@
 				<tbody>
 					{#each sortedRows.slice(0, 1000) as row, i (i)}
 						<tr
-							class:clickable={!!onRowClick}
+							class={{ clickable: !!onRowClick }}
 							onclick={() => onRowClick?.(row)}
 							onkeydown={(e) => {
 								if (e.key === 'Enter') onRowClick?.(row);
@@ -244,8 +244,8 @@
 							tabindex="0"
 						>
 							{#each visibleColumns as col (col)}
-								{@const isNum = isNumericColumn(col)}
-								<td class:numeric={isNum}>{fmtCell(row[col])}</td>
+								{const isNum = $derived(isNumericColumn(col))}
+								<td class={{ numeric: isNum }}>{fmtCell(row[col])}</td>
 							{/each}
 						</tr>
 					{/each}

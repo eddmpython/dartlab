@@ -1,8 +1,9 @@
 <script lang="ts">
+	import { chartKey } from '../keyboard';
 	/**
 	 * 분포 패널 · 현재 정렬 컬럼의 30 bin 히스토그램.
 	 *
-	 *  - bin click → 그 구간 회사를 그리드에서 highlight (양방향)
+	 *  - bin hover → 그 구간 회사를 그리드에서 highlight (양방향)
 	 *  - 산업 필터 시 산업 평균 line 추가 표시
 	 *  - 통계량 (mean / median / p10 / p90) 표시
 	 *  - 로그 스케일 toggle (MetricDef.distribution 기본값 자동)
@@ -147,6 +148,9 @@
 	function handleBinLeave() {
 		onBinHover(null);
 	}
+
+	const activeIndex = $derived(Math.max(0, dist.bins.findIndex(isBinHighlighted)));
+	const activeBin = $derived(dist.bins[activeIndex]);
 </script>
 
 <div class="dist">
@@ -159,8 +163,7 @@
 		{#if metric?.type === 'number'}
 			<button
 				type="button"
-				class="scale-toggle"
-				class:active={scale === 'log'}
+				class={['scale-toggle', { active: scale === 'log' }]}
 				onclick={() => (scale = scale === 'log' ? 'linear' : 'log')}
 				title="로그 스케일 toggle"
 			>
@@ -175,21 +178,24 @@
 		<div class="dist-empty">데이터 없음</div>
 	{:else}
 		{#if histogramUsable}
-		<svg viewBox="0 0 {W} {H}" class="dist-svg" role="img" aria-label="히스토그램">
+		<svg viewBox="0 0 {W} {H}" class="dist-svg"
+			role="slider" tabindex="0" aria-label="{metric.label} 히스토그램"
+			aria-valuemin={0} aria-valuemax={dist.bins.length - 1} aria-valuenow={activeIndex}
+			aria-valuetext="{fmtVal(activeBin.x0)} ~ {fmtVal(activeBin.x1)}, {activeBin.count}사"
+			onfocus={() => handleBinEnter(activeBin)} onblur={handleBinLeave}
+			onkeydown={(e) => chartKey(e, activeIndex, dist.bins.length, (index) => handleBinEnter(dist.bins[index]))}
+		>
 			<!-- bars -->
 			{#each dist.bins as b, i (i)}
-				{@const h = maxCount === 0 ? 0 : ((H - PAD_T - PAD_B) * b.count) / maxCount}
-				{@const x = 8 + i * (barWidth + 1)}
-				{@const y = H - PAD_B - h}
+				{const h = $derived(maxCount === 0 ? 0 : ((H - PAD_T - PAD_B) * b.count) / maxCount)}
+				{const x = $derived(8 + i * (barWidth + 1))}
+				{const y = $derived(H - PAD_B - h)}
 				<rect
 					{x}
 					{y}
 					width={barWidth}
 					height={h}
-					class="bar"
-					class:highlighted={isBinHighlighted(b)}
-					onmouseenter={() => handleBinEnter(b)}
-					onmouseleave={handleBinLeave}
+					class={['bar', { highlighted: isBinHighlighted(b) }]}
 					role="presentation"
 				></rect>
 				<!-- 투명 hit area (얇은 bar 도 hover 잘 잡힘) -->
@@ -199,24 +205,25 @@
 					width={barWidth + 1}
 					height={H - PAD_T - PAD_B}
 					class="hit"
+					role="presentation"
 					onmouseenter={() => handleBinEnter(b)}
 					onmouseleave={handleBinLeave}
 				></rect>
 			{/each}
 			<!-- p10 / p90 vertical lines -->
 			{#if p10Bin >= 0}
-				{@const lx = 8 + p10Bin * (barWidth + 1) + barWidth / 2}
+				{const lx = $derived(8 + p10Bin * (barWidth + 1) + barWidth / 2)}
 				<line x1={lx} x2={lx} y1={PAD_T} y2={H - PAD_B} class="quantile-line p10" />
 				<text x={lx + 2} y={PAD_T + 7} class="quantile-label" text-anchor="start">p10</text>
 			{/if}
 			{#if p90Bin >= 0}
-				{@const lx = 8 + p90Bin * (barWidth + 1) + barWidth / 2}
+				{const lx = $derived(8 + p90Bin * (barWidth + 1) + barWidth / 2)}
 				<line x1={lx} x2={lx} y1={PAD_T} y2={H - PAD_B} class="quantile-line p90" />
 				<text x={lx - 2} y={PAD_T + 7} class="quantile-label" text-anchor="end">p90</text>
 			{/if}
 			<!-- 필터된 평균 line -->
 			{#if filteredMeanBin >= 0 && filteredNodes.length < nodes.length}
-				{@const lx = 8 + filteredMeanBin * (barWidth + 1) + barWidth / 2}
+				{const lx = $derived(8 + filteredMeanBin * (barWidth + 1) + barWidth / 2)}
 				<line x1={lx} x2={lx} y1={PAD_T} y2={H - PAD_B} class="mean-line" />
 				<text x={lx} y={PAD_T + 4} class="mean-label" text-anchor="middle">필터 평균</text>
 			{/if}

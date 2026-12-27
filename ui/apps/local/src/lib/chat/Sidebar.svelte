@@ -98,13 +98,13 @@
 			{#each groups as group (group.key)}
 				<p class="groupLabel">{group.label}</p>
 			{#each group.items as c (c.id)}
-				<div class="row" class:active={c.id === store.activeId}>
+				<div class={['row', { active: c.id === store.activeId }]}>
 					{#if renamingId === c.id}
-						<!-- svelte-ignore a11y_autofocus -->
 						<input
 							class="rename"
 							bind:value={renameDraft}
-							autofocus
+							aria-label="대화 이름"
+							{@attach (node) => node.focus()}
 							onblur={commitRename}
 							onkeydown={(e) => {
 								if (e.key === 'Enter') commitRename();

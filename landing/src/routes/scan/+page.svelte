@@ -1176,8 +1176,7 @@
 				{#each ['KR', 'US', 'ALL'] as const as scope (scope)}
 					<button
 						type="button"
-						class="ms-btn"
-						class:active={marketScope === scope}
+						class={['ms-btn', { active: marketScope === scope }]}
 						onclick={() => setMarketScope(scope)}
 					>
 						{MARKET_LABEL[scope]}
@@ -1231,7 +1230,7 @@
 	</header>
 
 	<!-- 산업칩은 KR 34 KSIC taxonomy 다. US(SIC)와 섞을 수 없어 KR 보기에서만 그린다. -->
-	<div class="industry-bar" role="group" aria-label="산업 필터" class:hidden={marketScope !== 'KR'}>
+	<div class={['industry-bar', { hidden: marketScope !== 'KR' }]} role="group" aria-label="산업 필터">
 		{#if selectedIndustries.size > 0 || conds.length > 0 || searchQuery}
 			<button class="clear-btn" type="button" onclick={clearFilters} title="모든 필터 해제">
 				✕ 초기화
@@ -1241,8 +1240,7 @@
 			{#each industryDisplay as ind (ind.id)}
 				<button
 					type="button"
-					class="ind-chip"
-					class:active={selectedIndustries.has(ind.id)}
+					class={['ind-chip', { active: selectedIndustries.has(ind.id) }]}
 					onclick={() => toggleIndustry(ind.id)}
 					title="{ind.name} ({ind.count}사)"
 				>
@@ -1256,7 +1254,7 @@
 
 	<!-- Active preset chip -->
 	{#if activePresetId}
-		{@const p = PRESETS_BY_ID.get(activePresetId)}
+		{const p = $derived(PRESETS_BY_ID.get(activePresetId))}
 		{#if p}
 			<div class="active-preset" title={p.desc}>
 				<span class="ap-label">활성 프리셋</span>
@@ -1289,7 +1287,7 @@
 	/>
 
 	<!-- Main grid + side panels -->
-	<div class="studio" class:full-width={!hasDistribution}>
+	<div class={['studio', { 'full-width': !hasDistribution }]}>
 		<div class="grid-area">
 			<Grid
 				nodes={sortedNodes}

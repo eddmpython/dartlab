@@ -20,8 +20,7 @@
 			type="button"
 			role="tab"
 			aria-selected={value === opt.value}
-			class="tg-btn"
-			class:active={value === opt.value}
+			class={['tg-btn', { active: value === opt.value }]}
 			onclick={() => onChange?.(opt.value)}
 		>
 			{opt.label}

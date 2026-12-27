@@ -43,7 +43,7 @@
 		onclick={() => (open = !open)}
 		aria-expanded={open}
 	>
-		<span class="ico" class:spin={running} aria-hidden="true">
+		<span class={['ico', { spin: running }]} aria-hidden="true">
 			{#if running}
 				<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.219-8.56" /></svg>
 			{:else}
@@ -55,7 +55,7 @@
 		<span class="sp"></span>
 		{#if failed}<span class="bad">실패 {failed}</span>{/if}
 		{#if elapsed}<span class="dur">{elapsed}</span>{/if}
-		<svg class="chev" class:open viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6" /></svg>
+		<svg class={['chev', { open }]} viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6" /></svg>
 	</button>
 
 	{#if open}

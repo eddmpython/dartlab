@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { chartKey } from '@dartlab/ui-surfaces/keyboard';
 	interface StackItem {
 		year: string;
 		segments: { label: string; value: number; color: string }[];
@@ -16,7 +17,7 @@
 	const W = 720;
 	const PAD = { top: 30, right: 20, bottom: 60, left: 70 };
 	const plotW = W - PAD.left - PAD.right;
-	const plotH = height - PAD.top - PAD.bottom;
+	const plotH = $derived(height - PAD.top - PAD.bottom);
 
 	const maxTotal = $derived(
 		Math.max(...data.map((d) => d.segments.reduce((s, seg) => s + Math.max(seg.value, 0), 0)))
@@ -45,13 +46,24 @@
 	);
 
 	let hoverIdx = $state<number | null>(null);
+	const pointText = $derived.by(() => {
+		const d = data[hoverIdx ?? 0];
+		if (!d) return '자료 없음';
+		return [d.year, ...d.segments.map((seg) => seg.label + ' ' + seg.value.toLocaleString('ko-KR') + unit)].join(', ');
+	});
 </script>
 
 <div class="chart-wrap">
 	{#if title}
 		<div class="chart-title">{title}</div>
 	{/if}
-	<svg viewBox="0 0 {W} {height}" xmlns="http://www.w3.org/2000/svg">
+	<svg viewBox="0 0 {W} {height}" xmlns="http://www.w3.org/2000/svg"
+		role="slider" aria-label={title || '누적 막대 차트'} tabindex={data.length ? 0 : -1}
+		aria-valuemin={0} aria-valuemax={Math.max(0, data.length - 1)} aria-valuenow={hoverIdx ?? 0}
+		aria-valuetext={pointText}
+		onfocus={() => (hoverIdx = data.length ? 0 : null)} onblur={() => (hoverIdx = null)}
+		onkeydown={(e) => chartKey(e, hoverIdx ?? 0, data.length, (index) => (hoverIdx = index))}
+	>
 		<!-- grid + Y labels -->
 		{#each yTicks as tick}
 			<line x1={PAD.left} y1={yScale(tick)} x2={W - PAD.right} y2={yScale(tick)}
@@ -67,14 +79,15 @@
 
 		<!-- stacked bars -->
 		{#each data as item, i}
-			{@const bx = PAD.left + i * gap + (gap - barW) / 2}
+			{const bx = $derived(PAD.left + i * gap + (gap - barW) / 2)}
 			{#each item.segments as seg, si}
-				{@const prevSum = item.segments.slice(0, si).reduce((s, p) => s + Math.max(p.value, 0), 0)}
-				{@const segH = (Math.max(seg.value, 0) / maxTotal) * plotH}
+				{const prevSum = $derived(item.segments.slice(0, si).reduce((s, p) => s + Math.max(p.value, 0), 0))}
+				{const segH = $derived((Math.max(seg.value, 0) / maxTotal) * plotH)}
 				<rect
 					x={bx} y={yScale(prevSum + Math.max(seg.value, 0))}
 					width={barW} height={Math.max(segH, 0)}
 					fill={seg.color} opacity={hoverIdx === i ? 1 : 0.8} rx="2"
+					role="presentation"
 					onmouseenter={() => (hoverIdx = i)}
 					onmouseleave={() => (hoverIdx = null)}
 				/>
@@ -86,7 +99,7 @@
 
 			<!-- total on top -->
 			{#if hoverIdx === i}
-				{@const total = item.segments.reduce((s, seg) => s + Math.max(seg.value, 0), 0)}
+				{const total = $derived(item.segments.reduce((s, seg) => s + Math.max(seg.value, 0), 0))}
 				<rect x={bx - 10} y={yScale(total) - 22} width={barW + 20} height={20} rx="4"
 					fill="#0f172a" fill-opacity="0.95" stroke="#334155" />
 				<text x={bx + barW / 2} y={yScale(total) - 8} text-anchor="middle"
@@ -99,9 +112,9 @@
 		<!-- 부채비율 표시 (부채/자본이면) -->
 		{#each data as item, i}
 			{#if hoverIdx === i}
-				{@const bx = PAD.left + i * gap + (gap - barW) / 2}
-				{@const debtSeg = item.segments.find((s) => s.label === '부채')}
-				{@const eqSeg = item.segments.find((s) => s.label === '자본')}
+				{const bx = $derived(PAD.left + i * gap + (gap - barW) / 2)}
+				{const debtSeg = $derived(item.segments.find((s) => s.label === '부채'))}
+				{const eqSeg = $derived(item.segments.find((s) => s.label === '자본'))}
 				{#if debtSeg && eqSeg && eqSeg.value > 0}
 					<text x={bx + barW / 2} y={PAD.top + plotH + 36} text-anchor="middle"
 						fill="#f59e0b" font-size="10">

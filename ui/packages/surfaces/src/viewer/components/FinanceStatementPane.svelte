@@ -169,7 +169,7 @@
 	});
 </script>
 
-<section class="finance-pane" class:frameless aria-label="재무제표 분석">
+<section class={['finance-pane', { frameless }]} aria-label="재무제표 분석">
 	{#if showHeader}
 		<header class="fp-head">
 			<div class="fp-title">
@@ -188,33 +188,33 @@
 	<div class="controls">
 		<div class="tabs">
 			{#each displayTabs as t (t.label)}
-				<button type="button" class="tab" class:active={kind === t.kind} onclick={() => pickKind(t.kind)} title={t.label}>{t.label}</button>
+				<button type="button" class={['tab', { active: kind === t.kind }]} onclick={() => pickKind(t.kind)} title={t.label}>{t.label}</button>
 			{/each}
 		</div>
 		<div class="segs">
 			{#if kind === 'SCE'}
 				<div class="seg" title="기간">
 					{#each (sceData?.periods ?? []).slice(0, 8) as p (p)}
-						<button type="button" class="seg-btn" class:active={scePeriod === p} onclick={() => (scePeriod = p)}>{p}</button>
+						<button type="button" class={['seg-btn', { active: scePeriod === p }]} onclick={() => (scePeriod = p)}>{p}</button>
 					{/each}
 				</div>
 			{:else}
 				<div class="seg" title="빈도">
 					{#each FREQ_BY_KIND[kind] as f (f)}
-						<button type="button" class="seg-btn" class:active={freq === f} onclick={() => (freq = f)}>{FREQ_LABELS[f]}</button>
+						<button type="button" class={['seg-btn', { active: freq === f }]} onclick={() => (freq = f)}>{FREQ_LABELS[f]}</button>
 					{/each}
 				</div>
 			{/if}
 			{#if availableScopes.length > 1}
 				<div class="seg" title="범위">
 					{#each availableScopes as s (s)}
-						<button type="button" class="seg-btn" class:active={scope === s} onclick={() => (scope = s)}>{SCOPE_LABELS[s]}</button>
+						<button type="button" class={['seg-btn', { active: scope === s }]} onclick={() => (scope = s)}>{SCOPE_LABELS[s]}</button>
 					{/each}
 				</div>
 			{/if}
 			<div class="seg" title="단위">
 				{#each UNITS as u (u)}
-					<button type="button" class="seg-btn" class:active={unit === u} onclick={() => (unit = u)}>{u}</button>
+					<button type="button" class={['seg-btn', { active: unit === u }]} onclick={() => (unit = u)}>{u}</button>
 				{/each}
 			</div>
 		</div>

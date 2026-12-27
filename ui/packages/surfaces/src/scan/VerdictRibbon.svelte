@@ -64,8 +64,7 @@
 			<span class="arrow" aria-hidden="true">›</span>
 			<button
 				type="button"
-				class="step cond"
-				class:killer={step.survivors === 0}
+				class={['step cond', { killer: step.survivors === 0 }]}
 				onclick={() => onRemoveCond(i)}
 				title="클릭하면 이 조건을 제거합니다"
 			>
@@ -84,8 +83,7 @@
 		{#if grid.excludedForMissing > 0}
 			<button
 				type="button"
-				class="chip"
-				class:on={includeUnknown}
+				class={['chip', { on: includeUnknown }]}
 				onclick={onToggleUnknown}
 				title="조건에 미달한 것이 아니라 데이터가 없어 판정하지 못한 종목"
 			>
@@ -94,7 +92,7 @@
 		{/if}
 
 		{#if nearMissCount > 0}
-			<button type="button" class="chip" class:on={showNearMiss} onclick={onToggleNearMiss}>
+			<button type="button" class={['chip', { on: showNearMiss }]} onclick={onToggleNearMiss}>
 				근접 {num(nearMissCount)}
 			</button>
 		{/if}

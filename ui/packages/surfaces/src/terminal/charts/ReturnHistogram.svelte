@@ -68,9 +68,9 @@
 			{/each}
 			<!-- 막대 · 빈 중심 부호로 색 -->
 			{#each bins.counts as c, i (i)}
-				{@const x0 = xAt(bins.start + i * bins.step)}
-				{@const x1 = xAt(bins.start + (i + 1) * bins.step)}
-				{@const mid = bins.start + (i + 0.5) * bins.step}
+				{const x0 = $derived(xAt(bins.start + i * bins.step))}
+				{const x1 = $derived(xAt(bins.start + (i + 1) * bins.step))}
+				{const mid = $derived(bins.start + (i + 0.5) * bins.step)}
 				<rect
 					class="rhBar"
 					x={x0 + 0.5}

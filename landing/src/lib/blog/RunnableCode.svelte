@@ -22,8 +22,7 @@
 	}
 
 	let { code, getPrereq = () => [], onCodeChange, onOpenNotebook }: Props = $props();
-	// svelte-ignore state_referenced_locally
-	let editableCode = $state(code);
+	let editableCode = $derived(code);
 	let output = $state<CellOutput | undefined>(undefined);
 	let running = $state(false);
 	let active = $state(false);

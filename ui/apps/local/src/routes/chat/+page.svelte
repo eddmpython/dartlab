@@ -479,8 +479,7 @@
 				<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l6-6-6-6M12 19h8" /></svg>
 			</a>
 			<button
-				class="ghost runtimeGear"
-				class:linked={connected}
+				class={['ghost runtimeGear', { linked: connected }]}
 				data-qa="runtime-center-open"
 				bind:this={runtimeTrigger}
 				onclick={openRuntimeCenter}
@@ -534,9 +533,9 @@
 								시간축 본문. 이벤트가 도착한 순서 그대로 렌더한다. 도구 요약을 본문 위에
 								몰아 두면 도구가 언제 불렸는지가 사라지므로 한 줄로 끼워 넣는다.
 							-->
-							{@const nodes = timeline(m)}
-							{@const parts = shownParts(m)}
-							{@const liveTool = liveToolId(m)}
+							{const nodes = $derived(timeline(m))}
+							{const parts = $derived(shownParts(m))}
+							{const liveTool = $derived(liveToolId(m))}
 							<div class="turn assistant" data-msg={m.id}>
 								<img class="msgava" src="{base}/avatar.png" alt="DartLab" width="30" height="30" />
 								<div class="body">
@@ -552,7 +551,7 @@
 												liveToolId={liveTool}
 											/>
 										{:else if node.part.kind === 'text'}
-											{@const part = node.part}
+											{const part = $derived(node.part)}
 											<div class="textpart" data-qa={partQaId(m, node, nodeIndex) ?? undefined}>
 												<Markdown text={part.text} onrefclick={(refId) => evidencePanels[m.id]?.openRef(refId)} />
 												{#if m.streaming && nodeIndex === nodes.length - 1}<span class="caret"></span>{/if}
@@ -562,12 +561,10 @@
 										{:else if node.part.kind === 'thinking'}
 											<ThinkingPanel part={node.part} qaId={partQaId(m, node, nodeIndex)} />
 										{:else}
-											{@const part = node.part}
-											{@const live = m.streaming && nodeIndex === nodes.length - 1}
+											{const part = $derived(node.part)}
+											{const live = $derived(m.streaming && nodeIndex === nodes.length - 1)}
 											<div
-												class="actline"
-												class:err={part.status === 'error'}
-												class:live
+												class={['actline', { err: part.status === 'error', live }]}
 												data-qa={partQaId(m, node, nodeIndex) ?? undefined}
 											>
 												{#if live}<span class="spin" aria-hidden="true"></span>{/if}
@@ -723,9 +720,7 @@
 </div>
 
 {#if runtimeOpen}
-	<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
 	<div class="povl" data-qa="runtime-center-overlay" role="presentation" onclick={closeRuntimeCenter}>
-		<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
 		<div
 			id="runtime-center-dialog"
 			class="pmodal"

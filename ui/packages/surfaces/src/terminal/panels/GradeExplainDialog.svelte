@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { modal } from '../../modal';
 	// 스캔 등급 설명 다이얼로그 · "왜 이 등급인가". 좌 스파이더 / 우 근거 / 아래 기준.
 	// ★신규 능력 0: 데이터(co.radar·co.verdict·co.analysis.tracks·co.credit·co.grades)는 전부 엔진 산물(공동배선
 	//   = 퍼블릭·로컬 동일). 모달 크롬은 전역 .scrimWrap/.scrModal/.scrHead/.scrClose 재사용. 레이더는 map RadarChart 재사용.
@@ -32,24 +33,10 @@
 			.filter((r) => r.s != null)
 			.map((r) => ({ label: lang === 'en' ? r.en : r.short ?? r.kr, value: (r.s as number) * 100 }))
 	);
-
-	$effect(() => {
-		const onKey = (e: KeyboardEvent) => {
-			if (e.key === 'Escape') onClose();
-		};
-		window.addEventListener('keydown', onKey);
-		return () => window.removeEventListener('keydown', onKey);
-	});
 </script>
 
-<div class="scrimWrap" role="presentation" onclick={onClose}>
-	<div
-		class="scrModal geModal"
-		role="dialog"
-		aria-modal="true"
-		aria-label={lang === 'en' ? 'Why this scan grade' : '스캔 등급 근거'}
-		onclick={(e) => e.stopPropagation()}
-	>
+<dialog class="scrimWrap dlModal" aria-label={lang === 'en' ? 'Why this scan grade' : '스캔 등급 근거'} {@attach modal(() => onClose())}>
+	<div class="scrModal geModal">
 		<div class="scrHead">
 			<span class="scrTitle">{lang === 'en' ? 'SCAN GRADE · why this grade' : '스캔 등급 · 왜 이 등급인가'}</span>
 			<span class={'geBand ' + tcls(vd.band.tone)}>{txc(vd.band, lang)} <b class="mono">{vd.composite}</b></span>
@@ -110,11 +97,11 @@
 			</div>
 			<div class="geCrGrid">
 				{#each co.grades as g (g.key)}
-					{@const isClass = g.kind === 'class'}
-					{@const scale = GRADE_SCALE[g.key] || []}
-					{@const guide = GRADE_GUIDE[g.key]}
-					{@const cfg = isClass ? CF_PATTERN_GUIDE[g.v] : null}
-					{@const hasDist = !isClass && (g.peerN ?? 0) >= 5 && !!(g.dist && g.dist.length)}
+					{const isClass = $derived(g.kind === 'class')}
+					{const scale = $derived(GRADE_SCALE[g.key] || [])}
+					{const guide = $derived(GRADE_GUIDE[g.key])}
+					{const cfg = $derived(isClass ? CF_PATTERN_GUIDE[g.v] : null)}
+					{const hasDist = $derived(!isClass && (g.peerN ?? 0) >= 5 && !!(g.dist && g.dist.length))}
 					<div class="geCr">
 						<!-- 타이틀 = 종합 축명. 우측 = 등급 pill + "업종 상위 N%"(축 자체의 동종사 백분위 = 등급 근거). -->
 						<div class="geCrTop">
@@ -127,7 +114,7 @@
 							{/if}
 						</div>
 						{#if isClass}
-							{@const signs = CF_PATTERN_SIGNS[g.v]}
+							{const signs = $derived(CF_PATTERN_SIGNS[g.v])}
 							<!-- 영업·투자·재무 현금흐름 부호(+유입 / −유출) · 패턴을 정의하는 직관적 표기 -->
 							{#if signs}
 								<div class="geCfFlow">
@@ -145,7 +132,7 @@
 						{:else}
 							{#if guide}<div class="geCrWhat">{lang === 'en' ? guide.en.what : guide.kr.what}</div>{/if}
 							{#if hasDist}
-								{@const maxShare = Math.max(...(g.dist ?? []).map((d) => d.share), 1)}
+								{const maxShare = $derived(Math.max(...(g.dist ?? []).map((d) => d.share), 1))}
 								<!-- 등급레벨별 동종사 분포 막대(최댓값 기준 정규화) + 회사 등급 칼럼 하이라이트 -->
 								<div class="geDist">
 									{#each g.dist ?? [] as d (d.step)}
@@ -173,7 +160,7 @@
 			</div>
 		</div>
 	</div>
-</div>
+</dialog>
 
 <style>
 	.geModal {
@@ -504,5 +491,11 @@
 		font-size: 10px;
 		color: var(--dl-ink, #c8cfdb);
 		font-variant-numeric: tabular-nums;
+	}
+	@media (max-width: 600px) {
+		.geModal { overflow-y: auto; }
+		.geBody { flex-direction: column; align-items: center; }
+		.geWhy { width: 100%; }
+		.geCriteria { flex-shrink: 0; overflow: visible; }
 	}
 </style>

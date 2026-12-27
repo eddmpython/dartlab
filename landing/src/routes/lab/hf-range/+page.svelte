@@ -91,7 +91,7 @@
 		{#each TARGETS as target}
 			<button
 				type="button"
-				class:active={activePath === target.path}
+				class={{ active: activePath === target.path }}
 				onclick={() => (activePath = target.path)}
 			>
 				<strong>{target.label}</strong>

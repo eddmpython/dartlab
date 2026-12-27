@@ -167,8 +167,7 @@
 						<li>
 							<a
 								href="{base}/terminal?sym={r.id}"
-								class="search-item"
-								class:active={i === searchSel}
+								class={['search-item', { active: i === searchSel }]}
 								onmouseenter={() => (searchSel = i)}
 							>
 								<span class="search-code dl-mono">{r.id}</span>
@@ -212,11 +211,10 @@
 		<span class="dl-eyebrow">지금 무엇을 봐야 할까</span>
 		<div class="qstrip">
 			{#each QUESTIONS as q}
-				{@const count = entriesOf(q).length}
+				{const count = $derived(entriesOf(q).length)}
 				<button
 					type="button"
-					class="qbtn tone-{q.tone}"
-					class:active={selectedQ?.id === q.id}
+					class={[`qbtn tone-${q.tone}`, { active: selectedQ?.id === q.id }]}
 					disabled={count === 0}
 					onclick={() => pickQ(q)}
 				>

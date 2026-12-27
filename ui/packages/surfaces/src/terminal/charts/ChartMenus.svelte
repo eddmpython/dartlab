@@ -54,9 +54,10 @@
 	$effect(() => {
 		if (menu !== 'ind') editing = null;
 	});
+	let toolsEl: HTMLDivElement;
 </script>
 
-<svelte:window onclick={() => (menu !== 'none' ? (menu = 'none') : null)} />
+<svelte:window onclick={(e) => { if (!e.composedPath().includes(toolsEl)) menu = 'none'; }} />
 
 <!-- 차트 컨트롤 바 · 그래프 위 전용 행(absolute 오버레이 폐기, 밀도 배치). 좌=기간·봉주기, 우=지표·표시·BT 도구. -->
 <div class="chartTopBar">
@@ -88,7 +89,7 @@
 </div>
 
 <!-- 우상 도구 -->
-<div class="chartTools" onclick={(e) => e.stopPropagation()}>
+<div class="chartTools" bind:this={toolsEl}>
 	<!-- 경제지표(ECON) 를 보조지표(IND) 앞에 · 발견성 위계 우선(04 §4: 거시 맥락 먼저). econ=candle_pane 내부 indicator, sub=별도 pane 라 그리기 충돌 0. -->
 	<div class="ctWrap">
 		<button class={ctl.econ.length ? 'chartTool on' : 'chartTool'} onclick={() => (menu = menu === 'econ' ? 'none' : 'econ')} title={T('경제지표 겹쳐보기', 'Economy overlay')}>{T('경제지표', 'ECON')}</button>
@@ -100,12 +101,12 @@
 						<div class="ctMenuLbl ctMenuGrp">{T('· 국내 시장 동행 (베타 · 인과 아님)', '· domestic market beta (not causation)')}</div>
 						<div class="ctRow ctRowWrap">
 							{#each marketCoMovers as mc (mc.id)}
-								{@const mon = ctl.econ.includes(mc.id)}
-								{@const mblocked = !mon && ctl.econ.length >= ECON_MAX}
+								{const mon = $derived(ctl.econ.includes(mc.id))}
+								{const mblocked = $derived(!mon && ctl.econ.length >= ECON_MAX)}
 								<button class={mon ? 'mItem on' : 'mItem'} disabled={mblocked}
 									style={mon ? `background:transparent;color:${MARKET_INDEX_COLORS[mc.id]};border-color:${MARKET_INDEX_COLORS[mc.id]};font-weight:600` : ''}
 									title={mblocked ? T('경제지표는 동시 3개까지', 'up to 3 economy series') : T(`최근 ${mc.n}개월 상관 ${mc.corr}`, `${mc.n}mo corr ${mc.corr}`)}
-									onclick={() => ctl.toggleEcon(mc.id)}>{mc.name} <span class="coCorr" class:neg={mc.corr < 0}>{mc.corr > 0 ? '+' : ''}{mc.corr.toFixed(2)}</span></button>
+									onclick={() => ctl.toggleEcon(mc.id)}>{mc.name} <span class={['coCorr', { neg: mc.corr < 0 }]}>{mc.corr > 0 ? '+' : ''}{mc.corr.toFixed(2)}</span></button>
 							{/each}
 						</div>
 					{/if}
@@ -115,12 +116,12 @@
 					{/if}
 				<div class="ctRow ctRowWrap">
 					{#each econOrdered as e (e.s.id)}
-						{@const on = ctl.econ.includes(e.s.id)}
-						{@const blocked = !on && ctl.econ.length >= ECON_MAX}
+						{const on = $derived(ctl.econ.includes(e.s.id))}
+						{const blocked = $derived(!on && ctl.econ.length >= ECON_MAX)}
 						<button class={on ? 'mItem on' : 'mItem'} disabled={blocked}
 							style={on ? `background:transparent;color:${econColor(e.s.id, ctl.econ, uiTheme())};border-color:${econColor(e.s.id, ctl.econ, uiTheme())};font-weight:600` : ''}
 							title={blocked ? T('경제지표는 동시 3개까지', 'up to 3 economy series') : e.cm ? T(`최근 ${e.cm.n}개월 상관 ${e.cm.corr}`, `${e.cm.n}mo corr ${e.cm.corr}`) : ''}
-							onclick={() => ctl.toggleEcon(e.s.id)}>{T(e.s.kr, e.s.en)}{#if e.cm && Math.abs(e.cm.corr) >= 0.2} <span class="coCorr" class:neg={e.cm.corr < 0}>{e.cm.corr > 0 ? '+' : ''}{e.cm.corr.toFixed(2)}</span>{#if e.s.group} <span class="coGrp">{e.s.group}</span>{/if}{/if}</button>
+							onclick={() => ctl.toggleEcon(e.s.id)}>{T(e.s.kr, e.s.en)}{#if e.cm && Math.abs(e.cm.corr) >= 0.2} <span class={['coCorr', { neg: e.cm.corr < 0 }]}>{e.cm.corr > 0 ? '+' : ''}{e.cm.corr.toFixed(2)}</span>{#if e.s.group} <span class="coGrp">{e.s.group}</span>{/if}{/if}</button>
 					{/each}
 				</div>
 				{#if ctl.econ.length >= ECON_MAX}<div class="ctMenuLbl ctMenuGrp">{T('· 동시 3개까지 · 해제 후 추가', '· max 3 at once · remove one to add')}</div>{/if}
@@ -134,7 +135,7 @@
 				<div class="ctMenuLbl">{T('주가 오버레이 (다중)', 'Price overlay (multi)')}</div>
 				<div class="ctRow ctRowWrap">
 					{#each OVERLAY_ALL as o (o)}
-						{@const on = ctl.overlays.includes(o)}
+						{const on = $derived(ctl.overlays.includes(o))}
 						<button class={on ? 'mItem on' : 'mItem'} title={OVERLAY_HINT[o] ?? ''} onclick={() => ctl.toggleOverlay(o)}>{o}</button>
 						{#if on && hasParams(o)}<button class="mItem mGear" title={T('파라미터', 'params')} onclick={() => (editing = editing === o ? null : o)}>⚙</button>{/if}
 					{/each}
@@ -150,7 +151,7 @@
 					</div>
 				{/if}
 				{#each SUB_GROUPS as g (g.kr)}
-					{@const avail = g.keys.filter((k) => !ctl.subs.includes(k))}
+					{const avail = $derived(g.keys.filter((k) => !ctl.subs.includes(k)))}
 					{#if avail.length}
 						<div class="ctMenuLbl ctMenuGrp">{T(g.kr, g.en)}</div>
 						<div class="ctRow ctRowWrap">

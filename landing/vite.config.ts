@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { naverPriceDevPlugin } from '../ui/shared/vite/naverPriceDev';
+import { naverPriceDevPlugin } from '../ui/shared/vite/naverPriceDev.mts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const blogDir = path.resolve(__dirname, '..', 'blog');

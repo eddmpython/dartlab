@@ -38,12 +38,12 @@
 		{#if !result || result.stockCode !== code}
 			<p role="alert">로컬 서버에서 이 회사의 평가 자료를 불러오지 못했습니다.</p>
 		{:else}
-			{@const basis = result.basis}
+			{const basis = $derived(result.basis)}
 			<p class="period">기준 {basis.basePeriod ?? '미확인'}{basis.basis === 'ttm' ? ' · 최근 4분기' : basis.basis === 'annual' ? ' · 결산 연도' : ''}</p>
 			{#if result.status !== 'usable'}
 				<p class="blocked" role="status" data-qa="terminal-dcf-blocked">평가 보류 · {result.blockedReason}</p>
 			{:else}
-				<p data-qa="terminal-dcf-flow" class:blocked={basis.flowBasis !== 'FCFF'}>
+				<p data-qa="terminal-dcf-flow" class={{ blocked: basis.flowBasis !== 'FCFF' }}>
 					{#if basis.flowBasis === 'FCFF'}기업 잉여현금흐름(FCFF) 전망
 					{:else if basis.flowBasis === 'operatingCashflowLessCapexProxy'}영업현금흐름에서 설비투자를 차감한 대용치
 					{:else}현금흐름 기준 미확인{/if}
@@ -58,7 +58,7 @@
 					<p class="blocked">{warning}</p>
 				{/each}
 				{#if basis.waccEvidence && basis.waccSource === 'companyWacc'}
-					{@const evidence = basis.waccEvidence}
+					{const evidence = $derived(basis.waccEvidence)}
 					<p class="weights">
 						{#if evidence.marketCap != null && evidence.marketCap > 0}
 							시가총액 {money(evidence.marketCap)} {result.currency} 기준
@@ -91,7 +91,7 @@
 								<tr>
 									<th scope="row">{rate(first.wacc)}</th>
 									{#each result.grid.filter((cell) => cell.row === first.row) as cell}
-										<td class:base={cell.wacc === result.discountRate && cell.terminalGrowth === result.terminalGrowth}
+										<td class={{ base: cell.wacc === result.discountRate && cell.terminalGrowth === result.terminalGrowth }}
 											title={cell.blockedReason ?? undefined}>{cell.status === 'usable' ? money(cell.perShareValue) : '-'}</td>
 									{/each}
 								</tr>
@@ -141,7 +141,7 @@
 					<section>
 						<b>{period}</b>
 						{#each accounts as [key, label]}
-							{@const entry = basis.flowEvidence?.[period]?.[key]}
+							{const entry = $derived(basis.flowEvidence?.[period]?.[key])}
 							<div class="account">
 								<div>{label} · {money(entry?.value ?? null)} {entry?.currency ?? ''}</div>
 								{#each entry?.operands ?? [] as item, i}

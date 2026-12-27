@@ -101,11 +101,10 @@
 	<!-- 카테고리 탭 -->
 	<nav class="tabs">
 		{#each CATEGORY_ORDER as key (key)}
-			{@const cat = data.movers.categories?.[key]}
+			{const cat = $derived(data.movers.categories?.[key])}
 			{#if cat}
 				<button
-					class="tab"
-					class:active={activeTab === key}
+					class={['tab', { active: activeTab === key }]}
 					onclick={() => (activeTab = key)}
 					style:border-bottom-color={activeTab === key ? CATEGORY_COLORS[key] : 'transparent'}
 				>
@@ -118,7 +117,7 @@
 
 	<!-- 설명 + 액션 -->
 	{#if data.movers.categories?.[activeTab]}
-		{@const cat = data.movers.categories[activeTab]}
+		{const cat = $derived(data.movers.categories[activeTab])}
 		<div class="cat-head">
 			<p class="cat-desc">{cat.description}</p>
 			<button class="copy-md" onclick={() => copyMarkdown(cat.entries, cat.title)}>
@@ -264,9 +263,6 @@
 	.tab.active {
 		color: var(--dl-tool-ink-print);
 		font-weight: 600;
-	}
-	.tab-icon {
-		font-size: 16px;
 	}
 	.tab-count {
 		font-size: 10px;

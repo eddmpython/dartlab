@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { modal } from '../../modal';
 	interface Props {
 		open: boolean;
 		nodes: any[];
@@ -8,7 +9,7 @@
 
 	let { open, nodes, onSelect, onClose }: Props = $props();
 	let query = $state('');
-	let inputEl: HTMLInputElement | null = $state(null);
+	const listId = $props.id();
 	let selectedIdx = $state(0);
 
 	const RECENT_KEY = 'dartlab.map.recent';
@@ -49,20 +50,19 @@
 		if (open) {
 			query = '';
 			selectedIdx = 0;
-			setTimeout(() => inputEl?.focus(), 50);
 		}
 	});
 
 	function handleKey(e: KeyboardEvent) {
-		if (!open) return;
-		if (e.key === 'Escape') { onClose(); return; }
-		if (e.key === 'ArrowDown') { e.preventDefault(); selectedIdx = Math.min(selectedIdx + 1, results.length - 1); }
-		if (e.key === 'ArrowUp') { e.preventDefault(); selectedIdx = Math.max(selectedIdx - 1, 0); }
-		if (e.key === 'Enter' && results[selectedIdx]) {
-			const code = results[selectedIdx].id;
-			saveRecent(code);
-			onSelect(code);
-			onClose();
+		if (e.isComposing || !results.length) return;
+		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+			e.preventDefault();
+			const step = e.key === 'ArrowDown' ? 1 : -1;
+			selectedIdx = Math.max(0, Math.min(selectedIdx + step, results.length - 1));
+			document.getElementById(listId + '-' + selectedIdx)?.scrollIntoView({ block: 'nearest' });
+		} else if (e.key === 'Enter' && results[selectedIdx]) {
+			e.preventDefault();
+			pick(results[selectedIdx].id);
 		}
 	}
 
@@ -73,17 +73,22 @@
 	}
 </script>
 
-<svelte:window onkeydown={handleKey} />
-
 {#if open}
-	<div class="backdrop" onclick={onClose} onkeydown={() => {}} role="dialog" tabindex="-1" aria-label="회사 검색">
-		<div class="palette" onclick={(e) => e.stopPropagation()} onkeydown={() => {}} role="search" tabindex="-1">
+	<dialog class="backdrop dlModal" aria-label="회사 검색" {@attach modal(() => onClose())}>
+		<div class="palette" role="search">
 			<div class="search-row">
 				<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
 					<circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" />
 				</svg>
 				<input
-					bind:this={inputEl}
+					role="combobox"
+					aria-label="회사 검색"
+					aria-autocomplete="list"
+					aria-expanded={results.length > 0}
+					aria-controls={results.length ? listId : undefined}
+					aria-activedescendant={results[selectedIdx] ? listId + '-' + selectedIdx : undefined}
+					oninput={() => (selectedIdx = 0)}
+					onkeydown={handleKey}
 					type="text"
 					bind:value={query}
 					placeholder="회사명, 종목코드, 산업명…"
@@ -93,12 +98,16 @@
 				<kbd>ESC</kbd>
 			</div>
 			{#if results.length > 0}
-				<ul class="results">
+				<ul class="results" role="listbox" id={listId} aria-label="검색 결과">
 					{#each results as r, i (r.id)}
 						<li
-							class:active={i === selectedIdx}
+							class={{ active: i === selectedIdx }}
 							onmouseenter={() => (selectedIdx = i)}
+							id={listId + '-' + i}
+							tabindex="-1"
+							onmousedown={(e) => e.preventDefault()}
 							onclick={() => pick(r.id)}
+							onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(r.id); } }}
 							role="option"
 							aria-selected={i === selectedIdx}
 						>
@@ -119,7 +128,7 @@
 				<span class="shortcut">/</span>
 			</div>
 		</div>
-	</div>
+	</dialog>
 {/if}
 
 <style>

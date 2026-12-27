@@ -41,7 +41,7 @@
 		<span class="code">{code}{market ? ` · ${market}` : ''}</span>
 		<nav class="tabs" aria-label="{name} 화면">
 			{#each tabs as tab (tab.key)}
-				<a href={tab.href} class:on={tab.key === active} aria-current={tab.key === active ? 'page' : undefined}>{tab.label}</a>
+				<a href={tab.href} class={{ on: tab.key === active }} aria-current={tab.key === active ? 'page' : undefined}>{tab.label}</a>
 			{/each}
 		</nav>
 		<span class="right">

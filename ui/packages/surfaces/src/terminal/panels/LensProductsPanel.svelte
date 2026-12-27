@@ -66,7 +66,7 @@
 	{:else}
 		<div class="lensGrid">
 			{#each order as engine (engine)}
-				{@const product = products[engine]}
+				{const product = $derived(products[engine])}
 				{#if product}
 					<div class="lensRow" data-status={product.status}>
 						<div class="lensIdentity">
@@ -134,7 +134,7 @@
 	.lensJudgement { min-height: 45px; min-width: 0; }
 	.lensJudgement strong, .lensJudgement span { display: block; overflow: hidden; text-overflow: ellipsis; }
 	.lensJudgement strong { color: var(--text); font-size: 10px; line-height: 1.25; white-space: nowrap; }
-	.lensJudgement span { display: -webkit-box; margin-top: 2px; color: var(--dim); font-size: 9px; line-height: 1.4; white-space: normal; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+	.lensJudgement span { display: -webkit-box; margin-top: 2px; color: var(--dim); font-size: 9px; line-height: 1.4; white-space: normal; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
 	.lensEvidence { display: grid; grid-template-columns: minmax(72px, 1fr) auto auto auto; align-items: center; gap: 4px; margin-top: 5px; font-family: var(--mono); font-size: 8.5px; color: var(--dimmer); }
 	.lensEvidence time { text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.lensDetail { margin-top: 6px; border-top: 1px solid var(--bd); }

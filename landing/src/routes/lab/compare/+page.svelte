@@ -182,7 +182,7 @@
 					{/each}
 					<!-- axes -->
 					{#each AXES as axis, i}
-						{@const [x, y] = axisPoint(i, 1)}
+						{const [x, y] = $derived(axisPoint(i, 1))}
 						<line x1={RADAR_CX} y1={RADAR_CY} x2={x} y2={y} stroke="rgba(255,255,255,0.06)" stroke-width="1" />
 					{/each}
 					<!-- polygons -->
@@ -197,7 +197,7 @@
 					{/each}
 					<!-- labels -->
 					{#each AXES as axis, i}
-						{@const [lx, ly] = axisPoint(i, 1.18)}
+						{const [lx, ly] = $derived(axisPoint(i, 1.18))}
 						<text
 							x={lx}
 							y={ly}
@@ -238,7 +238,7 @@
 							<tr>
 								<td class="ax-label">{axis.label}</td>
 								{#each selected as n, i}
-									{@const v = n[axis.key]}
+									{const v = $derived(n[axis.key])}
 									<td style="text-align: right;">
 										{#if axis.key === 'revenue'}
 											<MonoNumber value={fmtKrwFromEok(v)} size="sm" tone="ink" align="right" />

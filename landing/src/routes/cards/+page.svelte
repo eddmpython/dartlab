@@ -25,11 +25,11 @@
 	let media = $state<MediaIndex | null>(null);
 	let posts = $state<CarouselContract[]>([]);
 	let loaded = $state(false);
-	let query = $state(data.sym || '');
+	let query = $derived(data.sym || '');
 	let visibleCount = $state(24);
 	let sentinel = $state<HTMLDivElement | null>(null);
 	let post = $state<{ code: string; slug: string; corpName: string } | null>(null);
-	let imagePost = $state<PublishedCardNews | null>(cardNewsBySlug(data.post));
+	let imagePost = $derived<PublishedCardNews | null>(cardNewsBySlug(data.post));
 
 	const fresh = latestCardNews();
 

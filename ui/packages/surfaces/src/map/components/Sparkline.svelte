@@ -93,7 +93,7 @@
 
 	<div class="legend">
 		{#each series as s (s.label)}
-			{@const last = [...s.values].reverse().find((v): v is number => typeof v === 'number' && !isNaN(v))}
+			{const last = $derived([...s.values].reverse().find((v): v is number => typeof v === 'number' && !isNaN(v)))}
 			<div class="leg-row">
 				<span class="leg-dot" style="background:{s.color}"></span>
 				<span class="leg-name">{s.label}</span>

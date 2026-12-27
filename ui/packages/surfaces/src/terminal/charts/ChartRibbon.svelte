@@ -61,11 +61,10 @@
 	});
 </script>
 
-<svelte:window onclick={() => (pop !== 'none' ? (pop = 'none') : null)} />
-<header class="chartRibbon" bind:this={ribbonEl} bind:clientHeight={ribbonH} onclick={(e) => e.stopPropagation()}>
+<svelte:window onclick={(e) => { if (ribbonEl && !e.composedPath().includes(ribbonEl)) pop = 'none'; }} />
+<header class="chartRibbon" bind:this={ribbonEl} bind:clientHeight={ribbonH}>
 	<div class="crRow">
-		<div class="crGrp crSym" role={canJump ? 'button' : undefined} tabindex={canJump ? 0 : undefined} title={canJump ? T('종목 점프 (⌘K · /)', 'symbol jump (⌘K · /)') : undefined}
-			onclick={() => canJump && onJump?.()} onkeydown={(e) => canJump && e.key === 'Enter' && onJump?.()}>
+		{#snippet symbolInfo()}
 			<b>{name}</b><span class="mono dim">{code}</span>{#if canJump}<span class="crJumpHint">⌄</span>{/if}
 			{#if info}
 				<span class="mono crLast">{fmtN(info.last)}</span>
@@ -77,7 +76,14 @@
 					</span>
 				{/if}
 			{/if}
-		</div>
+		{/snippet}
+		{#if canJump}
+			<button type="button" class="crGrp crSym" title={T('종목 점프 (⌘K · /)', 'symbol jump (⌘K · /)')} onclick={() => onJump?.()}>
+				{@render symbolInfo()}
+			</button>
+		{:else}
+			<div class="crGrp crSym">{@render symbolInfo()}</div>
+		{/if}
 		<div class="crGrp"><span class="segGroup" role="radiogroup">{#each PERIODS as p (p)}<button class={ctl.period === p ? 'seg on' : 'seg'} onclick={() => (ctl.period = p)}>{p}</button>{/each}</span></div>
 		<div class="crGrp"><span class="segGroup" role="radiogroup">{#each TFS as t (t.v)}<button class={ctl.tf === t.v ? 'seg on' : 'seg'} disabled={ctl.btReportMode} title={ctl.btReportMode ? T('백테스트 · 일봉 고정', 'backtest · daily only') : T('봉 주기', 'timeframe')} onclick={() => !ctl.btReportMode && (ctl.tf = t.v)}>{T(t.kr, t.en)}</button>{/each}</span></div>
 		<div class="crGrp"><span class="segGroup" role="radiogroup">{#each CANDLES as cs (cs.v)}<button class={styleShown === cs.v ? 'seg on' : 'seg'} disabled={indexLine} title={indexLine ? T('종가 전용 · 라인 고정', 'close-only · line') : ''} onclick={() => !indexLine && (ctl.candleStyle = cs.v)}>{T(cs.kr, cs.en)}</button>{/each}</span></div>
@@ -97,7 +103,7 @@
 					<div class="ctRow ctRowWrap">
 						{#if peers.length}
 							{#each peers as p (p.code)}
-								{@const ci = ctl.compares.findIndex((x) => x.code === p.code)}
+								{const ci = $derived(ctl.compares.findIndex((x) => x.code === p.code))}
 								<button class={ci >= 0 ? 'mItem on' : 'mItem'}
 									style={ci >= 0 ? `background:transparent;color:${cmpColors[ci]};border-color:${cmpColors[ci]};font-weight:600` : ''}
 									onclick={() => ctl.toggleCompare(p)}>{p.name}</button>

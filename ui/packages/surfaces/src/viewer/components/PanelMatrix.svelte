@@ -93,7 +93,7 @@
 	<div class="empty">선택한 기간에는 이 절의 본문이 없습니다.</div>
 {:else}
 	<div class="matrix-scroll">
-		<div class="matrix" class:single style="grid-template-columns: {template}; min-width: {single ? '0' : `max(100%, ${minMatrixWidth})`}">
+		<div class={['matrix', { single }]} style="grid-template-columns: {template}; min-width: {single ? '0' : `max(100%, ${minMatrixWidth})`}">
 			<!-- 헤더 -->
 			{#each periods as p (p)}
 				<div class="cell head period-head">
@@ -108,20 +108,17 @@
 
 			<!-- 본문 -->
 			{#each visible as { r, i } (i)}
-				{@const rid = rowIds[i] ?? null}
-				{@const picked = !!(rid && selectedIds?.has(rid))}
+				{const rid = $derived(rowIds[i] ?? null)}
+				{const picked = $derived(!!(rid && selectedIds?.has(rid)))}
 				{#each periods as p (p)}
 					<div
-						class="cell body-cell"
-						class:glow={glowKey === `${i}|${p}`}
-						class:picked={selecting && picked}
+						class={['cell body-cell', { glow: glowKey === `${i}|${p}`, picked: selecting && picked }]}
 						data-cell={`${i}|${p}`}
 					>
 						{#if selecting && rid}
 							<button
 								type="button"
-								class="pick-box"
-								class:on={picked}
+								class={['pick-box', { on: picked }]}
 								aria-pressed={picked}
 								title={picked ? '선택 해제' : '이 표를 내보내기에 추가'}
 								onclick={() => onToggleCell?.(rid, r, p)}

@@ -38,10 +38,7 @@
 				{#each periods as p (p)}
 					<button
 						type="button"
-						class="chip"
-						class:in-window={winSet.has(p)}
-						class:start={p === windowStart}
-						class:end={p === windowLast}
+						class={['chip', { 'in-window': winSet.has(p), start: p === windowStart, end: p === windowLast }]}
 						onclick={() => onpick(p)}
 						title={p}
 					>

@@ -151,13 +151,13 @@
 <Header />
 <CompanyBar code={data.sym} name={corpName} active="report" hasOverview={companyPages.has(data.sym)} {switchTo} />
 
-<div class="rptRoot" class:dark={theme === 'dark'}>
+<div class={['rptRoot', { dark: theme === 'dark' }]}>
   <!-- ── 관점 칩 · 같은 회사를 5개 관점으로. 흰 칩, 선택한 칩만 보라. 오른쪽은 용지 화이트/다크 전환. ── -->
   <div class="rptTools">
     <div class="toolsInner">
       <nav class="perspChips" aria-label="보고서 관점">
         {#each PERSPECTIVES as p}
-          <button type="button" class="perspChip" class:on={p.key === perspectiveKey} disabled={!p.built}
+          <button type="button" class={['perspChip', { on: p.key === perspectiveKey }]} disabled={!p.built}
             aria-pressed={p.key === perspectiveKey} onclick={() => selectPerspective(p.key)} title={p.question}>{p.label}</button>
         {/each}
       </nav>
@@ -205,8 +205,8 @@
       </article>
     {:else if models.length}
       {#each renderModels as m (m.perspectiveKey)}
-      {@const mPersp = findPerspective(m.perspectiveKey)}
-      {@const allAnalysis = m.sections.every((s) => s.sourceEngine === 'analysis')}
+      {const mPersp = $derived(findPerspective(m.perspectiveKey))}
+      {const allAnalysis = $derived(m.sections.every((s) => s.sourceEngine === 'analysis'))}
       <article class="sheet perspSheet">
         <!-- ── 표지 (관점마다 표지로 시작 · 인쇄 시 관점별 섹션 구분) ── -->
         <header class="cover">
@@ -227,7 +227,7 @@
           <section class="overviewLead">
             <div class="ovKicker">5관점 요약</div>
             {#if overview.thesisStruct}
-              {@const th = overview.thesisStruct}
+              {const th = $derived(overview.thesisStruct)}
               <div class="ovThesisStruct">
                 {#if th.central}<p class="ovCentral">{clean(th.central)}</p>{/if}
                 {#if th.pillars.length}
@@ -246,7 +246,7 @@
             {/if}
             <ol class="ovTakes">
               {#each overview.takes as t}
-                <li class:on={t.key === perspectiveKey}>
+                <li class={{ on: t.key === perspectiveKey }}>
                   <button class="ovTake" onclick={() => selectPerspective(t.key)} title="이 관점 펼치기">
                     <span class="ovLabel src-{t.engine}">{t.label}</span><span class="ovLine">{clean(t.line)}</span>
                   </button>
@@ -300,8 +300,8 @@
         <!-- ── 본문 섹션 ── -->
         <div class="sections">
           {#each m.sections as sec, i (sec.key)}
-            {@const t = splitTitle(sec.title)}
-            <section class="rptSection src-{sec.sourceEngine}" class:emph={sec.emph} id={`sec-${m.perspectiveKey}-${sec.key}`}>
+            {const t = $derived(splitTitle(sec.title))}
+            <section class={[`rptSection src-${sec.sourceEngine}`, { emph: sec.emph }]} id={`sec-${m.perspectiveKey}-${sec.key}`}>
               <div class="secHead">
                 <span class="secNo">{String(i + 1).padStart(2, '0')}</span>
                 <div class="secTitleWrap">
@@ -319,24 +319,24 @@
                 {:else if b.type === 'metrics'}
                   <table class="figTable"><tbody>{#each chunk(b.metrics, 3) as mrow}<tr>{#each mrow as m}<th>{m.label}</th><td class={cellTone(m.value)}>{m.value}</td>{/each}</tr>{/each}</tbody></table>
                 {:else if b.type === 'table' && b.data?.length}
-                  {@const cols = Object.keys(b.data[0])}
-                  {@const ts = isTimeSeries(cols) && tableHasSpark(b.data, cols)}
+                  {const cols = $derived(Object.keys(b.data[0]))}
+                  {const ts = $derived(isTimeSeries(cols) && tableHasSpark(b.data, cols))}
                   <div class="bTableWrap">
                     {#if b.label || b.unit}<div class="bTableTop">{#if b.label}<span class="tCap">{b.label}</span>{:else}<span></span>{/if}{#if b.unit}<span class="tUnit">단위 {b.unit}</span>{/if}</div>{/if}
-                    <table class="bTable" class:snapshot={b.snapshot}>
+                    <table class={['bTable', { snapshot: b.snapshot }]}>
                       <thead><tr>{#each cols as c, ci}<th class={ci === 0 ? 'lbl' : c === '판정' ? 'verdict-h' : TXT_COLS.has(c) ? 'txt-h' : 'num'}>{c}</th>{/each}{#if ts}<th class="sparkCol">추이</th>{/if}</tr></thead>
                       <tbody>
                         {#each b.data as row}
                           <tr>
-                            {#each cols as c, ci}{#if ci === 0}<td class="lbl">{row[c]}</td>{:else if c === '판정'}{@const vt = verdictTone(row[c])}<td class="verdict {vt}"><span class="vPill {vt}">{#if vt === 'ok'}<span class="vMark">●</span>{:else if vt === 'warn'}<span class="vMark">▲</span>{/if}{row[c]}</span></td>{:else if TXT_COLS.has(c)}<td class="txt {c === '기준' ? 'threshold' : ''}">{row[c]}</td>{:else}<td class="num {cellTone(row[c])}" class:dash={String(row[c] ?? '').trim() === '-'}>{row[c]}</td>{/if}{/each}
-                            {#if ts}{@const sp = spark(row, cols.slice(1))}<td class="sparkCol">{#if sp}<svg class="spark" width="64" height="22" viewBox="0 0 64 22" preserveAspectRatio="none">{#if sp.zeroY}<line x1="0" y1={sp.zeroY} x2="64" y2={sp.zeroY} stroke="var(--dim)" stroke-width="0.5" stroke-dasharray="2 2" opacity="0.5" />{/if}<polygon points={sp.area} fill="currentColor" opacity="0.10" stroke="none" /><polyline points={sp.points} fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" />{#each sp.clipMarks as cm}<circle cx={cm.x} cy={cm.y} r="1.8" fill="none" stroke="currentColor" stroke-width="0.9" />{/each}<circle cx={sp.lastX} cy={sp.lastY} r="2" fill="currentColor" /></svg>{:else}<span class="sparkDash">·</span>{/if}</td>{/if}
+                            {#each cols as c, ci}{#if ci === 0}<td class="lbl">{row[c]}</td>{:else if c === '판정'}{const vt = $derived(verdictTone(row[c]))}<td class="verdict {vt}"><span class="vPill {vt}">{#if vt === 'ok'}<span class="vMark">●</span>{:else if vt === 'warn'}<span class="vMark">▲</span>{/if}{row[c]}</span></td>{:else if TXT_COLS.has(c)}<td class="txt {c === '기준' ? 'threshold' : ''}">{row[c]}</td>{:else}<td class={[`num ${cellTone(row[c])}`, { dash: String(row[c] ?? '').trim() === '-' }]}>{row[c]}</td>{/if}{/each}
+                            {#if ts}{const sp = $derived(spark(row, cols.slice(1)))}<td class="sparkCol">{#if sp}<svg class="spark" width="64" height="22" viewBox="0 0 64 22" preserveAspectRatio="none">{#if sp.zeroY}<line x1="0" y1={sp.zeroY} x2="64" y2={sp.zeroY} stroke="var(--dim)" stroke-width="0.5" stroke-dasharray="2 2" opacity="0.5" />{/if}<polygon points={sp.area} fill="currentColor" opacity="0.10" stroke="none" /><polyline points={sp.points} fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" />{#each sp.clipMarks as cm}<circle cx={cm.x} cy={cm.y} r="1.8" fill="none" stroke="currentColor" stroke-width="0.9" />{/each}<circle cx={sp.lastX} cy={sp.lastY} r="2" fill="currentColor" /></svg>{:else}<span class="sparkDash">·</span>{/if}</td>{/if}
                           </tr>
                         {/each}
                       </tbody>
                     </table>
                   </div>
                 {:else if b.type === 'bars'}
-                  {@const mx = Math.max(...b.rows.map((r) => Math.abs(r.value)), 1e-9)}
+                  {const mx = $derived(Math.max(...b.rows.map((r) => Math.abs(r.value)), 1e-9))}
                   <div class="barChart">
                     {#if b.label}<div class="tCap">{b.label}</div>{/if}
                     {#each b.rows as r}
@@ -348,7 +348,7 @@
                     {/each}
                   </div>
                 {:else if b.type === 'line'}
-                  {@const g = lineGeo(b.series, b.markers ?? [])}
+                  {const g = $derived(lineGeo(b.series, b.markers ?? []))}
                   {#if g}
                     <div class="lineChart">
                       {#if b.label}<div class="tCap">{b.label}</div>{/if}

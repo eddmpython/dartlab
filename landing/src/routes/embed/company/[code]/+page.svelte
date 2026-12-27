@@ -37,7 +37,7 @@
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
-<div class="embed-root" class:light={theme === 'light'}>
+<div class={['embed-root', { light: theme === 'light' }]}>
 	{#if (data as any).node}
 		<CompanyCard
 			basePath={base}

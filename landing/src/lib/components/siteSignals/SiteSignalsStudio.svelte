@@ -53,7 +53,7 @@
 			<span class="ph-section">공개 문서 사이트의 집계 관측 원칙</span>
 		</div>
 		<div class="ph-right">
-			<span class="status-chip" class:active={payload.status === 'active'}>{payload.status}</span>
+			<span class={['status-chip', { active: payload.status === 'active' }]}>{payload.status}</span>
 			<span class="meta">min N={payload.minPublicSample}</span>
 			<span class="meta">{loading ? '불러오는 중' : new Date(payload.generatedAt).toLocaleDateString('ko-KR')}</span>
 		</div>
@@ -62,7 +62,7 @@
 	<div class="ribbon-bar">
 		<div class="window-track" aria-label="집계 기간">
 			{#each SIGNAL_WINDOWS as window (window.key)}
-				<button type="button" class="window-chip" class:active={activeWindow === window.key} onclick={() => pickWindow(window.key)}>
+				<button type="button" class={['window-chip', { active: activeWindow === window.key }]} onclick={() => pickWindow(window.key)}>
 					{window.label}
 				</button>
 			{/each}

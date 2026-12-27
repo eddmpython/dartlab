@@ -10,6 +10,7 @@
 	const start = $derived(Number(config.start ?? 0));
 	const stop = $derived(Number(config.stop ?? 100));
 	const step = $derived(Number(config.step ?? 1));
+	const labelId = $props.id();
 	const label = $derived((config.label as string) || '');
 	const fullWidth = $derived(Boolean(config.full_width));
 	const numValue = $derived(Number(value ?? start));
@@ -20,12 +21,12 @@
 	}
 </script>
 
-<div class="slider-widget" class:full-width={fullWidth}>
+<div class={['slider-widget', { 'full-width': fullWidth }]}>
 	{#if label}
-		<label class="widget-label">{label}</label>
+		<label class="widget-label" for={labelId}>{label}</label>
 	{/if}
 	<div class="slider-row">
-		<input
+		<input id={labelId} aria-label={label ? undefined : 'Slider'}
 			type="range"
 			min={start}
 			max={stop}

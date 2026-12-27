@@ -10,7 +10,7 @@
 	let { tone = 'neutral', filled = false, children }: Props = $props();
 </script>
 
-<span class="tag tone-{tone}" class:filled>
+<span class={[`tag tone-${tone}`, { filled }]}>
 	{#if children}{@render children()}{/if}
 </span>
 

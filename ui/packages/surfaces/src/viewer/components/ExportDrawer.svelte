@@ -132,8 +132,7 @@
 			<ul class="sheet-list">
 				{#each list as s (s.id)}
 					<li
-						class="sheet"
-						class:dragging={dragId === s.id}
+						class={['sheet', { dragging: dragId === s.id }]}
 						role="listitem"
 						ondragover={(e) => onDragOver(s.id, e)}
 						ondrop={(e) => onDrop(s.id, e)}
@@ -152,23 +151,21 @@
 								<GripVertical size={14} />
 							</span>
 							<input
-								class="sh-name"
-								class:warn={[...s.label].length >= LABEL_MAX}
+								class={['sh-name', { warn: [...s.label].length >= LABEL_MAX }]}
 								value={s.label}
 								maxlength={LABEL_MAX}
 								spellcheck="false"
 								aria-label="시트명"
 								oninput={(e) => onLabelInput(s, e)}
 							/>
-							<span class="sh-counter" class:warn={[...s.label].length >= LABEL_MAX}>{[...s.label].length}/{LABEL_MAX}</span>
+							<span class={['sh-counter', { warn: [...s.label].length >= LABEL_MAX }]}>{[...s.label].length}/{LABEL_MAX}</span>
 							<button type="button" class="sh-x" title="이 표 빼기" onclick={() => store.remove(s.id)}><X size={13} /></button>
 						</div>
 						<div class="sh-row2">
 							<div class="mode-toggle" role="radiogroup" aria-label="내보내기 구조">
 								<button
 									type="button"
-									class="mode-opt"
-									class:on={s.mode === 'horizontalized'}
+									class={['mode-opt', { on: s.mode === 'horizontalized' }]}
 									role="radio"
 									aria-checked={s.mode === 'horizontalized'}
 									title="전 기간을 가로로 · 행=항목, 열=시점(텍스트 블록만, 표는 원본 폴백)"
@@ -176,8 +173,7 @@
 								>{s.mode === 'horizontalized' ? '◉' : '○'} 수평</button>
 								<button
 									type="button"
-									class="mode-opt"
-									class:on={s.mode === 'asFiled'}
+									class={['mode-opt', { on: s.mode === 'asFiled' }]}
 									role="radio"
 									aria-checked={s.mode === 'asFiled'}
 									title="원본 표 구조 그대로(병합셀 보존)"
@@ -195,8 +191,7 @@
 	<footer class="ed-foot">
 		<button
 			type="button"
-			class="opt-row"
-			class:on={store.includeSource}
+			class={['opt-row', { on: store.includeSource }]}
 			onclick={() => (store.includeSource = !store.includeSource)}
 			title="어떤 회사·시점·섹션을 어떤 모드로 뽑았는지 기록한 '출처' 시트를 1장 추가합니다."
 		>

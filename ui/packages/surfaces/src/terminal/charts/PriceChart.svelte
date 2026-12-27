@@ -132,7 +132,7 @@
 	// viewLen = 현재 tf 로 차트에 적용된 봉 수 (주/월 집계 후 길이 · applySpacing 기준).
 	const hist = { code: '', oldestYear: 9999, newestYear: 0, loading: false, viewLen: 0 };
 	let appliedTf: TfKey = 'D'; // tf effect 의 mount 중복 재적용 차단용 비반응 스냅샷
-	let appliedStyle: CandleStyle = ctl.candleStyle; // HA ↔ 비HA 전환만 데이터 재적용 (스냅샷 가드)
+	let appliedStyle: CandleStyle = untrack(() => ctl.candleStyle); // HA ↔ 비HA 전환만 데이터 재적용 (스냅샷 가드)
 	// 바 리플레이 · replayCutT = 현재 리플레이 봉 라벨(YYYYMMDD, 비반응). displaySeries 가 이 날짜까지
 	// 절단해 BT·기준선이 "그 시점까지 데이터만으로" 재계산되는 정직한 리플레이를 만든다.
 	let replayCutT: string | null = null;
@@ -1329,7 +1329,7 @@
 	export function pushTick(c: Candle) { if (ctl.tf !== 'D') return; try { chart?.updateData(toK(c)); } catch { /* */ } }
 </script>
 
-<div class="chartWrap" class:full={ctl.full} role="img" aria-label="price chart" style={ctl.full ? '' : 'height:480px;min-height:360px;'}>
+<div class={['chartWrap', { full: ctl.full }]} role="img" aria-label="price chart" style={ctl.full ? '' : 'height:480px;min-height:360px;'}>
 	{#if !ctl.full}
 		<!-- 차트 컨트롤 바 · 그래프 위 전용 행(absolute 오버레이 아님, 밀도). 전체화면은 ChartRibbon. -->
 		<ChartMenus {ctl} {lang} {subject} {indexLine} {indexCtl} {coMovers} {marketCoMovers} hasBand={!!valBand} {railCatCounts} onDraw={startDraw} onClearDraw={clearDraw} onSnapshot={snapshot} onCsv={canCsv ? exportCsv : undefined} />
@@ -1342,10 +1342,7 @@
 		<div class="discRail" style={`left:${railBox.left}px;top:${railBox.top}px;width:${railBox.width}px`} aria-label={T('공시 위치', 'disclosure markers')}>
 			{#each railDots as d (d.date)}
 				<button
-					class="discDot"
-					class:multi={d.items.length > 1}
-					class:hasReg={d.items.some((i) => i.kind === 'regular')}
-					class:hasNews={d.items.some((i) => i.kind === 'news')}
+					class={['discDot', { multi: d.items.length > 1, hasReg: d.items.some((i) => i.kind === 'regular'), hasNews: d.items.some((i) => i.kind === 'news') }]}
 					style={`left:${d.x}px;opacity:${Math.min(0.4 + d.items.length * 0.12, 0.92)}`}
 					aria-label={`${d.date.slice(0, 4)}-${d.date.slice(4, 6)}-${d.date.slice(6, 8)} ${T('공시', 'filings')} ${d.items.length}`}
 					onmouseenter={() => (hoverRail = { x: d.x, date: d.date, items: d.items })}
@@ -1356,8 +1353,8 @@
 				></button>
 			{/each}
 			{#if hoverRail}
-				{@const ht = hoverRail}
-				{@const half = Math.min(132, railBox.width / 2)}
+				{const ht = $derived(hoverRail)}
+				{const half = $derived(Math.min(132, railBox.width / 2))}
 				<div class="discTip mono" style={`left:${Math.min(Math.max(ht.x, half), railBox.width - half)}px`} role="tooltip">
 					<div class="discTipHd"><b class="discTipDate">{ymdDash(ht.date)}</b> · {T('공시', 'filings')} {ht.items.length}{T('건', '')}</div>
 					{#each ht.items.slice(0, 12) as it (it.rceptNo)}
@@ -1379,7 +1376,7 @@
 			class="drawTextIn mono"
 			style={`left:${Math.round(Math.max(4, textEdit.x - 80))}px; top:${Math.round(Math.max(4, textEdit.y - 38))}px`}
 			bind:value={textEdit.value}
-			use:focusOnMount
+			{@attach focusOnMount}
 			placeholder={T('메모 입력 후 Enter', 'note + Enter')}
 			maxlength="80"
 			onkeydown={(e) => {

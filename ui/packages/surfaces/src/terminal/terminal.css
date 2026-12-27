@@ -726,8 +726,8 @@
 .dlTerm .crSym { font-size: 13px; gap: 7px; }
 .dlTerm .crSym b { color: var(--txt); }
 .dlTerm .crSym .dim { font-size: 10.5px; }
-.dlTerm .crSym[role='button'] { cursor: pointer; border-radius: 3px; padding: 2px 4px; margin: -2px -4px; }
-.dlTerm .crSym[role='button']:hover { background: rgba(var(--amber-rgb), 0.07); }
+.dlTerm button.crSym { color: inherit; background: transparent; border: 0; font-family: inherit; cursor: pointer; border-radius: 3px; padding: 2px 4px; margin: -2px -4px; }
+.dlTerm button.crSym:hover { background: rgba(var(--amber-rgb), 0.07); }
 .dlTerm .crJumpHint { color: var(--dimmer); font-size: 10px; }
 .dlTerm .crLast { font-size: 12.5px; font-weight: 700; color: var(--txt); }
 .dlTerm .crEod { font-size: 9px; color: var(--dim); border: 1px solid var(--bd); border-radius: 2px; padding: 1px 5px; letter-spacing: 0.3px; }
@@ -1059,6 +1059,13 @@
 /* 데이터 출처 모달 */
 .srcModal { width: min(880px, 96vw); }
 .srcBody { overflow: auto; }
+@media (max-width: 600px) {
+	dialog.dlModal.scrimWrap { padding: 8px; }
+	dialog.dlModal .scrHead { position: relative; flex-wrap: wrap; gap: 6px 10px; padding-right: 44px; word-break: keep-all; }
+	dialog.dlModal .scrHead .scrTitle { letter-spacing: 0.05em; }
+	dialog.dlModal .scrHead .scrClose { position: absolute; right: 4px; top: 2px; min-width: 36px; min-height: 30px; }
+	dialog.dlModal .srcTable { min-width: 660px; }
+}
 .srcTable tbody tr { cursor: default; }
 .srcTable td { vertical-align: top; line-height: 1.45; }
 .srcPath { font-size: 10px; color: var(--tl-ink2, #b4bdca); }

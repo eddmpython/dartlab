@@ -913,12 +913,12 @@
 
 <Header />
 
-<div class="map-page" class:sidebar-collapsed={sidebarCollapsed}>
+<div class={['map-page', { 'sidebar-collapsed': sidebarCollapsed }]}>
 	<!-- 왼쪽 사이드바 -->
 	<button class="collapse-toggle" onclick={() => (sidebarCollapsed = !sidebarCollapsed)} title={sidebarCollapsed ? '사이드바 열기' : '사이드바 접기'}>
 		{sidebarCollapsed ? '≫' : '≪'}
 	</button>
-	<aside class="sidebar" class:collapsed={sidebarCollapsed}>
+	<aside class={['sidebar', { collapsed: sidebarCollapsed }]}>
 		<!-- 위 줄: 데이터 신선도와 화면 안내 · 홈·GitHub·후원은 사이트 머리글에 있다 -->
 		<div class="brand-bar">
 			{#if data.meta?.dataAsOf}
@@ -1030,8 +1030,7 @@
 			<h3>관점</h3>
 			<div class="view-tabs">
 				<button
-					class="view-tab"
-					class:active={viewMode === 'atlas'}
+					class={['view-tab', { active: viewMode === 'atlas' }]}
 					onclick={() => switchView('atlas')}
 				>
 					<span class="tab-icon">
@@ -1050,8 +1049,7 @@
 					</span>
 				</button>
 				<button
-					class="view-tab"
-					class:active={viewMode === 'treemap'}
+					class={['view-tab', { active: viewMode === 'treemap' }]}
 					onclick={() => switchView('treemap')}
 				>
 					<span class="tab-icon">
@@ -1072,8 +1070,7 @@
 				<!-- hidden: 산업 내부 · atlas에서 산업 클릭 시 자동 진입 -->
 				{#if false}
 				<button
-					class="view-tab"
-					class:active={viewMode === 'companies'}
+					class={['view-tab', { active: viewMode === 'companies' }]}
 					onclick={() => switchView('companies')}
 				>
 					<span class="tab-body">
@@ -1082,8 +1079,7 @@
 					</span>
 				</button>
 				<button
-					class="view-tab"
-					class:active={viewMode === 'industry'}
+					class={['view-tab', { active: viewMode === 'industry' }]}
 					disabled={!drillIndustry}
 					onclick={() => drillIndustry && enterIndustry(drillIndustry)}
 				>
@@ -1280,8 +1276,7 @@
 		<!-- 렌즈 (분석 관점) · 떠있는 칩 오버레이 -->
 		<div class="lens-overlay">
 			<button
-				class="lens-chip"
-				class:active={lens === 'default'}
+				class={['lens-chip', { active: lens === 'default' }]}
 				onclick={() => applyLens('default')}
 				title="산업 팔레트 + 큰 그림"
 			>
@@ -1289,8 +1284,7 @@
 				<span class="lens-name">기본</span>
 			</button>
 			<button
-				class="lens-chip"
-				class:active={lens === 'changes'}
+				class={['lens-chip', { active: lens === 'changes' }]}
 				onclick={() => applyLens('changes')}
 				title="ROE 색 + 이상 신호 오버레이"
 			>
@@ -1353,7 +1347,7 @@
 				<div class="db-current" style:color={String((drillIndustry && indColorMap.get(drillIndustry)) || INDUSTRY_FILL)}>
 					<span class="db-name">{industryDetail.name}</span>
 					{#if selectedYear && drillIndustry && timelineIndustryTotals[selectedYear]?.[drillIndustry]}
-						{@const t = timelineIndustryTotals[selectedYear][drillIndustry]}
+						{const t = $derived(timelineIndustryTotals[selectedYear][drillIndustry])}
 						<span class="db-meta">{selectedYear}년 · {t.count}사{t.totalRevenue ? ` · ${(t.totalRevenue / 1e12).toFixed(1)}조` : ''}</span>
 					{:else}
 						<span class="db-meta">{industryNodes.length || industryDetail.nodeCount}사{industryDetail.totalRevenue ? ` · ${(industryDetail.totalRevenue / 1e4).toFixed(1)}조` : ''}</span>
@@ -1426,14 +1420,12 @@
 				</span>
 				{#each timelinePeriods as yr}
 					<button
-						class="tl-btn"
-						class:active={selectedYear === yr}
+						class={['tl-btn', { active: selectedYear === yr }]}
 						onclick={() => (selectedYear = selectedYear === yr ? '' : yr)}
 					>{yr}</button>
 				{/each}
 				<button
-					class="tl-btn"
-					class:active={!selectedYear}
+					class={['tl-btn', { active: !selectedYear }]}
 					onclick={() => (selectedYear = '')}
 				>현재</button>
 				{#if selectedYear}
@@ -1446,7 +1438,7 @@
 
 	<!-- 오른쪽 상세: CompanyCard (회사 카드) -->
 	{#if selectedNode && !selectedNode.isIndustry && isMobile}
-		<aside class="detail-panel" class:wide={comparing}>
+		<aside class={['detail-panel', { wide: comparing }]}>
 			<div class="card-slot">
 				<CompanyCard
 					basePath={base}
@@ -1684,16 +1676,6 @@
 		background: var(--dl-tool-line);
 		border-color: var(--dl-tool-line-3);
 		color: var(--dl-tool-ink-print);
-	}
-	.brand-btn.avatar {
-		padding: 3px;
-		overflow: hidden;
-	}
-	.brand-btn.avatar img {
-		border-radius: 50%;
-		width: 100%;
-		height: 100%;
-		object-fit: cover;
 	}
 	.brand-btn.help {
 		margin-left: auto;

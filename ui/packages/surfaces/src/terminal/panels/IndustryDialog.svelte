@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { modal } from '../../modal';
 	// 산업 분석 다이얼로그 · 산업이 *주체*. 시각화 우선(읽는 표 최소): 지형도 → 클릭 → 회사 산포도.
 	//  · 지형도(기본): 29산업을 (수익 수준 × 마진 격차) 평면에 · 구조가 0.5초에 보임. 순위표는 보조 토글.
 	//  · 드릴: 산업 내 회사들을 (수익성 × 성장) 산포 · 양극화·스타·부실이 *보임*. 크기=gov 시총·색=수익성 등급.
@@ -19,7 +20,7 @@
 	}
 	let { eng, industryId, lang, onClose, onPick }: Props = $props();
 
-	let view = $state(industryId); // '' = 지형도/랜드스케이프, 그 외 = 드릴 산업 id
+	let view = $derived(industryId); // '' = 지형도/랜드스케이프, 그 외 = 드릴 산업 id
 	let landView = $state<'map' | 'trail' | 'rank'>('map'); // 지형도(기본) ↔ 궤적(시간축) ↔ 순위표
 	let drillView = $state<'map' | 'rank'>('map'); // 드릴: 회사 산포(기본) ↔ 회사 순위표(보조)
 	let drillSort = $state<'cap' | 'margin' | 'growth'>('cap'); // 표 정렬 키 (기본 시총 큰 순)
@@ -110,16 +111,10 @@
 	const GRADE_LEG: { t: string; k: string; e: string }[] = [
 		{ t: 'up', k: '안전', e: 'safe' }, { t: 'good', k: '관찰', e: 'watch' }, { t: 'warn', k: '주의', e: 'caution' }, { t: 'down', k: '고위험', e: 'high-risk' }
 	];
-
-	$effect(() => {
-		const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { if (view) { view = ''; } else { onClose(); } } };
-		window.addEventListener('keydown', onKey);
-		return () => window.removeEventListener('keydown', onKey);
-	});
 </script>
 
-<div class="scrimWrap" role="presentation" onclick={onClose}>
-	<div class="scrModal indModal" role="dialog" aria-modal="true" aria-label={lang === 'en' ? 'Industry analysis' : '산업 분석'} onclick={(e) => e.stopPropagation()}>
+<dialog class="scrimWrap dlModal" aria-label={lang === 'en' ? 'Industry analysis' : '산업 분석'} {@attach modal((reason) => { if (reason === 'cancel' && view) view = ''; else onClose(); })}>
+	<div class="scrModal indModal">
 		<div class="scrHead">
 			{#if view && m}
 				<button class="indBack" onclick={() => (view = '')} title={lang === 'en' ? 'back to map' : '지형도로'}>◄ {lang === 'en' ? 'map' : '지형도'}</button>
@@ -207,14 +202,14 @@
 				{:else}
 					<div class="indLand">
 						{#each landRows as r, i (r.x.id)}
-							{@const band = lens.bandOf(r.x)}
-							{@const rank = lensRank(lens, r.v, landVals)}
+							{const band = $derived(lens.bandOf(r.x))}
+							{const rank = $derived(lensRank(lens, r.v, landVals))}
 							<button class="indLandRow" onclick={() => (view = r.x.id)} title={`${r.x.kr} · n=${r.x.count} · ${lang === 'en' ? 'click → companies' : '클릭 → 회사 산포'}`}>
 								<span class="indLR mono">{i + 1}</span>
 								<span class="indLName">{lang === 'en' ? r.x.en : r.x.kr}{#if r.x.tailwind != null}<i class={'swTw ' + (r.x.tailwind >= 0.55 ? 'tw-up' : r.x.tailwind <= 0.35 ? 'tw-dn' : 'tw-nu')}>{r.x.tailwind >= 0.55 ? '↑' : r.x.tailwind <= 0.35 ? '↓' : '·'}</i>{/if}</span>
 								<span class="indLCurve">{#if band}<DistCurve {band} value={r.v} p={rank} unit={lens.unit} {lang} h={20} neutral={lens.lower} />{/if}</span>
 								<span class={'indLVal mono ' + rankToneVal(rank)}>{fmtUnit(r.v, lens.unit)}</span>
-								<span class="indLN mono" class:warn={r.x.count < 15} title={r.x.count < 15 ? (lang === 'en' ? 'small sample · rank less stable' : '표본 작아 순위 불안정') : ''}>{r.x.count}{#if r.x.count < 15}⚠{/if}</span>
+								<span class={['indLN mono', { warn: r.x.count < 15 }]} title={r.x.count < 15 ? (lang === 'en' ? 'small sample · rank less stable' : '표본 작아 순위 불안정') : ''}>{r.x.count}{#if r.x.count < 15}⚠{/if}</span>
 							</button>
 						{/each}
 					</div>
@@ -234,7 +229,7 @@
 			</div>
 		</div>
 	</div>
-</div>
+</dialog>
 
 <style>
 	.indModal { width: min(660px, 92vw); max-height: 86vh; }

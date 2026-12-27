@@ -263,11 +263,11 @@
 	});
 </script>
 
-<div class="mfc" onmouseleave={() => (showGuide = false)}>
+<div class="mfc" role="group" aria-label={card.title} onmouseleave={() => (showGuide = false)}>
 	<div class="mfcHead">
 		<span class="mfcTitle">{card.title}</span>
 		{#if guide}
-			<button class={showGuide ? 'mfcInfo on' : 'mfcInfo'} title="해석 가이드" aria-label="해석 가이드" onclick={(e) => { e.stopPropagation(); showGuide = !showGuide; }}>!</button>
+			<button class={showGuide ? 'mfcInfo on' : 'mfcInfo'} title="해석 가이드" aria-label="해석 가이드" aria-expanded={showGuide} onblur={() => (showGuide = false)} onclick={(e) => { e.stopPropagation(); showGuide = !showGuide; }}>!</button>
 		{/if}
 		{#if headVal != null}
 			<b class="mfcVal mono">{fmtVal(headVal)}<span class="mfcUnit">{unitScale.unit}{headSuffix}</span></b>
@@ -320,7 +320,7 @@
 				{#each heat.rows as ry, r (ry)}
 					<text x={heatL - 3} y={M.t + r * cellH + cellH / 2 + 2.5} text-anchor="end" class="mfcAx">{ry}</text>
 					{#each heat.cols as cl, c (cl)}
-						{@const v = heat.vals[r][c]}
+						{const v = $derived(heat.vals[r][c])}
 						<rect x={heatL + c * cellW + 0.7} y={M.t + r * cellH + 0.7} width={Math.max(1, cellW - 1.4)} height={Math.max(1, cellH - 1.4)} rx="1"
 							fill={fin(v) ? heatFill(heat.yoy[r][c]) : 'rgba(var(--tl-slate-rgb, 100, 116, 139), 0.05)'}
 							stroke={hoverR === r && hoverC === c ? 'var(--tl-mute, #94a3b8)' : 'none'} stroke-width="0.8" />
@@ -347,24 +347,24 @@
 					{#if card.stacked && card.signed}
 						<!-- signed 스택 · 양수는 0 위로, 음수는 0 아래로 같은 부호끼리 누적 -->
 						{#each barSeries as b, bi (b.name)}
-							{@const v = b.data[i]}
+							{const v = $derived(b.data[i])}
 							{#if fin(v) && v !== 0}
-								{@const base = barSeries.slice(0, bi).reduce((a, s) => { const u = s.data[i]; return fin(u) && (u > 0) === (v > 0) ? a + u : a; }, 0)}
+								{const base = $derived(barSeries.slice(0, bi).reduce((a, s) => { const u = s.data[i]; return fin(u) && (u > 0) === (v > 0) ? a + u : a; }, 0))}
 								<rect x={x(i) - barW / 2} y={Math.min(yL(base), yL(base + v))} width={barW} height={Math.max(0.5, Math.abs(yL(base + v) - yL(base)))} fill={b.color} fill-opacity={hoverI < 0 || hoverI === i ? 0.9 : 0.42} />
 							{/if}
 						{/each}
 					{:else if card.stacked}
 						{#each barSeries as b, bi (b.name)}
-							{@const below = barSeries.slice(0, bi).reduce((a, s) => a + (fin(s.data[i]) ? (s.data[i] as number) : 0), 0)}
-							{@const v = b.data[i]}
+							{const below = $derived(barSeries.slice(0, bi).reduce((a, s) => a + (fin(s.data[i]) ? (s.data[i] as number) : 0), 0))}
+							{const v = $derived(b.data[i])}
 							{#if fin(v) && v > 0}<rect x={x(i) - barW / 2} y={Math.min(yL(below), yL(below + v))} width={barW} height={Math.max(0.5, Math.abs(yL(below + v) - yL(below)))} fill={b.color} fill-opacity={hoverI < 0 || hoverI === i ? 0.9 : 0.42} />{/if}
 						{/each}
 					{:else}
 						{#each barSeries as b, bi (b.name)}
-							{@const v = b.data[i]}
+							{const v = $derived(b.data[i])}
 							{#if fin(v)}
-								{@const base = zeroY != null ? zeroY : yL(leftExt[0])}
-								{@const gx = x(i) - groupW / 2 + bi * barW + barW / 2}
+								{const base = $derived(zeroY != null ? zeroY : yL(leftExt[0]))}
+								{const gx = $derived(x(i) - groupW / 2 + bi * barW + barW / 2)}
 								<rect x={gx - barW / 2} y={Math.min(base, yL(v))} width={Math.max(0.8, barW - 0.6)} height={Math.max(0.5, Math.abs(yL(v) - base))} fill={b.color} fill-opacity={hoverI < 0 || hoverI === i ? 0.88 : 0.4} />
 							{/if}
 						{/each}
@@ -376,7 +376,7 @@
 				<!-- 호버 점 -->
 				{#if hoverI >= 0}
 					{#each series as s (s.name)}
-						{@const v = s.data[hoverI]}
+						{const v = $derived(s.data[hoverI])}
 						{#if fin(v) && Number.isFinite((s.axis === 'r' ? yR : yL)(v))}<circle cx={x(hoverI)} cy={(s.axis === 'r' ? yR : yL)(v)} r="2.4" fill={s.color} stroke="var(--tl-deep, #0b1220)" stroke-width="0.7" />{/if}
 					{/each}
 				{/if}
@@ -385,8 +385,8 @@
 			{/if}
 		</svg>
 		{#if isHeat && hoverR >= 0 && hoverC >= 0}
-			{@const hv = heat.vals[hoverR][hoverC]}
-			{@const hg = heat.yoy[hoverR][hoverC]}
+			{const hv = $derived(heat.vals[hoverR][hoverC])}
+			{const hg = $derived(heat.yoy[hoverR][hoverC])}
 			<div class="mfcTip" style={hoverC >= 2 ? 'left:3px' : 'right:3px'}>
 				<div class="mfcTipP mono">{heat.rows[hoverR]} {heat.cols[hoverC]}</div>
 				<div class="mfcTipR"><i style={`background:${fin(hv) ? heatFill(hg) : 'var(--tl-mute, #64748b)'}`}></i><span class="mfcTipN">매출</span><b class="mono">{fin(hv) ? fmtTip(hv) + unitScale.unit : '·'}</b></div>
@@ -396,7 +396,7 @@
 		{#if hoverI >= 0}
 			<div class="mfcTip" style={n > 1 && hoverI / (n - 1) > 0.5 ? 'left:3px' : 'right:3px'}>
 				{#if isWf}
-					{@const b = wfBars[hoverI]}
+					{const b = $derived(wfBars[hoverI])}
 					{#if b}
 						<div class="mfcTipP mono">{b.name}</div>
 						<div class="mfcTipR"><i style={`background:${wfColor(b)}`}></i><span class="mfcTipN">{b.total ? '소계' : '증감'}</span><b class="mono">{fmtTip(b.value)}{unitScale.unit}</b></div>
@@ -405,7 +405,7 @@
 				{:else}
 					<div class="mfcTipP mono">{periods[hoverI]}</div>
 					{#each series as s (s.name)}
-						{@const v = s.data[hoverI]}
+						{const v = $derived(s.data[hoverI])}
 						<div class="mfcTipR"><i style={`background:${s.color}`}></i><span class="mfcTipN">{s.name}</span><b class="mono">{fin(v) ? fmtTip(v as number, s.axis !== 'r') : '·'}</b></div>
 					{/each}
 				{/if}

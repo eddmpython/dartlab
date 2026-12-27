@@ -41,7 +41,7 @@
 						['풍강', 'KOSDAQ', '3.1%', '30.1%', '양호'],
 						['유한양행', 'KOSPI', '0.5%', '36.8%', '관찰']
 					] as row, i}
-						<div class="trow" class:active={i === 3}>
+						<div class={['trow', { active: i === 3 }]}>
 							<span><i></i>{row[0]}</span>
 							<span>{row[1]}</span>
 							<span class="num">{row[2]}</span>

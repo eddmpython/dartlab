@@ -184,20 +184,20 @@
 	{:else}
 		<div class="grid">
 			{#each runtimes as runtime (runtime.runtimeId)}
-				<article data-qa={`runtime-card-${runtime.runtimeId}`} class:active={selected === runtime.runtimeId} class:readyCard={runtime.investmentReady}>
+				<article data-qa={`runtime-card-${runtime.runtimeId}`} class={{ active: selected === runtime.runtimeId, readyCard: runtime.investmentReady }}>
 					<div class="title">
 						<div>
 							<strong>{runtime.displayName}</strong>
 							<span>{runtime.protocol}</span>
 						</div>
-						<span class:ready={runtime.investmentReady} class:probing={runtime.pending} class:undetermined={!runtime.pending && runtime.undetermined} class="state">
+						<span class={['state', { ready: runtime.investmentReady, probing: runtime.pending, undetermined: !runtime.pending && runtime.undetermined }]}>
 							{stateChip(runtime)}
 						</span>
 					</div>
 					<p class="plainState">{plainState(runtime)}</p>
 					<ol class="rail" aria-label="런타임 준비 단계">
 						{#each railSteps(runtime) as step, index (step.label)}
-							<li class:done={step.state === 'done'} class:probing={step.state === 'probing'}>
+							<li class={{ done: step.state === 'done', probing: step.state === 'probing' }}>
 								{#if step.state === 'probing'}<span class="pulse" aria-hidden="true"></span>{:else}{index + 1}{' '}{/if}{step.label}
 							</li>
 						{/each}
@@ -253,7 +253,7 @@
 	{/if}
 
 	{#if setupResult}
-		<div class:success={setupResult.investmentReady} class="result" data-qa="runtime-setup-result" aria-live="polite">
+		<div class={['result', { success: setupResult.investmentReady }]} data-qa="runtime-setup-result" aria-live="polite">
 			<strong>{setupResult.investmentReady ? '투자 분석 준비 완료' : `준비 상태: ${setupResult.state}`}</strong>
 			{#if setupResult.investmentReady}
 				<span>채팅에서 회사명 또는 종목코드와 “투자 분석”을 입력하면 첫 브리프가 시작됩니다.</span>

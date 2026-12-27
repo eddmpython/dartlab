@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
+	import { mapButtonKey } from '../../keyboard';
 	import {
 		forceSimulation,
 		forceManyBody,
@@ -232,7 +233,8 @@
 		zoom = newZoom;
 	}
 
-	function onMouseDown(e: MouseEvent) {
+	function onPointerDown(e: PointerEvent) {
+		if (!e.isPrimary) return;
 		if ((e.target as Element).closest('.node')) return;
 		isDragging = true;
 		lastMouse = { x: e.clientX, y: e.clientY };
@@ -242,7 +244,8 @@
 	let dragNode: any = $state(null);
 	let dragMoved = $state(false);
 
-	function onNodeMouseDown(e: MouseEvent, n: any) {
+	function onNodePointerDown(e: PointerEvent, n: any) {
+		if (!e.isPrimary) return;
 		e.stopPropagation();
 		dragNode = n;
 		dragMoved = false;
@@ -256,7 +259,8 @@
 		simulation?.alpha(0.3).restart();
 	}
 
-	function onMouseMove(e: MouseEvent) {
+	function onPointerMove(e: PointerEvent) {
+		if (!e.isPrimary) return;
 		if (dragNode && container) {
 			dragMoved = true;
 			const rect = container.getBoundingClientRect();
@@ -276,7 +280,8 @@
 		lastMouse = { x: e.clientX, y: e.clientY };
 	}
 
-	function onMouseUp() {
+	function onPointerUp(e: PointerEvent) {
+		if (!e.isPrimary) return;
 		if (dragNode && !dragMoved) {
 			// 간단 클릭으로 취급 (handleClick 은 원래 <g onclick> 에 위임)
 			dragNode.fx = null;
@@ -293,15 +298,14 @@
 	}
 </script>
 
-<svelte:window onmousemove={onMouseMove} onmouseup={onMouseUp} />
+<svelte:window onpointermove={onPointerMove} onpointerup={onPointerUp} onpointercancel={onPointerUp} />
 
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
 	bind:this={container}
 	class="drilldown-container"
 	onwheel={onWheel}
-	onmousedown={onMouseDown}
-	role="application"
+	onpointerdown={onPointerDown}
+	role="group"
 	aria-label="산업 내부 지도"
 >
 	<svg width={w} height={h}>
@@ -319,10 +323,10 @@
 			<!-- 엣지 -->
 			<g class="edges">
 				{#each simLinks as l, i (i)}
-					{@const sx = l.source.x ?? 0}
-					{@const sy = l.source.y ?? 0}
-					{@const tx = l.target.x ?? 0}
-					{@const ty = l.target.y ?? 0}
+					{const sx = $derived(l.source.x ?? 0)}
+					{const sy = $derived(l.source.y ?? 0)}
+					{const tx = $derived(l.target.x ?? 0)}
+					{const ty = $derived(l.target.y ?? 0)}
 					<line
 						x1={sx}
 						y1={sy}
@@ -339,25 +343,22 @@
 			<!-- 노드 -->
 			<g class="nodes">
 				{#each simNodes as n (n.id)}
-					{@const stroke = n.stream === 'upstream'
+					{const stroke = $derived(n.stream === 'upstream'
 						? 'var(--dl-violet)'
 						: n.stream === 'downstream'
 							? 'var(--dl-orange)'
-							: 'var(--dl-tool-ink-strong)'}
+							: 'var(--dl-tool-ink-strong)')}
 					<g
-						class="node"
-						class:dim={!isConnected(n.id)}
-						class:selected={selectedId === n.id}
-						class:fixed={n.fx != null}
+						class={['node', { dim: !isConnected(n.id), selected: selectedId === n.id, fixed: n.fx != null }]}
 						transform="translate({n.x ?? 0},{n.y ?? 0})"
 						onmouseenter={() => (hovered = n.id)}
 						onmouseleave={() => (hovered = null)}
-						onmousedown={(e: MouseEvent) => onNodeMouseDown(e, n)}
+						onpointerdown={(e: PointerEvent) => onNodePointerDown(e, n)}
 						onclick={() => !dragMoved && handleClick(n)}
 						ondblclick={() => onNodeDoubleClick(n)}
 						role="button"
 						tabindex="0"
-						onkeydown={(e: KeyboardEvent) => e.key === 'Enter' && handleClick(n)}
+						onkeydown={(e) => mapButtonKey(e, () => handleClick(n))}
 					>
 						{#if selectedId === n.id || hovered === n.id}
 							<circle
@@ -379,8 +380,7 @@
 							stroke-width={1.2}
 						/>
 						<text
-							class="node-label"
-							class:label-emph={hovered === n.id || selectedId === n.id}
+							class={['node-label', { 'label-emph': hovered === n.id || selectedId === n.id }]}
 							text-anchor="middle"
 							dominant-baseline="central"
 							y={-(n.r + 9)}

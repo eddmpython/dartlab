@@ -3,6 +3,7 @@
 	// 발굴 목록 = 공개·로컬 공통배선(라이브 워커 /ipo-filings, 베이크 0). 단건 리포트 = 로컬 상위집합
 	// (/api 런타임 파싱)이라 env.kind==='local' 게이트 · 공개는 메타 + DART 원문 링크아웃(정직 floor).
 	// 모든 수치는 신고서 원문 직추출 + 원문 자체 관계식(항등식) 자기검증 배지 · 고/저평가 단정 금지(좌표만).
+	import { modal } from '../../modal';
 	import { X } from 'lucide-svelte';
 	import { useDartLabRuntime } from '@dartlab/ui-runtime';
 	import type { IpoFiling, IpoReport } from '@dartlab/ui-contracts';
@@ -86,36 +87,23 @@
 	});
 
 	function onKey(e: KeyboardEvent): void {
-		if (e.key === 'Escape') {
-			e.preventDefault();
-			onClose();
-			return;
-		}
-		if (!filings.length || !sel) return;
+		if (!filings.length || !sel || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
+		e.preventDefault();
 		const i = filings.findIndex((f) => f.rceptNo === sel?.rceptNo);
-		if (e.key === 'ArrowDown') {
-			e.preventDefault();
-			const next = filings[Math.min(i + 1, filings.length - 1)];
-			if (next) pickIssuer(next);
-		} else if (e.key === 'ArrowUp') {
-			e.preventDefault();
-			const prev = filings[Math.max(i - 1, 0)];
-			if (prev) pickIssuer(prev);
-		}
+		const index = Math.max(0, Math.min(i + (e.key === 'ArrowDown' ? 1 : -1), filings.length - 1));
+		const next = filings[index];
+		if (next && index !== i) pickIssuer(next);
+		(e.currentTarget as HTMLDialogElement).querySelectorAll<HTMLButtonElement>('.ipoRow')[index]?.focus();
 	}
 </script>
 
-<div class="scrimWrap" role="presentation" onclick={onClose}>
-	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<div
-		class="scrModal ipoModal"
-		role="dialog"
-		aria-modal="true"
-		aria-label={lang === 'en' ? 'IPO offerings' : 'IPO 공모 발굴'}
-		onclick={(e) => e.stopPropagation()}
-		onkeydown={onKey}
-		tabindex="-1"
-	>
+<dialog
+	class="scrimWrap dlModal"
+	aria-label={lang === 'en' ? 'IPO offerings' : 'IPO 공모 발굴'}
+	onkeydown={onKey}
+	{@attach modal(() => onClose())}
+>
+	<div class="scrModal ipoModal">
 		<div class="scrHead">
 			<span class="scrTitle">{lang === 'en' ? 'IPO OFFERINGS' : 'IPO 공모'}</span>
 			<span class="ipoSub">{lang === 'en' ? 'pre-listing issuers · live from DART registration statements (equity) · last 3 months' : '상장 전 발행사 · 증권신고서(지분증권) 라이브 · 최근 3개월'}</span>
@@ -130,8 +118,12 @@
 					<div class="ipoState">{lang === 'en' ? 'No filings in window (or live source not deployed).' : '최근 3개월 신규 공모 없음 (또는 라이브 소스 미배선).'}</div>
 				{:else}
 					{#each filings as f (f.rceptNo)}
-						<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-						<div class={'ipoRow' + (sel?.rceptNo === f.rceptNo ? ' sel' : '')} onclick={() => pickIssuer(f)}>
+						<button
+							type="button" class={['ipoRow', { sel: sel?.rceptNo === f.rceptNo }]}
+							role="option" aria-selected={sel?.rceptNo === f.rceptNo}
+							tabindex={sel?.rceptNo === f.rceptNo ? 0 : -1}
+							onclick={() => pickIssuer(f)}
+						>
 							<span class="ipoCorp"><b>{f.corpName}</b></span>
 							<span class="ipoDate mono">{f.rceptDate}</span>
 							<span class="ipoTags">
@@ -139,7 +131,7 @@
 								{#if f.confirmationRceptNo}<i class="tag tConf">{lang === 'en' ? 'priced' : '확정가'}</i>{/if}
 								{#if f.corrected}<i class="tag tCorr">{lang === 'en' ? 'amended' : '정정'}</i>{/if}
 							</span>
-						</div>
+						</button>
 					{/each}
 				{/if}
 			</div>
@@ -260,7 +252,7 @@
 			{#if filings.length}<span class="ipoCount">{filings.length}{lang === 'en' ? ' issuers' : '개 발행사'}</span>{/if}
 		</div>
 	</div>
-</div>
+</dialog>
 
 <style>
 	.ipoModal { width: min(1060px, 96vw); max-height: 88vh; display: flex; flex-direction: column; }
@@ -268,7 +260,7 @@
 	.scrClose { margin-left: auto; }
 	.ipoBody { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 250px 1fr; border-top: 1px solid var(--dl-line, #1b2130); }
 	.ipoList { overflow-y: auto; border-right: 1px solid var(--dl-line, #1b2130); }
-	.ipoRow { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; padding: 7px 10px; border-left: 2px solid transparent; border-bottom: 1px solid var(--dl-line, #1b2130); cursor: pointer; }
+	.ipoRow { width: 100%; box-sizing: border-box; font: inherit; color: inherit; text-align: left; background: transparent; border: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; padding: 7px 10px; border-left: 2px solid transparent; border-bottom: 1px solid var(--dl-line, #1b2130); cursor: pointer; }
 	.ipoRow.sel { border-left-color: var(--amber, #e3b341); background: rgba(var(--amber-rgb, 227, 179, 65), 0.1); }
 	.ipoCorp { font-size: 11.5px; color: var(--dl-ink, #c8cfdb); }
 	.ipoDate { font-size: 10px; color: var(--tl-mute, #8b93a0); font-variant-numeric: tabular-nums; }

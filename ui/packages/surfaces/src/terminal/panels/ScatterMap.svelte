@@ -100,7 +100,7 @@
 </script>
 
 {#if geo}
-	{@const g = geo}
+	{const g = $derived(geo)}
 	<div class={'smWrap' + (compact ? ' sm-mini' : '')}>
 		<svg viewBox={`0 0 ${g.W} ${g.H}`} class="smSvg" role="img" aria-label={`${xLabel} / ${yLabel}`}>
 			<line x1={g.x0} y1={g.y1} x2={g.x1} y2={g.y1} class="smAx" />
@@ -119,7 +119,7 @@
 					onmouseenter={() => (hoverId = d.p.id)} onmouseleave={() => (hoverId = '')}
 					onfocus={() => (hoverId = d.p.id)} onblur={() => (hoverId = '')}>
 					<circle cx={d.cx} cy={d.cy} r={Math.max(d.r + 1.5, compact ? 5 : 7)} fill="transparent" />
-					<circle cx={d.cx} cy={d.cy} r={d.r} class="smC" class:faint={d.p.faint} style={`fill:${d.tone.f};stroke:${d.tone.s}`} />
+					<circle cx={d.cx} cy={d.cy} r={d.r} class={['smC', { faint: d.p.faint }]} style={`fill:${d.tone.f};stroke:${d.tone.s}`} />
 					{#if highlightId === d.p.id}<circle cx={d.cx} cy={d.cy} r={d.r + 3} class="smHiRing" />{/if}
 					{#if d.lbl || highlightId === d.p.id}<text x={d.cx + d.r + (compact ? 2 : 6)} y={d.cy + 3} class="smLbl">{d.p.label.slice(0, compact ? 4 : 5)}</text>{/if}
 				</g>

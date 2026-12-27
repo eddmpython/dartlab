@@ -36,9 +36,7 @@
 </script>
 
 <article
-	class="card"
-	class:interactive
-	class:padded
+	class={['card', { interactive, padded }]}
 	style="--accent: {accentColor[accent]}"
 >
 	{#if accent !== 'none'}<span class="card-accent" aria-hidden="true"></span>{/if}

@@ -18,8 +18,7 @@
 		{#each sections as section (section.key)}
 			<button
 				type="button"
-				class="rail-item"
-				class:active={active === section.key}
+				class={['rail-item', { active: active === section.key }]}
 				onclick={() => onpick(section.key)}
 				title={section.label}
 			>

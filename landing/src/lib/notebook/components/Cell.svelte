@@ -70,10 +70,7 @@
 </script>
 
 <div
-	class="cell-row"
-	class:active={isActive}
-	class:running={isRunning}
-	class:queued={isQueued}
+	class={['cell-row', { active: isActive, running: isRunning, queued: isQueued }]}
 	data-cell-id={cell.id}
 >
 	<div class="left-actions" aria-hidden="true">
@@ -150,8 +147,7 @@
 			</div>
 
 			<div
-				class="cell-card"
-				class:markdown-card={isMarkdown}
+				class={['cell-card', { 'markdown-card': isMarkdown }]}
 				onclick={handleClick}
 				role="button"
 				tabindex="0"
@@ -179,7 +175,7 @@
 				{/if}
 
 				{#if cell.type === 'code'}
-				{@const output = $cellOutputs.get(cell.id)}
+				{const output = $derived($cellOutputs.get(cell.id))}
 				{#if output || multiDefVars.length > 0}
 					<OutputPanel {output} {multiDefVars} />
 				{/if}

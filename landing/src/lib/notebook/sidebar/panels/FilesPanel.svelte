@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { modal } from '@dartlab/ui-surfaces/modal';
 	import { FolderPlus, FilePlus, ChevronRight, ChevronDown, FileCode, FolderOpen, Folder, Trash2, RefreshCw, Upload, Copy, BookOpen, Pencil, Plus, Database, Loader2 } from 'lucide-svelte';
 	import { onMount, tick } from 'svelte';
 	import { listFiles, readFile, writeFile, mkdirFS, removeFileFS, renamePathFS, engineStatus, executionDoneCounter, loadNotebookFromFile, saveWorkspaceSnapshot, notebookFilePath, notebookPathVersion, destroyEngine } from '../../stores/executionStore';
@@ -71,20 +72,13 @@
 		await loadWsList();
 	}
 
-	function requestDeleteWs(id: string, e: MouseEvent) {
-		e.stopPropagation();
-		wsDeleteConfirmId = id;
-	}
-
-	async function confirmDeleteWs(id: string, e: MouseEvent) {
-		e.stopPropagation();
+	async function confirmDeleteWs(id: string) {
 		wsDeleteConfirmId = null;
 		await deleteNotebook(id);
 		wsList = wsList.filter((w) => w.id !== id);
 	}
 
-	function cancelDeleteWs(e?: MouseEvent) {
-		e?.stopPropagation();
+	function cancelDeleteWs() {
 		wsDeleteConfirmId = null;
 	}
 
@@ -376,18 +370,10 @@
 				<div class="ws-empty">No results</div>
 			{:else}
 				{#each wsFiltered as ws (ws.id)}
-					{@const isCurrent = $notebook.id === ws.id}
-					{@const isOpening = wsOpeningId === ws.id}
-					{@const displayTitle = isCurrent ? ($notebook.title || 'Untitled') : (ws.title || 'Untitled')}
-					<div
-						class="ws-item"
-						class:ws-current={isCurrent}
-						class:ws-opening={isOpening}
-						onclick={() => !isCurrent && !wsOpeningId && openWs(ws.id)}
-						role="button"
-						tabindex="0"
-						onkeydown={(e) => e.key === 'Enter' && !isCurrent && !wsOpeningId && openWs(ws.id)}
-					>
+					{const isCurrent = $derived($notebook.id === ws.id)}
+					{const isOpening = $derived(wsOpeningId === ws.id)}
+					{const displayTitle = $derived(isCurrent ? ($notebook.title || 'Untitled') : (ws.title || 'Untitled'))}
+					<div class={['ws-item', { 'ws-current': isCurrent, 'ws-opening': isOpening }]}>
 						<div class="ws-item-info">
 							{#if isCurrent && wsTitleEditing}
 								<input
@@ -400,6 +386,10 @@
 									}}
 									onclick={(e) => e.stopPropagation()}
 								/>
+							{:else if !isCurrent}
+								<button type="button" class="ws-item-title" disabled={!!wsOpeningId} onclick={() => openWs(ws.id)}>
+									{displayTitle}
+								</button>
 							{:else}
 								<span class="ws-item-title">{displayTitle}</span>
 							{/if}
@@ -414,7 +404,7 @@
 								</button>
 							{/if}
 						{:else}
-							<button class="ws-del-btn" onclick={(e) => requestDeleteWs(ws.id, e)} aria-label="Delete">✕</button>
+							<button class="ws-del-btn" onclick={() => (wsDeleteConfirmId = ws.id)} aria-label="Delete">✕</button>
 						{/if}
 					</div>
 				{/each}
@@ -429,7 +419,7 @@
 	{:else}
 		<div class="file-tree">
 			{#snippet renderTree(path: string, depth: number)}
-				{@const items = treeData.get(path) || []}
+				{const items = $derived(treeData.get(path) || [])}
 				{#if newItemParent === path}
 					<div class="new-input-row" style="padding-left: {8 + depth * 14}px">
 						{#if newItemType === 'dir'}
@@ -467,8 +457,7 @@
 								</div>
 							{:else}
 								<button
-									class="tree-item"
-									class:selected={selectedFile === entry.path}
+									class={['tree-item', { selected: selectedFile === entry.path }]}
 									style="padding-left: {8 + depth * 14}px"
 									onclick={() => toggleDir(entry.path)}
 								>
@@ -516,7 +505,7 @@
 							{@render renderTree(entry.path, depth + 1)}
 						{/if}
 					{:else}
-						{@const isCurrentNb = entry.path === currentNotebookFile}
+						{const isCurrentNb = $derived(entry.path === currentNotebookFile)}
 						<div class="tree-item-row">
 							{#if renamingPath === entry.path}
 								<div class="rename-row" style="padding-left: {8 + depth * 14}px">
@@ -537,9 +526,7 @@
 								</div>
 							{:else}
 								<button
-									class="tree-item"
-									class:selected={selectedFile === entry.path}
-									class:current-notebook={isCurrentNb}
+									class={['tree-item', { selected: selectedFile === entry.path, 'current-notebook': isCurrentNb }]}
 									style="padding-left: {8 + depth * 14}px"
 									onclick={() => handleSelectFile(entry.path)}
 								>
@@ -650,17 +637,17 @@
 </div>
 
 {#if wsDeleteConfirmId !== null}
-	{@const targetWs = wsList.find((w) => w.id === wsDeleteConfirmId)}
-	<div class="ws-dialog-backdrop" onclick={cancelDeleteWs} role="presentation">
-		<div class="ws-dialog" onclick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+	{const targetWs = $derived(wsList.find((w) => w.id === wsDeleteConfirmId))}
+	<dialog class="ws-dialog-backdrop dlModal" aria-label="Delete workspace?" {@attach modal(cancelDeleteWs)}>
+		<div class="ws-dialog">
 			<p class="ws-dialog-title">Delete workspace?</p>
 			<p class="ws-dialog-body">"{targetWs?.title || 'Untitled'}" will be permanently deleted. This cannot be undone.</p>
 			<div class="ws-dialog-actions">
 				<button class="ws-dialog-cancel" onclick={cancelDeleteWs}>Cancel</button>
-				<button class="ws-dialog-confirm" onclick={(e) => wsDeleteConfirmId && confirmDeleteWs(wsDeleteConfirmId, e)}>Delete</button>
+				<button class="ws-dialog-confirm" onclick={() => wsDeleteConfirmId && confirmDeleteWs(wsDeleteConfirmId)}>Delete</button>
 			</div>
 		</div>
-	</div>
+	</dialog>
 {/if}
 
 <style>
@@ -778,6 +765,7 @@
 	}
 
 	.ws-item {
+		position: relative;
 		display: flex;
 		align-items: center;
 		gap: 4px;
@@ -815,6 +803,21 @@
 		text-overflow: ellipsis;
 	}
 
+	button.ws-item-title {
+		background: none;
+		border: none;
+		padding: 0;
+		text-align: left;
+		font-family: inherit;
+		cursor: pointer;
+	}
+
+	button.ws-item-title::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+	}
+
 	.ws-current .ws-item-title {
 		color: var(--nb-text);
 		font-weight: 600;
@@ -841,6 +844,7 @@
 	}
 
 	.ws-del-btn {
+		position: relative;
 		background: none;
 		border: none;
 		color: var(--nb-text-muted);
@@ -1296,53 +1300,5 @@
 	.preview-content::-webkit-scrollbar-thumb {
 		background: var(--nb-border);
 		border-radius: 2px;
-	}
-
-	.study-folder {
-		display: flex;
-		flex-direction: column;
-	}
-
-	.study-folder-btn {
-		display: flex;
-		align-items: center;
-		gap: 4px;
-		width: 100%;
-		padding: 4px 6px;
-		background: none;
-		border: none;
-		color: var(--nb-text);
-		font-size: 12px;
-		font-weight: 600;
-		cursor: pointer;
-		border-radius: 4px;
-		transition: background 0.1s ease;
-	}
-
-	.study-folder-btn:hover {
-		background: var(--nb-surface);
-	}
-
-	.study-folder-btn :global(.study-folder-icon) {
-		color: var(--nb-text-secondary);
-		flex-shrink: 0;
-	}
-
-	.study-folder-name {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
-	.study-folder-count {
-		margin-left: auto;
-		font-size: 10px;
-		color: var(--nb-text-muted);
-		font-weight: 400;
-		flex-shrink: 0;
-	}
-
-	.study-ws-item {
-		padding-left: 22px;
 	}
 </style>

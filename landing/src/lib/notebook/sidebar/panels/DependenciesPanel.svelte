@@ -93,7 +93,7 @@
 					{/if}
 
 					{#if node.uses.length > 0}
-						{@const externalUses = node.uses.filter((u) => nodes.some((n) => n !== node && n.defines.includes(u)))}
+						{const externalUses = $derived(node.uses.filter((u) => nodes.some((n) => n !== node && n.defines.includes(u))))}
 						{#if externalUses.length > 0}
 							<div class="node-vars">
 								<span class="var-label">uses</span>

@@ -36,8 +36,8 @@
 		</header>
 		<ol class="steps">
 			{#each recipeSteps as step, i}
-				{@const href = stepHref(step.skillId)}
-				{@const title = stepTitle(step.skillId)}
+				{const href = $derived(stepHref(step.skillId))}
+				{const title = $derived(stepTitle(step.skillId))}
 				<li class="step">
 					<span class="num">{i + 1}</span>
 					<div class="body">
@@ -67,8 +67,8 @@
 		</header>
 		<ul class="chip-row">
 			{#each linkedSkills as sid}
-				{@const href = stepHref(sid)}
-				{@const title = stepTitle(sid)}
+				{const href = $derived(stepHref(sid))}
+				{const title = $derived(stepTitle(sid))}
 				<li>
 					{#if href}
 						<a class="chip" href={href}>

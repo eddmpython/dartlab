@@ -29,12 +29,11 @@
 	}
 </script>
 
-<div class="sidebar" class:open={$sidebarOpen}>
+<div class={['sidebar', { open: $sidebarOpen }]}>
 	<div class="sidebar-icons">
 		{#each panels as panel}
 			<button
-				class="icon-btn"
-				class:active={$sidebarOpen && $activePanel === panel.id}
+				class={['icon-btn', { active: $sidebarOpen && $activePanel === panel.id }]}
 				onclick={() => handleIconClick(panel.id)}
 				title={panel.label}
 				aria-label={panel.label}

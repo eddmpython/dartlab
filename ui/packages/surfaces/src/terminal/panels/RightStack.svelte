@@ -692,8 +692,7 @@
 		<div class="poolWrap">
 			{#each poolRows.rows as s (s.key)}
 				<div
-					class="poolCol"
-					class:poolMax={s.isMarginMax}
+					class={['poolCol', { poolMax: s.isMarginMax }]}
 					title={`${s.name} · ${lang === 'en' ? 'OP margin' : '영업이익률'} ${s.opMarginPct}% · ${lang === 'en' ? 'rev' : '매출'} ${fmtPoolRev(s.revenue)} · ${s.companyCount}${lang === 'en' ? '' : '사'} · ${lang === 'en' ? 'cov' : '커버리지'} ${Math.round(s.coverageRatio * 100)}%`}
 				>
 					<span class="poolColName">{s.name}</span>
@@ -760,7 +759,7 @@
 						<tr>
 							<td class="expTLabel">{lang === 'en' ? EXP_METRIC_LABEL[fr.metric].en : EXP_METRIC_LABEL[fr.metric].kr}</td>
 							{#each expFundTables.y.periods as p (p)}
-								{@const q = fr.cells.get(p)}
+								{const q = $derived(fr.cells.get(p))}
 								<td class="r mono">{#if q}<b>{fmtKRW(q[50])}</b><span class="expBand">{fmtKRW(q[25])}~{fmtKRW(q[75])}</span>{:else}·{/if}</td>
 							{/each}
 						</tr>
@@ -779,7 +778,7 @@
 						<tr>
 							<td class="expTLabel">{lang === 'en' ? EXP_METRIC_LABEL[fr.metric].en : EXP_METRIC_LABEL[fr.metric].kr}</td>
 							{#each expFundTables.q.periods as p (p)}
-								{@const q = fr.cells.get(p)}
+								{const q = $derived(fr.cells.get(p))}
 								<td class="r mono">{#if q}<b>{fmtKRW(q[50])}</b><span class="expBand">{fmtKRW(q[25])}~{fmtKRW(q[75])}</span>{:else}·{/if}</td>
 							{/each}
 						</tr>
@@ -791,7 +790,7 @@
 			<div class="expSecHead">{lang === 'en' ? 'market fan · signals' : '시장 기대 · 신호'}</div>
 			<div class="factGrid">
 				{#each expView.market as m (m.sid)}
-					{@const q = m.r.quantiles}
+					{const q = $derived(m.r.quantiles)}
 					<div class="factRow">
 						<span class="factL">{lang === 'en' ? EXP_VAR_LABEL[m.sid].en : EXP_VAR_LABEL[m.sid].kr}</span>
 						<span class="factV mono">{q ? `${expFmt(q[50], m.sid)} (${expFmt(q[25], m.sid)}~${expFmt(q[75], m.sid)})` : '·'}</span>
@@ -859,9 +858,9 @@
 	<Panel {lang} className="eChanges" prov="derived" title={{ kr: '전년 대비 변화', en: 'YoY CHANGES' }} flush>
 		<div class="chgList">
 			{#each ch as c (c.en)}
-				{@const has = c.v != null}
-				{@const good = has && (c.invert ? c.v! < 0 : c.v! > 0)}
-				{@const w = has ? Math.min(50, (Math.abs(c.v!) / chMax) * 50) : 0}
+				{const has = $derived(c.v != null)}
+				{const good = $derived(has && (c.invert ? c.v! < 0 : c.v! > 0))}
+				{const w = $derived(has ? Math.min(50, (Math.abs(c.v!) / chMax) * 50) : 0)}
 				<div class="chgRow">
 					<span class="chgName">{txc(c, lang)}</span>
 					<div class="chgBarWrap"><div class="chgBarMid"></div>{#if has}<div class={'chgBar ' + (c.v! >= 0 ? 'pos' : 'neg')} style={`width:${w}%;${c.v! >= 0 ? 'left:50%' : 'right:50%'};background:${good ? 'var(--up)' : 'var(--dn)'}`}></div>{/if}</div>
@@ -1091,7 +1090,7 @@
 		{#if regFilings.length}
 			<div class="filingList">
 				{#each regFilings as f (f.rceptNo)}
-					<a class="filingRow" class:flash={flashDate === fdate(f.rceptDate)} data-fdate={fdate(f.rceptDate)} href={f.url} target="_blank" rel="noopener">
+					<a class={['filingRow', { flash: flashDate === fdate(f.rceptDate) }]} data-fdate={fdate(f.rceptDate)} href={f.url} target="_blank" rel="noopener">
 						<span class="flType">{f.reportType}</span>
 						<span class="flYear mono">{f.year}</span>
 						<span class="flDate mono">{f.rceptDate}</span>
@@ -1108,7 +1107,7 @@
 		{#if nonRegState === 'ready'}
 			<div class="filingList">
 				{#each nonRegFilings as f (f.rceptNo)}
-					<a class="filingRow nonreg" class:flash={flashDate === fdate(f.rceptDate)} data-fdate={fdate(f.rceptDate)} href={f.url} target="_blank" rel="noopener" title={f.reportNm + (f.filer ? ' · ' + f.filer : '')}>
+					<a class={['filingRow nonreg', { flash: flashDate === fdate(f.rceptDate) }]} data-fdate={fdate(f.rceptDate)} href={f.url} target="_blank" rel="noopener" title={f.reportNm + (f.filer ? ' · ' + f.filer : '')}>
 						<span class="flType">{f.reportNm}</span>
 						<span class="flDate mono">{f.rceptDate.slice(2)}</span>
 						<span class="flArrow">↗</span>
@@ -1129,7 +1128,7 @@
 {#snippet newsCol(byDate: [string, NewsItem[]][])}
 	{#each byDate as [d8, items] (d8)}
 		{#each items as it (it.url)}
-			<a class="newsRow" class:flash={flashDate === d8} data-fdate={d8} href={it.url} target="_blank" rel="noopener" title={it.title + (it.description ? '\n\n' + it.description : '')}>
+			<a class={['newsRow', { flash: flashDate === d8 }]} data-fdate={d8} href={it.url} target="_blank" rel="noopener" title={it.title + (it.description ? '\n\n' + it.description : '')}>
 				<span class="nwTop"><span class="nwTitle">{it.title}</span><span class="flArrow">↗</span></span>
 				{#if it.description}<span class="nwDesc">{it.description}</span>{/if}
 				<span class="nwMeta mono">{it.source}{it.date ? ' · ' + it.date.slice(2) : ''}</span>
@@ -1239,7 +1238,7 @@
 {#if tablesOpen}
 	{#if hosts.financeDialog}
 		{#await hosts.financeDialog() then m}
-			{@const FinanceDialog = m.default}
+			{const FinanceDialog = $derived(m.default)}
 			<!-- .dlTermFinSkin: --fin-* 토큰 오버라이드 (terminal.css) · CSS 변수는 fixed 모달에도 DOM 상속으로 관통 -->
 			<div class="dlTermFinSkin">
 				<FinanceDialog code={co.code} corpName={co.name.kr} open={tablesOpen} onclose={() => (tablesOpen = false)} />

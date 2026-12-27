@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { modal } from '../../modal';
 	// 추정·기대 상세 (밀도 화면) · 우측 재무 아래 "추정" 패널의 상세보기 목적지.
 	// ★핵심 통찰: 실적 표는 실적만(운영자 규율). 추정은 전량 이곳에서 밀도 있게 본다.
 	//   (1) 추정 3표(IS/BS/CF) 계정 x 기간(연간/분기 토글) x 시나리오(보수 p25/기준 p50/낙관 p75)
@@ -135,18 +136,10 @@
 		flatSeasonalityFallback: { kr: '계절성 표본부족→균등', en: 'flat seasonality fallback' }
 	};
 	const warnText = (w: string) => (WARN_LABEL[w] ? (lang === 'en' ? WARN_LABEL[w].en : WARN_LABEL[w].kr) : w);
-
-	$effect(() => {
-		const onKey = (e: KeyboardEvent) => {
-			if (e.key === 'Escape') onClose();
-		};
-		window.addEventListener('keydown', onKey);
-		return () => window.removeEventListener('keydown', onKey);
-	});
 </script>
 
-<div class="scrimWrap" role="presentation" onclick={onClose}>
-	<div class="scrModal expDlg" role="dialog" aria-modal="true" aria-label={lang === 'en' ? 'Estimates detail' : '추정 상세'} onclick={(e) => e.stopPropagation()}>
+<dialog class="scrimWrap dlModal" aria-label={lang === 'en' ? 'Estimates detail' : '추정 상세'} {@attach modal(() => onClose())}>
+	<div class="scrModal expDlg">
 		<div class="scrHead">
 			<span class="scrTitle">{lang === 'en' ? 'ESTIMATES & EXPECTATIONS' : '추정 · 기대 상세'}</span>
 			<span class="expWho">{co.name.kr}<i>{co.code} · {co.sector.kr}</i></span>
@@ -174,8 +167,8 @@
 								<tr>
 									<td class="acct">{lang === 'en' ? row.labelEn : row.labelKr}</td>
 									{#each grid.periods as p (p)}
-										{@const c = row.cells.get(p)}
-										{@const primary = c?.[scenario]}
+										{const c = $derived(row.cells.get(p))}
+										{const primary = $derived(c?.[scenario])}
 										<td class="r mono" title={c?.[25] != null && c?.[75] != null ? `25~75%: ${fmtJo(c[25])} ~ ${fmtJo(c[75])}` : undefined}>
 											{#if primary != null}<b class={primary < 0 ? 'tDn' : ''}>{fmtJo(primary)}</b><span class="band">{fmtJo(c?.[25])}~{fmtJo(c?.[75])}</span>{:else}·{/if}
 										</td>
@@ -199,7 +192,7 @@
 							<thead><tr><th>{lang === 'en' ? 'metric' : '지표'}</th><th>{lang === 'en' ? 'target' : '대상'}</th><th class="r">p25~p75</th><th class="r">{lang === 'en' ? 'actual' : '실제'}</th><th class="r">{lang === 'en' ? 'verdict' : '판정'}</th></tr></thead>
 							<tbody>
 								{#each track as x (x.e.expectationId)}
-									{@const q = x.e.quantiles}
+									{const q = $derived(x.e.quantiles)}
 									<tr>
 										<td>{varLabel(x.e.variable)}</td>
 										<td class="mono">{x.e.targetPeriod}</td>
@@ -223,7 +216,7 @@
 							<thead><tr><th>{lang === 'en' ? 'variable' : '변수'}</th><th>{lang === 'en' ? 'target' : '대상'}</th><th class="r">p50</th><th class="r">p25~p75</th></tr></thead>
 							<tbody>
 								{#each market as m (m.sid)}
-									{@const q = m.r.quantiles}
+									{const q = $derived(m.r.quantiles)}
 									<tr>
 										<td>{varLabel(m.sid)}</td>
 										<td class="mono">{m.r.targetPeriod}</td>
@@ -254,7 +247,7 @@
 			</div>
 		</div>
 	</div>
-</div>
+</dialog>
 
 <style>
 	.expDlg {

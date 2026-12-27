@@ -15,7 +15,7 @@
 	const poster = $derived(`https://img.youtube.com/vi/${id}/maxresdefault.jpg`);
 </script>
 
-<div class="yt-wrap" class:yt-shorts={shorts} class:yt-wide={wide}>
+<div class={['yt-wrap', { 'yt-shorts': shorts, 'yt-wide': wide }]}>
 	{#if facade && !loaded}
 		<button class="yt-facade" type="button" aria-label={title || 'Play video'} onclick={() => (loaded = true)}>
 			<img class="yt-poster" src={poster} alt={title} loading="lazy" />

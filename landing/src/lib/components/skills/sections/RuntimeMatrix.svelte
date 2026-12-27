@@ -47,8 +47,8 @@
 			</thead>
 			<tbody>
 				{#each order as row}
-					{@const status = statusOf(row.key)}
-					{@const entry = runtimeCompatibility?.[row.key] ?? {}}
+					{const status = $derived(statusOf(row.key))}
+					{const entry = $derived(runtimeCompatibility?.[row.key] ?? {})}
 					<tr class="row st-{status}">
 						<td class="col-env">{row.label}</td>
 						<td class="col-status">

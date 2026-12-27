@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { modal } from '@dartlab/ui-surfaces/modal';
 	import {
 		pyodideStore,
 		initPyodide,
@@ -66,30 +67,16 @@
 		output = result.output || (result.ok ? '(결과 없음)' : '(오류)');
 		running = false;
 	}
-
-	function handleKeydown(e: KeyboardEvent) {
-		if (e.key === 'Escape' && open) onClose();
-	}
 </script>
 
-<svelte:window onkeydown={handleKeydown} />
-
 {#if open}
-	<!-- svelte-ignore a11y_click_events_have_key_events -->
-	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<div
-		class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
-		onclick={onClose}
-		role="dialog"
-		aria-modal="true"
+	<dialog
+		class="dlModal fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
 		aria-label={label}
-		tabindex="-1"
+		{@attach modal(() => onClose())}
 	>
-		<!-- svelte-ignore a11y_click_events_have_key_events -->
-		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div
 			class="w-full max-w-3xl rounded-lg border border-dl-border bg-dl-bg-card shadow-xl overflow-hidden flex flex-col max-h-[90vh]"
-			onclick={(e) => e.stopPropagation()}
 		>
 			<!-- Header -->
 			<div class="flex items-center justify-between px-5 py-3 border-b border-dl-border flex-shrink-0">
@@ -168,5 +155,5 @@
 				{/if}
 			</div>
 		</div>
-	</div>
+	</dialog>
 {/if}

@@ -187,8 +187,8 @@
 	{#if multi}
 		<div class="brTabs">
 			{#each pf.slots as s (s.id)}
-				{@const meta = metaOf(s.id)}
-				<button class="brTab" class:on={s.id === focusId} onclick={() => onFocus(idxOf(s.id))}>
+				{const meta = $derived(metaOf(s.id))}
+				<button class={['brTab', { on: s.id === focusId }]} onclick={() => onFocus(idxOf(s.id))}>
 					<i class="brSw" style={`background:${stratColor(meta?.color, uiTheme())}`}></i>{meta?.label ?? s.id}
 					<em class={cls(s.result.metrics.retPct)}>{sgn(s.result.metrics.retPct)}%</em>
 				</button>
@@ -212,8 +212,8 @@
 	{/if}
 	{#if !beats}<div class="brBanner lag">{T('이 구간에선 단순 보유(B&H)가 전략을 앞섰습니다.', 'buy & hold beat the strategy over this window.')}</div>{/if}
 	{#if fullRef}
-		{@const winExcess = m.retPct - result.bh.retPct}
-		{@const fullExcess = fullRef.retPct - fullRef.bhRetPct}
+		{const winExcess = $derived(m.retPct - result.bh.retPct)}
+		{const fullExcess = $derived(fullRef.retPct - fullRef.bhRetPct)}
 		<!-- G3 체리피킹 대조 · 선택 구간은 전체의 일부. 같은 전략을 전체 기간에 돌린 결과를 병기해 표본운/구간선택 편향을 구조적으로 자백. -->
 		<div class="brBanner cherry">
 			<b>{T('구간 선택 주의', 'window-pick check')}</b> · {T('선택 구간은 전체의 일부입니다. 같은 전략 전체', 'this is a slice; same strategy over the full period')} <i>({fmtD(fullRef.fromT)}~{fmtD(fullRef.toT)})</i>: {T('전략', 'strat')} <b class={'mono ' + cls(fullRef.retPct)}>{sgn(fullRef.retPct)}%</b> {T('vs 보유', 'vs B&H')} <b class={'mono ' + cls(fullRef.bhRetPct)}>{sgn(fullRef.bhRetPct)}%</b>{#if fullRef.cagrPct != null} · CAGR <b class="mono">{sgn(fullRef.cagrPct)}%</b>{/if}
@@ -258,7 +258,7 @@
 					<thead><tr><th>#</th><th>{T('진입', 'entry')}</th><th class="r">{T('진입가', 'in')}</th><th>{T('청산', 'exit')}</th><th class="r">{T('청산가', 'out')}</th><th class="r">{T('수익률', 'ret')}</th><th class="r" title={T('보유 중 최대역행(MAE)', 'max adverse')}>MAE</th><th class="r" title={T('보유 중 최대순행(MFE)', 'max favorable')}>MFE</th><th class="r">{T('누적', 'cum')}</th><th class="r">{T('보유', 'd')}</th><th>{T('사유', 'why')}</th></tr></thead>
 					<tbody>
 						{#each result.trades.slice().reverse() as t, i (t.entryT)}
-							{@const cum = cumPct[result.trades.length - 1 - i]}
+							{const cum = $derived(cumPct[result.trades.length - 1 - i])}
 							<tr class={'brRowT' + (t.retPct > 0 ? ' winRow' : t.retPct < 0 ? ' lossRow' : '') + (hoverTs === t.entryT ? ' hl' : '')} onclick={() => jumpToBar(t.entryT)} title={T('차트로 이동', 'jump to chart')}>
 								<td class="dim">{result.trades.length - i}</td>
 								<td>{fmtD(t.entryT)}</td>

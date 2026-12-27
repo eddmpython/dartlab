@@ -130,8 +130,7 @@
 					{#each presetMatches as p, i (p.id)}
 						<button
 							type="button"
-							class="item preset-item"
-							class:active={active === i}
+							class={['item preset-item', { active: active === i }]}
 							onmouseenter={() => (active = i)}
 							onclick={() => {
 								onApplyPreset(p);

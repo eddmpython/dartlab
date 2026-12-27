@@ -17,7 +17,7 @@
 </script>
 
 {#if status}
-	<div class="badge" class:verified={status === 'verified'} class:unverified={status === 'unverified'} class:failed={status === 'failed'} data-qa="verification-badge">
+	<div class={['badge', { verified: status === 'verified', unverified: status === 'unverified', failed: status === 'failed' }]} data-qa="verification-badge">
 		{#if status === 'verified'}
 			<span class="dot" aria-hidden="true"></span>
 			<span>DartLab 근거 {evidenceCount}개 대조 일치</span>

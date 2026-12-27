@@ -383,14 +383,14 @@
 	<Header context="landing" />
 {/if}
 
-<main class="viewer-page" class:fullscreen={isFullscreen}>
+<main class={['viewer-page', { fullscreen: isFullscreen }]}>
 	<header class="page-head">
 		{#if swapping}<div class="swap-bar" aria-hidden="true"></div>{/if}
 		<div class="ph-left">
 			{#if compareMode}
 				<div class="chips">
 					{#each cmpCompanies as c (c.code)}
-						<span class="chip" class:ref={c.code === code}>
+						<span class={['chip', { ref: c.code === code }]}>
 							<span class="chip-name">{c.corpName}</span>
 							{#if c.code !== code}
 								<button type="button" class="chip-x" onclick={() => removeCompany(c.code)} title="비교에서 제거"><X size={10} /></button>
@@ -407,7 +407,7 @@
 		</div>
 		<div class="ph-right">
 			<div class="stock-wrap">
-				<button type="button" class="fs-btn" class:active={stockSearchOpen} onclick={() => (stockSearchOpen = !stockSearchOpen)} title="종목검색 · 다른 회사 공시뷰어로 이동">
+				<button type="button" class={['fs-btn', { active: stockSearchOpen }]} onclick={() => (stockSearchOpen = !stockSearchOpen)} title="종목검색 · 다른 회사 공시뷰어로 이동">
 					<Search size={13} /> 종목검색
 				</button>
 				{#if stockSearchOpen}
@@ -415,7 +415,7 @@
 				{/if}
 			</div>
 			<CommandPalette index={searchIndex} toc={bundle?.toc ?? null} {indexing} onResult={onSearchResult} onSection={pickSection} />
-			<button type="button" class="fs-btn ask-trigger" class:active={askOpen} onclick={() => (askOpen = !askOpen)} title="AI 공시 Q&A · 근거 검색 + 즉시 답(다운로드 0)">
+			<button type="button" class={['fs-btn ask-trigger', { active: askOpen }]} onclick={() => (askOpen = !askOpen)} title="AI 공시 Q&A · 근거 검색 + 즉시 답(다운로드 0)">
 				<picture><source srcset="{base}/avatar-detective.webp" type="image/webp" /><img class="ask-ava" src="{base}/avatar-detective.png" alt="" width="16" height="16" /></picture> AI
 			</button>
 			<button type="button" class="fs-btn" onclick={() => (financeOpen = true)} title="재무제표 정량 (IS/BS/CF/CIS/자본변동 · 연결/별도)">
@@ -452,7 +452,7 @@
 			</a>
 			{#if bundle}
 				<div class="add-wrap">
-					<button type="button" class="fs-btn" class:active={compareMode} onclick={() => (addOpen = !addOpen)} title="회사 간 비교 · 회사 추가 (최대 6)" disabled={allBundles.length >= 6}>
+					<button type="button" class={['fs-btn', { active: compareMode }]} onclick={() => (addOpen = !addOpen)} title="회사 간 비교 · 회사 추가 (최대 6)" disabled={allBundles.length >= 6}>
 						<Plus size={13} /> 비교
 					</button>
 					{#if addOpen}
@@ -470,12 +470,12 @@
 				{:else}
 					<span class="meta">항목 {rows.length} · 기간 {visiblePeriods.length}{annualOnly ? '(연간)' : ''}</span>
 				{/if}
-				<button type="button" class="annual-btn" class:active={annualOnly} onclick={toggleAnnual} title="사업보고서(연간)만 표시 · 회사 결산월 보정">연간만</button>
+				<button type="button" class={['annual-btn', { active: annualOnly }]} onclick={toggleAnnual} title="사업보고서(연간)만 표시 · 회사 결산월 보정">연간만</button>
 				{#if !compareMode}
 					<div class="cols" title="동시 표시 기간 수 (가로 폭)">
 						<Columns3 size={13} />
 						{#each COL_CHOICES as n (n)}
-							<button type="button" class="col-btn" class:active={cols === n} onclick={() => (cols = n)}>{n}</button>
+							<button type="button" class={['col-btn', { active: cols === n }]} onclick={() => (cols = n)}>{n}</button>
 						{/each}
 					</div>
 				{/if}
@@ -520,7 +520,7 @@
 			<p>{errorMsg}</p>
 		</div>
 	{:else if bundle}
-		<div class="studio" class:ask-open={askOpen} class:swapping>
+		<div class={['studio', { 'ask-open': askOpen, swapping }]}>
 			<aside class="toc">
 				<PanelTocTree toc={bundle.toc} {activeSectionKey} {activeBlock} onpick={pickSection} onpickBlock={pickBlock} />
 			</aside>

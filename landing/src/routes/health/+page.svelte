@@ -12,9 +12,9 @@
     signals?: Record<string, { sampleN: number; latest?: number; min?: number; max?: number; avg?: number }>;
   };
 
-  let metrics: Metrics = {};
-  let loading = true;
-  let error = '';
+  let metrics = $state<Metrics>({});
+  let loading = $state(true);
+  let error = $state('');
 
   async function loadMetrics(): Promise<void> {
     try {

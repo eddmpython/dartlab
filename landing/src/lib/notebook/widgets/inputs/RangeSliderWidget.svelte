@@ -10,6 +10,7 @@
 	const start = $derived(Number(config.start ?? 0));
 	const stop = $derived(Number(config.stop ?? 100));
 	const step = $derived(Number(config.step ?? 1));
+	const labelId = $props.id();
 	const label = $derived((config.label as string) || '');
 	const fullWidth = $derived(Boolean(config.full_width));
 
@@ -32,16 +33,17 @@
 	}
 </script>
 
-<div class="range-slider-widget" class:full-width={fullWidth}>
+<div class={['range-slider-widget', { 'full-width': fullWidth }]}>
 	{#if label}
-		<label class="widget-label">{label}</label>
+		<span class="widget-label" id={labelId}>{label}</span>
 	{/if}
-	<div class="range-row">
+	<div class="range-row" role="group" aria-labelledby={label ? labelId : undefined}>
 		<input
 			type="range"
 			min={start}
 			max={stop}
 			step={step}
+			aria-label="Minimum"
 			value={rangeValue[0]}
 			oninput={handleMinInput}
 			class="range-input"
@@ -51,6 +53,7 @@
 			min={start}
 			max={stop}
 			step={step}
+			aria-label="Maximum"
 			value={rangeValue[1]}
 			oninput={handleMaxInput}
 			class="range-input"

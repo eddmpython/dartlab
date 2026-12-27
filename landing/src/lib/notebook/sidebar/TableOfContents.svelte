@@ -43,8 +43,7 @@
 		<div class="toc-list">
 			{#each entries as entry}
 				<button
-					class="toc-item level-{entry.level}"
-					class:active={$activeCellId === entry.id}
+					class={[`toc-item level-${entry.level}`, { active: $activeCellId === entry.id }]}
 					onclick={() => scrollToCell(entry.id)}
 				>
 					{entry.text}

@@ -166,8 +166,8 @@
 			</div>
 			<div class="rankList">
 				{#each rows as r, i (r.n.id)}
-					{@const fts = displayPair(finTypeOf(r.n, eng.raw.finance.companies[r.n.id], eng.priceOf(r.n.id)))}
-					{@const sp = recentMap?.[r.n.id]}
+					{const fts = $derived(displayPair(finTypeOf(r.n, eng.raw.finance.companies[r.n.id], eng.priceOf(r.n.id))))}
+					{const sp = $derived(recentMap?.[r.n.id])}
 					<div class={'rankRow' + (active === r.n.id ? ' on' : '')} role="button" tabindex="0" onclick={() => onPick(r.n.id)} onkeydown={(e) => e.key === 'Enter' && onPick(r.n.id)}>
 						<span class="rkN mono">{i + 1}</span>
 						<span class="rkName"><b>{eng.nameOf(r.n.id)}</b><span class="rkInd">{r.n.industryName || ''}</span></span>

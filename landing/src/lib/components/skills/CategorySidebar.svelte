@@ -106,7 +106,7 @@
 		<p class="head-title">{totalCount} skills · 5 카테고리</p>
 	</div>
 
-	<div class="cat-row all-row" class:active={selectedCategory === 'all'}>
+	<div class={['cat-row all-row', { active: selectedCategory === 'all' }]}>
 		<button class="cat-main" type="button" onclick={selectAll} aria-pressed={selectedCategory === 'all'}>
 			<Layers size={14} class="row-icon" />
 			<span class="cat-name">All</span>
@@ -117,8 +117,7 @@
 	{#each categories as cat}
 		<div class="cat-block">
 			<div
-				class="cat-row cat-{cat.id}"
-				class:active={selectedCategory === cat.id && !selectedSubGroup}
+				class={[`cat-row cat-${cat.id}`, { active: selectedCategory === cat.id && !selectedSubGroup }]}
 			>
 				<button
 					class="cat-main"
@@ -137,9 +136,8 @@
 				</button>
 				{#if cat.id === 'engines' || cat.id === 'recipes'}
 					<button
-						class="expand-btn"
+						class={['expand-btn', { recipes: cat.id === 'recipes' }]}
 						type="button"
-						class:recipes={cat.id === 'recipes'}
 						onclick={(e) => toggleGroup(cat.id, e)}
 						aria-label={(cat.id === 'engines' ? enginesExpanded : recipesExpanded) ? `Collapse ${cat.id}` : `Expand ${cat.id}`}
 					>
@@ -157,9 +155,8 @@
 					{#each engineSubGroups as sg}
 						<li>
 							<button
-								class="sub-row"
+								class={['sub-row', { active: selectedCategory === 'engines' && selectedSubGroup === sg.id }]}
 								type="button"
-								class:active={selectedCategory === 'engines' && selectedSubGroup === sg.id}
 								aria-pressed={selectedCategory === 'engines' && selectedSubGroup === sg.id}
 								onclick={() => selectSubGroup('engines', sg.id)}
 							>
@@ -176,9 +173,8 @@
 					{#each recipeSubGroups as sg}
 						<li>
 							<button
-								class="sub-row recipes"
+								class={['sub-row recipes', { active: selectedCategory === 'recipes' && selectedSubGroup === sg.id }]}
 								type="button"
-								class:active={selectedCategory === 'recipes' && selectedSubGroup === sg.id}
 								aria-pressed={selectedCategory === 'recipes' && selectedSubGroup === sg.id}
 								onclick={() => selectSubGroup('recipes', sg.id)}
 							>

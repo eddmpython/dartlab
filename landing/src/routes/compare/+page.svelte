@@ -247,7 +247,7 @@
 		<!-- Hero 카드 나열 -->
 		<div class="hero">
 			{#each companies as c (c.node?.id)}
-				{@const hrefs = hrefsOf(c.node.id)}
+				{const hrefs = $derived(hrefsOf(c.node.id))}
 				<div class="hero-card">
 					<div class="hero-head">
 						<h2>
@@ -288,7 +288,7 @@
 		</div>
 
 		<div class="table-wrap">
-			<table class:pair={companies.length === 2}>
+			<table class={{ pair: companies.length === 2 }}>
 				<thead>
 					<tr>
 						<th>지표</th>
@@ -308,11 +308,11 @@
 							</td>
 						</tr>
 						{#each group.rows as row (row.key)}
-							{@const stats = compareMetric(row.key, companies.map(row.valueOf))}
+							{const stats = $derived(compareMetric(row.key, companies.map(row.valueOf)))}
 							<tr class={stats.spread}>
 								<td class="label">{row.label}</td>
 								{#each companies as c (c.node?.id)}
-									{@const v = row.valueOf(c)}
+									{const v = $derived(row.valueOf(c))}
 									<td class="val" style:background={cellColor(row, c)}>
 										<span class="val-text">{row.fmt(v)}</span>
 										{#if stats.best !== null && v === stats.best}<span class="mark good">▲</span>{/if}

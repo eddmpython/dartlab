@@ -27,9 +27,7 @@
 {#if href}
 	<a
 		{href}
-		class="btn variant-{variant} size-{size}"
-		class:full={fullWidth}
-		class:disabled
+		class={[`btn variant-${variant} size-${size}`, { full: fullWidth, disabled }]}
 		aria-disabled={disabled}
 	>
 		{#if children}{@render children()}{/if}
@@ -39,8 +37,7 @@
 		{type}
 		{disabled}
 		{onclick}
-		class="btn variant-{variant} size-{size}"
-		class:full={fullWidth}
+		class={[`btn variant-${variant} size-${size}`, { full: fullWidth }]}
 	>
 		{#if children}{@render children()}{/if}
 	</button>

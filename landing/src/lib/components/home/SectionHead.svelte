@@ -11,7 +11,7 @@
 	}: { title: string; sub?: string; moreHref?: string; moreLabel?: string; children?: Snippet } = $props();
 </script>
 
-<div class="sh" class:wrap={!!children}>
+<div class={['sh', { wrap: !!children }]}>
 	<div class="sh-text">
 		<h2>{title}</h2>
 		{#if sub}<p>{sub}</p>{/if}

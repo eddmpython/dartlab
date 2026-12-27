@@ -10,6 +10,7 @@
 	const start = $derived(config.start != null ? Number(config.start) : undefined);
 	const stop = $derived(config.stop != null ? Number(config.stop) : undefined);
 	const step = $derived(Number(config.step ?? 1));
+	const labelId = $props.id();
 	const label = $derived((config.label as string) || '');
 	const fullWidth = $derived(Boolean(config.full_width));
 
@@ -19,11 +20,11 @@
 	}
 </script>
 
-<div class="number-widget" class:full-width={fullWidth}>
+<div class={['number-widget', { 'full-width': fullWidth }]}>
 	{#if label}
-		<label class="widget-label">{label}</label>
+		<label class="widget-label" for={labelId}>{label}</label>
 	{/if}
-	<input
+	<input id={labelId} aria-label={label ? undefined : 'Number'}
 		type="number"
 		class="number-input"
 		value={Number(value ?? 0)}

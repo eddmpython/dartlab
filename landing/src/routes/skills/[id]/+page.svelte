@@ -174,7 +174,7 @@
 							<li class="toc-l{item.level}">
 								<button
 									type="button"
-									class:active={activeId === item.id}
+									class={{ active: activeId === item.id }}
 									onclick={() => scrollToSection(item.id)}
 								>
 									{item.text}
@@ -208,7 +208,7 @@
 					<h3>API · Tool</h3>
 					<div class="chip-row">
 						{#each [...(meta.apiRefs ?? []), ...(meta.toolRefs ?? [])] as item}
-							{@const link = refLink(item)}
+							{const link = $derived(refLink(item))}
 							{#if link.href}
 								<a href={link.href} class="ref-chip">{link.label}</a>
 							{:else}
@@ -224,7 +224,7 @@
 					<h3>관련 skill</h3>
 					<div class="chip-row">
 						{#each meta.knowledgeRefs as item}
-							{@const link = refLink(item)}
+							{const link = $derived(refLink(item))}
 							{#if link.href}
 								<a href={link.href} class="ref-chip">{link.label}</a>
 							{:else}

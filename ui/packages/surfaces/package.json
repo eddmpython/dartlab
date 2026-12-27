@@ -9,6 +9,8 @@
 			"svelte": "./src/index.ts",
 			"default": "./src/index.ts"
 		},
+		"./modal": "./src/modal.ts",
+		"./keyboard": "./src/keyboard.ts",
 		"./terminal": {
 			"types": "./src/terminal/index.ts",
 			"svelte": "./src/terminal/index.ts",

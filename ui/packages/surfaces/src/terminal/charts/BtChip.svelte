@@ -56,8 +56,7 @@
 
 {#if !hide}
 	<button
-		class="btChipOC"
-		class:lag={headRet < bhRet}
+		class={['btChipOC', { lag: headRet < bhRet }]}
 		style={`left:${left}px;top:${top}px`}
 		onclick={onOpenReport}
 		title={T('백테스팅 상세 · 자산곡선·거래·낙폭·가정', 'backtest details')}

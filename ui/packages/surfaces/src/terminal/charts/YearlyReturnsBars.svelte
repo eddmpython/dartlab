@@ -66,7 +66,7 @@
 			{/each}
 			<line x1={AX.l} y1={zeroY} x2={AX.l + plotW} y2={zeroY} stroke="rgba(var(--tl-slate-rgb, 139, 145, 158), 0.32)" stroke-width="1" />
 			{#each rows as r, i (r.year)}
-				{@const cx = slotX(i)}
+				{const cx = $derived(slotX(i))}
 				<!-- 전략 막대(좌) -->
 				{#if r.strat != null}
 					<rect
@@ -108,7 +108,7 @@
 			{#if rows.some((r) => r.partial)}<i class="yrPart">{T('* 부분 연도(구간 시작)', '* partial year')}</i>{/if}
 		</div>
 		{#if hover != null && rows[hover]}
-			{@const r = rows[hover]}
+			{const r = $derived(rows[hover])}
 			<div class="yrTip">
 				<b>{r.year}{r.partial ? '*' : ''}</b>
 				<span class={(r.strat ?? 0) >= 0 ? 'u' : 'd'}>{T('전략', 'strat')} {r.strat != null ? sgn(r.strat) + '%' : '·'}</span>

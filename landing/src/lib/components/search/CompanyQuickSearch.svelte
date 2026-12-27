@@ -116,8 +116,7 @@
 						type="button"
 						role="option"
 						aria-selected={i === selected}
-						class="row"
-						class:selected={i === selected}
+						class={['row', { selected: i === selected }]}
 						onmousedown={() => pick(item.code)}
 						onmouseenter={() => (selected = i)}
 					>

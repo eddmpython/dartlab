@@ -61,7 +61,7 @@
 
 <svelte:window onscroll={handleScroll} />
 
-<header class="siteHeader" class:scrolled>
+<header class={['siteHeader', { scrolled }]}>
 	<nav class="inner">
 		<a href="{base}/" class="logo">
 			<picture>
@@ -78,11 +78,11 @@
 
 		<div class="menu">
 			{#each readLinks as link (link.label)}
-				<a href={link.href} class:on={activeLabel === link.label}>{link.label}</a>
+				<a href={link.href} class={{ on: activeLabel === link.label }}>{link.label}</a>
 			{/each}
 			<span class="sep" aria-hidden="true"></span>
 			{#each toolLinks as link (link.label)}
-				<a href={link.href} class:on={activeLabel === link.label}>{link.label}</a>
+				<a href={link.href} class={{ on: activeLabel === link.label }}>{link.label}</a>
 			{/each}
 		</div>
 
@@ -116,11 +116,11 @@
 	{#if mobileOpen}
 		<div class="sheet">
 			{#each readLinks as link (link.label)}
-				<a href={link.href} class:on={activeLabel === link.label} onclick={() => (mobileOpen = false)}>{link.label}</a>
+				<a href={link.href} class={{ on: activeLabel === link.label }} onclick={() => (mobileOpen = false)}>{link.label}</a>
 			{/each}
 			<span class="sheetSep" aria-hidden="true"></span>
 			{#each toolLinks as link (link.label)}
-				<a href={link.href} class:on={activeLabel === link.label} onclick={() => (mobileOpen = false)}>{link.label}</a>
+				<a href={link.href} class={{ on: activeLabel === link.label }} onclick={() => (mobileOpen = false)}>{link.label}</a>
 			{/each}
 			{#if $notifyReady}
 				<button

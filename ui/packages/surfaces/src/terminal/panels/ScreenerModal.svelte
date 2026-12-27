@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { modal } from '../../modal';
 	// 상용급 조건검색 · 주가·재무·등급 프리빌드 전필드 다조건 AND 스크리너 (eco + prices).
 	// scan 보드 이동 없이 터미널 안에서 즉시. 결과 클릭 → 종목 로드.
 	import type { Engine } from '../lib/engine';
@@ -137,14 +138,11 @@
 	const total = $derived(nodes.filter((n) => pass(n, eng.priceOf(n.id))).length);
 
 	function choose(code: string) { onPick(code); }
-	function onKey(e: KeyboardEvent) { if (e.key === 'Escape') onClose(); }
 </script>
 
-<svelte:window onkeydown={open ? onKey : undefined} />
-
 {#if open}
-	<div class="scrimWrap" role="presentation" onclick={onClose}>
-		<div class="scrModal" role="dialog" aria-modal="true" aria-label="조건검색" onclick={(e) => e.stopPropagation()}>
+	<dialog class="scrimWrap dlModal" aria-label="조건검색" {@attach modal(() => onClose())}>
+		<div class="scrModal">
 			<div class="scrHead">
 				<span class="scrTitle">{lang === 'en' ? 'SCREENER' : '조건검색'}</span>
 				<span class="scrCount">{lang === 'en' ? 'matches' : '조건 충족'} <b class="tAmber">{total.toLocaleString()}</b> / {nodes.length.toLocaleString()}</span>
@@ -153,7 +151,7 @@
 
 			<div class="scrConds">
 				{#each conds as c (c.id)}
-					{@const f = byKey[c.field]}
+					{const f = $derived(byKey[c.field])}
 					<div class="scrCond">
 						<select class="scrSel field" bind:value={c.field} onchange={() => onFieldChange(c)}>
 							<optgroup label={lang === 'en' ? 'Price' : '주가'}>
@@ -209,8 +207,8 @@
 								<td class="r mono dim">{i + 1}</td>
 								<td class="l"><b>{eng.nameOf(r.n.id)}</b><span class="scrInd">{r.n.industryName || ''}</span></td>
 								{#each cols as k (k)}
-									{@const f = byKey[k]}
-									{@const v = f.num ? f.num(r.n, r.px) : null}
+									{const f = $derived(byKey[k])}
+									{const v = $derived(f.num ? f.num(r.n, r.px) : null)}
 									<td class={'r mono ' + ((k === 'ret1m' || k === 'ret3m' || k === 'ret1y' || k === 'revYoy' || k === 'roeDelta') ? chgClass(v) : '')}>{fmtNum(f, v)}</td>
 								{/each}
 							</tr>
@@ -222,5 +220,5 @@
 				</table>
 			</div>
 		</div>
-	</div>
+	</dialog>
 {/if}

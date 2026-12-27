@@ -474,7 +474,7 @@
 						{#if ask.ollamaModels.length > 1}
 							<div class="ev-row ollama-pick">
 								{#each ask.ollamaModels as m (m)}
-									<button type="button" class="ev-chip" class:on={m === ask.ollamaModel} onclick={() => (ask.ollamaModel = m)}>{m}</button>
+									<button type="button" class={['ev-chip', { on: m === ask.ollamaModel }]} onclick={() => (ask.ollamaModel = m)}>{m}</button>
 								{/each}
 							</div>
 						{:else}
@@ -521,7 +521,7 @@
 					{#if translatorOk}
 						<div class="tr-bar">
 							{#each TARGET_LANGS as l (l.code)}
-								<button type="button" class="tr-pill" class:on={t.trLang === l.code && !!t.tr} onclick={() => translateTurn(ti, l.code)} disabled={t.trBusy}>{l.label}</button>
+								<button type="button" class={['tr-pill', { on: t.trLang === l.code && !!t.tr }]} onclick={() => translateTurn(ti, l.code)} disabled={t.trBusy}>{l.label}</button>
 							{/each}
 							{#if t.trBusy}<span class="tr-busy">번역 중…</span>{/if}
 						</div>
@@ -533,7 +533,7 @@
 					{#if t.evItems.length}
 						<div class="ev-row">
 							{#each t.evItems as e, i (e.n)}
-								<button type="button" class="ev-chip" class:stale={e.stale} onclick={() => onAction({ kind: 'focusEvidence', hit: t.evHits[i] })} title={e.stale ? `${e.path} · 이 항목의 최근 언급은 과거 시점입니다` : e.path}>근거 {e.n} · {e.period}{#if e.stale} <span class="stale-tag">과거</span>{/if}</button>
+								<button type="button" class={['ev-chip', { stale: e.stale }]} onclick={() => onAction({ kind: 'focusEvidence', hit: t.evHits[i] })} title={e.stale ? `${e.path} · 이 항목의 최근 언급은 과거 시점입니다` : e.path}>근거 {e.n} · {e.period}{#if e.stale} <span class="stale-tag">과거</span>{/if}</button>
 							{/each}
 						</div>
 					{/if}
@@ -565,7 +565,7 @@
 
 	<!-- 질문 익명 기여 opt-in · 수신단(VITE_FEEDBACK_URL) 설정된 경우만 노출. 기본 off. 검색 품질 개선용, PII 0. -->
 	{#if FEEDBACK_URL}
-		<button type="button" class="ad-contrib" class:on={contribute} onclick={toggleContribute} title="내 질문을 익명으로 보내 검색 품질 개선에 기여합니다(회사·식별정보 0). 언제든 끌 수 있어요.">
+		<button type="button" class={['ad-contrib', { on: contribute }]} onclick={toggleContribute} title="내 질문을 익명으로 보내 검색 품질 개선에 기여합니다(회사·식별정보 0). 언제든 끌 수 있어요.">
 			<span class="cb">{contribute ? '☑' : '☐'}</span> 질문 익명 기여(검색 개선)
 		</button>
 	{/if}

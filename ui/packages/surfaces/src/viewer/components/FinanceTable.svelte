@@ -18,11 +18,11 @@
 		</thead>
 		<tbody>
 			{#each statement.rows as row (row.accountId)}
-				<tr class:total={row.isTotal} class:sub={!row.isTotal && row.depth <= 1}>
+				<tr class={{ total: row.isTotal, sub: !row.isTotal && row.depth <= 1 }}>
 					<th class="acct-c" style="padding-left: {10 + row.depth * 16}px" title={row.label}>{row.label}</th>
 					{#each statement.periods as p (p)}
-						{@const v = row.values[p]}
-						<td class="val" class:neg={v != null && v < 0} class:nil={v == null}>{fmt(v)}</td>
+						{const v = $derived(row.values[p])}
+						<td class={['val', { neg: v != null && v < 0, nil: v == null }]}>{fmt(v)}</td>
 					{/each}
 				</tr>
 			{/each}

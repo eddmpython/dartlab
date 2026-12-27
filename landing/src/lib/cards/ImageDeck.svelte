@@ -33,7 +33,7 @@
 			<button type="button" class="nav next" onclick={() => go(current + 1)} aria-label="다음 장"><ChevronRight size={20} /></button>
 		{/if}
 		<div class="dots" aria-hidden="true">
-			{#each images as src, i (src)}<span class:on={i === current}></span>{/each}
+			{#each images as src, i (src)}<span class={{ on: i === current }}></span>{/each}
 		</div>
 	{/if}
 </div>

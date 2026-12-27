@@ -30,7 +30,7 @@
 			onclick={() => (open = !open)}
 			aria-expanded={open}
 		>
-			<svg class="chev" class:open viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+			<svg class={['chev', { open }]} viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
 			{spent ? `${spent} 동안 생각함` : '생각 과정'}
 		</button>
 		{#if open}

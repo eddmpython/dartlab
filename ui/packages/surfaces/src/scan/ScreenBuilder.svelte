@@ -231,7 +231,7 @@
 				<div class="empty">왼쪽 필드를 누르거나 빠른 스크린을 선택하세요.</div>
 			{/if}
 			{#each drafts as draft (draft.id)}
-				{@const def = METRICS_BY_KEY[draft.metric]}
+				{const def = $derived(METRICS_BY_KEY[draft.metric])}
 				<div class="cond-row">
 					<select
 						value={draft.metric}

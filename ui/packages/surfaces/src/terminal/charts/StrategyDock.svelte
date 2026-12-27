@@ -73,11 +73,26 @@
 	}
 	// 폭 리사이즈 · 드래그 핸들(우측 가장자리). 세션 한정 $state.
 	let dockW = $state(320);
+	function resize(width: number) {
+		dockW = Math.max(260, Math.min(420, width));
+	}
+	function onResizeKey(e: KeyboardEvent) {
+		switch (e.key) {
+			case 'ArrowLeft':
+			case 'ArrowDown': resize(dockW - 10); break;
+			case 'ArrowRight':
+			case 'ArrowUp': resize(dockW + 10); break;
+			case 'Home': resize(260); break;
+			case 'End': resize(420); break;
+			default: return;
+		}
+		e.preventDefault();
+	}
 	function startResize(e: PointerEvent) {
 		e.preventDefault();
 		const startX = e.clientX;
 		const startW = dockW;
-		const move = (ev: PointerEvent) => { dockW = Math.max(260, Math.min(420, startW + (ev.clientX - startX))); };
+		const move = (ev: PointerEvent) => resize(startW + ev.clientX - startX);
 		const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
 		window.addEventListener('pointermove', move);
 		window.addEventListener('pointerup', up);
@@ -145,7 +160,7 @@
 		{#if headRet != null}<span class={'sdSpineRet mono ' + (headRet >= 0 ? 'tUp' : 'tDn')}>{sgn(headRet)}%</span>{/if}
 	</button>
 {:else}
-	<div class="stratDock" class:fill style={fill ? '' : `width:${dockW}px`}>
+	<div class={['stratDock', { fill }]} style={fill ? '' : `width:${dockW}px`}>
 		<!-- 헤더(sticky) -->
 		<div class="sdHeader">
 			<span class="sdMark" aria-hidden="true"></span>
@@ -203,7 +218,7 @@
 				</div>
 				{/if}
 				{#each ctl.btStrategies as s, i (s.id)}
-					<div class="btSlot" class:on={i === ctl.btFocus}>
+					<div class={['btSlot', { on: i === ctl.btFocus }]}>
 						<div class="btSlotHd">
 							<button class="btSwBtn" onclick={() => ctl.setBtFocus(i)} title={T('포커스', 'focus')} aria-label="focus"><i class="btSw" style={`background:${stratColor(s.color, uiTheme())}`}></i></button>
 							<span class="btSlotLbl">{s.label}{#if s.rule}<em class="btRuleTag">{T('규칙', 'rule')}</em>{/if}</span>
@@ -212,9 +227,9 @@
 
 						{#if i === ctl.btFocus}
 							{#if s.rule}
-								{@const rule = s.rule}
+								{const rule = $derived(s.rule)}
 								{#each ['entry', 'exit'] as const as side (side)}
-									{@const conds = side === 'entry' ? rule.entry : rule.exit}
+									{const conds = $derived(side === 'entry' ? rule.entry : rule.exit)}
 									<div class="condBlk">
 										<div class="condHd">
 											<span>{side === 'entry' ? T('진입 조건', 'ENTRY') : T('청산 조건', 'EXIT')}</span>
@@ -264,7 +279,7 @@
 								{/each}
 								<div class="btDesc">{T('지표·연산자·임계값을 직접 조합 · 교육·탐색용(추천 아님)', 'compose your own rule · educational (not advice)')}</div>
 							{:else}
-								{@const pd = BT_PRESETS.find((d) => d.key === s.preset)}
+								{const pd = $derived(BT_PRESETS.find((d) => d.key === s.preset))}
 								<div class="btSlotHd">
 									<select class="btSelect mono" value={s.preset} onchange={(e) => { const p = BT_PRESETS.find((d) => d.key === e.currentTarget.value); if (p) ctl.setSlotPreset(i, p); }}>
 										{#each BT_PRESETS as p (p.key)}<option value={p.key}>{T(p.kr, p.en)}</option>{/each}
@@ -288,7 +303,7 @@
 						<input class="ptSearch mono" type="text" placeholder={T('또는 프리셋 검색 (이름·설명)', 'or search presets by name or description')} bind:value={presetQuery} />
 						<div class="ptScroll">
 							{#each FAMILY_ORDER as fam (fam)}
-								{@const items = presetsIn(fam, presetQuery)}
+								{const items = $derived(presetsIn(fam, presetQuery))}
 								{#if items.length}
 									<div class="ptFamHd">{T(FAMILY_LABEL[fam].kr, FAMILY_LABEL[fam].en)} <span class="ptFamN">{items.length}</span></div>
 									{#each items as it (it.kind + it.def.key)}
@@ -385,8 +400,12 @@
 
 		<!-- 폭 리사이즈 핸들 · 차트 도크 모드에서만(좌패널 fill 은 컬럼 폭). -->
 		{#if !fill}
-			<!-- svelte-ignore a11y_no_static_element_interactions -->
-			<div class="sdResize" onpointerdown={startResize} title={T('폭 조절', 'resize')}></div>
+			<div
+				class="sdResize" role="slider" tabindex="0"
+				title={T('폭 조절', 'resize')} aria-label={T('폭 조절', 'resize')}
+				aria-valuemin={260} aria-valuemax={420} aria-valuenow={dockW} aria-valuetext="{dockW}px"
+				onpointerdown={startResize} onkeydown={onResizeKey}
+			></div>
 		{/if}
 	</div>
 {/if}

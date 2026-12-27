@@ -35,7 +35,7 @@
 	}
 </script>
 
-<div class="code-editor-widget" class:full-width={fullWidth}>
+<div class={['code-editor-widget', { 'full-width': fullWidth }]}>
 	{#if label}
 		<div class="widget-header">
 			<span class="widget-label">{label}</span>

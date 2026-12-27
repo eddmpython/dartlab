@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { chartKey } from '@dartlab/ui-surfaces/keyboard';
 	interface DataPoint {
 		year: string;
 		[key: string]: string | number | null;
@@ -34,7 +35,7 @@
 	const W = 700;
 	const PAD = { top: 40, right: 20, bottom: 50, left: 70 };
 	const plotW = W - PAD.left - PAD.right;
-	const plotH = height - PAD.top - PAD.bottom;
+	const plotH = $derived(height - PAD.top - PAD.bottom);
 
 	// min/max 계산
 	const allVals = $derived(
@@ -81,13 +82,24 @@
 
 	// hover
 	let hoverIdx = $state<number | null>(null);
+	const pointText = $derived.by(() => {
+		const d = data[hoverIdx ?? 0];
+		if (!d) return '자료 없음';
+		return [d.year, ...resolvedKeys.map((k) => k + ' ' + (d[k] == null ? '자료 없음' : d[k].toLocaleString() + unit))].join(', ');
+	});
 </script>
 
 <div class="chart-wrap">
 	{#if title}
 		<div class="chart-title">{title}</div>
 	{/if}
-	<svg viewBox="0 0 {W} {height}" xmlns="http://www.w3.org/2000/svg">
+	<svg viewBox="0 0 {W} {height}" xmlns="http://www.w3.org/2000/svg"
+		role="slider" aria-label={title || '선 차트'} tabindex={data.length ? 0 : -1}
+		aria-valuemin={0} aria-valuemax={Math.max(0, data.length - 1)} aria-valuenow={hoverIdx ?? 0}
+		aria-valuetext={pointText}
+		onfocus={() => (hoverIdx = data.length ? 0 : null)} onblur={() => (hoverIdx = null)}
+		onkeydown={(e) => chartKey(e, hoverIdx ?? 0, data.length, (index) => (hoverIdx = index))}
+	>
 		<!-- grid -->
 		{#each yTicks as tick}
 			<line
@@ -125,7 +137,7 @@
 
 		<!-- lines -->
 		{#each resolvedKeys as key, ki}
-			{@const linePath = pathD(key)}
+			{const linePath = $derived(pathD(key))}
 			{#if linePath}
 				<path d={linePath} fill="none" stroke={colors[ki % colors.length]} stroke-width="2.5" />
 			{/if}
@@ -149,6 +161,7 @@
 				width={plotW / data.length}
 				height={plotH}
 				fill="transparent"
+				role="presentation"
 				onmouseenter={() => (hoverIdx = i)}
 				onmouseleave={() => (hoverIdx = null)}
 			/>
@@ -156,7 +169,7 @@
 
 		<!-- tooltip -->
 		{#if hoverIdx != null}
-			{@const d = data[hoverIdx]}
+			{const d = $derived(data[hoverIdx])}
 			<rect
 				x={x(hoverIdx) - 60}
 				y={PAD.top - 5}

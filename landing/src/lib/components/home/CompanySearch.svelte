@@ -125,7 +125,7 @@
 				<li class="search-empty">찾는 회사가 없습니다.</li>
 			{:else}
 				{#each hits as row, i (row.stockCode)}
-					<li role="option" aria-selected={i === active} class:active={i === active}>
+					<li role="option" aria-selected={i === active} class={{ active: i === active }}>
 						<a
 							class="result-main"
 							href={rowHref(row.stockCode)}

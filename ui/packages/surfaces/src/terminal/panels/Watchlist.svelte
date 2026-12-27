@@ -90,7 +90,7 @@
 	{:else}
 		<div class="watchList">
 			{#each rows as r (r.code)}
-				{@const sp = recentMap?.[r.code]}
+				{const sp = $derived(recentMap?.[r.code])}
 				<div class={'watchRow' + (active === r.code ? ' on' : '')} role="button" tabindex="0" onclick={() => onPick(r.code)} onkeydown={(e) => e.key === 'Enter' && onPick(r.code)}>
 					<span class="wName"><b>{eng.nameOf(r.code) || r.code}</b><span class="wInd">{r.node?.industryName || r.code}</span></span>
 					<span class="wSpark">{#if sp && sp.length > 1}<svg class={chgClass(r.r1y)} viewBox="0 0 34 11" preserveAspectRatio="none" aria-hidden="true"><polyline points={sparkPts(sp.map((k) => k.c))} fill="none" stroke="currentColor" stroke-width="1.1" /></svg>{/if}</span>

@@ -261,7 +261,7 @@
 		</div>
 		<div class="samples">
 			{#each SAMPLES as s}
-				<button type="button" class:active={query === s} onclick={() => (query = s)}>{s}</button>
+				<button type="button" class={{ active: query === s }} onclick={() => (query = s)}>{s}</button>
 			{/each}
 		</div>
 	</section>
@@ -281,9 +281,9 @@
 				<div class="ribbon">
 					<TimelineRibbon periods={visiblePeriods} {windowPeriods} onpick={pickPeriod} onnewer={moveNewer} onolder={moveOlder} {canNewer} {canOlder} />
 					<div class="view-controls">
-						<button type="button" class:active={annualOnly} onclick={() => ((annualOnly = !annualOnly), (windowEnd = 0))}>연간</button>
+						<button type="button" class={{ active: annualOnly }} onclick={() => ((annualOnly = !annualOnly), (windowEnd = 0))}>연간</button>
 						{#each COL_CHOICES as choice}
-							<button type="button" class:active={cols === choice} onclick={() => (cols = choice)}>{choice}</button>
+							<button type="button" class={{ active: cols === choice }} onclick={() => (cols = choice)}>{choice}</button>
 						{/each}
 					</div>
 				</div>
@@ -326,7 +326,7 @@
 					<div class="panel-title">재무 신호 <span>{financeSigs.length}</span></div>
 					<div class="fin-kinds">
 						{#each FIN_KINDS as fk}
-							<button type="button" class:active={financeKind === fk.k} onclick={() => pickFinanceKind(fk.k)}>{fk.label}</button>
+							<button type="button" class={{ active: financeKind === fk.k }} onclick={() => pickFinanceKind(fk.k)}>{fk.label}</button>
 						{/each}
 						<button type="button" class="run" onclick={loadFinance} disabled={financeLoading}>
 							<Sparkles size={13} /> {financeLoading ? '분석 중' : financeRan ? '재분석' : '분석'}
@@ -339,7 +339,7 @@
 						<div class="empty">DuckDB 재무 query 중…</div>
 					{:else if financeSigs.length}
 						{#each financeSigs as s (s.accountId)}
-							<div class="hit fin" class:flip={s.kind === 'flip'}>
+							<div class={['hit fin', { flip: s.kind === 'flip' }]}>
 								<div class="hit-head">
 									<span class="badge {s.kind}">{kindBadge(s.kind)}</span>
 									{#if s.direction === 'up'}<TrendingUp size={13} />{:else if s.direction === 'down'}<TrendingDown size={13} />{/if}

@@ -89,11 +89,11 @@
 			<input bind:value={query} placeholder="market skill 검색..." />
 		</div>
 		<div class="tabs">
-			<button class:active={selectedTier === 'all'} onclick={() => (selectedTier = 'all')} type="button">
+			<button class={{ active: selectedTier === 'all' }} onclick={() => (selectedTier = 'all')} type="button">
 				All <span>{skills.length}</span>
 			</button>
 			{#each marketTierOrder as tier}
-				<button class:active={selectedTier === tier} onclick={() => (selectedTier = tier)} type="button">
+				<button class={{ active: selectedTier === tier }} onclick={() => (selectedTier = tier)} type="button">
 					{marketTierTitle[tier]} <span>{countTier(tier)}</span>
 				</button>
 			{/each}
@@ -131,7 +131,7 @@
 	{:else}
 		<section class="grid" aria-label="Market skills">
 			{#each visibleSkills as skill}
-				<a class="skill-card" class:draft={!skill.itemPath} href="{base}/skills/market/{skill.id}">
+				<a class={['skill-card', { draft: !skill.itemPath }]} href="{base}/skills/market/{skill.id}">
 					<div class="card-head">
 						<span class="tier">{displayTier(skill)}</span>
 						<span class="author">{skill.itemPath ? 'accepted snapshot' : 'discussion draft'} · @{skill.author ?? 'unknown'}</span>

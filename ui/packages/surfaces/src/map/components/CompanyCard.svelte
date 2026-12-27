@@ -209,7 +209,7 @@
 	<div class="t1-summary">
 		<!-- 방향성 배지 -->
 		{#if blogPosts[0]?.direction}
-			{@const dir = blogPosts[0].direction}
+			{const dir = $derived(blogPosts[0].direction)}
 			<span class="direction-badge {dir === '상승' || dir === 'bullish' ? 'up' : dir === '악화' || dir === 'bearish' ? 'down' : 'hold'}">
 				{dir}
 			</span>
@@ -223,7 +223,7 @@
 				{aiInsight.strengths[0]}
 			</div>
 		{:else}
-			{@const normRoe = standing(node.roe, 'roe')}
+			{const normRoe = $derived(standing(node.roe, 'roe'))}
 			<div class="t1-verdict auto">
 				{#if node.roe !== null && node.roe !== undefined}ROE {pct(node.roe)}{#if normRoe} (상위 {(100 - normRoe.score).toFixed(0)}%){/if}{/if}{#if node.revenueYoyPct !== null && node.revenueYoyPct !== undefined} · 매출 YoY {node.revenueYoyPct > 0 ? '+' : ''}{node.revenueYoyPct.toFixed(1)}%{/if}{#if node.debtGrade} · {node.debtGrade}{/if}
 			</div>
@@ -263,14 +263,14 @@
 		<!-- 신용등급 + movers 경고 (승격) -->
 		<div class="priority-badges">
 			{#if detail?.creditMetrics?.grade || detail?.creditMetrics?.creditGrade}
-				{@const cg = detail.creditMetrics.grade || detail.creditMetrics.creditGrade}
+				{const cg = $derived(detail.creditMetrics.grade || detail.creditMetrics.creditGrade)}
 				<span class="priority-badge credit" title="dartlab 신용등급 (dCR)">
 					dCR {cg}
 				</span>
 			{/if}
 			{#if moverSignal}
-				{@const sigLabel = ({ profitImprove: '수익성 개선', profitDecline: '수익성 악화', revenueSpike: '매출 급증', revenueDrop: '매출 급락', debtStress: '부채 스트레스', extremeWarning: '극단 경고' })[moverSignal] || moverSignal}
-				{@const sigType = moverSignal.includes('Improve') || moverSignal === 'revenueSpike' ? 'good' : moverSignal === 'extremeWarning' ? 'warn' : 'bad'}
+				{const sigLabel = $derived(({ profitImprove: '수익성 개선', profitDecline: '수익성 악화', revenueSpike: '매출 급증', revenueDrop: '매출 급락', debtStress: '부채 스트레스', extremeWarning: '극단 경고' })[moverSignal] || moverSignal)}
+				{const sigType = $derived(moverSignal.includes('Improve') || moverSignal === 'revenueSpike' ? 'good' : moverSignal === 'extremeWarning' ? 'warn' : 'bad')}
 				<span class="priority-badge mover {sigType}" title="이번 회계연도 급변 감지">
 					⚡ {sigLabel}
 				</span>
@@ -291,8 +291,8 @@
 
 	<!-- 탭 바 -->
 	<div class="tab-bar">
-		<button class="tab-btn" class:active={activeTab === 'summary'} onclick={() => (activeTab = 'summary')}>요약</button>
-		<button class="tab-btn" class:active={activeTab === 'deep'} onclick={() => (activeTab = 'deep')}>심층</button>
+		<button class={['tab-btn', { active: activeTab === 'summary' }]} onclick={() => (activeTab = 'summary')}>요약</button>
+		<button class={['tab-btn', { active: activeTab === 'deep' }]} onclick={() => (activeTab = 'deep')}>심층</button>
 	</div>
 
 	{#if activeTab === 'summary'}
@@ -397,9 +397,9 @@
 					{ key: 'cagr', metric: 'revCagr', label: '매출 CAGR', val: node.revCagr, grade: node.growthGrade, delta: null, deltaUnit: '', fmt: (v: number) => pct(v) }
 				] as row (row.key)}
 					{#if row.val !== null && row.val !== undefined}
-						{@const norm = standing(row.val, row.metric)}
-						{@const dExtreme = row.delta !== null && row.delta !== undefined && Math.abs(row.delta) > 50}
-						{@const dGood = row.delta !== null && row.delta !== undefined && (lowerIsBetter(row.metric) ? row.delta < 0 : row.delta > 0)}
+						{const norm = $derived(standing(row.val, row.metric))}
+						{const dExtreme = $derived(row.delta !== null && row.delta !== undefined && Math.abs(row.delta) > 50)}
+						{const dGood = $derived(row.delta !== null && row.delta !== undefined && (lowerIsBetter(row.metric) ? row.delta < 0 : row.delta > 0))}
 						<div class="scan-row">
 							<div class="scan-line1">
 								<span class="scan-k">{row.label}</span>
@@ -587,7 +587,7 @@
 				</div>
 			{/if}
 			{#if aiInsight.narrative}
-				<div class="narrative" class:expanded={aiExpanded}>
+				<div class={['narrative', { expanded: aiExpanded }]}>
 					{aiInsight.narrative}
 				</div>
 				{#if aiInsight.narrative.length > 200}

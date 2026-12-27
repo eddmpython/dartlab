@@ -100,14 +100,14 @@
 
 	<!-- Dots on company polygon -->
 	{#each axes as a, i}
-		{@const r = (Math.min(100, Math.max(0, a.value)) / 100) * maxR}
+		{const r = $derived((Math.min(100, Math.max(0, a.value)) / 100) * maxR)}
 		<circle cx={polarX(i, r)} cy={polarY(i, r)} r="2.5" fill="var(--dl-accent)" />
 	{/each}
 
 	<!-- Axis labels -->
 	{#each axes as a, i}
-		{@const lx = polarX(i, maxR + 11)}
-		{@const ly = polarY(i, maxR + 11)}
+		{const lx = $derived(polarX(i, maxR + 11))}
+		{const ly = $derived(polarY(i, maxR + 11))}
 		<text
 			x={lx}
 			y={ly}

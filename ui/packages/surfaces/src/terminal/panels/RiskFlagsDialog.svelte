@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { modal } from '../../modal';
 	// 리스크 경고등 · "무엇을 점검하고 이 회사는 어디에 걸렸나" 설명 다이얼로그.
 	// 글랜스 패널(RISK FLAGS)은 *점등(red/yellow)만* 보이는 반면, 여기선 점검 차원 *전체*(통과·판정불가 포함)와
 	// 켜지는 조건·임계·데이터 소스를 한 카탈로그로 가르친다. ★신규 능력 0: co.riskCatalog 는 엔진 산물(riskRules SSOT).
@@ -27,24 +28,10 @@
 		clear: { dot: '○', cls: 'dim', kr: '통과', en: 'clear' },
 		na: { dot: '·', cls: 'dimmer', kr: '판정불가', en: 'n/a' }
 	};
-
-	$effect(() => {
-		const onKey = (e: KeyboardEvent) => {
-			if (e.key === 'Escape') onClose();
-		};
-		window.addEventListener('keydown', onKey);
-		return () => window.removeEventListener('keydown', onKey);
-	});
 </script>
 
-<div class="scrimWrap" role="presentation" onclick={onClose}>
-	<div
-		class="scrModal rfModal"
-		role="dialog"
-		aria-modal="true"
-		aria-label={lang === 'en' ? 'Risk flags · dimensions checked' : '리스크 경고등 · 점검 차원'}
-		onclick={(e) => e.stopPropagation()}
-	>
+<dialog class="scrimWrap dlModal" aria-label={lang === 'en' ? 'Risk flags · dimensions checked' : '리스크 경고등 · 점검 차원'} {@attach modal(() => onClose())}>
+	<div class="scrModal rfModal">
 		<div class="scrHead">
 			<span class="scrTitle">{lang === 'en' ? 'RISK FLAGS · dimensions checked' : '리스크 경고등 · 점검 차원'}</span>
 			<span class="rfSummary"><b class="tDn">{redN}</b> {lang === 'en' ? 'red' : '위험'} · <b class="tWarn">{yellowN}</b> {lang === 'en' ? 'watch' : '주의'} <span class="dim">/ {cat.length} {lang === 'en' ? 'checked' : '점검'}</span></span>
@@ -59,7 +46,7 @@
 				<span class="rfHNow">{lang === 'en' ? 'THIS COMPANY' : '이 회사'}</span>
 			</div>
 			{#each cat as r (r.id)}
-				{@const sm = statusMeta[r.status]}
+				{const sm = $derived(statusMeta[r.status])}
 				<div class={'rfRow rf-' + r.status}>
 					<span class="rfDim"><b>{lang === 'en' ? r.en : r.kr}</b></span>
 					<span class="rfWhat">{lang === 'en' ? r.whatEn : r.whatKr}</span>
@@ -76,7 +63,7 @@
 			{/each}
 
 			{#each forensic as f (f.id)}
-				{@const sm = statusMeta[f.level === 'red' ? 'red' : 'yellow']}
+				{const sm = $derived(statusMeta[f.level === 'red' ? 'red' : 'yellow'])}
 				<div class={'rfRow rf-' + (f.level === 'red' ? 'red' : 'yellow')}>
 					<span class="rfDim"><b>{lang === 'en' ? f.en : f.kr}</b></span>
 					<span class="rfWhat">{lang === 'en' ? f.whatEn : f.whatKr}</span>
@@ -104,7 +91,7 @@
 			</div>
 		</div>
 	</div>
-</div>
+</dialog>
 
 <style>
 	.rfModal {
@@ -211,5 +198,8 @@
 		font-size: 9.5px;
 		line-height: 1.55;
 		color: var(--dimmer, #6b7280);
+	}
+	@media (max-width: 600px) {
+		.rfHd, .rfRow { min-width: 560px; }
 	}
 </style>

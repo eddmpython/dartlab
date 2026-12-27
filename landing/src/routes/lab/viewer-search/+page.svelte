@@ -349,7 +349,7 @@
 		<div class="querybox">
 			<Search size={16} />
 			<input bind:value={query} type="search" aria-label="현재 공시 내용 검색" placeholder="공시 안에서 찾기" onkeydown={(event) => event.key === 'Enter' && runDeepSearch()} />
-			<button type="button" class:active={expand} onclick={() => (expand = !expand)}>동의어</button>
+			<button type="button" class={{ active: expand }} onclick={() => (expand = !expand)}>동의어</button>
 			<button type="button" onclick={runDeepSearch} disabled={!bundle || deepBuilding}>
 				{deepBuilding ? '표 검색 중' : '표까지 검색'}
 			</button>
@@ -359,7 +359,7 @@
 		</div>
 		<div class="samples">
 			{#each SAMPLE_QUERIES as sample}
-				<button type="button" class:active={query === sample} onclick={() => (query = sample)}>{sample}</button>
+				<button type="button" class={{ active: query === sample }} onclick={() => (query = sample)}>{sample}</button>
 			{/each}
 		</div>
 	</section>
@@ -379,9 +379,9 @@
 				<div class="ribbon">
 					<TimelineRibbon periods={visiblePeriods} {windowPeriods} onpick={pickPeriod} onnewer={moveNewer} onolder={moveOlder} {canNewer} {canOlder} />
 					<div class="view-controls">
-						<button type="button" class:active={annualOnly} onclick={() => ((annualOnly = !annualOnly), (windowEnd = 0))}>연간</button>
+						<button type="button" class={{ active: annualOnly }} onclick={() => ((annualOnly = !annualOnly), (windowEnd = 0))}>연간</button>
 						{#each COL_CHOICES as choice}
-							<button type="button" class:active={cols === choice} onclick={() => (cols = choice)}>{choice}</button>
+							<button type="button" class={{ active: cols === choice }} onclick={() => (cols = choice)}>{choice}</button>
 						{/each}
 					</div>
 				</div>

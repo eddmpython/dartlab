@@ -451,7 +451,7 @@
 						{#if ask.ollamaModels.length > 1}
 							<div class="ev-row ollama-pick">
 								{#each ask.ollamaModels as m (m)}
-									<button type="button" class="ev-chip" class:on={m === ask.ollamaModel} onclick={() => (ask.ollamaModel = m)}>{m}</button>
+									<button type="button" class={['ev-chip', { on: m === ask.ollamaModel }]} onclick={() => (ask.ollamaModel = m)}>{m}</button>
 								{/each}
 							</div>
 						{:else}
@@ -498,7 +498,7 @@
 					{#if translatorOk}
 						<div class="tr-bar">
 							{#each TARGET_LANGS as l (l.code)}
-								<button type="button" class="tr-pill" class:on={t.trLang === l.code && !!t.tr} onclick={() => translateTurn(ti, l.code)} disabled={t.trBusy}>{l.label}</button>
+								<button type="button" class={['tr-pill', { on: t.trLang === l.code && !!t.tr }]} onclick={() => translateTurn(ti, l.code)} disabled={t.trBusy}>{l.label}</button>
 							{/each}
 							{#if t.trBusy}<span class="tr-busy">번역 중…</span>{/if}
 						</div>
@@ -510,7 +510,7 @@
 					{#if t.evItems.length}
 						<div class="ev-row">
 							{#each t.evItems as e, i (e.n)}
-								<button type="button" class="ev-chip" class:stale={e.stale} onclick={() => onAction({ kind: 'focusEvidence', hit: t.evHits[i] })} title={e.stale ? `${e.path} · 이 항목의 최근 언급은 과거 시점입니다` : e.path}>근거 {e.n} · {e.period}{#if e.stale} <span class="stale-tag">과거</span>{/if}</button>
+								<button type="button" class={['ev-chip', { stale: e.stale }]} onclick={() => onAction({ kind: 'focusEvidence', hit: t.evHits[i] })} title={e.stale ? `${e.path} · 이 항목의 최근 언급은 과거 시점입니다` : e.path}>근거 {e.n} · {e.period}{#if e.stale} <span class="stale-tag">과거</span>{/if}</button>
 							{/each}
 						</div>
 					{/if}

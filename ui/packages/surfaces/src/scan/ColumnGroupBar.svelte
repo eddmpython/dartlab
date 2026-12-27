@@ -66,17 +66,14 @@
 
 <div class="bar" role="toolbar" aria-label="컬럼 그룹">
 	{#each GROUPS as g (g)}
-		{@const meta = GROUP_META[g]}
-		{@const state = groupState(g)}
-		{@const cols = METRICS_BY_GROUP[g] || []}
-		{@const loading = loadingGroups.has(g)}
+		{const meta = $derived(GROUP_META[g])}
+		{const state = $derived(groupState(g))}
+		{const cols = $derived(METRICS_BY_GROUP[g] || [])}
+		{const loading = $derived(loadingGroups.has(g))}
 		{#if cols.length > 0}
 			<button
 				type="button"
-				class="grp"
-				class:on={state === 'all'}
-				class:partial={state === 'partial'}
-				class:loading
+				class={['grp', { on: state === 'all', partial: state === 'partial', loading }]}
 				style:--cg={meta.color}
 				onclick={() => toggleGroup(g)}
 				aria-busy={loading}

@@ -73,8 +73,7 @@
 				<button
 					type="button"
 					role="tab"
-					class="tab"
-					class:on={tab.key === active.key}
+					class={['tab', { on: tab.key === active.key }]}
 					aria-selected={tab.key === active.key}
 					onclick={() => (activeKey = tab.key)}>{tab.label}</button
 				>

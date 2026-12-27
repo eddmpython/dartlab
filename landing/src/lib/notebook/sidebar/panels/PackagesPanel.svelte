@@ -79,7 +79,7 @@
 	{:else}
 		<div class="pkg-list">
 			{#each packages as pkg}
-				<div class="pkg-item" class:pkg-missing={pkg.missing}>
+				<div class={['pkg-item', { 'pkg-missing': pkg.missing }]}>
 					<span class="pkg-name">{pkg.requirement || pkg.name}</span>
 					<span class="pkg-meta">
 						{#if pkg.requested}

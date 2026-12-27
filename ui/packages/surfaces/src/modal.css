@@ -1,0 +1,17 @@
+/* Preserve each surface's viewport overlay, padding and background. */
+:where(dialog.dlModal) {
+	box-sizing: border-box;
+	width: 100%;
+	height: 100%;
+	max-width: none;
+	max-height: none;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	color: inherit;
+	overscroll-behavior: contain;
+}
+
+dialog.dlModal:not([open]) { display: none; }
+dialog.dlModal::backdrop { background: transparent; }
+html:has(dialog.dlModal:modal) { overflow: hidden; }

@@ -5,8 +5,7 @@
 		onChange: (value: unknown) => void;
 	}
 
-	let { config, value, onChange }: Props = $props();
-	void onChange;
+	let { config, value }: Props = $props();
 
 	const label = $derived((config.label as string) || '');
 	const rows = $derived.by((): Record<string, unknown>[] => normalizeRows(value));

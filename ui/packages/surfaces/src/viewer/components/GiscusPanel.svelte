@@ -50,7 +50,7 @@
 	<button type="button" class="overlay" aria-label="토론 닫기" onclick={onclose} transition:fade={{ duration: 150 }}></button>
 {/if}
 
-<aside class="drawer" class:open aria-label="공시 토론" inert={!open}>
+<aside class={['drawer', { open }]} aria-label="공시 토론" inert={!open}>
 	<header class="dh">
 		<div class="dh-title">
 			<span class="dh-corp">{corpName || code}</span>

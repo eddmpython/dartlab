@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { modal } from '../../modal';
 	// 전역 공시 본문 검색 다이얼로그 · 커맨드 팔레트(⌘⇧F). cmdBar(종목 점프)와 분리된 *본문* BM25 검색.
 	// 공통배선: useDartLabRuntime().search(=createSearchPort) · 퍼블릭/로컬 동일 코어·HF sidecar byte-range.
 	// 콜드 1회(~10MB stats)는 첫 질의 시 lazy 로드(검색 안 쓰면 비용 0). 행 클릭 → 회사 soft-swap(onPick) +
@@ -121,11 +122,7 @@
 	}
 
 	function onKey(e: KeyboardEvent): void {
-		if (e.key === 'Escape') {
-			e.preventDefault();
-			onClose();
-			return;
-		}
+		if (e.isComposing) return;
 		if (!hits.length) return;
 		if (e.key === 'ArrowDown') {
 			e.preventDefault();
@@ -161,16 +158,8 @@
 	});
 </script>
 
-<div class="scrimWrap" role="presentation" onclick={onClose}>
-	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<div
-		class="scrModal fsModal"
-		role="dialog"
-		aria-modal="true"
-		aria-label={lang === 'en' ? 'Filing full-text search' : '공시 본문 검색'}
-		onclick={(e) => e.stopPropagation()}
-		onkeydown={onKey}
-	>
+<dialog class="scrimWrap dlModal" aria-label={lang === 'en' ? 'Filing full-text search' : '공시 본문 검색'} {@attach modal(() => onClose())}>
+	<div class="scrModal fsModal">
 		<div class="scrHead">
 			<span class="scrTitle">{lang === 'en' ? 'FILING SEARCH' : '공시 검색'}</span>
 			<span class="fsSub">{lang === 'en' ? 'all companies · full text' : '전 종목 공시 본문'}{#if builtAt}<span class="fsAsOf">{lang === 'en' ? ` · as of ${builtAt.slice(0, 10)}` : ` · ~${builtAt.slice(0, 10)} 기준`}</span>{/if}</span>
@@ -180,11 +169,12 @@
 
 		<div class="fsSearchRow">
 			<span class="fsIcon"><Search size={14} /></span>
-			<!-- svelte-ignore a11y_autofocus -->
 			<input
 				bind:this={inputEl}
 				bind:value={q}
 				oninput={onInput}
+				onkeydown={onKey}
+				aria-label={lang === 'en' ? 'Filing full-text search' : '공시 본문 검색'}
 				class="fsInput"
 				type="text"
 				autocomplete="off"
@@ -218,15 +208,18 @@
 				<div class="fsState">{lang === 'en' ? 'No results.' : '결과 없음.'}</div>
 			{:else}
 				{#each hits as hit, i (hit.rceptNo + ':' + i)}
-					{@const ext = externalUrl(hit)}
-					{@const badge = srcBadge(hit.source)}
-					<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+					{const ext = $derived(externalUrl(hit))}
+					{const badge = $derived(srcBadge(hit.source))}
 					<div
 						class={'fsRow' + (i === selIdx ? ' sel' : '') + (hit.stockCode ? '' : ' noJump')}
-						onclick={() => jump(hit)}
+						role="group"
 						onmouseenter={() => (selIdx = i)}
 						title={hit.stockCode ? (lang === 'en' ? 'Enter → company' : 'Enter → 회사로 점프') : (lang === 'en' ? 'no linked company (news)' : '회사 연결 없음(뉴스)')}
 					>
+						{#if hit.stockCode}
+							<button type="button" class="fsJump" aria-label={`${hit.corpName || hit.stockCode} · ${hit.reportNm}`}
+								onfocus={() => (selIdx = i)} onclick={() => jump(hit)}></button>
+						{/if}
 						<span class="fsCorp">
 							<b>{hit.corpName || '·'}</b>
 							{#if hit.stockCode}<i class="fsCode">{hit.stockCode}</i>{/if}
@@ -236,8 +229,7 @@
 						<span class={'fsBadge ' + badge.cls}>{badge.label}</span>
 						{#if hit.snippet}<span class="fsSnippet">{hit.snippet}</span>{/if}
 						{#if ext}
-							<!-- svelte-ignore a11y_click_events_have_key_events -->
-							<a class="fsExt" href={ext} target="_blank" rel="noopener" onclick={(e) => e.stopPropagation()}>{lang === 'en' ? 'source ↗' : '원문 ↗'}</a>
+							<a class="fsExt" href={ext} target="_blank" rel="noopener">{lang === 'en' ? 'source ↗' : '원문 ↗'}</a>
 						{/if}
 					</div>
 				{/each}
@@ -251,7 +243,7 @@
 			{#if hits.length}<span class="fsCount">{hits.length}{lang === 'en' ? ' hits' : '건'}</span>{/if}
 		</div>
 	</div>
-</div>
+</dialog>
 
 <style>
 	.fsModal { width: min(960px, 96vw); max-height: 88vh; }
@@ -271,6 +263,7 @@
 	.fsSpin { display: inline-block; margin-right: 6px; animation: fsspin 0.9s linear infinite; }
 	@keyframes fsspin { to { transform: rotate(360deg); } }
 	.fsRow {
+		position: relative;
 		display: grid;
 		grid-template-columns: minmax(140px, 200px) minmax(120px, 1fr) 72px 52px;
 		grid-template-areas: 'corp report date badge' 'snip snip snip ext';
@@ -293,9 +286,19 @@
 	.bEdgar { color: var(--tl-violet, #d2a8ff); background: rgba(var(--tl-violet-rgb, 210, 168, 255), 0.12); }
 	.bNews { color: var(--tl-warn, #d29922); background: rgba(var(--tl-warn-rgb, 210, 153, 34), 0.12); }
 	.fsSnippet { grid-area: snip; font-size: 10px; color: var(--tl-mute, #8b93a0); line-height: 1.4; max-height: 2.8em; overflow: hidden; }
-	.fsExt { grid-area: ext; font-size: 9.5px; color: var(--amber, var(--amber)); text-decoration: none; text-align: right; white-space: nowrap; }
+	.fsJump { position: absolute; inset: 0; border: 0; background: transparent; cursor: pointer; }
+	.fsJump:focus-visible { outline: 2px solid var(--amber); outline-offset: -2px; }
+	.fsExt { position: relative; grid-area: ext; font-size: 9.5px; color: var(--amber, var(--amber)); text-decoration: none; text-align: right; white-space: nowrap; }
 	.fsExt:hover { text-decoration: underline; }
 	.fsFoot { display: flex; gap: 14px; align-items: center; padding: 6px 14px; border-top: 1px solid var(--dl-line, #1b2130); font-size: 10px; color: var(--tl-ink2, #c2cad6); }
 	.fsFoot .tAmber { color: var(--amber, var(--amber)); }
 	.fsCount { margin-left: auto; font-variant-numeric: tabular-nums; }
+	@media (max-width: 600px) {
+		.fsRow {
+			grid-template-columns: minmax(0, 1fr) 72px 52px;
+			grid-template-areas: 'corp date badge' 'report report ext' 'snip snip snip';
+		}
+		.fsInput { min-width: 0; }
+		.fsExt { padding-block: 4px; }
+	}
 </style>

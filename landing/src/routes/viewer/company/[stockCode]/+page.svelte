@@ -43,7 +43,7 @@
 {#snippet nav()}
 	<nav class="tabs" aria-label="{data.code} 화면">
 		{#each tabs as tab (tab.key)}
-			<a href={tab.href} class:on={tab.key === 'viewer'} aria-current={tab.key === 'viewer' ? 'page' : undefined}>{tab.label}</a>
+			<a href={tab.href} class={{ on: tab.key === 'viewer' }} aria-current={tab.key === 'viewer' ? 'page' : undefined}>{tab.label}</a>
 		{/each}
 	</nav>
 {/snippet}

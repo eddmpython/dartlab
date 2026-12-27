@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { modal } from '../../modal';
 	// 후원·기여 센터 · 감사-우선 단일 스크롤(좁은 편지형). 진입 = 헤더 SNS ♥ 버튼.
 	// 순서: 소개 → 터미널을 만들게 해준 분들(Threads) → 후원해주신 분들 → 함께하는 법(의견·이슈 + 후원 박스).
 	// 후원금 캡션·계좌/스폰서는 셸 주입(TerminalBrandLinks). 미주입 항목은 줄 숨김(가짜 금지).
@@ -56,23 +57,11 @@
 			copyTimer = setTimeout(() => (copied = false), 1500);
 		} catch { /* 클립보드 권한 거부 등 · 무시 */ }
 	}
-
-	function onKey(e: KeyboardEvent) { if (e.key === 'Escape') onClose(); }
-
-	// 모달을 document.body 로 portal. 조상의 transform·backdrop-filter(예: 스크롤 시 fixed 헤더의
-	// backdrop-blur)가 position:fixed 의 containing block 을 가로채 모달이 헤더 박스 기준으로 잘리던 것을
-	// 근본 차단. 어느 표면(터미널·랜딩 헤더·report·cards)에서 열든 항상 viewport 기준으로 고정된다.
-	function portal(node: HTMLElement) {
-		document.body.appendChild(node);
-		return { destroy() { node.parentNode?.removeChild(node); } };
-	}
 </script>
 
-<svelte:window onkeydown={open ? onKey : undefined} />
-
 {#if open}
-	<div class="scrimWrap" use:portal role="presentation" onclick={onClose}>
-		<div class="scrModal supModal" role="dialog" aria-modal="true" aria-label={T('후원·기여', 'Support & contribute')} onclick={(e) => e.stopPropagation()}>
+	<dialog class="scrimWrap dlModal" aria-label={T('후원·기여', 'Support & contribute')} {@attach modal(() => onClose())}>
+		<div class="scrModal supModal">
 			<div class="scrHead">
 				<span class="scrTitle">{T('함께 만들기', 'BUILD TOGETHER')}</span>
 				<button class="scrClose" onclick={onClose} aria-label="close">✕</button>
@@ -165,7 +154,7 @@
 				</section>
 			</div>
 		</div>
-	</div>
+	</dialog>
 {/if}
 
 <style>

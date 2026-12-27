@@ -106,7 +106,7 @@
 		{#each TABS as item (item.key)}
 			<button
 				type="button"
-				class:on={tab === item.key}
+				class={{ on: tab === item.key }}
 				data-qa={`settings-tab-${item.key}`}
 				onclick={() => (tab = item.key)}
 				aria-current={tab === item.key ? 'page' : undefined}
@@ -126,7 +126,7 @@
 					<h3>OpenDART API 키</h3>
 					<p>공시 원문과 재무 수집에 씁니다. 키는 이 PC 의 프로젝트 환경 파일에만 저장됩니다.</p>
 					{#if dart}
-						<div class="statusLine" class:ok={dart.configured}>
+						<div class={['statusLine', { ok: dart.configured }]}>
 							<span class="dot" aria-hidden="true"></span>
 							{#if dart.configured}
 								<span>연결됨 · 키 {dart.keyCount}개 · 출처 {dart.source}</span>

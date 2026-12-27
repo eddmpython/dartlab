@@ -70,7 +70,7 @@
 			<!-- 본문: 각 회사 셀(섹션/블록 콘텐츠 통째) -->
 			{#each rows as r (r.alignKey)}
 				{#each companies as c, ci (c.code)}
-					<div class="cell body-cell" class:gap={r.cells[ci] == null}>
+					<div class={['cell body-cell', { gap: r.cells[ci] == null }]}>
 						{#if r.cells[ci] != null}
 							<CellContent value={r.cells[ci] ?? ''} />
 						{:else}

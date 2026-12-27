@@ -33,8 +33,7 @@
 				<button
 					type="button"
 					role="tab"
-					class="chip"
-					class:on={shelf.id === active.id}
+					class={['chip', { on: shelf.id === active.id }]}
 					aria-selected={shelf.id === active.id}
 					onclick={() => (activeId = shelf.id)}>{shelf.label}<small>{shelf.count}</small></button
 				>

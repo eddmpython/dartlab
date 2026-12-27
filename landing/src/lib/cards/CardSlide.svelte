@@ -211,12 +211,12 @@
 </script>
 
 {#snippet accent(text: string, cls = '')}
-	<span class={cls}>{#each accentParts(stripDots(commaText(text))) as p}<span class:hl={p.accent}>{p.text}</span>{/each}</span>
+	<span class={cls}>{#each accentParts(stripDots(commaText(text))) as p}<span class={{ hl: p.accent }}>{p.text}</span>{/each}</span>
 {/snippet}
 
 {#snippet visualBlock(v: SlideVisual, compact = false)}
 	{#if v.kind === 'finCard'}
-		{@const fc = {
+		{const fc = $derived({
 			key: 'viz',
 			title: v.title ?? '',
 			unit: v.unit ?? '',
@@ -224,19 +224,19 @@
 			signed: v.signed,
 			refLines: v.refLines,
 			series: v.series.map((s, i) => ({ name: s.name, data: s.data, type: s.type ?? 'line', axis: s.axis, color: s.color ?? CARD_SERIES[i % CARD_SERIES.length] }))
-		} as FinCard}
+		} as FinCard)}
 		<div class="vChart"><MiniFinChart card={fc} periods={v.periods} h={compact ? 118 : 188} /></div>
 	{:else if v.kind === 'table'}
 		<table class="cT vTable">
-			<thead><tr>{#each v.cols as c, ci (c)}<th class:num={ci !== 0}>{ci === 0 && v.unit ? `${c} · ${v.unit}` : c}</th>{/each}</tr></thead>
-			<tbody>{#each v.data as row, ri (ri)}<tr>{#each v.cols as c, ci (c)}<td class:num={ci !== 0} class={ci === 0 || TXT_COLS.has(c) ? verdictTone(row[c]) : cellTone(row[c])}>{row[c] ?? '-'}</td>{/each}</tr>{/each}</tbody>
+			<thead><tr>{#each v.cols as c, ci (c)}<th class={{ num: ci !== 0 }}>{ci === 0 && v.unit ? `${c} · ${v.unit}` : c}</th>{/each}</tr></thead>
+			<tbody>{#each v.data as row, ri (ri)}<tr>{#each v.cols as c, ci (c)}<td class={[ci === 0 || TXT_COLS.has(c) ? verdictTone(row[c]) : cellTone(row[c]), { num: ci !== 0 }]}>{row[c] ?? '-'}</td>{/each}</tr>{/each}</tbody>
 		</table>
 	{/if}
 	{#if v.caption}<p class="vCap">{stripDots(commaText(v.caption))}</p>{/if}
 {/snippet}
 
 {#snippet visualSet(vs: SlideVisual[])}
-	{@const capped = vs.slice(0, 4)}
+	{const capped = $derived(vs.slice(0, 4))}
 	<div class="visualSet count-{Math.min(capped.length, 4)}">
 		{#each capped as v, i (i)}
 			<div class="visualItem">{@render visualBlock(v, capped.length > 1)}</div>
@@ -250,7 +250,7 @@
 		<div class="scrim"></div>
 	{/if}
 
-	<div class="content" class:txtSlide={card.kind === 'narrative' || card.kind === 'closing'}>
+	<div class={['content', { txtSlide: card.kind === 'narrative' || card.kind === 'closing' }]}>
 		{#if card.kind === 'cover'}
 			<div class="cover">
 				<span class="kicker"><i></i>{card.perspectiveLabel}</span>
@@ -336,7 +336,7 @@
 			{:else if card.kind === 'bars'}
 				<div class="bars">
 					{#each card.rows as r (r.label)}
-						<div class="bar"><span class="bL">{r.label}</span><span class="bT"><span class="bF" class:neg={r.tone === 'neg'} style="width:{(Math.abs(r.value) / barMax) * 100}%"></span></span><span class="bV">{r.display}</span></div>
+						<div class="bar"><span class="bL">{r.label}</span><span class="bT"><span class={['bF', { neg: r.tone === 'neg' }]} style="width:{(Math.abs(r.value) / barMax) * 100}%"></span></span><span class="bV">{r.display}</span></div>
 					{/each}
 				</div>
 			{:else if card.kind === 'share'}
@@ -347,8 +347,8 @@
 					<div class="shLeg">{#each card.legend as l, i (l.key)}<span class="shLi"><i style="background:{shareColor(i)}"></i>{l.label}</span>{/each}</div>
 				</div>
 			{:else if card.kind === 'composition'}
-				{@const tp = card.periods.slice(-4)}
-				{@const off = card.periods.length - tp.length}
+				{const tp = $derived(card.periods.slice(-4))}
+				{const off = $derived(card.periods.length - tp.length)}
 				<div class="comp">
 					<p class="compMeta">당기 <b>{fmtKrw(card.latestTotal)}</b> · {card.latestPeriod}</p>
 					<!-- 시간축 100% 세로 스택 · 분기별 컬럼(왼→오 과거→당기). 색 = 카테고리(범례·표와 SSOT). -->
@@ -360,7 +360,7 @@
 										{#if (card.shares[j]?.[i] ?? 0) > 0.05}<i style="height:{card.shares[j][i]}%;background:{shareColor(i)}" title="{cat} {fmtPct(card.shares[j][i])}%"></i>{/if}
 									{/each}
 								</div>
-								<span class="compLbl" class:cur={j === card.periods.length - 1}>{p}</span>
+								<span class={['compLbl', { cur: j === card.periods.length - 1 }]}>{p}</span>
 							</div>
 						{/each}
 					</div>
@@ -386,11 +386,11 @@
 							<div class="tLegend">{#each tableChart.lines as ln (ln.name)}<span class="tLi"><i style="background:{ln.color}"></i>{ln.name}</span>{/each}</div>
 						{/if}
 					<table class="cT">
-						<thead><tr>{#each card.cols as c, ci}<th class:num={ci !== 0}>{ci === 0 && card.unit ? `${c} · ${card.unit}` : c}</th>{/each}</tr></thead>
+						<thead><tr>{#each card.cols as c, ci}<th class={{ num: ci !== 0 }}>{ci === 0 && card.unit ? `${c} · ${card.unit}` : c}</th>{/each}</tr></thead>
 						<tbody>
 							{#each card.data as row}
 								<tr>
-									{#each card.cols as c, ci}<td class:num={ci !== 0} class="{ci === 0 || TXT_COLS.has(c) ? verdictTone(row[c]) : cellTone(row[c])}">{row[c] ?? '-'}</td>{/each}
+									{#each card.cols as c, ci}<td class={[ci === 0 || TXT_COLS.has(c) ? verdictTone(row[c]) : cellTone(row[c]), { num: ci !== 0 }]}>{row[c] ?? '-'}</td>{/each}
 								</tr>
 							{/each}
 						</tbody>
@@ -399,10 +399,10 @@
 			{:else if card.kind === 'businessTable'}
 				<div class="tWrap">
 					<table class="cT">
-						<thead><tr>{#each card.headers as h, i (i)}<th class:num={i !== 0}>{h}</th>{/each}</tr></thead>
+						<thead><tr>{#each card.headers as h, i (i)}<th class={{ num: i !== 0 }}>{h}</th>{/each}</tr></thead>
 						<tbody>
 							{#each card.rows as row, ri (ri)}
-								<tr>{#each row as cell, ci (ci)}<td class:num={ci !== 0 && /\d/.test(cell)}>{cell || '-'}</td>{/each}</tr>
+								<tr>{#each row as cell, ci (ci)}<td class={{ num: ci !== 0 && /\d/.test(cell) }}>{cell || '-'}</td>{/each}</tr>
 							{/each}
 						</tbody>
 					</table>
@@ -516,18 +516,22 @@
 	}
 	.lead {
 		-webkit-line-clamp: 3;
+		line-clamp: 3;
 	}
 	.sSub {
 		-webkit-line-clamp: 2;
+		line-clamp: 2;
 	}
 	.note {
 		-webkit-line-clamp: 2;
+		line-clamp: 2;
 	}
 	/* 재무카드 "무엇을 보나" 가이드 · 제목 아래 작고 흐린 2줄(해석 아님·읽는 법). */
 	.sGuide {
 		display: -webkit-box;
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 2;
+		line-clamp: 2;
 		overflow: hidden;
 		margin-top: 0.35em;
 		font-size: clamp(10px, 2cqw, 13px);
@@ -580,6 +584,7 @@
 		display: -webkit-box;
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 4;
+		line-clamp: 4;
 		overflow: hidden;
 	}
 	.eSub {
@@ -593,6 +598,7 @@
 		display: -webkit-box;
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 4;
+		line-clamp: 4;
 		overflow: hidden;
 	}
 	.eStat {
@@ -622,7 +628,8 @@
 		word-break: keep-all;
 		display: -webkit-box;
 		-webkit-box-orient: vertical;
-		-webkit-line-clamp: 2; /* 긴 unit 2줄까지(그 이상은 클립) */
+		-webkit-line-clamp: 2;
+		line-clamp: 2; /* 긴 unit 2줄까지(그 이상은 클립) */
 		overflow: hidden;
 	}
 	/* 하이브리드 · 그래프(위, 꽉 차게) + 텍스트(아래, 에디토리얼처럼). 빈 박스 없이 차트가 채운다. */
@@ -699,6 +706,7 @@
 		display: -webkit-box;
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 3;
+		line-clamp: 3;
 		overflow: hidden;
 	}
 	.hSub {
@@ -721,6 +729,7 @@
 	.statHybrid .eSub {
 		font-size: clamp(11px, 2.2cqw, 18px);
 		-webkit-line-clamp: 3;
+		line-clamp: 3;
 	}
 	.vCap {
 		margin: 0.12em 0 0;
@@ -730,6 +739,7 @@
 		display: -webkit-box;
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 2;
+		line-clamp: 2;
 		overflow: hidden;
 	}
 	.vTable {

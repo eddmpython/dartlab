@@ -132,9 +132,9 @@
 		{/if}
 		<g class="edges">
 			{#each positionedLinks as link}
-				{@const style = edgeStyleByKind[link.kind] ?? edgeStyleByKind.knowledge}
-				{@const sourceVisible = link.source ? nodeMatchesFilter(link.source) : true}
-				{@const targetVisible = link.target ? nodeMatchesFilter(link.target) : true}
+				{const style = $derived(edgeStyleByKind[link.kind] ?? edgeStyleByKind.knowledge)}
+				{const sourceVisible = $derived(link.source ? nodeMatchesFilter(link.source) : true)}
+				{const targetVisible = $derived(link.target ? nodeMatchesFilter(link.target) : true)}
 				<line
 					x1={link.source?.x ?? 0}
 					y1={link.source?.y ?? 0}
@@ -149,7 +149,7 @@
 		</g>
 		<g class="nodes">
 			{#each positionedNodes as node}
-				{@const visible = nodeMatchesFilter(node)}
+				{const visible = $derived(nodeMatchesFilter(node))}
 				<circle
 					cx={node.x ?? width / 2}
 					cy={node.y ?? height / 2}

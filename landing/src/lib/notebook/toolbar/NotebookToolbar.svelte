@@ -241,22 +241,19 @@
 	<div class="floating-controls bottom-left">
 		<div class="width-toggle">
 			<button
-				class="width-btn"
-				class:active={$cellWidth === 'compact'}
+				class={['width-btn', { active: $cellWidth === 'compact' }]}
 				onclick={() => setCellWidth('compact')}
 				title="Compact"
 				aria-label="Compact"><AlignCenter size={14} /></button
 			>
 			<button
-				class="width-btn"
-				class:active={$cellWidth === 'medium'}
+				class={['width-btn', { active: $cellWidth === 'medium' }]}
 				onclick={() => setCellWidth('medium')}
 				title="Medium"
 				aria-label="Medium"><AlignJustify size={14} /></button
 			>
 			<button
-				class="width-btn"
-				class:active={$cellWidth === 'full'}
+				class={['width-btn', { active: $cellWidth === 'full' }]}
 				onclick={() => setCellWidth('full')}
 				title="Full width"
 				aria-label="Full"><Maximize size={14} /></button
@@ -267,8 +264,7 @@
 <!-- 우하단: 반응형 토글 + 모두 실행 -->
 <div class="floating-controls bottom-right">
 	<button
-		class="float-btn"
-		class:reactive-on={$reactiveMode}
+		class={['float-btn', { 'reactive-on': $reactiveMode }]}
 		onclick={() => setReactiveMode(!$reactiveMode, true)}
 		title={$reactiveMode ? '반응형 실행 중 · 눌러서 순차 실행으로 전환' : '순차 실행 중 · 눌러서 반응형 실행으로 전환'}
 		aria-label={$reactiveMode ? '반응형 실행 켜짐' : '순차 실행 켜짐'}

@@ -14,7 +14,7 @@
 		<thead>
 			<tr>
 				<th class="corner">변동유형</th>
-				{#each data.components as c (c)}<th class="comp-h" class:tot={c === '자본총계'}>{c}</th>{/each}
+				{#each data.components as c (c)}<th class={['comp-h', { tot: c === '자본총계' }]}>{c}</th>{/each}
 			</tr>
 		</thead>
 		<tbody>
@@ -22,8 +22,8 @@
 				<tr>
 					<th class="rt" title={row.label}>{row.label}</th>
 					{#each data.components as c (c)}
-						{@const v = row.values[c]}
-						<td class="val" class:neg={v != null && v < 0} class:nil={v == null} class:tot={c === '자본총계'}>{fmt(v)}</td>
+						{const v = $derived(row.values[c])}
+						<td class={['val', { neg: v != null && v < 0, nil: v == null, tot: c === '자본총계' }]}>{fmt(v)}</td>
 					{/each}
 				</tr>
 			{/each}

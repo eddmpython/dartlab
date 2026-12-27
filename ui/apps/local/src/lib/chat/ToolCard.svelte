@@ -83,7 +83,7 @@
 	}
 </script>
 
-<div class="tool" class:err={tool.status === 'error'} data-qa={qaId ?? undefined}>
+<div class={['tool', { err: tool.status === 'error' }]} data-qa={qaId ?? undefined}>
 	<button
 		class="head"
 		type="button"
@@ -92,7 +92,7 @@
 		disabled={!hasBody}
 		aria-expanded={open}
 	>
-		<span class="ico" class:spin={tool.status === 'running' && live} class:wait={tool.status === 'running' && !live}>
+		<span class={['ico', { spin: tool.status === 'running' && live, wait: tool.status === 'running' && !live }]}>
 			{#if tool.status === 'running' && live}
 				<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.219-8.56" /></svg>
 			{:else if tool.status === 'running'}
@@ -108,7 +108,7 @@
 		<span class="sp"></span>
 		{#if elapsed}<span class="dur">{elapsed}</span>{/if}
 		{#if hasBody}
-			<svg class="chev" class:open viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6" /></svg>
+			<svg class={['chev', { open }]} viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6" /></svg>
 		{/if}
 	</button>
 
