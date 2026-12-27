@@ -100,7 +100,9 @@ def calcScorecard(company, *, basePeriod: str | None = None) -> dict | None:
     if cache is not None:
         lookup = getattr(cache, "lookup", None)
         if callable(lookup):
-            cacheHit, insights = lookup(cacheKey)
+            hit = lookup(cacheKey)
+            if isinstance(hit, tuple) and len(hit) == 2:
+                cacheHit, insights = hit
         elif cacheKey in cache:
             cacheHit, insights = True, cache[cacheKey]
     if not cacheHit:

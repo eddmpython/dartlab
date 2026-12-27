@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 
+from dartlab.analysis.forecast._forecastTypes import ForecastResult
 from dartlab.analysis.forecast._revenueForecastEnsemble import (
     _consensusBaseline,
     _consensusGrowthRates,
@@ -59,7 +60,7 @@ _TS_FLOOR = 0.10
 # None 체크를 늘어놓지 않도록, 가용성 판정을 소스 함수 안에 가둔다.
 
 
-def _timeseriesSource(series: dict, horizon: int) -> tuple[object, bool, list, float | None]:
+def _timeseriesSource(series: dict, horizon: int) -> tuple[ForecastResult, bool, list, float | None]:
     """시계열 소스 1 회 호출 + 앙상블 기준점 파생.
 
     tsResult/tsAvailable/historical/lastRevenue 는 늘 함께 쓰이는 한 덩어리라
@@ -190,7 +191,7 @@ def _allocateSourceWeights(
 
 def _resolveMethodConfidence(
     weights: dict[str, float],
-    tsResult: object,
+    tsResult: ForecastResult,
     tsAvailable: bool,
     consensusProj: dict[int, float],
     lifecycle: str,
@@ -231,7 +232,7 @@ def _resolveMethodConfidence(
 def _forecastabilityVerdict(
     confidence: str,
     lifecycle: str,
-    tsResult: object,
+    tsResult: ForecastResult,
     consensusProj: dict[int, float],
     structuralBreak: dict | None,
 ) -> tuple[bool, str]:
@@ -279,7 +280,7 @@ def _normalizeSourceWeights(weights: dict[str, float]) -> dict[str, float]:
 
 def _buildAssumptions(
     finalWeights: dict[str, float],
-    tsResult: object,
+    tsResult: ForecastResult,
     consensusProj: dict[int, float],
     roicGrowthRate: float | None,
     lifecycle: str,
@@ -310,7 +311,7 @@ def _buildAiContext(
     lifecycleDetail: dict,
     market: str,
     finalWeights: dict[str, float],
-    tsResult: object,
+    tsResult: ForecastResult,
     roicGrowthRate: float | None,
     roicDetail: dict,
     roicTsGap: float | None,
@@ -493,7 +494,7 @@ def forecastRevenue(
     # ── Source 2: 컨센서스 (KR: 네이버, US+: Yahoo) ──
     consensusItems: list[tuple[int, float, str]] = []
     if stockCode:
-        consensusItems = _fetchConsensusRevenue(stockCode, market)
+        consensusItems = list(_fetchConsensusRevenue(stockCode, market))
         if not consensusItems and market != "KR":
             warnings.append(f"컨센서스 수집 실패({market}). 시계열 기반 예측")
 

@@ -350,6 +350,46 @@ def _nwc(bs: pl.DataFrame | None, year: str) -> tuple[float | None, list[str], s
     return None, [], "missing"
 
 
+def _addPanelReinvestment(rowsByYear: dict[str, dict[str, Any]]) -> None:
+    chronological = sorted(rowsByYear)
+    for idx, year in enumerate(chronological):
+        row = rowsByYear[year]
+        prev = rowsByYear[chronological[idx - 1]] if idx > 0 else None
+        if prev:
+            row["revenueGrowthPct"] = _pct(_growth(row.get("revenue"), prev.get("revenue")))
+            if row.get("nonCashWorkingCapital") is not None and prev.get("nonCashWorkingCapital") is not None:
+                row["deltaNwc"] = row["nonCashWorkingCapital"] - prev["nonCashWorkingCapital"]
+            else:
+                row["deltaNwc"] = None
+        else:
+            row["revenueGrowthPct"] = None
+            row["deltaNwc"] = None
+        if row.get("nopat") is not None and row.get("capex") is not None:
+            depreciation = row.get("depreciation") or 0.0
+            delta_nwc = row.get("deltaNwc")
+            if delta_nwc is not None:
+                row["reinvestment"] = row["capex"] - depreciation + delta_nwc
+                row["fcff"] = row["nopat"] + depreciation - row["capex"] - delta_nwc
+                row["fcffMethod"] = "nopatMinusReinvestment"
+            elif row.get("cfo") is not None:
+                row["reinvestment"] = None
+                row["fcff"] = row["cfo"] - row["capex"]
+                row["fcffMethod"] = "cfoMinusCapexFallback"
+            else:
+                row["reinvestment"] = None
+                row["fcff"] = None
+                row["fcffMethod"] = "missing"
+        else:
+            row["reinvestment"] = None
+            row["fcff"] = None
+            row["fcffMethod"] = "missing"
+        row["reinvestmentRatePct"] = _pct(
+            row["reinvestment"] / row["nopat"]
+            if row.get("reinvestment") is not None and row.get("nopat") not in (None, 0.0)
+            else None
+        )
+
+
 def _buildPanel(
     statements: dict[str, pl.DataFrame],
     country: dict[str, Any],
@@ -429,43 +469,7 @@ def _buildPanel(
             "nwc": nwc_src,
         }
 
-    chronological = sorted(rows_by_year)
-    for idx, year in enumerate(chronological):
-        row = rows_by_year[year]
-        prev = rows_by_year[chronological[idx - 1]] if idx > 0 else None
-        if prev:
-            row["revenueGrowthPct"] = _pct(_growth(row.get("revenue"), prev.get("revenue")))
-            if row.get("nonCashWorkingCapital") is not None and prev.get("nonCashWorkingCapital") is not None:
-                row["deltaNwc"] = row["nonCashWorkingCapital"] - prev["nonCashWorkingCapital"]
-            else:
-                row["deltaNwc"] = None
-        else:
-            row["revenueGrowthPct"] = None
-            row["deltaNwc"] = None
-        if row.get("nopat") is not None and row.get("capex") is not None:
-            depreciation = row.get("depreciation") or 0.0
-            delta_nwc = row.get("deltaNwc")
-            if delta_nwc is not None:
-                row["reinvestment"] = row["capex"] - depreciation + delta_nwc
-                row["fcff"] = row["nopat"] + depreciation - row["capex"] - delta_nwc
-                row["fcffMethod"] = "nopatMinusReinvestment"
-            elif row.get("cfo") is not None:
-                row["reinvestment"] = None
-                row["fcff"] = row["cfo"] - row["capex"]
-                row["fcffMethod"] = "cfoMinusCapexFallback"
-            else:
-                row["reinvestment"] = None
-                row["fcff"] = None
-                row["fcffMethod"] = "missing"
-        else:
-            row["reinvestment"] = None
-            row["fcff"] = None
-            row["fcffMethod"] = "missing"
-        row["reinvestmentRatePct"] = _pct(
-            row["reinvestment"] / row["nopat"]
-            if row.get("reinvestment") is not None and row.get("nopat") not in (None, 0.0)
-            else None
-        )
+    _addPanelReinvestment(rows_by_year)
 
     panel = [rows_by_year[year] for year in sorted(rows_by_year, reverse=True)]
     for required in ("revenue", "ebit", "cfo", "capex", "investedCapital"):
@@ -1342,6 +1346,7 @@ def _deepDiveTable(
     blocker_count = sum(1 for gap in gaps if gap.get("status") == "deferredWithBlocker")
     fallback_count = sum(1 for gap in gaps if gap.get("status") == "fallbackAccepted")
     generic_ok = bool(modelFit.get("genericFcffEligible"))
+    modelBlockers = int(not generic_ok)
     dcf_status = str(dcf.get("status") or "usable")
     reverse_status = str(reverse.get("status") or "usable")
     market_cap = _number(marketData.get("marketCap"))
@@ -1360,8 +1365,8 @@ def _deepDiveTable(
             "step": "businessModelFit",
             "status": modelFit.get("modelType"),
             "evidence": "generic FCFF eligible" if generic_ok else modelFit.get("fallbackModel"),
-            "fallbackCount": 0 if generic_ok else 1,
-            "blockerCount": 0 if generic_ok else 1,
+            "fallbackCount": modelBlockers,
+            "blockerCount": modelBlockers,
             "nextAction": "use FCFF path" if generic_ok else "route to non-generic model",
         },
         {
@@ -1370,7 +1375,7 @@ def _deepDiveTable(
             "status": "blocked" if not generic_ok else "usable",
             "evidence": f"growth={_round(assumptions.get('recentGrowthPct'), 2)}%; margin={_round(assumptions.get('normalizedMarginPct'), 2)}%",
             "fallbackCount": 0,
-            "blockerCount": 0 if generic_ok else 1,
+            "blockerCount": modelBlockers,
             "nextAction": "bind phase to growth and margin assumptions",
         },
         {
@@ -1442,7 +1447,7 @@ def _deepDiveTable(
             "status": "usable" if generic_ok else "blocked",
             "evidence": f"salesToCapital={_round(assumptions.get('salesToCapital'), 2)}; ROC={_round(assumptions.get('rocPct'), 2)}%",
             "fallbackCount": 0,
-            "blockerCount": 0 if generic_ok else 1,
+            "blockerCount": modelBlockers,
             "nextAction": "check growth = reinvestment x ROC",
         },
         {
@@ -1496,7 +1501,7 @@ def _deepDiveTable(
             "status": "usableWithFallback" if not generic_ok else "notApplicable",
             "evidence": modelFit.get("fallbackModel") or "generic FCFF preferred",
             "fallbackCount": 1 if not generic_ok else 0,
-            "blockerCount": 0 if not generic_ok else 0,
+            "blockerCount": 0,
             "nextAction": "use financial route for banks/insurers only",
         },
         {
@@ -1618,7 +1623,7 @@ def _incrementalRoc(panel: list[dict[str, Any]]) -> float | None:
         previous_nopat = _number(previous.get("nopat"))
         current_capital = _number(current.get("investedCapital"))
         previous_capital = _number(previous.get("investedCapital"))
-        if None in (current_nopat, previous_nopat, current_capital, previous_capital):
+        if current_nopat is None or previous_nopat is None or current_capital is None or previous_capital is None:
             continue
         delta_capital = current_capital - previous_capital
         if delta_capital <= 0:

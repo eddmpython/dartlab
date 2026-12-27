@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import NamedTuple
+from typing import NamedTuple, Protocol
 
 import polars as pl
 
@@ -40,13 +40,23 @@ class PeerData:
         return " ".join(parts)
 
 
+class ConsensusSnapshot(Protocol):
+    """분석 모듈이 컨센서스 제공자에게 요구하는 시장 지표."""
+
+    target_price: float | None
+    analyst_count: int
+    buy_ratio: float
+    high: float
+    low: float
+
+
 @dataclass
 class MarketSnapshot:
     """Analyst 호환 flat 시장 데이터 — L2 analysis 가 caller 로부터 받아 사용."""
 
     stockCode: str = ""
     currentPrice: float = 0.0
-    consensus: object | None = None
+    consensus: ConsensusSnapshot | None = None
     multiples: dict[str, float] = field(default_factory=dict)
     peer_multiples: list[PeerData] = field(default_factory=list)
     supply_demand: dict[str, float] = field(default_factory=dict)

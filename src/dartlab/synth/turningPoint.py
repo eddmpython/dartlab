@@ -87,7 +87,7 @@ def detectTurningPoints(
         return []
 
     # None 제거 + index 정렬 (최신 → 과거)
-    valid = [(p, v) for p, v in zip(periods, series) if isinstance(v, (int, float))]
+    valid: list[tuple[str, float]] = [(p, v) for p, v in zip(periods, series) if isinstance(v, (int, float))]
     if len(valid) < windowSize + 1:
         return []
 
@@ -219,8 +219,14 @@ def injectTurningPoints(
     if not history:
         return []
     try:
-        series = [h.get(seriesKey) for h in history]
-        periods = [h.get(periodKey) for h in history]
+        series = []
+        periods: list[str] = []
+        for row in history:
+            period = row.get(periodKey)
+            if period is None:
+                return []
+            periods.append(str(period))
+            series.append(row.get(seriesKey))
         return detectTurningPoints(
             series,
             periods,

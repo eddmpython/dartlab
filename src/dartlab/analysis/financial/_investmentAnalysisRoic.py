@@ -131,22 +131,18 @@ def _injectRoicDrivers(history: list[dict]) -> None:
             prev = history[i + 1]
             curD = cur.get("decomposition") or {}
             prevD = prev.get("decomposition") or {}
-            roicT = cur.get("roic")
-            roicT1 = prev.get("roic")
-            marginT = curD.get("operatingMargin")
-            marginT1 = prevD.get("operatingMargin")
-            turnoverT = curD.get("assetTurnover")
-            turnoverT1 = prevD.get("assetTurnover")
-            if all(isinstance(v, (int, float)) for v in (roicT, roicT1, marginT, marginT1, turnoverT, turnoverT1)):
+            inputs = (
+                cur.get("roic"),
+                prev.get("roic"),
+                curD.get("operatingMargin"),
+                prevD.get("operatingMargin"),
+                curD.get("assetTurnover"),
+                prevD.get("assetTurnover"),
+            )
+            observed = [v for v in inputs if isinstance(v, (int, float))]
+            if len(observed) == len(inputs):
                 attribution = decomposeRoicChange(
-                    roicT=roicT,
-                    roicT1=roicT1,
-                    marginT=marginT,
-                    marginT1=marginT1,
-                    turnoverT=turnoverT,
-                    turnoverT1=turnoverT1,
-                    taxT=cur.get("effectiveTaxRate"),
-                    taxT1=prev.get("effectiveTaxRate"),
+                    *observed, taxT=cur.get("effectiveTaxRate"), taxT1=prev.get("effectiveTaxRate")
                 )
                 cur["drivers"] = attribution.get("drivers") or []
                 cur["driversExplained"] = attribution.get("explainedPct")

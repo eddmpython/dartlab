@@ -230,9 +230,10 @@ def _impliedPeg(
         PEG 기반 주당 적정가.
     """
     epsGrowth = _epsGrowth3Y(series, shares)
-    if not (epsGrowth is not None and epsGrowth > 0 and currentMults.get("PER")):
+    pe = currentMults.get("PER")
+    if epsGrowth is None or epsGrowth <= 0 or not pe:
         return None
-    peg = round(currentMults["PER"] / epsGrowth, 2)
+    peg = round(pe / epsGrowth, 2)
     currentMults["PEG"] = peg
     eps = netIncome / shares if netIncome and netIncome > 0 else 0
     if eps > 0:

@@ -6,6 +6,7 @@ macro와 quant 텍스트 축이 함께 쓰는 Phase B pulse 계산을 L1.5 synth
 from __future__ import annotations
 
 from datetime import date as _date
+from typing import Literal
 
 import polars as pl
 
@@ -16,7 +17,7 @@ def buildNarrativePulse(
     market: str = "KR",
     *,
     asof: str | _date | None = None,
-    sentimentModel: str = "auto",
+    sentimentModel: Literal["auto", "lm_dict"] = "auto",
     nrTopics: int | None = 30,
 ) -> pl.DataFrame:
     """기간 [start..end] news를 일별 topic pulse 시계열로 집계한다."""

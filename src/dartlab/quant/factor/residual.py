@@ -117,6 +117,8 @@ def calcResidual(stockCode: str, *, market: str = "auto", **kwargs) -> dict:
     if bench is None:
         return {**result, "error": "벤치마크 없음"}
     bc = ohlcvToArrays(bench).get("close")
+    if bc is None or len(bc) < 2:
+        return {**result, "error": "벤치마크 종가 부족"}
     br = np.diff(np.log(bc))
 
     ml = min(len(sr), len(br))

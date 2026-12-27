@@ -282,12 +282,16 @@ def calcCalibrationReport(company: Any, *, basePeriod: str | None = None) -> dic
         return None
 
     records = loadRecords(stockCode)
-    evaluated = [r for r in records if r.directionProbability is not None and r.directionActual is not None]
+    evaluated = [
+        (r.directionProbability, r.directionActual)
+        for r in records
+        if r.directionProbability is not None and r.directionActual is not None
+    ]
     if len(evaluated) < 5:
         return None
 
-    predictions = [r.directionProbability for r in evaluated]
-    outcomes = [1 if r.directionActual == "up" else 0 for r in evaluated]
+    predictions = [probability for probability, _ in evaluated]
+    outcomes = [1 if actual == "up" else 0 for _, actual in evaluated]
 
     brier = computeBrierScore(predictions, outcomes)
     bins = buildCalibrationBins(predictions, outcomes)

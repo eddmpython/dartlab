@@ -505,6 +505,51 @@ def _validateTensionBundle(tensions: Any, *, products: dict[str, Any], target: s
         raise ValueError("public lens tension active items와 evaluations가 다릅니다.")
 
 
+def _validateTensionFalsifiers(item, index, products) -> None:
+    falsifiers = item["falsifiers"]
+    if not isinstance(falsifiers, list) or not falsifiers or any(not isinstance(row, dict) for row in falsifiers):
+        raise ValueError("active tension item은 falsifier를 1개 이상 가져야 합니다.")
+    for rowIndex, row in enumerate(falsifiers):
+        _requireNonEmptyStrings(row, ("id", "condition"), f"tensions.items[{index}].falsifiers[{rowIndex}]")
+        engine, separator, sourceId = str(row["id"]).partition(".")
+        product = products.get(engine) if separator else None
+        source = next(
+            (
+                candidate
+                for candidate in (product or {}).get("falsifiers", [])
+                if isinstance(candidate, dict) and str(candidate.get("id")) == sourceId
+            ),
+            None,
+        )
+        if source is None or str(source.get("condition")) != row["condition"]:
+            raise ValueError("active tension falsifier가 원본 product와 연결되지 않습니다.")
+        for key in ("sourceRef", "driverRef"):
+            if key in row and str(source.get(key)) != row[key]:
+                raise ValueError(f"active tension falsifier.{key}가 원본 product와 다릅니다.")
+
+
+def _validateTensionGaps(item, index, products) -> None:
+    gaps = item["gaps"]
+    if not isinstance(gaps, list) or any(not isinstance(row, dict) for row in gaps):
+        raise TypeError("active tension item gaps는 dict 항목의 list여야 합니다.")
+    for rowIndex, row in enumerate(gaps):
+        _requireNonEmptyStrings(row, ("id", "status", "reason"), f"tensions.items[{index}].gaps[{rowIndex}]")
+        engine, separator, sourceId = str(row["id"]).partition(".")
+        product = products.get(engine) if separator else None
+        source = next(
+            (
+                candidate
+                for candidate in (product or {}).get("gaps", [])
+                if isinstance(candidate, dict) and str(candidate.get("id") or "gap") == sourceId
+            ),
+            None,
+        )
+        if source is None or str(source.get("status")) != row["status"] or str(source.get("reason")) != row["reason"]:
+            raise ValueError("active tension gap이 원본 product와 연결되지 않습니다.")
+        if "sourceRef" in row and str(source.get("sourceRef")) != row["sourceRef"]:
+            raise ValueError("active tension gap.sourceRef가 원본 product와 다릅니다.")
+
+
 def _validateTensionItem(
     item: dict[str, Any],
     *,
@@ -560,46 +605,9 @@ def _validateTensionItem(
     if item["id"] != expectedId:
         raise ValueError("active tension item id가 안정 ID 규칙과 다릅니다.")
 
-    falsifiers = item["falsifiers"]
-    if not isinstance(falsifiers, list) or not falsifiers or any(not isinstance(row, dict) for row in falsifiers):
-        raise ValueError("active tension item은 falsifier를 1개 이상 가져야 합니다.")
-    for rowIndex, row in enumerate(falsifiers):
-        _requireNonEmptyStrings(row, ("id", "condition"), f"tensions.items[{index}].falsifiers[{rowIndex}]")
-        engine, separator, sourceId = str(row["id"]).partition(".")
-        product = products.get(engine) if separator else None
-        source = next(
-            (
-                candidate
-                for candidate in (product or {}).get("falsifiers", [])
-                if isinstance(candidate, dict) and str(candidate.get("id")) == sourceId
-            ),
-            None,
-        )
-        if source is None or str(source.get("condition")) != row["condition"]:
-            raise ValueError("active tension falsifier가 원본 product와 연결되지 않습니다.")
-        for key in ("sourceRef", "driverRef"):
-            if key in row and str(source.get(key)) != row[key]:
-                raise ValueError(f"active tension falsifier.{key}가 원본 product와 다릅니다.")
+    _validateTensionFalsifiers(item, index, products)
 
-    gaps = item["gaps"]
-    if not isinstance(gaps, list) or any(not isinstance(row, dict) for row in gaps):
-        raise TypeError("active tension item gaps는 dict 항목의 list여야 합니다.")
-    for rowIndex, row in enumerate(gaps):
-        _requireNonEmptyStrings(row, ("id", "status", "reason"), f"tensions.items[{index}].gaps[{rowIndex}]")
-        engine, separator, sourceId = str(row["id"]).partition(".")
-        product = products.get(engine) if separator else None
-        source = next(
-            (
-                candidate
-                for candidate in (product or {}).get("gaps", [])
-                if isinstance(candidate, dict) and str(candidate.get("id") or "gap") == sourceId
-            ),
-            None,
-        )
-        if source is None or str(source.get("status")) != row["status"] or str(source.get("reason")) != row["reason"]:
-            raise ValueError("active tension gap이 원본 product와 연결되지 않습니다.")
-        if "sourceRef" in row and str(source.get("sourceRef")) != row["sourceRef"]:
-            raise ValueError("active tension gap.sourceRef가 원본 product와 다릅니다.")
+    _validateTensionGaps(item, index, products)
 
 
 def _validateTensionSide(

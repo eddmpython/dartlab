@@ -110,26 +110,28 @@ def calcQFactor(
         return None
 
     # ROE (클수록 좋음), AssetGrowth (작을수록 좋음 → negative rank)
-    valid = {c: m for c, m in metrics.items() if m.get("roe") is not None and m.get("assetGrowth") is not None}
+    valid: dict[str, tuple[float, float]] = {}
+    for code, values in metrics.items():
+        roe = values.get("roe")
+        growth = values.get("assetGrowth")
+        if roe is not None and growth is not None:
+            valid[code] = (roe, growth)
     if len(valid) < 50:
         return None
 
-    codes = list(valid.keys())
-    roe_vals = [valid[c]["roe"] for c in codes]
-    ag_vals = [-valid[c]["assetGrowth"] for c in codes]  # reverse sign
-
-    roe_ranks = _percentileRank(roe_vals)
-    ag_ranks = _percentileRank(ag_vals)
+    codes = list(valid)
+    roe_ranks = _percentileRank([roe for roe, _ in valid.values()])
+    ag_ranks = _percentileRank([-growth for _, growth in valid.values()])
 
     scores = {codes[i]: 0.5 * roe_ranks[i] + 0.5 * ag_ranks[i] for i in range(len(codes))}
     components = {
-        codes[i]: {
-            "roe": round(valid[codes[i]]["roe"], 4),
-            "assetGrowth": round(valid[codes[i]]["assetGrowth"], 4),
+        code: {
+            "roe": round(roe, 4),
+            "assetGrowth": round(growth, 4),
             "roeRank": round(roe_ranks[i], 3),
             "conservInvRank": round(ag_ranks[i], 3),
         }
-        for i in range(len(codes))
+        for i, (code, (roe, growth)) in enumerate(valid.items())
     }
 
     sorted_items = sorted(scores.items(), key=lambda x: -x[1])

@@ -12,6 +12,10 @@ import os
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from dartlab.analysis.forecast.calibrationMetrics import CalibrationReport
 
 log = logging.getLogger(__name__)
 
@@ -289,7 +293,7 @@ def evaluate(
         record.directionActual = "up" if actualRevenue[-1] > actualRevenue[0] else "down"
 
     # 기록 업데이트
-    record.actual = actualRevenue[:n]
+    record.actual = [*actualRevenue[:n]]
     record.evaluation = result
     return result
 
@@ -329,7 +333,7 @@ def _checkScenarioHit(
 
 def evaluateCalibration(
     stockCodes: list[str] | None = None,
-) -> dict | None:
+) -> CalibrationReport | None:
     """저장된 forward test 전체의 캘리브레이션 평가.
 
     모든 기록에서 directionProbability와 directionActual을 수집하여
@@ -346,7 +350,7 @@ def evaluateCalibration(
 
     Returns
     -------
-    dict | None
+    CalibrationReport | None
         CalibrationReport dict (brierScore, reliabilityBins 등).
         데이터 5건 미만 시 None.
 

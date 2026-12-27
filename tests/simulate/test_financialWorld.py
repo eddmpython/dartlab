@@ -10,6 +10,7 @@ from dartlab.simulate.financialWorld import (
     OperatingDriverInputs,
     buildFinancialPath,
     buildFinancialStrategy,
+    buildFinancialWorld,
     buildOperatingFinancialPath,
     financialInputsFromSnapshot,
     runFinancialStrategies,
@@ -108,8 +109,12 @@ def testSnapshotCompilesActualBalanceSheetStateWithoutZeroFill():
 
 
 def testFinancialWorldRunsStepwiseAndClosesEveryPeriod():
+    inputs = _inputs()
+    model, initial = buildFinancialWorld(inputs, maxFinancing=50.0)
+    assert [law.lawId for law in model.laws] == ["financialStep"]
+    assert initial.asOf == inputs.asOf
     run = runFinancialStrategies(
-        _inputs(),
+        inputs,
         (_path(),),
         (_strategy("steady", (0.08,) * 4),),
         debtLimit=100.0,
@@ -117,6 +122,7 @@ def testFinancialWorldRunsStepwiseAndClosesEveryPeriod():
     )
     trace = run.traces[0]
     assert len(trace.steps) == 4
+    assert trace.steps[0].before["cash"] == initial.values["cash"]
     assert all(abs(step.after["identityResidual"]) < 1e-8 for step in trace.steps)
     assert trace.steps[1].before["cash"] == trace.steps[0].after["cash"]
 

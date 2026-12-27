@@ -27,6 +27,19 @@ def _ego(data: dict, full: dict, code: str, hops: int) -> dict:
 def _axis(axis: str) -> pl.DataFrame | None:
     # 회사별 view는 사용자용 한글 변환 전 원본 열을 사용한다.
     match axis:
+        case "investEdges":
+            from dartlab.scan.network import buildInvestEdges, deduplicateEdges, loadListing, scanInvested
+
+            # 출자 관계만 필요할 때는 최대주주, 계열사 분류, 순환출자 계산을 생략한다.
+            invested = scanInvested()
+            if invested.is_empty():
+                return None
+            nameToCode, codeToName, _, _ = loadListing()
+            return deduplicateEdges(buildInvestEdges(invested, nameToCode, codeToName))
+        case "growth":
+            from dartlab.scan.financial.growth import scanGrowth
+
+            return scanGrowth(verbose=False)
         case "governance":
             from dartlab.scan.governance import scanGovernance
 

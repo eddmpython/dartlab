@@ -199,7 +199,7 @@ def macroRatesBlock(data: dict) -> list:
     realRate = data.get("realRateRegime", "")
 
     direction = outlook.get("direction", "")
-    if not direction:
+    if not isinstance(direction, str) or not direction:
         return []
 
     _DIR_LABELS = {"cut": "인하 기대", "hold": "동결", "hike": "인상 가능"}
@@ -327,7 +327,7 @@ def macroForecastBlock(data: dict | None) -> list:
             "caution": "주의",
             "recession_warning": "침체 경고",
         }
-        if signal:
+        if isinstance(signal, str) and signal:
             metrics.append(("LEI 신호", _LEI_LABELS.get(signal, signal)))
 
     sahm = data.get("sahmRule")
@@ -420,7 +420,7 @@ def macroTradeBlock(data: dict | None) -> list:
     if tot:
         direction = tot.get("direction", "")
         _DIR_LABELS = {"improving": "개선", "stable": "안정", "deteriorating": "악화"}
-        if direction:
+        if isinstance(direction, str) and direction:
             metrics.append(("교역조건", _DIR_LABELS.get(direction, direction)))
 
     ep = data.get("exportProfit")
@@ -448,11 +448,7 @@ def macroTradeBlock(data: dict | None) -> list:
     ]
 
 
-def macroFlagsBlock(summary: dict) -> list:
-    """macro 종합에서 경고/기회 플래그 집계."""
-    if not summary:
-        return []
-
+def _crisisFlags(summary) -> tuple[list[str], list[str]]:
     warnings: list[str] = []
     opportunities: list[str] = []
 
@@ -481,6 +477,15 @@ def macroFlagsBlock(summary: dict) -> list:
                 opportunities.append("신용사이클 저점 — 역발상 매수 기회")
             elif cc_phase == "peak":
                 warnings.append("신용사이클 정점 — 리스크 축소 시작")
+    return warnings, opportunities
+
+
+def macroFlagsBlock(summary: dict) -> list:
+    """macro 종합에서 경고/기회 플래그 집계."""
+    if not summary:
+        return []
+
+    warnings, opportunities = _crisisFlags(summary)
 
     corporate = summary.get("corporate")
     if isinstance(corporate, dict):

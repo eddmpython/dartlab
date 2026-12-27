@@ -8,7 +8,7 @@ import pytest
 
 from dartlab.story.lensProducts import publicLensBundle
 from dartlab.story.lensTensions import classifyLensTensions
-from dartlab.synth.lensContract import validateLensProduct, validatePublicLensBundle
+from dartlab.synth.lensContract import validateLensProduct, validatePublicLensBundle, validateRequestedLens
 
 pytestmark = pytest.mark.unit
 
@@ -55,6 +55,15 @@ def _product(*, status: str = "usable") -> dict:
 def testValidProductAndLegacyBlockRefs() -> None:
     product = _product()
     validateLensProduct(product, legacy={"stockCode": "005930", "scorecard": {"grade": "A"}})
+
+
+def testRequestedLensChecksTargetAndPeriod() -> None:
+    product = _product()
+    validateRequestedLens(product, engine="analysis", target="005930", market="kr", periodEnd="2026-07-18")
+    with pytest.raises(ValueError, match="target"):
+        validateRequestedLens(product, engine="analysis", target="000660", market="KR")
+    with pytest.raises(ValueError, match="2024-12-31"):
+        validateRequestedLens(product, engine="analysis", target="005930", market="KR", periodEnd="2024-12-31")
 
 
 @pytest.mark.parametrize("status", ["partial", "blocked", "notApplicable"])

@@ -19,7 +19,7 @@ from __future__ import annotations
 import numpy as np
 
 from dartlab.core.memory import memoizedCalc as _memoized_calc
-from dartlab.core.polarsUtil import isEmptyDf
+from dartlab.core.polarsUtil import isValidDf
 from dartlab.quant.screen._extendedCache import _fetchOhlcv
 
 
@@ -349,7 +349,7 @@ def calcStrategySnapshot(company) -> dict | None:
         "오늘 진입 가능 스타일 N 개" 답변에 entry_today=True 스타일 + sharpe 인용.
     """
     ohlcv = _fetchOhlcv(company)
-    if isEmptyDf(ohlcv) or len(ohlcv) < 60:
+    if not isValidDf(ohlcv) or len(ohlcv) < 60:
         return None
 
     from dartlab.quant.screen.axStrategy import runEntry, runStyle
@@ -429,7 +429,7 @@ def calcActionableTargets(company, *, overrides: dict | None = None) -> dict | N
     except (AttributeError, ValueError, TypeError):
         return None
 
-    if isEmptyDf(ohlcv):
+    if not isValidDf(ohlcv):
         return None
 
     closes = ohlcv["close"].to_list()

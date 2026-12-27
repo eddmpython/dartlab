@@ -13,6 +13,7 @@ Quant 클래스의 `_AXIS_REGISTRY` 가 lazy import 하는 진입 모듈. analys
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Literal, overload
 
 import numpy as np
 import polars as pl
@@ -345,12 +346,24 @@ def runBacktest(
     )
 
 
+@overload
+def runStyle(stockCode: None = None, *, name: str = "all", **kwargs) -> pl.DataFrame: ...
+
+
+@overload
+def runStyle(stockCode: str, *, name: Literal["all", ""] = "all", **kwargs) -> dict[str, BacktestResult]: ...
+
+
+@overload
+def runStyle(stockCode: str, *, name: str, **kwargs) -> BacktestResult | dict[str, BacktestResult]: ...
+
+
 def runStyle(
     stockCode: str | None = None,
     *,
     name: str = "all",
     **kwargs,
-) -> dict[str, BacktestResult] | pl.DataFrame:
+) -> dict[str, BacktestResult] | BacktestResult | pl.DataFrame:
     """`c.quant("style", name=...)` — 8 프리셋 일괄/단일 백테스트.
 
     name="all" 또는 None → 8개 모두. name 명시 시 단일.
@@ -698,7 +711,7 @@ def runWalkforward(
             oos=ruleFactory is not None,
         )
 
-    if rule is None and ruleFactory is None:
+    if rule is None and ruleFactory is None and style is not None:
         result = _buildRuleFromStyle(style, stockCode, start=kwargs.get("start"))
         if isinstance(result, BacktestResult):
             return result

@@ -106,6 +106,8 @@ def calcAccrualAnalysis(company, *, basePeriod: str | None = None) -> dict | Non
         ta = _get(taRow, col)
         rev = _getF(revRow, col)
         accrual = ni - ocf
+        accrualRatio = _safe(accrual, rev) if rev > 0 else None
+        cashRatio = _safe(ocf, ni) if ni != 0 else None
 
         history.append(
             {
@@ -114,10 +116,8 @@ def calcAccrualAnalysis(company, *, basePeriod: str | None = None) -> dict | Non
                 "ocf": ocf,
                 "totalAssets": ta,
                 "sloanAccrualRatio": _safe(accrual, ta) if ta > 0 else None,
-                "accrualToRevenue": _safe(accrual, rev) * 100 if rev > 0 and _safe(accrual, rev) is not None else None,
-                "ocfToNi": (lambda r: r if abs(r) <= 1000 else None)(_safe(ocf, ni) * 100)
-                if ni != 0 and _safe(ocf, ni) is not None
-                else None,
+                "accrualToRevenue": accrualRatio * 100 if accrualRatio is not None else None,
+                "ocfToNi": cashRatio * 100 if cashRatio is not None and abs(cashRatio * 100) <= 1000 else None,
             }
         )
 

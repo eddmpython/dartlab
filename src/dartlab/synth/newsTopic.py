@@ -9,7 +9,9 @@ BERTopic 가용 시 dynamic topic discovery (umap + hdbscan). 미가용 시 quer
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 
+import numpy as np
 import polars as pl
 
 log = logging.getLogger(__name__)
@@ -49,6 +51,26 @@ def _bertopicOrNone():
     except ImportError:
         log.debug("bertopic 미설치 — query proxy fallback")
         return None
+
+
+def _topicLabel(topicId: int, representation: object) -> str:
+    """BERTopic의 기본 단어 목록과 여러 표현 중 Main을 같은 방식으로 읽는다."""
+    if isinstance(representation, Mapping):
+        representation = representation.get("Main")
+    if not isinstance(representation, (list, tuple)) or not representation:
+        return f"topic_{topicId}"
+    return " ".join(word for word, _ in representation[:3])
+
+
+def _topicProbabilities(probabilities: np.ndarray | None, count: int) -> list[float]:
+    """문서별 신뢰도 벡터와 문서·주제별 확률 행렬을 구분한다."""
+    if probabilities is None or len(probabilities) != count:
+        raise ValueError("문서별 주제 확률이 없어 분류를 확인할 수 없습니다")
+    if probabilities.ndim == 1:
+        return [float(value) if value is not None else 0.0 for value in probabilities]
+    if probabilities.ndim != 2:
+        raise ValueError("지원하지 않는 주제 확률 형식입니다")
+    return [float(row.max()) if row.size else 0.0 for row in probabilities]
 
 
 def clusterNewsTopics(
@@ -140,9 +162,8 @@ def clusterNewsTopics(
                 if tid == -1:
                     labels[tid] = "outlier"
                     continue
-                topWords = topicModel.get_topic(tid)
-                labels[tid] = " ".join(w for w, _ in topWords[:3]) if topWords else f"topic_{tid}"
-            probValues = [float(p.max()) if p is not None and len(p) > 0 else 0.0 for p in probs]
+                labels[tid] = _topicLabel(tid, topicModel.get_topic(tid))
+            probValues = _topicProbabilities(probs, len(titles))
             return df.with_columns(
                 pl.Series("topic_id", [int(t) for t in topicIds], dtype=pl.Int32),
                 pl.Series(

@@ -85,11 +85,13 @@ def fetchBenchmark(market: str = "KR", **kwargs: Any) -> "pl.DataFrame | None":
         stockCode = kwargs.pop("stockCode", None)
         benchmark = kwargs.pop("benchmark", None)
         benchmarkMode = kwargs.pop("benchmarkMode", "market")
+        kwargs.pop("returnMeta", None)
         return fetchBenchmarkOhlcv(
             stockCode,
             market=market,
             benchmark=benchmark,
             benchmarkMode=benchmarkMode,
+            returnMeta=False,
             **kwargs,
         )
     except (ImportError, ValueError, TypeError, RuntimeError):
@@ -208,7 +210,7 @@ def tomMask(dates) -> "Any":
     return np.array([(d <= 3 or d >= 25) for d in days], dtype=np.bool_)
 
 
-def extractSignalSeries(arr: dict, fn, *, key: str | None = None, **kwargs) -> "np.ndarray | None":
+def extractSignalSeries(arr: dict, fn, *, key: str | None = None, **kwargs) -> "dict[str, np.ndarray]":
     """벡터 신호 함수를 OHLCV 배열에 적용해 시계열 반환 (SSOT).
 
     Strategy DSL 이 dict-only analyze_xxx 함수의 시계열 분기 안에서 호출하는 단일

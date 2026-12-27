@@ -223,7 +223,7 @@ def _usableProduct(products: dict[str, Any], engine: str) -> tuple[dict[str, Any
     product = products.get(engine)
     if not isinstance(product, dict):
         return None, "missingProduct"
-    identity = product.get("identity") if isinstance(product.get("identity"), dict) else {}
+    identity = value if isinstance(value := product.get("identity"), dict) else {}
     if identity.get("engine") != engine:
         return None, "identityMismatch"
     if product.get("status") != "usable":
@@ -231,6 +231,23 @@ def _usableProduct(products: dict[str, Any], engine: str) -> tuple[dict[str, Any
     if not isinstance(product.get("claims"), list):
         return None, "missingTypedClaims"
     return product, "ready"
+
+
+def _claimInTime(product, claim) -> dict[str, Any] | None:
+    productTime = value if isinstance(value := product.get("time"), dict) else {}
+    if not claim.get("asOf") or claim.get("asOf") != productTime.get("asOf"):
+        return None
+    try:
+        knowledgeBoundary = _isoDate(
+            productTime.get("knowledgeBoundary"),
+            path="time.knowledgeBoundary",
+        )
+        claimDataDates = _dataAsOfDates(claim.get("dataAsOf"))
+    except (TypeError, ValueError):
+        return None
+    if knowledgeBoundary is not None and any(value > knowledgeBoundary for value in claimDataDates):
+        return None
+    return claim
 
 
 def _claimById(product: dict[str, Any], claimId: str) -> dict[str, Any] | None:
@@ -266,20 +283,7 @@ def _claimById(product: dict[str, Any], claimId: str) -> dict[str, Any] | None:
         referencedSources = {str(row.get("sourceRef")) for row in referencedEvidence if row.get("sourceRef")}
         if claim.get("sourceRef") not in referencedSources:
             return None
-        productTime = product.get("time") if isinstance(product.get("time"), dict) else {}
-        if not claim.get("asOf") or claim.get("asOf") != productTime.get("asOf"):
-            return None
-        try:
-            knowledgeBoundary = _isoDate(
-                productTime.get("knowledgeBoundary"),
-                path="time.knowledgeBoundary",
-            )
-            claimDataDates = _dataAsOfDates(claim.get("dataAsOf"))
-        except (TypeError, ValueError):
-            return None
-        if knowledgeBoundary is not None and any(value > knowledgeBoundary for value in claimDataDates):
-            return None
-        return claim
+        return _claimInTime(product, claim)
     return None
 
 
@@ -317,14 +321,14 @@ def _periodYear(value: Any) -> str | None:
 
 
 def _productsAligned(left: dict[str, Any], right: dict[str, Any]) -> tuple[bool, str]:
-    leftIdentity = left.get("identity") if isinstance(left.get("identity"), dict) else {}
-    rightIdentity = right.get("identity") if isinstance(right.get("identity"), dict) else {}
+    leftIdentity = value if isinstance(value := left.get("identity"), dict) else {}
+    rightIdentity = value if isinstance(value := right.get("identity"), dict) else {}
     if not leftIdentity.get("target") or leftIdentity.get("target") != rightIdentity.get("target"):
         return False, "identityMismatch"
     if not leftIdentity.get("market") or leftIdentity.get("market") != rightIdentity.get("market"):
         return False, "identityMismatch"
-    leftTime = left.get("time") if isinstance(left.get("time"), dict) else {}
-    rightTime = right.get("time") if isinstance(right.get("time"), dict) else {}
+    leftTime = value if isinstance(value := left.get("time"), dict) else {}
+    rightTime = value if isinstance(value := right.get("time"), dict) else {}
     if not leftTime.get("knowledgeBoundary") or leftTime.get("knowledgeBoundary") != rightTime.get("knowledgeBoundary"):
         return False, "timeMismatch"
     return True, "aligned"

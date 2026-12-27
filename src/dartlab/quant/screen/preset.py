@@ -9,7 +9,7 @@ import logging
 
 import polars as pl
 
-from dartlab.core.polarsUtil import isEmptyDf
+from dartlab.core.polarsUtil import isValidDf
 from dartlab.quant.numeric import parseNumber
 from dartlab.quant.screen.dataAccess import loadScanParquet
 from dartlab.synth.scanBridge import extractAnnualConsolidated, isEdgarSchema
@@ -62,7 +62,7 @@ def _screenPriceBased(preset: str, market: str, universe: list[str] | None = Non
     for code in universe:
         try:
             ohlcv = fetchOhlcv(code)
-            if isEmptyDf(ohlcv):
+            if not isValidDf(ohlcv):
                 continue
             closes = ohlcv.get_column("close").to_list()
             if cfg.get("ma_align"):
@@ -124,6 +124,86 @@ def _screenPriceBased(preset: str, market: str, universe: list[str] | None = Non
     result["stocks"] = passed
     result["count"] = len(passed)
     return result
+
+
+def _screenAccounts(df, edgar) -> dict[str, dict]:
+    # 종목별 지표
+    stocks: dict[str, dict] = {}
+    if edgar:
+        for row in df.iter_rows(named=True):
+            code = row.get("stockCode")
+            if not code:
+                continue
+            stocks[code] = {
+                "name": row.get("company_name", ""),
+                "sales": row.get("sales"),
+                "prev_sales": None,
+                "op": row.get("operating_profit"),
+                "ni": row.get("net_profit"),
+                "assets": row.get("total_assets"),
+                "debt": row.get("total_liabilities"),
+            }
+    else:
+        for row in df.iter_rows(named=True):
+            code = row.get("stockCode")
+            if not code:
+                continue
+            if code not in stocks:
+                stocks[code] = {"name": row.get("corp_name", "")}
+            sj = row.get("sj_div", "")
+            nm = str(row.get("account_nm", ""))
+            amt = parseNumber(row.get("thstrm_amount"))
+            prev = parseNumber(row.get("frmtrm_amount"))
+            s = stocks[code]
+            if sj == "IS" and nm == "매출액":
+                s["sales"] = amt
+                s["prev_sales"] = prev
+            if sj == "IS" and nm == "영업이익":
+                s["op"] = amt
+            if sj == "IS" and "당기순이익" in nm:
+                s["ni"] = amt
+            if sj == "BS" and nm == "자산총계":
+                s["assets"] = amt
+            if sj == "BS" and nm == "부채총계":
+                s["debt"] = amt
+    return stocks
+
+
+def _matchingStocks(stocks, preset, cfg) -> list[dict]:
+    passed = []
+    for code, s in stocks.items():
+        sales = s.get("sales")
+        op = s.get("op")
+        ni = s.get("ni")
+        assets = s.get("assets")
+        debt = s.get("debt")
+
+        margin = (op / sales * 100) if sales and sales > 0 and op else None
+        roa = (ni / assets * 100) if assets and assets > 0 and ni else None
+        dr = (debt / assets * 100) if assets and assets > 0 and debt else None
+
+        if preset == "quality":
+            if roa is not None and roa > cfg["roa_min"] and dr is not None and dr < cfg["debt_max"]:
+                passed.append(
+                    {"stockCode": code, "name": s.get("name", ""), "ROA": round(roa, 2), "debtRatio": round(dr, 2)}
+                )
+        elif preset == "value":
+            if dr is not None and dr < cfg["debt_max"] and margin is not None and margin > cfg["margin_min"]:
+                passed.append(
+                    {
+                        "stockCode": code,
+                        "name": s.get("name", ""),
+                        "opMargin": round(margin, 2),
+                        "debtRatio": round(dr, 2),
+                    }
+                )
+        elif preset == "growth":
+            prev_sales = s.get("prev_sales")
+            if sales and prev_sales and prev_sales > 0:
+                growth = (sales - prev_sales) / abs(prev_sales) * 100
+                if growth > cfg["growth_min"]:
+                    passed.append({"stockCode": code, "name": s.get("name", ""), "salesGrowth": round(growth, 2)})
+    return passed
 
 
 def calcScreen(*, market: str = "KR", preset: str = "quality", stockCode: str | None = None, **kwargs) -> dict:
@@ -218,79 +298,9 @@ def calcScreen(*, market: str = "KR", preset: str = "quality", stockCode: str | 
     year_val = int(yr) if edgar else yr
     df = df.filter(pl.col(yearCol) == year_val)
 
-    # 종목별 지표
-    stocks: dict[str, dict] = {}
-    if edgar:
-        for row in df.iter_rows(named=True):
-            code = row.get("stockCode")
-            if not code:
-                continue
-            stocks[code] = {
-                "name": row.get("company_name", ""),
-                "sales": row.get("sales"),
-                "prev_sales": None,
-                "op": row.get("operating_profit"),
-                "ni": row.get("net_profit"),
-                "assets": row.get("total_assets"),
-                "debt": row.get("total_liabilities"),
-            }
-    else:
-        for row in df.iter_rows(named=True):
-            code = row.get("stockCode")
-            if not code:
-                continue
-            if code not in stocks:
-                stocks[code] = {"name": row.get("corp_name", "")}
-            sj = row.get("sj_div", "")
-            nm = str(row.get("account_nm", ""))
-            amt = parseNumber(row.get("thstrm_amount"))
-            prev = parseNumber(row.get("frmtrm_amount"))
-            s = stocks[code]
-            if sj == "IS" and nm == "매출액":
-                s["sales"] = amt
-                s["prev_sales"] = prev
-            if sj == "IS" and nm == "영업이익":
-                s["op"] = amt
-            if sj == "IS" and "당기순이익" in nm:
-                s["ni"] = amt
-            if sj == "BS" and nm == "자산총계":
-                s["assets"] = amt
-            if sj == "BS" and nm == "부채총계":
-                s["debt"] = amt
+    stocks = _screenAccounts(df, edgar)
 
-    passed = []
-    for code, s in stocks.items():
-        sales = s.get("sales")
-        op = s.get("op")
-        ni = s.get("ni")
-        assets = s.get("assets")
-        debt = s.get("debt")
-
-        margin = (op / sales * 100) if sales and sales > 0 and op else None
-        roa = (ni / assets * 100) if assets and assets > 0 and ni else None
-        dr = (debt / assets * 100) if assets and assets > 0 and debt else None
-
-        if preset == "quality":
-            if roa is not None and roa > cfg["roa_min"] and dr is not None and dr < cfg["debt_max"]:
-                passed.append(
-                    {"stockCode": code, "name": s.get("name", ""), "ROA": round(roa, 2), "debtRatio": round(dr, 2)}
-                )
-        elif preset == "value":
-            if dr is not None and dr < cfg["debt_max"] and margin is not None and margin > cfg["margin_min"]:
-                passed.append(
-                    {
-                        "stockCode": code,
-                        "name": s.get("name", ""),
-                        "opMargin": round(margin, 2),
-                        "debtRatio": round(dr, 2),
-                    }
-                )
-        elif preset == "growth":
-            prev_sales = s.get("prev_sales")
-            if sales and prev_sales and prev_sales > 0:
-                growth = (sales - prev_sales) / abs(prev_sales) * 100
-                if growth > cfg["growth_min"]:
-                    passed.append({"stockCode": code, "name": s.get("name", ""), "salesGrowth": round(growth, 2)})
+    passed = _matchingStocks(stocks, preset, cfg)
 
     # 정렬
     sort_key = {"quality": "ROA", "value": "opMargin", "growth": "salesGrowth"}.get(preset, "ROA")

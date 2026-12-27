@@ -344,6 +344,18 @@ def ghsCrisisScore(
 # ══════════════════════════════════════
 
 
+def _recessionPattern(composite, creditGap, ismLevel, hySpread) -> str:
+    # 역사 패턴 매칭 (단순 규칙 기반)
+    historical = "normal"
+    if composite > 0.5 and creditGap is not None and creditGap > 8:
+        historical = "resembles_2008"  # 신용위기형
+    elif composite > 0.4 and ismLevel is not None and ismLevel < 45:
+        historical = "resembles_2001"  # 제조업 침체형
+    elif composite > 0.3 and hySpread is not None and hySpread > 600:
+        historical = "resembles_2020"  # 급성 충격형
+    return historical
+
+
 def recessionDashboard(
     probitProb: float | None = None,
     leiSignal: str | None = None,
@@ -508,14 +520,7 @@ def recessionDashboard(
     else:
         zone, zone_label = "high", "높음"
 
-    # 역사 패턴 매칭 (단순 규칙 기반)
-    historical = "normal"
-    if composite > 0.5 and creditGap is not None and creditGap > 8:
-        historical = "resembles_2008"  # 신용위기형
-    elif composite > 0.4 and ismLevel is not None and ismLevel < 45:
-        historical = "resembles_2001"  # 제조업 침체형
-    elif composite > 0.3 and hySpread is not None and hySpread > 600:
-        historical = "resembles_2020"  # 급성 충격형
+    historical = _recessionPattern(composite, creditGap, ismLevel, hySpread)
 
     desc = f"침체 확률 종합 {composite * 100:.1f}% ({zone_label})"
     if historical != "normal":

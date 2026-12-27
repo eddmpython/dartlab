@@ -642,17 +642,7 @@ def narrateValuation(data: dict) -> str | None:
     return text
 
 
-def narrateStrategy(snap: dict) -> str | None:
-    """전략별 진입 진단 narrate (story 시장분석 6막 prospect).
-
-    8 검증 스타일 백테스트 결과를 학술 출처 + 5년 결과 + 오늘 신호로 한국어 narrate.
-    """
-    if not snap:
-        return None
-
-    parts: list[str] = []
-
-    # 1) 강한 우위 스타일 (sharpe ≥ 0.6 + DSR ≥ 0.7)
+def _appendStrategyStrengths(snap, parts) -> None:
     strong = []
     for key, label in _STRATEGY_LABELS.items():
         s = snap.get(key)
@@ -666,6 +656,20 @@ def narrateStrategy(snap: dict) -> str | None:
             strong.append(f"**{label}** ({src}) — Sharpe {sharpe:+.2f}, DSR {dsr:.2f}, 승률 {wr:.0f}%")
     if strong:
         parts.append("[5년 백테스트 강한 우위] " + " / ".join(strong) + ".")
+
+
+def narrateStrategy(snap: dict) -> str | None:
+    """전략별 진입 진단 narrate (story 시장분석 6막 prospect).
+
+    8 검증 스타일 백테스트 결과를 학술 출처 + 5년 결과 + 오늘 신호로 한국어 narrate.
+    """
+    if not snap:
+        return None
+
+    parts: list[str] = []
+
+    # 1) 강한 우위 스타일 (sharpe ≥ 0.6 + DSR ≥ 0.7)
+    _appendStrategyStrengths(snap, parts)
 
     # 2) 오늘 진입 활성 신호
     active_today = []
@@ -985,6 +989,49 @@ def narrateCyclicalAction(data: dict) -> str | None:
 # ── dFV narrate ──
 
 
+def _appendDfvLifeCycle(data, parts) -> None:
+    # Damodaran 생애주기 × 템플릿
+    phase = data.get("lifeCyclePhase")
+    template = data.get("companyType")
+    if phase:
+        try:
+            from dartlab.story.templates import LIFECYCLE_PHASES
+
+            phase_label = LIFECYCLE_PHASES.get(phase, {}).get("label", phase)
+        except ImportError:
+            phase_label = phase
+        if template:
+            parts.append(f"단계: **{template} × 생애주기 {phase_label}**.")
+        else:
+            parts.append(f"생애주기: **{phase_label}**.")
+
+
+def _appendDfvCautions(data, parts) -> None:
+    # Survival 가중 (Dark Side)
+    surv = data.get("survival")
+    if surv and surv.get("pSurvival") is not None:
+        p = surv["pSurvival"]
+        if p < 0.95:
+            liq = surv.get("liquidationValue")
+            liq_str = f" (청산가치 {liq:,.0f}원)" if liq else ""
+            parts.append(f"생존가중 p={p:.2f} 적용{liq_str}.")
+
+    # DDM floor
+    floor = data.get("dividendFloor")
+    if floor:
+        parts.append(f"배당 하한 {floor['value']:,}원.")
+
+    # Consistency flags (Damodaran 정합성 검증)
+    flags = data.get("consistencyFlags") or []
+    critical = [f for f in flags if f.get("severity") == "critical"]
+    warns = [f for f in flags if f.get("severity") == "warn"]
+    if critical:
+        msgs = "; ".join(f["message"] for f in critical[:2])
+        parts.append(f"⚠ 정합성 위반: {msgs}.")
+    elif warns:
+        parts.append(f"정합성 경고 {len(warns)}건 — 가정 재검토.")
+
+
 def narrateDFV(data: dict) -> str | None:
     """dFV v2 → 자연어 (anchor + 삼각검증)."""
     dfv = data.get("dFV")
@@ -1021,20 +1068,7 @@ def narrateDFV(data: dict) -> str | None:
     if confidence:
         parts.append(f"신뢰도 **{confidence}**.")
 
-    # Damodaran 생애주기 × 템플릿
-    phase = data.get("lifeCyclePhase")
-    template = data.get("companyType")
-    if phase:
-        try:
-            from dartlab.story.templates import LIFECYCLE_PHASES
-
-            phase_label = LIFECYCLE_PHASES.get(phase, {}).get("label", phase)
-        except ImportError:
-            phase_label = phase
-        if template:
-            parts.append(f"단계: **{template} × 생애주기 {phase_label}**.")
-        else:
-            parts.append(f"생애주기: **{phase_label}**.")
+    _appendDfvLifeCycle(data, parts)
 
     # 삼각검증 결과
     tri = data.get("triangulation", {})
@@ -1055,29 +1089,7 @@ def narrateDFV(data: dict) -> str | None:
     if sc.get("bull") is not None and sc.get("bear") is not None:
         parts.append(f"시나리오: Bull {sc['bull']:,} / Bear {sc['bear']:,}.")
 
-    # Survival 가중 (Dark Side)
-    surv = data.get("survival")
-    if surv and surv.get("pSurvival") is not None:
-        p = surv["pSurvival"]
-        if p < 0.95:
-            liq = surv.get("liquidationValue")
-            liq_str = f" (청산가치 {liq:,.0f}원)" if liq else ""
-            parts.append(f"생존가중 p={p:.2f} 적용{liq_str}.")
-
-    # DDM floor
-    floor = data.get("dividendFloor")
-    if floor:
-        parts.append(f"배당 하한 {floor['value']:,}원.")
-
-    # Consistency flags (Damodaran 정합성 검증)
-    flags = data.get("consistencyFlags") or []
-    critical = [f for f in flags if f.get("severity") == "critical"]
-    warns = [f for f in flags if f.get("severity") == "warn"]
-    if critical:
-        msgs = "; ".join(f["message"] for f in critical[:2])
-        parts.append(f"⚠ 정합성 위반: {msgs}.")
-    elif warns:
-        parts.append(f"정합성 경고 {len(warns)}건 — 가정 재검토.")
+    _appendDfvCautions(data, parts)
 
     return " ".join(parts)
 

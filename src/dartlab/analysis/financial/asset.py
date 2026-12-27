@@ -517,10 +517,10 @@ def calcAssetFlags(company, *, basePeriod: str | None = None) -> list[str]:
         if hist0:
             ta = lat["totalAssets"]
             cipPct = _pct(hist0.get("cip", 0), ta)
-            if cipPct >= 10:
+            if cipPct is not None and cipPct >= 10:
                 flags.append(f"건설중인자산 {cipPct:.0f}% — 대규모 투자 진행 중")
             invPct = _pct(hist0.get("inventory", 0), ta)
-            if invPct >= 20:
+            if invPct is not None and invPct >= 20:
                 flags.append(f"재고자산 {invPct:.0f}% — 재고 비대화 주의")
 
     wc = calcWorkingCapital(company, basePeriod=basePeriod)

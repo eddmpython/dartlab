@@ -852,6 +852,8 @@ def _q4FromYearToDate(
     호출자가 세 분기 합 경로로 넘어간다.
     """
 
+    if annual.fiscalStart is None:
+        return None
     ytdCandidates = [
         row
         for row in yearToDateRowsByStart.get(annual.fiscalStart, ())
@@ -988,6 +990,8 @@ def compileEdgarPeriodFlows(
                 fiscalEnd=previousEnd,
                 kind="flowYearToDate",
             )
+            if total is None or prior is None:
+                continue
             result.append(
                 FactEvidence(
                     conceptId=conceptId,
@@ -1024,19 +1028,20 @@ def _q4FromFirstThreeQuarters(
     구간으로 인정한다. 조건이 하나라도 어긋나면 유도하지 않는다.
     """
 
+    start = annual.fiscalStart
+    if start is None:
+        return None
     firstThree = sorted(
         (
             item
             for item in asKnownAtAnnual.values()
-            if item.fiscalStart is not None
-            and item.fiscalStart >= annual.fiscalStart
-            and item.fiscalEnd < annual.fiscalEnd
+            if item.fiscalStart is not None and item.fiscalStart >= start and item.fiscalEnd < annual.fiscalEnd
         ),
         key=lambda item: item.fiscalEnd,
     )[:3]
     if len(firstThree) != 3:
         return None
-    annualStart = datetime.strptime(annual.fiscalStart, "%Y%m%d")
+    annualStart = datetime.strptime(start, "%Y%m%d")
     firstStart = datetime.strptime(str(firstThree[0].fiscalStart), "%Y%m%d")
     gaps = [
         (datetime.strptime(str(current.fiscalStart), "%Y%m%d") - datetime.strptime(previous.fiscalEnd, "%Y%m%d")).days

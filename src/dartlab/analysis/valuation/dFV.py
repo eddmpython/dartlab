@@ -54,6 +54,71 @@ from dartlab.analysis.valuation._dFVTsd import (
 from dartlab.analysis.valuation.types import withLabelNotice
 
 
+def _collectDfvModels(company, basePeriod, ov, lifePhase, adjustedWacc):
+    allMethods = _collectAllValues(company, basePeriod)
+
+    # 2a. Liquidation — 자산별 회수율 (Damodaran Dark Side Ch.9)
+    liquidationDetail = _calcLiquidationDetail(company, ov)
+    if liquidationDetail and liquidationDetail.get("perShare"):
+        allMethods["liquidation"] = liquidationDetail["perShare"]
+
+    # 2b. Two-Stage DCF — 고성장 n년 명시적 + terminal 수렴 (Damodaran Ch.12)
+    twoStageDetail = _calcTwoStageDcf(
+        company,
+        lifePhase,
+        ov,
+        basePeriod=basePeriod,
+        wacc=adjustedWacc,
+    )
+    if twoStageDetail and twoStageDetail.get("perShare"):
+        allMethods["dcf2stage"] = twoStageDetail["perShare"]
+
+    # 2c. relativeSurvival — relative 값 재사용 (survival 가중은 하단)
+    if "relative" in allMethods and "relativeSurvival" not in allMethods:
+        allMethods["relativeSurvival"] = allMethods["relative"]
+    return allMethods, liquidationDetail, twoStageDetail
+
+
+def _dfvScenarioRange(primaryKey, primaryValue, twoStageDetail):
+    driver_scen = twoStageDetail.get("driverScenarios") if (primaryKey == "dcf2stage" and twoStageDetail) else None
+    if driver_scen and driver_scen.get("bull") and driver_scen.get("bear"):
+        bull = driver_scen["bull"]
+        bear = driver_scen["bear"]
+        scenarioMethod = {
+            "method": "driverSensitivity",
+            "driverNames": ["growth", "wacc"],
+            "drivers": driver_scen.get("drivers") or {},
+        }
+    else:
+        wacc_effect = 0.12  # WACC 1%p 변화 ≈ 적정가 ±12% (비-DCF primary 경험칙)
+        bull = primaryValue * (1 + wacc_effect)
+        bear = primaryValue * (1 - wacc_effect)
+        scenarioMethod = {"method": "arithmeticPercentBand", "percent": 12.0}
+    return bull, bear, scenarioMethod
+
+
+def _addReinvestmentCheck(out, company, basePeriod, twoStageDetail, currentPrice, adjustedWacc) -> None:
+    # P1a: reverse-DCF 헤드라인 + 재투자 진단 (펀더멘털 path 일 때만, 전부 guarded)
+    rdrivers = twoStageDetail.get("reinvestmentDrivers") if twoStageDetail else None
+    if rdrivers:
+        out["reinvestmentCheck"] = rdrivers
+        try:
+            from dartlab.analysis.valuation._dFVDrivers import reverseDcfExhibit
+
+            _sh = _inferShares(company, basePeriod=basePeriod)
+            if currentPrice and _sh and _sh > 0:
+                rdcf = reverseDcfExhibit(
+                    company,
+                    waccPct=adjustedWacc,
+                    fundamentalGrowth=rdrivers.get("fundamentalGrowth"),
+                    marketCap=currentPrice * _sh,
+                )
+                if rdcf:
+                    out["reverseDcf"] = rdcf
+        except (ImportError, AttributeError, ValueError, TypeError):
+            pass
+
+
 def calcDFV(
     company: Any,
     *,
@@ -208,27 +273,7 @@ def calcDFV(
     adjusted_wacc = qw["adjustedWACC"]
 
     # 3. 모든 방법론 적정가 수집 (+ liquidation 자산별 + dcf2stage 실로직)
-    allMethods = _collectAllValues(company, basePeriod)
-
-    # 2a. Liquidation — 자산별 회수율 (Damodaran Dark Side Ch.9)
-    liquidationDetail = _calcLiquidationDetail(company, ov)
-    if liquidationDetail and liquidationDetail.get("perShare"):
-        allMethods["liquidation"] = liquidationDetail["perShare"]
-
-    # 2b. Two-Stage DCF — 고성장 n년 명시적 + terminal 수렴 (Damodaran Ch.12)
-    twoStageDetail = _calcTwoStageDcf(
-        company,
-        lifePhase,
-        ov,
-        basePeriod=basePeriod,
-        wacc=adjusted_wacc,
-    )
-    if twoStageDetail and twoStageDetail.get("perShare"):
-        allMethods["dcf2stage"] = twoStageDetail["perShare"]
-
-    # 2c. relativeSurvival — relative 값 재사용 (survival 가중은 하단)
-    if "relative" in allMethods and "relativeSurvival" not in allMethods:
-        allMethods["relativeSurvival"] = allMethods["relative"]
+    allMethods, liquidationDetail, twoStageDetail = _collectDfvModels(company, basePeriod, ov, lifePhase, adjusted_wacc)
     if not allMethods:
         return None
 
@@ -265,20 +310,7 @@ def calcDFV(
 
     # 5. Bull/Base/Bear 시나리오 — DCF primary 면 드라이버(g·WACC) 교란(±12% 산술밴드 폐기),
     #    비-DCF primary 는 ±12% 근사 fallback (P1a de-gate).
-    driver_scen = twoStageDetail.get("driverScenarios") if (primaryKey == "dcf2stage" and twoStageDetail) else None
-    if driver_scen and driver_scen.get("bull") and driver_scen.get("bear"):
-        bull = driver_scen["bull"]
-        bear = driver_scen["bear"]
-        scenarioMethod = {
-            "method": "driverSensitivity",
-            "driverNames": ["growth", "wacc"],
-            "drivers": driver_scen.get("drivers") or {},
-        }
-    else:
-        wacc_effect = 0.12  # WACC 1%p 변화 ≈ 적정가 ±12% (비-DCF primary 경험칙)
-        bull = primaryValue * (1 + wacc_effect)
-        bear = primaryValue * (1 - wacc_effect)
-        scenarioMethod = {"method": "arithmeticPercentBand", "percent": 12.0}
+    bull, bear, scenarioMethod = _dfvScenarioRange(primaryKey, primaryValue, twoStageDetail)
 
     # 6. 삼각검증
     triangulation = _triangulate(primaryKey, primaryValue, secondaryKeys, allMethods)
@@ -337,25 +369,7 @@ def calcDFV(
         out["valuationBasis"] = _valuationBasis(company)
     except (ImportError, AttributeError, ValueError, TypeError):
         pass
-    # P1a: reverse-DCF 헤드라인 + 재투자 진단 (펀더멘털 path 일 때만, 전부 guarded)
-    rdrivers = twoStageDetail.get("reinvestmentDrivers") if twoStageDetail else None
-    if rdrivers:
-        out["reinvestmentCheck"] = rdrivers
-        try:
-            from dartlab.analysis.valuation._dFVDrivers import reverseDcfExhibit
-
-            _sh = _inferShares(company, basePeriod=basePeriod)
-            if currentPrice and _sh and _sh > 0:
-                rdcf = reverseDcfExhibit(
-                    company,
-                    waccPct=adjusted_wacc,
-                    fundamentalGrowth=rdrivers.get("fundamentalGrowth"),
-                    marketCap=currentPrice * _sh,
-                )
-                if rdcf:
-                    out["reverseDcf"] = rdcf
-        except (ImportError, AttributeError, ValueError, TypeError):
-            pass
+    _addReinvestmentCheck(out, company, basePeriod, twoStageDetail, currentPrice, adjusted_wacc)
 
     _dfvApplyGoingConcern(out, goingConcern, survival)
     _dfvApplyTwoStage(out, twoStageDetail)

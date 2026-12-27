@@ -62,12 +62,16 @@ def _fundamentalBlock(value: dict[str, Any] | None) -> dict[str, Any]:
         return {"status": "missing", "score": None, "direction": "unknown", "source": value}
     sue = _number(value.get("sue"))
     trend = value.get("earningsTrend")
-    trendScore = {
-        "consistent_growth": 1.0,
-        "mostly_growing": 0.5,
-        "mixed": 0.0,
-        "mostly_declining": -0.7,
-    }.get(trend)
+    trendScore = (
+        {
+            "consistent_growth": 1.0,
+            "mostly_growing": 0.5,
+            "mixed": 0.0,
+            "mostly_declining": -0.7,
+        }.get(trend)
+        if isinstance(trend, str)
+        else None
+    )
     parts = []
     if sue is not None:
         parts.append(_clamp(sue / 2.0))

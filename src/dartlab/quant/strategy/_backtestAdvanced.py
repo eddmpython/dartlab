@@ -53,6 +53,54 @@ def _BacktestResult(**kwargs):
     return _Br(**kwargs)
 
 
+def _ohlcSlice(open_, high, low, start: int, end: int) -> dict[str, np.ndarray | None]:
+    """학습 구간과 체결 구간에 같은 가격 배열 정렬 기준을 적용한다."""
+    return {
+        "open_": open_[start:end] if open_ is not None else None,
+        "high": high[start:end] if high is not None else None,
+        "low": low[start:end] if low is not None else None,
+    }
+
+
+def _walkInputError(
+    n, rule, ruleFactory, train, test, step, open_, high, low, dates, nTrials, style
+) -> BacktestResult | None:
+    has_rule = rule is not None
+    has_factory = ruleFactory is not None
+    is_oos = has_factory
+    if has_rule == has_factory:
+        return _BacktestResult(
+            status="error",
+            reason="rule 또는 ruleFactory 중 정확히 하나만 필요",
+            style=style,
+            oos=is_oos,
+        )
+
+    aligned = [array for array in (open_, high, low) if array is not None]
+    invalid = (
+        train < 30
+        or test < 30
+        or step != test
+        or n < train + test
+        or any(len(array) != n for array in aligned)
+        or (dates is not None and len(dates) != n)
+        or (rule is not None and len(rule) != n)
+        or (nTrials is not None and nTrials < 1)
+    )
+    if invalid:
+        return _BacktestResult(
+            status="error",
+            reason=(
+                "invalid walk-forward input: "
+                f"n={n}, train={train}, test={test}, step={step}, "
+                f"rule={len(rule) if rule is not None else None}, nTrials={nTrials}"
+            ),
+            style=style,
+            oos=is_oos,
+        )
+    return None
+
+
 def walkForward(
     close: np.ndarray,
     rule: Rule | None = None,
@@ -139,41 +187,13 @@ def walkForward(
     ...
     >>> walkForward(close, rule=None, ruleFactory=factory, train=252, test=63)
     """
-    has_rule = rule is not None
     has_factory = ruleFactory is not None
     is_oos = has_factory
-    if has_rule == has_factory:
-        return _BacktestResult(
-            status="error",
-            reason="rule 또는 ruleFactory 중 정확히 하나만 필요",
-            style=style,
-            oos=is_oos,
-        )
-
     close = np.asarray(close, dtype=np.float64)
     n = len(close)
-    aligned = [array for array in (open_, high, low) if array is not None]
-    invalid = (
-        train < 30
-        or test < 30
-        or step != test
-        or n < train + test
-        or any(len(array) != n for array in aligned)
-        or (dates is not None and len(dates) != n)
-        or (rule is not None and len(rule) != n)
-        or (nTrials is not None and nTrials < 1)
-    )
-    if invalid:
-        return _BacktestResult(
-            status="error",
-            reason=(
-                "invalid walk-forward input: "
-                f"n={n}, train={train}, test={test}, step={step}, "
-                f"rule={len(rule) if rule is not None else None}, nTrials={nTrials}"
-            ),
-            style=style,
-            oos=is_oos,
-        )
+    error = _walkInputError(n, rule, ruleFactory, train, test, step, open_, high, low, dates, nTrials, style)
+    if error is not None:
+        return error
 
     evaluation_mode = "walk_forward_refit" if has_factory else "fixed_rule_rolling_stress"
     is_sharpes: list[float] = []
@@ -270,9 +290,7 @@ def walkForward(
         is_result = _vectorBacktest(
             is_close,
             is_rule,
-            open_=open_[start:is_end] if open_ is not None else None,
-            high=high[start:is_end] if high is not None else None,
-            low=low[start:is_end] if low is not None else None,
+            **_ohlcSlice(open_, high, low, start, is_end),
             feeBps=feeBps,
             slipBps=slipBps,
             nTrials=None,
@@ -327,9 +345,7 @@ def walkForward(
     path_result = _vectorBacktest(
         close[execution_start:oos_end],
         path_rule,
-        open_=open_[execution_start:oos_end] if open_ is not None else None,
-        high=high[execution_start:oos_end] if high is not None else None,
-        low=low[execution_start:oos_end] if low is not None else None,
+        **_ohlcSlice(open_, high, low, execution_start, oos_end),
         dates=path_dates,
         feeBps=feeBps,
         slipBps=slipBps,
@@ -677,6 +693,21 @@ def multiAssetBacktest(
     )
 
 
+def _validCpcvInput(n, rule, nSplits, nTest, open_, high, low, volume, nTrials) -> bool:
+    aligned = [array for array in (open_, high, low, volume) if array is not None]
+    valid_trials = nTrials is None or (isinstance(nTrials, int) and not isinstance(nTrials, bool) and nTrials >= 1)
+    return not (
+        n < 30
+        or len(rule) != n
+        or any(len(array) != n for array in aligned)
+        or nSplits < 2
+        or nTest < 1
+        or nTest >= nSplits
+        or n < nSplits * 2
+        or not valid_trials
+    )
+
+
 def cpcv(
     close: np.ndarray,
     rule: Rule,
@@ -761,18 +792,7 @@ def cpcv(
     """
     close = np.asarray(close, dtype=np.float64)
     n = len(close)
-    aligned = [array for array in (open_, high, low, volume) if array is not None]
-    valid_trials = nTrials is None or (isinstance(nTrials, int) and not isinstance(nTrials, bool) and nTrials >= 1)
-    if (
-        n < 30
-        or len(rule) != n
-        or any(len(array) != n for array in aligned)
-        or nSplits < 2
-        or nTest < 1
-        or nTest >= nSplits
-        or n < nSplits * 2
-        or not valid_trials
-    ):
+    if not _validCpcvInput(n, rule, nSplits, nTest, open_, high, low, volume, nTrials):
         return _BacktestResult(
             status="error",
             reason=(

@@ -268,6 +268,56 @@ def _bestCandidate(sentenceKey: str, value: float, grain: float, candidates: lis
     return best
 
 
+def _appendFilingMatches(hits, accounts, segments, seenSegment, sentences, keys, chapter, section, order):
+    touched: set[int] = set()
+    for i, found in enumerate(hits):
+        segNames = []
+        for amountText, cand in found:
+            if cand[3] == "account":
+                entry = accounts[cand[4]]
+                if all(m["sentence"] != sentences[i] for m in entry["mentions"]):
+                    entry["mentions"].append(
+                        {
+                            "chapter": chapter,
+                            "section": section,
+                            "sentence": sentences[i],
+                            "amount": amountText,
+                            "kind": cand[2],
+                            "_order": order + i,
+                        }
+                    )
+                touched.add(cand[4])
+            elif cand[4] not in segNames:
+                segNames.append(cand[4])
+        if segNames and not any(keys[i] in seen or seen in keys[i] for seen in seenSegment):
+            seenSegment.add(keys[i])
+            following = []
+            for later, laterHits in zip(sentences[i + 1 :], hits[i + 1 :]):
+                if laterHits or len(following) >= _FOLLOWING_LIMIT:
+                    break
+                following.append(later)
+            segments.append(
+                {
+                    "chapter": chapter,
+                    "section": section,
+                    "sentence": sentences[i],
+                    "segments": segNames,
+                    "following": following,
+                    "_order": order + i,
+                }
+            )
+
+    for index in touched:
+        entry = accounts[index]
+        mentioned = {m["sentence"] for m in entry["mentions"]}
+        for i, (sentence, key) in enumerate(zip(sentences, keys)):
+            if not _isReason(key, sentence, entry["account"], sentence in mentioned):
+                continue
+            if any(r["sentence"] == sentence for r in entry["reasons"]):
+                continue
+            entry["reasons"].append({"chapter": chapter, "section": section, "sentence": sentence, "_order": order + i})
+
+
 @memoizedCalc
 def calcFilingLinks(company, *, basePeriod: str | None = None) -> dict | None:
     """사업보고서 문장 속 금액을 재무제표 숫자와 맞춰 계정마다 회사가 밝힌 이유를 묶는다.
@@ -363,55 +413,7 @@ def calcFilingLinks(company, *, basePeriod: str | None = None) -> dict | None:
                     found.append((amountText, cand))
             hits.append(found)
 
-        touched: set[int] = set()
-        for i, found in enumerate(hits):
-            segNames = []
-            for amountText, cand in found:
-                if cand[3] == "account":
-                    entry = accounts[cand[4]]
-                    if all(m["sentence"] != sentences[i] for m in entry["mentions"]):
-                        entry["mentions"].append(
-                            {
-                                "chapter": chapter,
-                                "section": section,
-                                "sentence": sentences[i],
-                                "amount": amountText,
-                                "kind": cand[2],
-                                "_order": order + i,
-                            }
-                        )
-                    touched.add(cand[4])
-                elif cand[4] not in segNames:
-                    segNames.append(cand[4])
-            if segNames and not any(keys[i] in seen or seen in keys[i] for seen in seenSegment):
-                seenSegment.add(keys[i])
-                following = []
-                for later, laterHits in zip(sentences[i + 1 :], hits[i + 1 :]):
-                    if laterHits or len(following) >= _FOLLOWING_LIMIT:
-                        break
-                    following.append(later)
-                segments.append(
-                    {
-                        "chapter": chapter,
-                        "section": section,
-                        "sentence": sentences[i],
-                        "segments": segNames,
-                        "following": following,
-                        "_order": order + i,
-                    }
-                )
-
-        for index in touched:
-            entry = accounts[index]
-            mentioned = {m["sentence"] for m in entry["mentions"]}
-            for i, (sentence, key) in enumerate(zip(sentences, keys)):
-                if not _isReason(key, sentence, entry["account"], sentence in mentioned):
-                    continue
-                if any(r["sentence"] == sentence for r in entry["reasons"]):
-                    continue
-                entry["reasons"].append(
-                    {"chapter": chapter, "section": section, "sentence": sentence, "_order": order + i}
-                )
+        _appendFilingMatches(hits, accounts, segments, seenSegment, sentences, keys, chapter, section, order)
         order += len(sentences)
 
     linked = []

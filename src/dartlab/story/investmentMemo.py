@@ -194,8 +194,8 @@ def _dimension(
 def _productDimension(product: Any, *, requireTypedClaim: bool) -> dict[str, Any]:
     if not isinstance(product, dict):
         return _dimension("blocked", "", "", [], ["대표 재무 분석 제품이 없습니다."])
-    time = product.get("time") if isinstance(product.get("time"), dict) else {}
-    conclusion = product.get("conclusion") if isinstance(product.get("conclusion"), dict) else {}
+    time = value if isinstance(value := product.get("time"), dict) else {}
+    conclusion = value if isinstance(value := product.get("conclusion"), dict) else {}
     claims = [
         row
         for row in product.get("claims") or []
@@ -245,12 +245,12 @@ def _combinedProductDimension(products: dict[str, Any], engines: tuple[str, ...]
     dates: list[str] = []
     gaps: list[str] = []
     for engine, product in rows:
-        conclusion = product.get("conclusion") if isinstance(product.get("conclusion"), dict) else {}
+        conclusion = value if isinstance(value := product.get("conclusion"), dict) else {}
         summary = _text(conclusion.get("summary"))
         if summary:
             claims.append(f"{engine}: {summary}")
         refs.extend(_refsFromProduct(product))
-        time = product.get("time") if isinstance(product.get("time"), dict) else {}
+        time = value if isinstance(value := product.get("time"), dict) else {}
         if time.get("asOf"):
             dates.append(str(time["asOf"]))
         gaps.extend(_text(gap.get("reason")) for gap in product.get("gaps") or [] if isinstance(gap, dict))
@@ -263,7 +263,7 @@ def _combinedProductDimension(products: dict[str, Any], engines: tuple[str, ...]
 def _valuationDimension(valuation: dict[str, Any], asOf: str) -> dict[str, Any]:
     current = valuation.get("current")
     intrinsic = valuation.get("intrinsic")
-    reverse = valuation.get("reverseDcf") if isinstance(valuation.get("reverseDcf"), dict) else {}
+    reverse = value if isinstance(value := valuation.get("reverseDcf"), dict) else {}
     if current is None or intrinsic is None:
         return _dimension(
             "blocked",
@@ -358,7 +358,7 @@ def _evidenceStrength(dimensions: dict[str, dict[str, Any]]) -> str:
 def _latestLensAsOf(products: dict[str, Any]) -> str:
     dates = []
     for product in products.values():
-        time = product.get("time") if isinstance(product, dict) and isinstance(product.get("time"), dict) else {}
+        time = value if isinstance(product, dict) and isinstance(value := product.get("time"), dict) else {}
         if time.get("asOf"):
             dates.append(str(time["asOf"]))
     return max(dates, default="")

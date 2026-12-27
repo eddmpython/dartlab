@@ -1,4 +1,4 @@
-"""_valuationDeep 의 16 lazy proxies + __getattr__ — valuation.py 본체 위임."""
+"""평가 구현의 지연 호출을 관리한다."""
 
 from __future__ import annotations
 
@@ -29,60 +29,6 @@ def computePriceTarget(*args, **kwargs):
     return _f(*args, **kwargs)
 
 
-def calcValuationConsistency(*args, **kwargs):
-    """valuation 일관성 — valuation.py 본체 위임 (cycle 회피 lazy proxy).
-
-    Requires:
-        valuation.py 본체 import.
-
-    Raises:
-        없음.
-
-    Example:
-        >>> calcValuationConsistency(company)["score"]
-        0.7
-    """
-    from dartlab.analysis.financial.valuation import calcValuationConsistency as _f
-
-    return _f(*args, **kwargs)
-
-
-def calcMonteCarloValuation(*args, **kwargs):
-    """Monte Carlo valuation — valuation.py 본체 위임 (cycle 회피 lazy proxy).
-
-    Requires:
-        valuation.py 본체 import.
-
-    Raises:
-        없음.
-
-    Example:
-        >>> calcMonteCarloValuation(company)["mean"]
-        78000
-    """
-    from dartlab.analysis.financial.valuation import calcMonteCarloValuation as _f
-
-    return _f(*args, **kwargs)
-
-
-def calcCrossSectionRegression(*args, **kwargs):
-    """횡단면 회귀 — valuation.py 본체 위임 (cycle 회피 lazy proxy).
-
-    Requires:
-        valuation.py 본체 import.
-
-    Raises:
-        없음.
-
-    Example:
-        >>> calcCrossSectionRegression(company)["impliedValue"]
-        80000
-    """
-    from dartlab.analysis.financial.valuation import calcCrossSectionRegression as _f
-
-    return _f(*args, **kwargs)
-
-
 def _rimCalc(*args, **kwargs):
     """RIM calc — residualIncome.calcResidualIncome 위임 (cycle 회피 lazy proxy).
 
@@ -91,13 +37,6 @@ def _rimCalc(*args, **kwargs):
     (analysis.valuation.residualIncome.calcResidualIncome) 로 직접 위임해 복구.
     """
     from dartlab.analysis.valuation.residualIncome import calcResidualIncome as _f
-
-    return _f(*args, **kwargs)
-
-
-def _inRange(*args, **kwargs):
-    """범위 체크 — valuation.py 본체 위임 (cycle 회피 lazy proxy)."""
-    from dartlab.analysis.financial.valuation import _inRange as _f
 
     return _f(*args, **kwargs)
 

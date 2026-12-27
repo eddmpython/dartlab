@@ -222,7 +222,7 @@ def _dcfFromProforma(
     wacc: float,
     terminalGrowth: float = 2.0,
     shares: int | None = None,
-) -> tuple[float, float, float]:
+) -> tuple[float, float, float | None]:
     """Pro-forma FCF → Terminal Value → EV → Equity → 주당가치.
 
     Returns:
@@ -272,8 +272,8 @@ def _dcfFromProforma(
             enterprise_value = 0
 
     # EV → Equity
-    total_debt = proforma.base_year.get("total_debt", 0)
-    cash = proforma.base_year.get("cash", 0)
+    total_debt = proforma.base_year.get("total_debt") or 0
+    cash = proforma.base_year.get("cash") or 0
     equity_value = enterprise_value - total_debt + cash
 
     # 주당가치
@@ -494,6 +494,61 @@ def _classifySignal(
     return "hold"
 
 
+def _sectorProbabilities(sectorKey, probs) -> dict[str, float]:
+    probs = dict(probs)
+    # 반도체 아닌 업종은 semiconductor_down 확률을 baseline에 재배분
+    if sectorKey and sectorKey != "반도체" and "semiconductor_down" in probs:
+        semi_prob = probs.pop("semiconductor_down")
+        probs["baseline"] = probs.get("baseline", 0.4) + semi_prob
+
+    # 확률 정규화
+    total_prob = sum(probs.values())
+    if total_prob > 0 and abs(total_prob - 1.0) > 0.001:
+        probs = {k: v / total_prob for k, v in probs.items()}
+    return probs
+
+
+def _projectScenarioTargets(
+    probs, baseGrowth, elasticity, longRunGrowth, pfSeries, marketCap, wacc, terminalGrowth, shares, warnings
+) -> list[ScenarioPriceTarget]:
+    # 시나리오별 pro-forma + DCF
+    scenario_targets: list[ScenarioPriceTarget] = []
+    for name, prob in probs.items():
+        scenario = PRESET_SCENARIOS.get(name)
+        if not scenario:
+            warnings.append(f"미지원 시나리오: {name}")
+            continue
+
+        rev_path = _deriveRevenuePathFromMacro(baseGrowth, scenario, elasticity, longRunGrowth=longRunGrowth)
+        pf = buildProforma(
+            pfSeries,
+            revenueGrowthPath=rev_path,
+            sectorElasticity=elasticity,
+            marketCap=marketCap,
+            scenarioName=scenario.label,
+        )
+        ev, eq, per_share = _dcfFromProforma(pf, wacc, terminalGrowth, shares)
+
+        # Implied P/E
+        last_ni = pf.projections[-1].net_income if pf.projections else 0
+        implied_per = eq / last_ni if last_ni and last_ni > 0 else None
+
+        scenario_targets.append(
+            ScenarioPriceTarget(
+                scenarioName=name,
+                probability=prob,
+                proforma=pf,
+                enterprise_value=ev,
+                equity_value=eq,
+                per_share_value=per_share,
+                wacc_used=wacc,
+                terminalGrowth=terminalGrowth,
+                implied_per=implied_per,
+            )
+        )
+    return scenario_targets
+
+
 def computePriceTarget(
     series: dict,
     sectorKey: str | None = None,
@@ -635,55 +690,15 @@ def computePriceTarget(
         baseGrowth = clampedGrowth
     longRunGrowth = _longRunNominalGrowth()
 
-    # 반도체 아닌 업종은 semiconductor_down 확률을 baseline에 재배분
-    if sectorKey and sectorKey != "반도체" and "semiconductor_down" in probs:
-        semi_prob = probs.pop("semiconductor_down")
-        probs["baseline"] = probs.get("baseline", 0.4) + semi_prob
+    probs = _sectorProbabilities(sectorKey, probs)
 
-    # 확률 정규화
-    total_prob = sum(probs.values())
-    if total_prob > 0 and abs(total_prob - 1.0) > 0.001:
-        probs = {k: v / total_prob for k, v in probs.items()}
-
-    # 시나리오별 pro-forma + DCF
-    scenario_targets: list[ScenarioPriceTarget] = []
-    for name, prob in probs.items():
-        scenario = PRESET_SCENARIOS.get(name)
-        if not scenario:
-            warnings.append(f"미지원 시나리오: {name}")
-            continue
-
-        rev_path = _deriveRevenuePathFromMacro(baseGrowth, scenario, elasticity, longRunGrowth=longRunGrowth)
-        pf = buildProforma(
-            pfSeries,
-            revenueGrowthPath=rev_path,
-            sectorElasticity=elasticity,
-            marketCap=marketCap,
-            scenarioName=scenario.label,
-        )
-        ev, eq, per_share = _dcfFromProforma(pf, wacc, terminalGrowth, shares)
-
-        # Implied P/E
-        last_ni = pf.projections[-1].net_income if pf.projections else 0
-        implied_per = eq / last_ni if last_ni and last_ni > 0 else None
-
-        scenario_targets.append(
-            ScenarioPriceTarget(
-                scenarioName=name,
-                probability=prob,
-                proforma=pf,
-                enterprise_value=ev,
-                equity_value=eq,
-                per_share_value=per_share,
-                wacc_used=wacc,
-                terminalGrowth=terminalGrowth,
-                implied_per=implied_per,
-            )
-        )
+    scenario_targets = _projectScenarioTargets(
+        probs, baseGrowth, elasticity, longRunGrowth, pfSeries, marketCap, wacc, terminalGrowth, shares, warnings
+    )
 
     # 시나리오 가중값
-    per_share_targets = [s for s in scenario_targets if s.per_share_value is not None]
-    weighted_target = sum(s.per_share_value * s.probability for s in per_share_targets) if per_share_targets else None
+    per_share_targets = [s.per_share_value * s.probability for s in scenario_targets if s.per_share_value is not None]
+    weighted_target = sum(per_share_targets) if per_share_targets else None
 
     # Monte Carlo 분포
     percentiles, _, mc_values = _monteCarloPriceDistribution(

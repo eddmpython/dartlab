@@ -263,29 +263,20 @@ def calcDdm(company: Any, *, basePeriod: str | None = None) -> dict | None:
     from dartlab.analysis.valuation.dcf import ddmValuation
 
     series, shares, currency = _getSeriesAndShares(company)
+    if series is None:
+        return None
     sp = _getSectorParams(company)
     price = _fetchPriceContext(company)
     currentPrice = price["currentPrice"] if price else None
 
     annualDivs: list[float] | None = None
-    try:
-        stockCode = getattr(company, "stockCode", None)
-        divResult = None
-        if divResult and divResult.dps:
-            validDps = [d for d in divResult.dps if d is not None and d > 0]
-            if validDps and shares and shares > 0:
-                annualDivs = [dps * shares for dps in validDps]
-    except (ImportError, ValueError, KeyError, AttributeError, RuntimeError, OSError):
-        pass
-
-    if not annualDivs:
-        divPolicy = calcDividendPolicy(company, basePeriod=basePeriod)
-        if divPolicy and divPolicy.get("history"):
-            hist = divPolicy["history"]
-            minDiv = shares * 100 if shares and shares > 0 else 1e9
-            annualDivs = [
-                h["dividendsPaid"] for h in reversed(hist) if h.get("dividendsPaid") and h["dividendsPaid"] > minDiv
-            ]
+    divPolicy = calcDividendPolicy(company, basePeriod=basePeriod)
+    if divPolicy and divPolicy.get("history"):
+        hist = divPolicy["history"]
+        minDiv = shares * 100 if shares and shares > 0 else 1e9
+        annualDivs = [
+            h["dividendsPaid"] for h in reversed(hist) if h.get("dividendsPaid") and h["dividendsPaid"] > minDiv
+        ]
 
     # 배당 할인율은 자기자본비용이다. 예전에는 업종 할인율(반도체 13%)을 그대로 써서
     # DCF 와 다른 할인율로 같은 회사를 평가했다.
@@ -370,6 +361,8 @@ def calcRelativeValuation(company: Any, *, basePeriod: str | None = None) -> dic
     from dartlab.analysis.valuation.dcf import relativeValuation
 
     series, shares, currency = _getSeriesAndShares(company)
+    if series is None:
+        return None
     sp = _getSectorParams(company)
     price = _fetchPriceContext(company)
     marketCap = price["marketCap"] if price else None

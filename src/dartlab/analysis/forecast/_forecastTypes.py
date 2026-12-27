@@ -50,9 +50,9 @@ class ForecastResult:
 class ScenarioResult:
     """시나리오 분석 결과."""
 
-    base: dict[str, float]
-    bull: dict[str, float]
-    bear: dict[str, float]
+    base: dict[str, float | None]
+    bull: dict[str, float | None]
+    bear: dict[str, float | None]
     probability: dict[str, float]
     weightedValue: float | None
     currentPrice: float | None
@@ -69,9 +69,11 @@ class ScenarioResult:
             ("Base", self.base, self.probability.get("base", 50)),
             ("Bear", self.bear, self.probability.get("bear", 25)),
         ]:
-            growth = scenario.get("growth", 0)
-            value = scenario.get("perShareValue", 0)
-            lines.append(f"  {label} ({prob:.0f}%): 성장 {growth:+.1f}%, 적정가 {fmtPrice(value, c)}")
+            growth = scenario.get("growth")
+            value = scenario.get("perShareValue")
+            growthText = f"{growth:+.1f}%" if growth is not None else "자료 부족"
+            valueText = fmtPrice(value, c) if value is not None else "산출 보류"
+            lines.append(f"  {label} ({prob:.0f}%): 성장 {growthText}, 적정가 {valueText}")
         if self.weightedValue is not None:
             lines.append(f"  확률가중 적정가: {fmtPrice(self.weightedValue, c)}")
         if self.currentPrice:

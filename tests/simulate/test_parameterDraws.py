@@ -10,6 +10,7 @@ from dartlab.simulate.parameterDraws import (
     ParameterDrawError,
     bindParameterDrawSetReceipt,
     issueParameterDrawSetReceipt,
+    validateParameterDrawSetReceipt,
 )
 from dartlab.simulate.world import (
     LawSpec,
@@ -100,6 +101,9 @@ def _run(paths):
 def test_draw_receipt_binds_exact_joint_draw_set_and_digest() -> None:
     paths = _paths()
     receipt = _receipt(paths)
+    validateParameterDrawSetReceipt(paths, receipt, decisionAsOf="20250101")
+    with pytest.raises(ParameterDrawError, match="newer than decision state"):
+        validateParameterDrawSetReceipt(paths, receipt, decisionAsOf="20241231")
     bound = bindParameterDrawSetReceipt(paths, receipt)
     run = _run(bound)
     assert receipt.status == "documented"

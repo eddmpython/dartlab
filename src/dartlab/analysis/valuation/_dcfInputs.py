@@ -40,9 +40,10 @@ def _getFcfFromSeries(series: dict, annual: bool = False) -> Optional[float]:
 def _filingDebt(series: dict) -> tuple[float | None, float | None, str]:
     """기말 공시에서 WACC용 총차입금과 주주가치 전환에 한 번 공제할 현금을 함께 확인한다."""
     entries = getattr(series, "debtInputs", None)
-    if not entries:
+    periods = getattr(series, "flowPeriods", None)
+    if not entries or not periods:
         return None, None, "balanceSheet"
-    period = series.flowPeriods[-1]
+    period = periods[-1]
     cash = "ifrs-full_CashAndCashEquivalents"
     current = "ifrs-full_CurrentBorrowingsAndCurrentPortionOfNoncurrentBorrowings"
     short = "dart_CurrentLoansReceived"

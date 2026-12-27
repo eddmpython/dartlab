@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+import polars as pl
+
 
 @dataclass
 class SummaryCard:
@@ -124,7 +126,7 @@ def buildSectionSummary(section) -> str:
     # TextBlock도 없으면 TableBlock label + 첫 행 요약
     if not parts:
         for block in section.blocks:
-            if isinstance(block, TableBlock) and hasattr(block.df, "columns"):
+            if isinstance(block, TableBlock) and isinstance(block.df, pl.DataFrame):
                 try:
                     df = block.df
                     if df.height > 0 and len(df.columns) >= 2:

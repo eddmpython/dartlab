@@ -213,7 +213,9 @@ def withLabelNotice(result: dict | None, *keys: str, alternative: str = "upside"
 
     if result is None or not isinstance(result, dict):
         return result
-    present = {key: (LABEL_REMOVE_VERSION, alternative) for key in keys if key in result}
+    present: dict[str, tuple[str, str | None]] = {
+        key: (LABEL_REMOVE_VERSION, alternative) for key in keys if key in result
+    }
     if not present:
         return result
     if isinstance(result, DeprecatedKeyDict):

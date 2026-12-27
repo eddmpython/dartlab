@@ -8,7 +8,7 @@ from __future__ import annotations
 import logging
 
 from dartlab.core.market import resolveMarket
-from dartlab.core.polarsUtil import isEmptyDf
+from dartlab.core.polarsUtil import isValidDf
 from dartlab.quant.screen.dataAccess import loadPanelTextForStock
 
 log = logging.getLogger(__name__)
@@ -80,7 +80,7 @@ def calcSentiment(stockCode: str, *, market: str = "auto", **kwargs) -> dict:
     result: dict = {"stockCode": stockCode, "market": market}
 
     panelText = loadPanelTextForStock(stockCode)
-    if isEmptyDf(panelText):
+    if not isValidDf(panelText):
         return {**result, "error": "panel 데이터 없음"}
 
     from dartlab.quant.text.lmDict import NEGATIVE_KR, POSITIVE_KR, UNCERTAINTY_KR

@@ -8,7 +8,7 @@ from __future__ import annotations
 import logging
 
 from dartlab.core.market import resolveMarket
-from dartlab.core.polarsUtil import isEmptyDf
+from dartlab.core.polarsUtil import isValidDf
 from dartlab.quant.screen.dataAccess import loadChangesForStock
 
 log = logging.getLogger(__name__)
@@ -74,7 +74,7 @@ def calcToneChange(stockCode: str, *, market: str = "auto", **kwargs) -> dict:
     result: dict = {"stockCode": stockCode, "market": market}
 
     changes = loadChangesForStock(stockCode)
-    if isEmptyDf(changes):
+    if not isValidDf(changes):
         return {**result, "error": "changes 데이터 없음"}
 
     from dartlab.quant.text.lmDict import NEGATIVE_KR, POSITIVE_KR

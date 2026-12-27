@@ -102,7 +102,6 @@ def evaluateStrategies(macroData: dict) -> list[StrategySignal]:
     """
     cycle = macroData.get("cycle") or {}
     rates = macroData.get("rates") or {}
-    macroData.get("sentiment") or {}
     liquidity = macroData.get("liquidity") or {}
     forecast = macroData.get("forecast") or {}
     crisis = macroData.get("crisis") or {}

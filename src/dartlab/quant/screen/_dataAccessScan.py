@@ -100,7 +100,7 @@ def filterPublishedFinance(frame: pl.LazyFrame, asOf: str | None) -> pl.LazyFram
     return frame.filter(filed <= date.fromisoformat(asOf))
 
 
-def loadSharesOutstanding(market: str = "KR") -> "pl.DataFrame | None":
+def loadSharesOutstanding(market: str = "KR") -> "pl.LazyFrame | None":
     """발행주식수 프리빌드 LazyFrame 로드.
 
     Capabilities:
@@ -344,7 +344,9 @@ def loadChangesForStock(stockCode: str) -> "pl.DataFrame | None":
     return None
 
 
-def stockPercentile(lf, stockCode: str, col: str, stockCol: str = "stockCode", reverse: bool = False) -> float | None:
+def stockPercentile(
+    lf, stockCode: str, col: str, stockCol: str = "stockCode", reverse: bool = False
+) -> tuple[float | None, float | None]:
     """scan lazy frame에서 특정 종목의 컬럼 백분위를 계산.
 
     Args:

@@ -302,6 +302,60 @@ def calcFundingSources(company, *, basePeriod: str | None = None) -> dict | None
     return result
 
 
+def _capitalStructureFlags(company) -> list[tuple[str, str]]:
+    flags: list[tuple[str, str]] = []
+    # 금융부채 비중 (BS에서 직접 계산)
+    flagResult = company.select(
+        "BS",
+        [
+            "부채총계",
+            "단기차입금",
+            "장기차입금",
+            "차입부채",
+            "사채",
+            "자본총계",
+            "이익잉여금",
+            "미처분이익잉여금(결손금)",
+        ],
+    )
+    flagParsed = toDictBySnakeId(flagResult)
+    if flagParsed is not None and "total_liabilities" in flagParsed[0]:
+        data = flagParsed[0]
+        liabRow = data["total_liabilities"]
+        stbRow = data.get("shortterm_borrowings")
+        ltbRow = data.get("longterm_borrowings")
+        unifiedBorrowRow = data.get("borrowings")  # 통합 차입금 fallback
+        bondRow = data.get("debentures")
+        # stb/ltb 둘 다 None → unifiedBorrow 를 stb 위치로
+        if stbRow is None and ltbRow is None and unifiedBorrowRow is not None:
+            stbRow = unifiedBorrowRow
+        finDebtPct = _calcFinDebtPct(liabRow, stbRow, ltbRow, bondRow)
+        if finDebtPct is not None and finDebtPct > 50:
+            flags.append((f"금융부채 비중 {finDebtPct:.0f}% — 이자 부담 부채 높음", "warning"))
+
+        equityRow = data.get("total_stockholders_equity")
+        from dartlab.core.utils.helpers import mergeRows
+
+        retainedRow = mergeRows(data.get("retained_earnings"), data.get("unappropriated_retained_earnings_deficit"))
+        retainedPct = _calcRetainedPct(equityRow, retainedRow)
+        if retainedPct is not None and retainedPct > 70:
+            flags.append((f"내부유보 비중 {retainedPct:.0f}% — 자기 힘으로 성장", "opportunity"))
+    return flags
+
+
+def _distressFlags(ratios) -> list[tuple[str, str]]:
+    """비금융사는 Altman Z 이중 프라임 값을 우선하여 부실 위험을 판정한다."""
+    flags: list[tuple[str, str]] = []
+    z = getattr(ratios, "altmanZScore", None)
+    zpp = getattr(ratios, "altmanZppScore", None)
+    if zpp is not None:
+        if zpp < 1.1:
+            flags.append((f"Altman Z'' 부실 경계 ({zpp:.2f})", "warning"))
+    elif z is not None and z < 1.81:
+        flags.append((f"Altman Z 부실 경계 ({z:.2f})", "warning"))
+    return flags
+
+
 def calcCapitalFlags(company, *, basePeriod: str | None = None) -> list[tuple[str, str]]:
     """자금조달 관련 경고/기회 플래그.
 
@@ -373,57 +427,16 @@ def calcCapitalFlags(company, *, basePeriod: str | None = None) -> list[tuple[st
         else:
             flags.append((f"유동성 위기 (유동비율 {cr:.0f}%)", "warning"))
 
-    z = getattr(ratios, "altmanZScore", None)
-    zpp = getattr(ratios, "altmanZppScore", None)
-    if not isFinancial and zpp is not None:
-        if zpp < 1.1:
-            flags.append((f"Altman Z'' 부실 경계 ({zpp:.2f})", "warning"))
-    elif not isFinancial and z is not None and z < 1.81:
-        flags.append((f"Altman Z 부실 경계 ({z:.2f})", "warning"))
+    if not isFinancial:
+        flags.extend(_distressFlags(ratios))
 
     pf = getattr(ratios, "piotroskiFScore", None)
     if pf is not None and pf < 3:
         flags.append((f"Piotroski F 재무 약화 ({pf}/9)", "warning"))
 
-    # 금융부채 비중 (BS에서 직접 계산)
-    flagResult = company.select(
-        "BS",
-        [
-            "부채총계",
-            "단기차입금",
-            "장기차입금",
-            "차입부채",
-            "사채",
-            "자본총계",
-            "이익잉여금",
-            "미처분이익잉여금(결손금)",
-        ],
-    )
-    flagParsed = toDictBySnakeId(flagResult)
-    if flagParsed is not None and "total_liabilities" in flagParsed[0]:
-        data = flagParsed[0]
-        liabRow = data["total_liabilities"]
-        stbRow = data.get("shortterm_borrowings")
-        ltbRow = data.get("longterm_borrowings")
-        unifiedBorrowRow = data.get("borrowings")  # 통합 차입금 fallback
-        bondRow = data.get("debentures")
-        # stb/ltb 둘 다 None → unifiedBorrow 를 stb 위치로
-        if stbRow is None and ltbRow is None and unifiedBorrowRow is not None:
-            stbRow = unifiedBorrowRow
-        finDebtPct = _calcFinDebtPct(liabRow, stbRow, ltbRow, bondRow)
-        if finDebtPct is not None and finDebtPct > 50:
-            flags.append((f"금융부채 비중 {finDebtPct:.0f}% — 이자 부담 부채 높음", "warning"))
+    flags.extend(_capitalStructureFlags(company))
 
-        equityRow = data.get("total_stockholders_equity")
-        from dartlab.core.utils.helpers import mergeRows
-
-        retainedRow = mergeRows(data.get("retained_earnings"), data.get("unappropriated_retained_earnings_deficit"))
-        retainedPct = _calcRetainedPct(equityRow, retainedRow)
-        if retainedPct is not None and retainedPct > 70:
-            flags.append((f"내부유보 비중 {retainedPct:.0f}% — 자기 힘으로 성장", "opportunity"))
-
-    nd = getattr(ratios, "netDebt", None)
-    if nd is not None and nd < 0:
+    if isNetCash:
         flags.append(("순현금 상태", "opportunity"))
 
     if ic is not None and ic > 10:

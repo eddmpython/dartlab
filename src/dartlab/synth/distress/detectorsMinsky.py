@@ -159,7 +159,7 @@ def minskyPhase(
             signals.append(f"달러 급등 {dxyChange:+.1f}% — 전염")
 
     # 최고 점수 단계
-    best = max(scores, key=scores.get)
+    best = max(scores, key=scores.__getitem__)
     best_score = scores[best]
 
     labels = {

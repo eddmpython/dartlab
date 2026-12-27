@@ -28,6 +28,7 @@ from __future__ import annotations
 import logging
 from datetime import date as _date
 from datetime import datetime, timedelta
+from typing import Literal
 
 import polars as pl
 
@@ -38,15 +39,13 @@ log = logging.getLogger(__name__)
 _CACHE = BoundedCache(maxEntries=50, pressureMb=400.0)
 
 
-def _toIso(d: str | _date | datetime | None) -> str | None:
-    """str/date/datetime → ISO date string."""
+def _asOfDate(d: str | _date | None) -> _date:
+    """기준일을 변환하고 지정하지 않은 경우에만 오늘을 쓴다."""
     if d is None:
-        return None
+        return _date.today()
     if isinstance(d, datetime):
-        return d.date().isoformat()
-    if isinstance(d, _date):
-        return d.isoformat()
-    return str(d)
+        return d.date()
+    return d if isinstance(d, _date) else _date.fromisoformat(d)
 
 
 def _resolveStockName(stockCode: str) -> str | None:
@@ -66,7 +65,7 @@ def calcNewsSentimentScore(
     *,
     lookbackDays: int = 30,
     market: str = "KR",
-    sentimentModel: str = "lm_dict",
+    sentimentModel: Literal["auto", "lm_dict"] = "lm_dict",
 ) -> dict:
     """단일 종목 lookback news sentiment score.
 
@@ -91,9 +90,7 @@ def calcNewsSentimentScore(
     Raises:
         없음 — archive 빈 결과 시 score=NaN, n_headlines=0.
     """
-    asOfDate = (
-        _date.today() if asOf is None else (asOf if isinstance(asOf, _date) else _date.fromisoformat(_toIso(asOf)))
-    )
+    asOfDate = _asOfDate(asOf)
     startDate = asOfDate - timedelta(days=lookbackDays)
     corpName = _resolveStockName(stockCode)
 
@@ -139,7 +136,8 @@ def calcNewsSentimentScore(
             "lookbackDays": lookbackDays,
         }
 
-    mean_score = scored["sentiment_score"].mean()
+    meanValue = scored["sentiment_score"].mean()
+    mean_score = float(meanValue) if isinstance(meanValue, (float, int)) else None
     n = scored.height
     label = (
         "pos"
@@ -166,7 +164,7 @@ def buildNewsSentimentUniverse(
     *,
     lookbackDays: int = 30,
     minHeadlines: int = 1,
-    sentimentModel: str = "lm_dict",
+    sentimentModel: Literal["auto", "lm_dict"] = "lm_dict",
     maxStocks: int | None = None,
 ) -> dict[str, float]:
     """universe cross-section {stockCode: mean_sentiment} — KRX listing × archive.
@@ -187,9 +185,7 @@ def buildNewsSentimentUniverse(
     Returns:
         {stockCode: mean_sentiment}.
     """
-    asOfDate = (
-        _date.today() if asOf is None else (asOf if isinstance(asOf, _date) else _date.fromisoformat(_toIso(asOf)))
-    )
+    asOfDate = _asOfDate(asOf)
     cacheKey = f"_news_sentiment_universe_{market}_{asOfDate.isoformat()}_{lookbackDays}_{minHeadlines}"
     cacheHit, cached = _CACHE.lookup(cacheKey)
     if cacheHit:
@@ -270,9 +266,7 @@ def newsSentimentIC(
     Returns:
         dict — calcCrossSectionIC 결과 + quintile_spread + n_long + n_short.
     """
-    asOfDate = (
-        _date.today() if asOf is None else (asOf if isinstance(asOf, _date) else _date.fromisoformat(_toIso(asOf)))
-    )
+    asOfDate = _asOfDate(asOf)
 
     if universe is None:
         universe = buildNewsSentimentUniverse(market=market, asOf=asOfDate, lookbackDays=lookbackDays)
@@ -291,9 +285,11 @@ def newsSentimentIC(
     if ohlcvFetcher is None:
         from dartlab.quant.screen._dataAccessOhlcv import fetchOhlcv as _default
 
-        def ohlcvFetcher(code):
+        def _fetch(code):
             """단일 종목 OHLCV fetch — 시장 컨텍스트 (market) 고정 closure."""
             return _default(code, market=market)
+
+        ohlcvFetcher = _fetch
 
     forwardReturns: dict[str, float] = {}
     endDate = asOfDate + timedelta(days=forwardDays + 7)  # 주말 buffer

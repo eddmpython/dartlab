@@ -441,7 +441,7 @@ def calcTreasuryStockStatus(company, *, basePeriod: str | None = None) -> dict |
         method = str(row.get("취득방법(대)", row.get("취득방법(중)", "")))
         if "총계" not in method:
             continue
-        entry = {"method": method}
+        entry: dict[str, object] = {"method": method}
         if beginCol:
             entry["beginShares"] = row.get(beginCol)
         if acqCol:

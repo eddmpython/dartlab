@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+from dartlab.analysis.forecast._forecastTypes import ForecastResult
 from dartlab.analysis.forecast._revenueForecastTypes import BacklogSignal
 
 # ══════════════════════════════════════
@@ -67,7 +68,7 @@ def _resolveBaseRevenue(
     lastActualRevenue: float | None,
     ov: dict,
     lifecycle: str,
-    tsResult: object,
+    tsResult: ForecastResult,
     tsAvailable: bool,
     warnings: list[str],
 ) -> float | None:
@@ -82,12 +83,12 @@ def _resolveBaseRevenue(
         lastRevenue = lastActualRevenue
 
     # override: baseRevenue
-    if "baseRevenue" in ov:
-        lastRevenue = ov["baseRevenue"]
-        warnings.append(f"baseRevenue override: {lastRevenue / 1e12:.1f}조")
+    if (baseRevenue := ov.get("baseRevenue")) is not None:
+        lastRevenue = baseRevenue
+        warnings.append(f"baseRevenue override: {baseRevenue / 1e12:.1f}조")
 
     # mid-cycle 정규화 (사이클 기업 자동, override 없을 때)
-    if "baseRevenue" not in ov and lifecycle in ("cyclical", "mature_cyclical"):
+    if baseRevenue is None and lifecycle in ("cyclical", "mature_cyclical"):
         historicals = [v for v in (tsResult.historical if tsAvailable and tsResult else []) if v and v > 0]
         if len(historicals) >= 3:
             midCycleRevenue = sum(historicals[-5:]) / len(historicals[-5:])
@@ -98,7 +99,7 @@ def _resolveBaseRevenue(
     return lastRevenue
 
 
-def _timeseriesGrowthRates(tsResult: object, tsAvailable: bool) -> list[float]:
+def _timeseriesGrowthRates(tsResult: ForecastResult, tsAvailable: bool) -> list[float]:
     """시계열 projected 의 YoY 성장률 (분기 데이터라 자체 기준 비교)."""
     tsGrowthRates: list[float] = []
     if tsAvailable and tsResult.projected:

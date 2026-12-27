@@ -151,9 +151,7 @@ def applyAiOverlay(
         projected=newProjected,
         horizon=result.horizon,
         method=result.method,
-        confidence=overlay.confidence_override
-        if hasattr(overlay, "confidence_override") and overlay.confidence_override
-        else result.confidence,  # type: ignore[attr-defined]
+        confidence=getattr(overlay, "confidence_override", None) or result.confidence,
         growthRates=newGrowthRates,
         sources=result.sources,
         sourceWeights=result.sourceWeights,

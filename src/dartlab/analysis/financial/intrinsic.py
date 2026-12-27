@@ -214,13 +214,12 @@ def _scoreRoeRoaRoic(company: Any) -> float:
 def _scorePiotroskiScaled(company: Any) -> float:
     """Piotroski F-Score 0~9 → 0~5."""
     try:
-        from dartlab.analysis.financial import research as _research
+        from dartlab.analysis.financial.scorecard import calcPiotroskiDetail
 
-        if hasattr(_research, "calcPiotroskiDetail"):
-            result = _research.calcPiotroskiDetail(company)
-            score = result.get("score") if isinstance(result, dict) else None
-            if score is not None:
-                return _normalize(score, low=0, high=9)
+        result = calcPiotroskiDetail(company)
+        score = result.get("total") if isinstance(result, dict) else None
+        if score is not None:
+            return _normalize(score, low=0, high=9)
     except (ImportError, AttributeError, ValueError, TypeError):
         pass
     # Fallback: 이자보상배율 기반 간이.

@@ -33,6 +33,77 @@ def _volatilitySeries(close: np.ndarray, window: int = 20) -> dict:
     }
 
 
+def _addHarForecast(result: dict, logReturns: np.ndarray) -> None:
+    # ── HAR-RV 모델 (Corsi 2009) ──
+    # RV_t+1 = β0 + β1*RV_d + β2*RV_w + β3*RV_m + ε
+    if len(logReturns) >= 66:
+        rv_daily = logReturns**2
+        rv_d = _rollingMean(rv_daily, 1)
+        rv_w = _rollingMean(rv_daily, 5)
+        rv_m = _rollingMean(rv_daily, 22)
+
+        # OLS fit (최근 44일 사용)
+        valid_start = 22  # rv_m이 유효한 시점부터
+        if len(rv_d) > valid_start + 22:
+            y = rv_daily[valid_start + 1 :][:44]
+            X = np.column_stack(
+                [
+                    np.ones(44),
+                    rv_d[valid_start:][:44],
+                    rv_w[valid_start:][:44],
+                    rv_m[valid_start:][:44],
+                ]
+            )
+            if len(y) == 44 and X.shape[0] == 44:
+                try:
+                    beta = np.linalg.lstsq(X, y, rcond=None)[0]
+                    # 1일 ahead 예측
+                    x_latest = np.array([1.0, rv_d[-1], rv_w[-1], rv_m[-1]])
+                    har_forecast = float(np.dot(beta, x_latest))
+                    har_vol = float(np.sqrt(max(har_forecast, 0) * 252))
+                    result["harRV"] = round(har_vol, 4)
+                    result["harCoeffs"] = {
+                        "intercept": round(float(beta[0]), 8),
+                        "daily": round(float(beta[1]), 4),
+                        "weekly": round(float(beta[2]), 4),
+                        "monthly": round(float(beta[3]), 4),
+                    }
+                except np.linalg.LinAlgError:
+                    pass
+
+
+def _describeVolatility(result: dict) -> None:
+    # ── 변동성 기간구조 ──
+    term_structure = {}
+    for label in ["5d", "20d", "60d", "120d", "252d"]:
+        key = f"realizedVol_{label}"
+        if key in result:
+            term_structure[label] = result[key]
+    result["volTermStructure"] = term_structure
+
+    # 기간구조 형태
+    vols = list(term_structure.values())
+    if len(vols) >= 3:
+        if vols[0] > vols[-1] * 1.2:
+            result["volCurveShape"] = "backwardation"  # 단기 > 장기 (스트레스)
+        elif vols[-1] > vols[0] * 1.2:
+            result["volCurveShape"] = "contango"  # 장기 > 단기 (정상)
+        else:
+            result["volCurveShape"] = "flat"
+
+    # ── 변동성 레짐 ──
+    if "realizedVol_20d" in result:
+        rv20 = result["realizedVol_20d"]
+        if rv20 > 0.5:
+            result["volRegime"] = "extreme"
+        elif rv20 > 0.3:
+            result["volRegime"] = "high"
+        elif rv20 > 0.15:
+            result["volRegime"] = "normal"
+        else:
+            result["volRegime"] = "low"
+
+
 def calcVolatility(
     stockCode: str,
     *,
@@ -148,42 +219,7 @@ def calcVolatility(
             rv = float(np.std(log_returns[-window:]) * np.sqrt(252))
             result[f"realizedVol_{label}"] = round(rv, 4)
 
-    # ── HAR-RV 모델 (Corsi 2009) ──
-    # RV_t+1 = β0 + β1*RV_d + β2*RV_w + β3*RV_m + ε
-    if len(log_returns) >= 66:
-        rv_daily = log_returns**2
-        rv_d = _rollingMean(rv_daily, 1)
-        rv_w = _rollingMean(rv_daily, 5)
-        rv_m = _rollingMean(rv_daily, 22)
-
-        # OLS fit (최근 44일 사용)
-        valid_start = 22  # rv_m이 유효한 시점부터
-        if len(rv_d) > valid_start + 22:
-            y = rv_daily[valid_start + 1 :][:44]
-            X = np.column_stack(
-                [
-                    np.ones(44),
-                    rv_d[valid_start:][:44],
-                    rv_w[valid_start:][:44],
-                    rv_m[valid_start:][:44],
-                ]
-            )
-            if len(y) == 44 and X.shape[0] == 44:
-                try:
-                    beta = np.linalg.lstsq(X, y, rcond=None)[0]
-                    # 1일 ahead 예측
-                    x_latest = np.array([1.0, rv_d[-1], rv_w[-1], rv_m[-1]])
-                    har_forecast = float(np.dot(beta, x_latest))
-                    har_vol = float(np.sqrt(max(har_forecast, 0) * 252))
-                    result["harRV"] = round(har_vol, 4)
-                    result["harCoeffs"] = {
-                        "intercept": round(float(beta[0]), 8),
-                        "daily": round(float(beta[1]), 4),
-                        "weekly": round(float(beta[2]), 4),
-                        "monthly": round(float(beta[3]), 4),
-                    }
-                except np.linalg.LinAlgError:
-                    pass
+    _addHarForecast(result, log_returns)
 
     # ── GARCH(1,1) (Bollerslev 1986) ──
     # σ²_t = ω + α·ε²_{t-1} + β·σ²_{t-1}
@@ -203,35 +239,7 @@ def calcVolatility(
                 long_run_var = garch_result["omega"] / (1 - persistence)
                 result["garchLongRunVol"] = round(float(np.sqrt(long_run_var * 252)), 4)
 
-    # ── 변동성 기간구조 ──
-    term_structure = {}
-    for label in ["5d", "20d", "60d", "120d", "252d"]:
-        key = f"realizedVol_{label}"
-        if key in result:
-            term_structure[label] = result[key]
-    result["volTermStructure"] = term_structure
-
-    # 기간구조 형태
-    vols = list(term_structure.values())
-    if len(vols) >= 3:
-        if vols[0] > vols[-1] * 1.2:
-            result["volCurveShape"] = "backwardation"  # 단기 > 장기 (스트레스)
-        elif vols[-1] > vols[0] * 1.2:
-            result["volCurveShape"] = "contango"  # 장기 > 단기 (정상)
-        else:
-            result["volCurveShape"] = "flat"
-
-    # ── 변동성 레짐 ──
-    if "realizedVol_20d" in result:
-        rv20 = result["realizedVol_20d"]
-        if rv20 > 0.5:
-            result["volRegime"] = "extreme"
-        elif rv20 > 0.3:
-            result["volRegime"] = "high"
-        elif rv20 > 0.15:
-            result["volRegime"] = "normal"
-        else:
-            result["volRegime"] = "low"
+    _describeVolatility(result)
 
     # ── h-step ahead 변동성 예측 (GARCH(1,1) closed form 또는 EWMA fallback) ──
     if forecast:

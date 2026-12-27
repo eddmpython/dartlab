@@ -284,6 +284,38 @@ def _sectorPriorFallback(company, reason: str) -> dict | None:
     }
 
 
+def _quarterlyChanges(isPeriods, revRow, oiRow):
+    # 분기 YoY 기반: 동일 분기 대비 성장률 (관측치 ~36개)
+    qCols = sorted([p for p in isPeriods if "Q" in p], reverse=True)
+    cols: list[str] = []
+    revGrowth: list[float | None] = []
+    marginChange: list[float | None] = []
+
+    for col in qCols:
+        prevCol = f"{int(col[:4]) - 1}{col[-2:]}"
+        if prevCol not in isPeriods:
+            continue
+        cur = _get(revRow, col) or None
+        prev = _get(revRow, prevCol) or None
+        if cur is not None and prev is not None and prev != 0:
+            revGrowth.append((cur - prev) / abs(prev) * 100)
+        else:
+            revGrowth.append(None)
+
+        curOi = _get(oiRow, col) or None
+        prevOi = _get(oiRow, prevCol) or None
+        curMargin = curOi / cur * 100 if cur and curOi and cur != 0 else None
+        prevMargin = prevOi / prev * 100 if prev and prevOi and prev != 0 else None
+        if curMargin is not None and prevMargin is not None:
+            marginChange.append(curMargin - prevMargin)
+        else:
+            marginChange.append(None)
+
+        cols.append(col)
+
+    return cols, revGrowth, marginChange
+
+
 @memoizedCalc
 def calcMacroRegression(company, *, basePeriod: str | None = None) -> dict | None:
     """거시-재무 동적 회귀 — 기업별 거시 베타를 과거 데이터에서 학습.
@@ -354,35 +386,7 @@ def calcMacroRegression(company, *, basePeriod: str | None = None) -> dict | Non
     revRow = isData.get("매출액", {})
     oiRow = isData.get("영업이익", {})
 
-    # 분기 YoY 기반: 동일 분기 대비 성장률 (관측치 ~36개)
-    qCols = sorted([p for p in isPeriods if "Q" in p], reverse=True)
-    yoyCols: list[str] = []
-    revGrowth: list[float | None] = []
-    marginChange: list[float | None] = []
-
-    for col in qCols:
-        prevCol = f"{int(col[:4]) - 1}{col[-2:]}"
-        if prevCol not in isPeriods:
-            continue
-        cur = _get(revRow, col) or None
-        prev = _get(revRow, prevCol) or None
-        if cur is not None and prev is not None and prev != 0:
-            revGrowth.append((cur - prev) / abs(prev) * 100)
-        else:
-            revGrowth.append(None)
-
-        curOi = _get(oiRow, col) or None
-        prevOi = _get(oiRow, prevCol) or None
-        curMargin = curOi / cur * 100 if cur and curOi and cur != 0 else None
-        prevMargin = prevOi / prev * 100 if prev and prevOi and prev != 0 else None
-        if curMargin is not None and prevMargin is not None:
-            marginChange.append(curMargin - prevMargin)
-        else:
-            marginChange.append(None)
-
-        yoyCols.append(col)
-
-    cols = yoyCols
+    cols, revGrowth, marginChange = _quarterlyChanges(isPeriods, revRow, oiRow)
     if len(cols) < 6:
         return _sectorPriorFallback(company, f"YoY 관측치 부족 ({len(cols)} < 6)")
 
@@ -394,7 +398,7 @@ def calcMacroRegression(company, *, basePeriod: str | None = None) -> dict | Non
 
     # OLS 회귀
     betas, rSquared, nObs = _fitOLS(revGrowth, macroData, cols)
-    if betas is None:
+    if betas is None or rSquared is None:
         return _sectorPriorFallback(company, "OLS 적합 실패")
 
     # 시간차(lag) 상관도 계산
@@ -586,17 +590,17 @@ def _buildMacroTable(
     n = min(len(revGrowth), len(cols) - 1)
 
     for i in range(n):
+        growth = revGrowth[i]
+        change = marginChange[i] if i < len(marginChange) else None
         row: dict = {
             "period": cols[i],
-            "revGrowthPct": round(revGrowth[i], 2) if revGrowth[i] is not None else None,
-            "marginChangeBps": round(marginChange[i], 1)
-            if i < len(marginChange) and marginChange[i] is not None
-            else None,
+            "revGrowthPct": round(growth, 2) if growth is not None else None,
+            "marginChangeBps": round(change, 1) if change is not None else None,
         }
         for key, vals in macroData.items():
             if key == "_usedIndicators" or not isinstance(vals, list):
                 continue
-            row[f"{key}Value"] = round(vals[i], 2) if i < len(vals) and vals[i] is not None else None
+            row[f"{key}Value"] = round(value, 2) if i < len(vals) and (value := vals[i]) is not None else None
         table.append(row)
 
     return table

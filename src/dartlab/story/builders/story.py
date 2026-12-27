@@ -310,7 +310,7 @@ def storyPrecedentsBlock(data: dict) -> list:
     narration = narrateStoryPrecedents(data)
     precedents = data.get("precedents") or []
 
-    blocks = [
+    blocks: list[HeadingBlock | TextBlock | TableBlock] = [
         HeadingBlock(
             _meta("storyPrecedents").label,
             level=2,

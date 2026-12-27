@@ -8,7 +8,7 @@ from __future__ import annotations
 import logging
 
 from dartlab.core.market import resolveMarket
-from dartlab.core.polarsUtil import isEmptyDf
+from dartlab.core.polarsUtil import isValidDf
 from dartlab.quant.screen.dataAccess import loadAllfilingsForStock
 
 log = logging.getLogger(__name__)
@@ -110,7 +110,7 @@ def calcEventSignal(stockCode: str, *, market: str = "auto", series: bool = Fals
     result: dict = {"stockCode": stockCode, "market": market}
 
     filings = loadAllfilingsForStock(stockCode)
-    if isEmptyDf(filings):
+    if not isValidDf(filings):
         return {**result, "error": "allFilings 데이터 없음"}
 
     report_col = next((c for c in ["report_nm", "report_name", "title"] if c in filings.columns), None)

@@ -227,7 +227,12 @@ def _ruleDiscountRateMatch(
     else:
         return
     actual = result.get("discountRate")
-    if all(isinstance(value, (int, float)) and isfinite(value) for value in (expected, actual)):
+    if (
+        isinstance(expected, (int, float))
+        and isinstance(actual, (int, float))
+        and isfinite(expected)
+        and isfinite(actual)
+    ):
         checks["discountRateMatch"] = actual > 0 and isclose(actual, expected, rel_tol=1e-10)
 
 

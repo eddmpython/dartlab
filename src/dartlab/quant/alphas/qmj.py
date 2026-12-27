@@ -42,6 +42,39 @@ def _rank(values: list[float]) -> list[float]:
     return percentileRank(values)
 
 
+def _qualityRows(cur) -> list[dict]:
+    rows = []
+    # 성능 fix (G5): partition_by 한 번 호출 → O(n) lookup
+    partitions = cur.partition_by("stockCode", as_dict=True)
+    for code_key, stock in partitions.items():
+        code = code_key[0] if isinstance(code_key, tuple) else code_key
+        if not isinstance(code, str) or stock.is_empty():
+            continue
+        ni = extractAccount(stock, "net_income")
+        eq = extractAccount(stock, "total_equity")
+        ta = extractAccount(stock, "total_assets")
+        tl = extractAccount(stock, "total_liabilities")
+        ocf = extractAccount(stock, "operating_cf")
+        if not ta or ta <= 0 or not eq or eq <= 0 or tl is None:
+            continue
+        roe = ni / eq if ni is not None else None
+        roa = ni / ta if ni is not None else None
+        cfoa = ocf / ta if ocf is not None else None
+        debt_ratio = tl / ta
+        if roe is None or roa is None or cfoa is None:
+            continue
+        rows.append(
+            {
+                "code": code,
+                "roe": roe,
+                "roa": roa,
+                "cfoa": cfoa,
+                "debtRatio": debt_ratio,
+            }
+        )
+    return rows
+
+
 def calcQMJ(
     *,
     market: str = "KR",
@@ -108,35 +141,7 @@ def calcQMJ(
     if cur.is_empty():
         return None
 
-    rows = []
-    # 성능 fix (G5): partition_by 한 번 호출 → O(n) lookup
-    partitions = cur.partition_by("stockCode", as_dict=True)
-    for code_key, stock in partitions.items():
-        code = code_key[0] if isinstance(code_key, tuple) else code_key
-        if not isinstance(code, str) or stock.is_empty():
-            continue
-        ni = extractAccount(stock, "net_income")
-        eq = extractAccount(stock, "total_equity")
-        ta = extractAccount(stock, "total_assets")
-        tl = extractAccount(stock, "total_liabilities")
-        ocf = extractAccount(stock, "operating_cf")
-        if not ta or ta <= 0 or not eq or eq <= 0 or tl is None:
-            continue
-        roe = ni / eq if ni is not None else None
-        roa = ni / ta if ni is not None else None
-        cfoa = ocf / ta if ocf is not None else None
-        debt_ratio = tl / ta
-        if roe is None or roa is None or cfoa is None:
-            continue
-        rows.append(
-            {
-                "code": code,
-                "roe": roe,
-                "roa": roa,
-                "cfoa": cfoa,
-                "debtRatio": debt_ratio,
-            }
-        )
+    rows = _qualityRows(cur)
 
     if len(rows) < 50:
         return None

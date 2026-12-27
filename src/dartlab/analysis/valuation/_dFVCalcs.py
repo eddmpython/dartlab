@@ -68,10 +68,9 @@ def _getBaseWACC(company: Any) -> float:
         pass
     # 2순위: sectorParams (기존 fallback)
     try:
-        from dartlab.analysis.valuation.dcf import _getSectorParams
+        from dartlab.analysis.financial._companyLookup import _getSectorParams
 
-        si = getattr(company, "sector", None)
-        params = _getSectorParams(si.sector if si else None, si.industryGroup if si else None) if si else None
+        params = _getSectorParams(company)
         if params:
             return params.discountRate
     except (ImportError, AttributeError):

@@ -99,23 +99,7 @@ def _htmlRenderLensGaps(story: Any) -> str | None:
     return "<section class='dl-lens-gaps'><h3>분석 한계</h3><ul>" + "".join(items) + "</ul></section>"
 
 
-def renderHtml(story, *, chartDir: str | None = None) -> str:
-    """HTML 렌더링. chart_dir 지정 시 ChartBlock을 SVG 이미지로 삽입."""
-    from dartlab.story.blocks import (
-        ChartBlock,
-        FlagBlock,
-        HeadingBlock,
-        MetricBlock,
-        TableBlock,
-        TextBlock,
-    )
-
-    parts: list[str] = []
-    parts.append(
-        f"<h2 style='font-family:Pretendard,-apple-system,sans-serif'>"
-        f"{_htmlText(story.corpName)} ({_htmlText(story.stockCode)})</h2>"
-    )
-
+def _appendSummaryCardHtml(story, parts) -> None:
     if story.summaryCard:
         card = story.summaryCard
         cardParts = []
@@ -133,6 +117,26 @@ def renderHtml(story, *, chartDir: str | None = None) -> str:
             + "<br/>".join(cardParts)
             + "</div>"
         )
+
+
+def renderHtml(story, *, chartDir: str | None = None) -> str:
+    """HTML 렌더링. chart_dir 지정 시 ChartBlock을 SVG 이미지로 삽입."""
+    from dartlab.story.blocks import (
+        ChartBlock,
+        FlagBlock,
+        HeadingBlock,
+        MetricBlock,
+        TableBlock,
+        TextBlock,
+    )
+
+    parts: list[str] = []
+    parts.append(
+        f"<h2 style='font-family:Pretendard,-apple-system,sans-serif'>"
+        f"{_htmlText(story.corpName)} ({_htmlText(story.stockCode)})</h2>"
+    )
+
+    _appendSummaryCardHtml(story, parts)
 
     if story.circulationSummary:
         parts.append(
@@ -672,6 +676,20 @@ def renderJson(story) -> str:
     )
 
 
+def _appendAsciiTable(block, lines) -> None:
+    try:
+        df = getattr(block, "df", None)
+        if df is not None and hasattr(df, "columns"):
+            cols = df.columns[:3]
+            lines.append("    " + " | ".join(str(c) for c in cols))
+            rows = df.head(5).to_numpy().tolist() if hasattr(df, "to_numpy") else []
+            for row in rows:
+                cells = [str(c)[:15] for c in row[:3]]
+                lines.append("    " + " | ".join(cells))
+    except Exception:
+        pass
+
+
 def renderAscii(story, *, width: int = 80) -> str:
     """터미널 ASCII 렌더링.
 
@@ -755,17 +773,7 @@ def renderAscii(story, *, width: int = 80) -> str:
                 icon = "⚠" if severity in ("warning", "error", "danger") else "●"
                 lines.append(f"    [{icon}] {severity:<8} - {message}")
             elif isinstance(block, TableBlock):
-                try:
-                    df = getattr(block, "df", None)
-                    if df is not None and hasattr(df, "columns"):
-                        cols = df.columns[:3]
-                        lines.append("    " + " | ".join(str(c) for c in cols))
-                        rows = df.head(5).to_numpy().tolist() if hasattr(df, "to_numpy") else []
-                        for row in rows:
-                            cells = [str(c)[:15] for c in row[:3]]
-                            lines.append("    " + " | ".join(cells))
-                except Exception:
-                    pass
+                _appendAsciiTable(block, lines)
             elif isinstance(block, ChartBlock):
                 try:
                     spec = getattr(block, "spec", {}) or {}

@@ -147,6 +147,61 @@ def _zscore(value: float, allValues: list[float]) -> float:
     return float(max(-3, min(3, z)))
 
 
+def _valueComponents(stockCode, market, yr, equity, assets, ni, sales):
+    components: dict = {}
+    if ni is not None:
+        components["earningsToBook"] = round(ni / equity, 4)  # = ROE
+    if sales is not None:
+        components["salesToBook"] = round(sales / equity, 4)
+    if assets and assets > 0:
+        components["bookToAsset"] = round(equity / assets, 4)
+
+    # 시총 fetch (KR 만 — Phase B1)
+    market_caps = _fetchYearEndMarketcaps(market, str(yr))
+    mc = market_caps.get(stockCode)
+    if mc and mc > 0:
+        components["marketCap"] = round(float(mc), 0)
+        components["pbr"] = round(mc / equity, 2) if equity > 0 else None
+        if ni is not None and ni > 0:
+            components["per"] = round(mc / ni, 2)
+        if sales is not None and sales > 0:
+            components["psr"] = round(mc / sales, 2)
+        # yield (역수 — z-score 친화: 높을수록 value)
+        if ni is not None:
+            components["earningsYield"] = round(ni / mc, 4)
+        components["bookYield"] = round(equity / mc, 4)
+        if sales is not None:
+            components["salesYield"] = round(sales / mc, 4)
+    return components, mc
+
+
+def _crossSectionValue(market, mc, components, universe):
+    zs: list[float] = []
+    # 진짜 yield 우선 (시총 있을 때) — KR 만
+    has_real = market == "KR" and mc and mc > 0 and universe.get("bookYield")
+    if has_real:
+        if "earningsYield" in components and universe.get("earningsYield"):
+            zs.append(_zscore(components["earningsYield"], universe["earningsYield"]))
+        if "bookYield" in components and universe.get("bookYield"):
+            zs.append(_zscore(components["bookYield"], universe["bookYield"]))
+        if "salesYield" in components and universe.get("salesYield"):
+            zs.append(_zscore(components["salesYield"], universe["salesYield"]))
+    else:
+        # fallback book proxy (US 또는 시총 미가용)
+        if "earningsToBook" in components:
+            zs.append(_zscore(components["earningsToBook"], universe["earningsToBook"]))
+        if "salesToBook" in components:
+            zs.append(_zscore(components["salesToBook"], universe["salesToBook"]))
+        if "bookToAsset" in components:
+            zs.append(_zscore(components["bookToAsset"], universe["bookToAsset"]))
+
+    if zs:
+        score = sum(zs) / len(zs)
+    else:
+        score = 0.0
+    return score, has_real
+
+
 def calcValue(stockCode: str, *, market: str = "auto", **kwargs) -> dict:
     """Value/yield 신호 — book-based 횡단면 z-score (PBR/PER 부재 폴백).
 
@@ -272,30 +327,7 @@ def calcValue(stockCode: str, *, market: str = "auto", **kwargs) -> dict:
         return {**result, "error": "자본총계 없음"}
 
     result["year"] = str(yr)
-    components: dict = {}
-    if ni is not None:
-        components["earningsToBook"] = round(ni / equity, 4)  # = ROE
-    if sales is not None:
-        components["salesToBook"] = round(sales / equity, 4)
-    if assets and assets > 0:
-        components["bookToAsset"] = round(equity / assets, 4)
-
-    # 시총 fetch (KR 만 — Phase B1)
-    market_caps = _fetchYearEndMarketcaps(market, str(yr))
-    mc = market_caps.get(stockCode)
-    if mc and mc > 0:
-        components["marketCap"] = round(float(mc), 0)
-        components["pbr"] = round(mc / equity, 2) if equity > 0 else None
-        if ni is not None and ni > 0:
-            components["per"] = round(mc / ni, 2)
-        if sales is not None and sales > 0:
-            components["psr"] = round(mc / sales, 2)
-        # yield (역수 — z-score 친화: 높을수록 value)
-        if ni is not None:
-            components["earningsYield"] = round(ni / mc, 4)
-        components["bookYield"] = round(equity / mc, 4)
-        if sales is not None:
-            components["salesYield"] = round(sales / mc, 4)
+    components, mc = _valueComponents(stockCode, market, yr, equity, assets, ni, sales)
 
     # 가격 참고
     try:
@@ -311,29 +343,7 @@ def calcValue(stockCode: str, *, market: str = "auto", **kwargs) -> dict:
 
     universe = _buildUniverse(market, str(yr))
 
-    zs: list[float] = []
-    # 진짜 yield 우선 (시총 있을 때) — KR 만
-    has_real = market == "KR" and mc and mc > 0 and universe.get("bookYield")
-    if has_real:
-        if "earningsYield" in components and universe.get("earningsYield"):
-            zs.append(_zscore(components["earningsYield"], universe["earningsYield"]))
-        if "bookYield" in components and universe.get("bookYield"):
-            zs.append(_zscore(components["bookYield"], universe["bookYield"]))
-        if "salesYield" in components and universe.get("salesYield"):
-            zs.append(_zscore(components["salesYield"], universe["salesYield"]))
-    else:
-        # fallback book proxy (US 또는 시총 미가용)
-        if "earningsToBook" in components:
-            zs.append(_zscore(components["earningsToBook"], universe["earningsToBook"]))
-        if "salesToBook" in components:
-            zs.append(_zscore(components["salesToBook"], universe["salesToBook"]))
-        if "bookToAsset" in components:
-            zs.append(_zscore(components["bookToAsset"], universe["bookToAsset"]))
-
-    if zs:
-        score = sum(zs) / len(zs)
-    else:
-        score = 0.0
+    score, has_real = _crossSectionValue(market, mc, components, universe)
     result["valueScore"] = round(float(score), 4)
     result["isRealValue"] = bool(has_real)
 

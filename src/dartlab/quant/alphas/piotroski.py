@@ -147,6 +147,35 @@ def _sharesByYear(market: str) -> dict[tuple[str, str], float]:
     return {key: value for key, (_, value) in result.items()}
 
 
+def _scoreUniverse(cur, prev, year, prevYearVal, sharesByYear):
+    scores: dict[str, int] = {}
+    partialScores: dict[str, int] = {}
+    components: dict[str, dict] = {}
+    coverageByStock: dict[str, dict] = {}
+    # 성능 fix (G5): partition_by 한 번 호출 → O(n) lookup
+    cur_parts = cur.partition_by("stockCode", as_dict=True)
+    prev_parts = prev.partition_by("stockCode", as_dict=True)
+    for code_key, s_cur in cur_parts.items():
+        code = code_key[0] if isinstance(code_key, tuple) else code_key
+        if not isinstance(code, str):
+            continue
+        s_prev = prev_parts.get(code_key)
+        res = _scoreOne(
+            s_cur,
+            s_prev if s_prev is not None and not s_prev.is_empty() else None,
+            sharesCur=sharesByYear.get((code, str(year))),
+            sharesPrev=sharesByYear.get((code, str(prevYearVal))),
+        )
+        if res is None:
+            continue
+        partialScores[code] = res["partialTotal"]
+        if res["total"] is not None:
+            scores[code] = res["total"]
+        components[code] = res["components"]
+        coverageByStock[code] = res["coverage"]
+    return scores, partialScores, components, coverageByStock
+
+
 def calcPiotroskiFactor(
     *,
     market: str = "KR",
@@ -247,31 +276,7 @@ def calcPiotroskiFactor(
 
     sharesByYear = _sharesByYear(market)
 
-    scores: dict[str, int] = {}
-    partialScores: dict[str, int] = {}
-    components: dict[str, dict] = {}
-    coverageByStock: dict[str, dict] = {}
-    # 성능 fix (G5): partition_by 한 번 호출 → O(n) lookup
-    cur_parts = cur.partition_by("stockCode", as_dict=True)
-    prev_parts = prev.partition_by("stockCode", as_dict=True)
-    for code_key, s_cur in cur_parts.items():
-        code = code_key[0] if isinstance(code_key, tuple) else code_key
-        if not isinstance(code, str):
-            continue
-        s_prev = prev_parts.get(code_key)
-        res = _scoreOne(
-            s_cur,
-            s_prev if s_prev is not None and not s_prev.is_empty() else None,
-            sharesCur=sharesByYear.get((code, str(year))),
-            sharesPrev=sharesByYear.get((code, str(prev_year_val))),
-        )
-        if res is None:
-            continue
-        partialScores[code] = res["partialTotal"]
-        if res["total"] is not None:
-            scores[code] = res["total"]
-        components[code] = res["components"]
-        coverageByStock[code] = res["coverage"]
+    scores, partialScores, components, coverageByStock = _scoreUniverse(cur, prev, year, prev_year_val, sharesByYear)
 
     if not scores:
         return {

@@ -37,11 +37,13 @@ def fetchBenchmark(market: str = "KR", **kwargs: Any) -> "pl.DataFrame | None":
         stockCode = kwargs.pop("stockCode", None)
         benchmark = kwargs.pop("benchmark", None)
         benchmarkMode = kwargs.pop("benchmarkMode", "market")
+        kwargs.pop("returnMeta", None)
         return fetchBenchmarkOhlcv(
             stockCode,
             market=market,
             benchmark=benchmark,
             benchmarkMode=benchmarkMode,
+            returnMeta=False,
             **kwargs,
         )
     except (ImportError, ValueError, TypeError, RuntimeError):

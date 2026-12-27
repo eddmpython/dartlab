@@ -564,7 +564,7 @@ def macroLiquidityBlock(data: dict) -> list:
         return []
 
     regime = data.get("regime", "")
-    if not regime:
+    if not isinstance(regime, str) or not regime:
         return []
 
     _REGIME_LABELS = {"abundant": "풍부", "normal": "보통", "tight": "긴축"}

@@ -14,6 +14,47 @@ from dartlab.core.polarsUtil import isEmptyDf
 from dartlab.quant.screen.dataAccess import fetchOhlcv, ohlcvToArrays
 
 
+def _assignLiquidityGrade(result: dict) -> None:
+    # ── 유동성 등급 ──
+    grade_score = 0
+    # Amihud 기준
+    if "amihudLog" in result:
+        alog = result["amihudLog"]
+        if alog < -10:
+            grade_score += 3  # 매우 유동적
+        elif alog < -8:
+            grade_score += 2
+        elif alog < -6:
+            grade_score += 1
+        # -6 이상이면 0 (비유동적)
+
+    # Roll spread 기준
+    if "rollSpreadPct" in result:
+        rsp = result["rollSpreadPct"]
+        if rsp < 0.1:
+            grade_score += 2
+        elif rsp < 0.5:
+            grade_score += 1
+
+    # 거래량 기준
+    if "volumeCV" in result:
+        cv = result["volumeCV"]
+        if cv < 0.5:
+            grade_score += 1  # 안정적
+
+    if "zeroRatio" in result and result["zeroRatio"] > 0.1:
+        grade_score -= 2  # 거래 없는 날 많으면 감점
+
+    if grade_score >= 5:
+        result["liquidityGrade"] = "A"
+    elif grade_score >= 3:
+        result["liquidityGrade"] = "B"
+    elif grade_score >= 1:
+        result["liquidityGrade"] = "C"
+    else:
+        result["liquidityGrade"] = "D"
+
+
 def calcLiquidity(stockCode: str, *, market: str = "auto", **kwargs) -> dict:
     """시장 미시구조 유동성 분석 — Amihud + Roll + 회전율.
 
@@ -178,43 +219,6 @@ def calcLiquidity(stockCode: str, *, market: str = "auto", **kwargs) -> dict:
     result["zeroDays"] = zero_days
     result["zeroRatio"] = round(zero_days / n, 4)
 
-    # ── 유동성 등급 ──
-    grade_score = 0
-    # Amihud 기준
-    if "amihudLog" in result:
-        alog = result["amihudLog"]
-        if alog < -10:
-            grade_score += 3  # 매우 유동적
-        elif alog < -8:
-            grade_score += 2
-        elif alog < -6:
-            grade_score += 1
-        # -6 이상이면 0 (비유동적)
-
-    # Roll spread 기준
-    if "rollSpreadPct" in result:
-        rsp = result["rollSpreadPct"]
-        if rsp < 0.1:
-            grade_score += 2
-        elif rsp < 0.5:
-            grade_score += 1
-
-    # 거래량 기준
-    if "volumeCV" in result:
-        cv = result["volumeCV"]
-        if cv < 0.5:
-            grade_score += 1  # 안정적
-
-    if "zeroRatio" in result and result["zeroRatio"] > 0.1:
-        grade_score -= 2  # 거래 없는 날 많으면 감점
-
-    if grade_score >= 5:
-        result["liquidityGrade"] = "A"
-    elif grade_score >= 3:
-        result["liquidityGrade"] = "B"
-    elif grade_score >= 1:
-        result["liquidityGrade"] = "C"
-    else:
-        result["liquidityGrade"] = "D"
+    _assignLiquidityGrade(result)
 
     return result

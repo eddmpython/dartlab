@@ -42,6 +42,80 @@ def _pair(t: tuple | None, fmt=_price, sep=" ~ ") -> str:
     return fmt(a) if a == b else f"{fmt(a)}{sep}{fmt(b)}"
 
 
+def _appendIpoValuation(sections, val, mult, ids):
+    peer = val.get("peerMultiple")
+    impPer = mult.get("per")
+    model = val.get("model") or ""
+    # implied PER 와 비교배수의 좌표 비교는 *동일 기준(PER 모형)* 일 때만. EV/EBITDA 등 타 모형의
+    # 비교배수를 implied PER 와 겹쳐 고/저평가를 말하면 이종 기준 오도(에이치엘지노믹스 실측 케이스).
+    perModel = "PER" in model.upper()
+    perCmp = "-"
+    if impPer and peer and perModel:
+        perCmp = f"{_pair(impPer, fmt=lambda x: f'{x:.1f}배')} (비교기업 {peer:.1f}배 대비 {'저' if max(impPer) < peer else '고'}평가 좌표)"
+    elif impPer:
+        perCmp = f"{_pair(impPer, fmt=lambda x: f'{x:.1f}배')} (비교배수는 {model or '타'} 기준 · 직접 비교 아님)"
+    sections.append(
+        {
+            "title": "밸류에이션",
+            "badge": _BADGE.get(ids.get("valuationChain")) if "valuationChain" in ids else None,
+            "rows": [
+                ("적용 평가모형", model or "-"),
+                ("비교기업 적용 배수", f"{peer:.2f}배" if peer else "-"),
+                ("주당 평가가액", _price(val.get("perShareValue"))),
+                ("할인율", _pair(val.get("discount"), fmt=lambda x: f"{x:.1f}%")),
+                ("IPO implied PER", perCmp),
+                (
+                    "implied PSR / PBR",
+                    f"{_pair(mult.get('psr'), fmt=lambda x: f'{x:.2f}')} / {_pair(mult.get('pbr'), fmt=lambda x: f'{x:.2f}')}",
+                ),
+            ],
+        }
+    )
+    return model, impPer, peer
+
+
+def _appendIpoFinancials(sections, fin, mult, ids) -> None:
+    rows = fin.get("rows", {})
+    periods = fin.get("periods", [])
+    finRows = []
+    if periods:
+        finRows.append(("기준 기간", mult.get("annualPeriod") or periods[0]))
+    for label in ("매출액", "영업이익", "당기순이익"):
+        vals = rows.get(label)
+        if vals:
+            finRows.append((label, _won(vals[0] * fin.get("unit", 1.0)) if vals[0] is not None else "-"))
+    if mult.get("isLoss"):
+        finRows.append(("⚠ 리스크", "최근 연간 적자"))
+    sections.append(
+        {
+            "title": "재무 (요약)",
+            "badge": _BADGE.get(ids.get("financialsBalance")) if "financialsBalance" in ids else None,
+            "rows": finRows or [("재무", "-")],
+        }
+    )
+
+
+def _ipoMarkdown(name, rceptDt, rcept, sections) -> list[str]:
+    lines = [f"# {name} 공모분석", ""]
+    src = "증권신고서(지분증권)" + (f" · 접수 {rceptDt}" if rceptDt else "")
+    if rcept:
+        src += f" · 원문 DART {rcept}"
+    lines += [f"> {src}", ""]
+    for sec in sections:
+        head = f"## {sec['title']}"
+        if sec.get("badge"):
+            head += f"  〔{sec['badge']}〕"
+        lines.append(head)
+        for label, value in sec["rows"]:
+            lines.append(f"- {label}: {value}")
+        lines.append("")
+    lines.append(
+        "수치는 접수번호 원문에서 추출하며, 관계식 검증이 완료된 항목만 〔검증〕 배지로 표시. "
+        "implied 멀티플·할인율은 비교군 기준 좌표이며 고/저평가 단정 아님."
+    )
+    return lines
+
+
 def renderIpoReport(
     parsed: dict,
     *,
@@ -144,34 +218,7 @@ def renderIpoReport(
     )
 
     # 3. 밸류에이션 (implied vs 비교기업)
-    peer = val.get("peerMultiple")
-    impPer = mult.get("per")
-    model = val.get("model") or ""
-    # implied PER 와 비교배수의 좌표 비교는 *동일 기준(PER 모형)* 일 때만. EV/EBITDA 등 타 모형의
-    # 비교배수를 implied PER 와 겹쳐 고/저평가를 말하면 이종 기준 오도(에이치엘지노믹스 실측 케이스).
-    perModel = "PER" in model.upper()
-    perCmp = "-"
-    if impPer and peer and perModel:
-        perCmp = f"{_pair(impPer, fmt=lambda x: f'{x:.1f}배')} (비교기업 {peer:.1f}배 대비 {'저' if max(impPer) < peer else '고'}평가 좌표)"
-    elif impPer:
-        perCmp = f"{_pair(impPer, fmt=lambda x: f'{x:.1f}배')} (비교배수는 {model or '타'} 기준 · 직접 비교 아님)"
-    sections.append(
-        {
-            "title": "밸류에이션",
-            "badge": _BADGE.get(ids.get("valuationChain")) if "valuationChain" in ids else None,
-            "rows": [
-                ("적용 평가모형", model or "-"),
-                ("비교기업 적용 배수", f"{peer:.2f}배" if peer else "-"),
-                ("주당 평가가액", _price(val.get("perShareValue"))),
-                ("할인율", _pair(val.get("discount"), fmt=lambda x: f"{x:.1f}%")),
-                ("IPO implied PER", perCmp),
-                (
-                    "implied PSR / PBR",
-                    f"{_pair(mult.get('psr'), fmt=lambda x: f'{x:.2f}')} / {_pair(mult.get('pbr'), fmt=lambda x: f'{x:.2f}')}",
-                ),
-            ],
-        }
-    )
+    model, impPer, peer = _appendIpoValuation(sections, val, mult, ids)
 
     # 4. 유통가능물량 · 보호예수
     lockups = flt.get("lockups", [])
@@ -196,24 +243,7 @@ def renderIpoReport(
     )
 
     # 5. 재무 (최근 연간)
-    rows = fin.get("rows", {})
-    periods = fin.get("periods", [])
-    finRows = []
-    if periods:
-        finRows.append(("기준 기간", mult.get("annualPeriod") or periods[0]))
-    for label in ("매출액", "영업이익", "당기순이익"):
-        vals = rows.get(label)
-        if vals:
-            finRows.append((label, _won(vals[0] * fin.get("unit", 1.0)) if vals[0] is not None else "-"))
-    if mult.get("isLoss"):
-        finRows.append(("⚠ 리스크", "최근 연간 적자"))
-    sections.append(
-        {
-            "title": "재무 (요약)",
-            "badge": _BADGE.get(ids.get("financialsBalance")) if "financialsBalance" in ids else None,
-            "rows": finRows or [("재무", "-")],
-        }
-    )
+    _appendIpoFinancials(sections, fin, mult, ids)
 
     # 6. 리스크
     risk = parsed.get("risk", {})
@@ -250,23 +280,7 @@ def renderIpoReport(
     }
 
     # ── markdown ──
-    lines = [f"# {name} 공모분석", ""]
-    src = "증권신고서(지분증권)" + (f" · 접수 {rceptDt}" if rceptDt else "")
-    if rcept:
-        src += f" · 원문 DART {rcept}"
-    lines += [f"> {src}", ""]
-    for sec in sections:
-        head = f"## {sec['title']}"
-        if sec.get("badge"):
-            head += f"  〔{sec['badge']}〕"
-        lines.append(head)
-        for label, value in sec["rows"]:
-            lines.append(f"- {label}: {value}")
-        lines.append("")
-    lines.append(
-        "수치는 접수번호 원문에서 추출하며, 관계식 검증이 완료된 항목만 〔검증〕 배지로 표시. "
-        "implied 멀티플·할인율은 비교군 기준 좌표이며 고/저평가 단정 아님."
-    )
+    lines = _ipoMarkdown(name, rceptDt, rcept, sections)
 
     return {"title": f"{name} 공모분석", "summary": summary, "sections": sections, "markdown": "\n".join(lines)}
 

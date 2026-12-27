@@ -5,10 +5,12 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, TypeGuard, TypeVar
+
+_T = TypeVar("_T")
 
 
-def isValidDf(df: Any) -> bool:
+def isValidDf(df: _T | None) -> TypeGuard[_T]:
     """DataFrame 이 None 이 아니고 비어있지 않으면 True.
 
     기존 ``df is None or df.is_empty()`` 패턴의 부정 형태 (즉 ``not isValidDf(df)``

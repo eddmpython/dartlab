@@ -7,6 +7,7 @@ DSR (2014) · PBO (2015) · CPCV (AFML Ch.12). 표준정규 CDF/PPF 자체 구�
 from __future__ import annotations
 
 import math
+from collections.abc import Iterator
 from itertools import combinations
 
 import numpy as np
@@ -209,7 +210,9 @@ def pbo(inSample: np.ndarray, outOfSample: np.ndarray) -> float | None:
     return float(overfit_count / n_segments)
 
 
-def cpcvSplits(nObs: int, nSplits: int = 6, nTest: int = 2, embargo: int = 0) -> list[tuple]:
+def cpcvSplits(
+    nObs: int, nSplits: int = 6, nTest: int = 2, embargo: int = 0
+) -> Iterator[tuple[np.ndarray, np.ndarray]]:
     """Combinatorial Purged Cross-Validation 인덱스 분할.
 
     Capabilities:

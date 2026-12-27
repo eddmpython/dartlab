@@ -47,6 +47,39 @@ _VARIANT_LABELS = {
 }
 
 
+def _dalioPhase(gdpGrowth, creditGap, realRate, debtServiceYoY, signals) -> str:
+    g = gdpGrowth
+    cg = creditGap
+    rr = realRate
+    ds = debtServiceYoY
+
+    # 1. 디플레이션 공황
+    if g is not None and cg is not None and g < -1.0 and cg < 0:
+        signals.append(f"GDP 성장 {g:+.1f}% + 신용갭 {cg:+.1f}%p 음전환")
+        phase = "deflationaryDepression"
+    # 2. Reflationary
+    elif rr is not None and g is not None and rr < -2.0 and g >= -2.0:
+        signals.append(f"실질금리 {rr:+.1f}% 깊은 마이너스 + 성장 회복 중")
+        phase = "reflationary"
+    # 3. Top Bubble
+    elif cg is not None and g is not None and rr is not None and cg >= 8.0 and g > 0 and rr < 2.0:
+        signals.append(f"신용갭 {cg:+.1f}%p 과열 + 성장 {g:+.1f}% + 실질금리 {rr:+.1f}%")
+        phase = "topBubble"
+    # 4. Late Boom
+    elif cg is not None and ds is not None and g is not None and cg >= 2.0 and ds > 0 and g > 0:
+        signals.append(f"신용갭 {cg:+.1f}%p 상승 + 부채서비스 {ds:+.1f}%p 악화")
+        phase = "lateBoom"
+    # 5. Beautiful Deleveraging
+    elif ds is not None and g is not None and ds < 0 and g > 0:
+        signals.append(f"부채서비스 {ds:+.1f}%p 개선 + 성장 {g:+.1f}% 양호")
+        phase = "beautifulDeleveraging"
+    # 6. Early Boom (기본)
+    else:
+        signals.append("신용 완만 + 성장 건강")
+        phase = "earlyBoom"
+    return phase
+
+
 def dalioDebtCyclePhase(
     *,
     totalDebtToGdp: float | None = None,
@@ -167,35 +200,7 @@ def dalioDebtCyclePhase(
             totalInputs=4,
         )
 
-    g = gdpGrowth
-    cg = creditGap
-    rr = realRate
-    ds = debtServiceYoY
-
-    # 1. 디플레이션 공황
-    if g is not None and cg is not None and g < -1.0 and cg < 0:
-        signals.append(f"GDP 성장 {g:+.1f}% + 신용갭 {cg:+.1f}%p 음전환")
-        phase = "deflationaryDepression"
-    # 2. Reflationary
-    elif rr is not None and g is not None and rr < -2.0 and g >= -2.0:
-        signals.append(f"실질금리 {rr:+.1f}% 깊은 마이너스 + 성장 회복 중")
-        phase = "reflationary"
-    # 3. Top Bubble
-    elif cg is not None and g is not None and rr is not None and cg >= 8.0 and g > 0 and rr < 2.0:
-        signals.append(f"신용갭 {cg:+.1f}%p 과열 + 성장 {g:+.1f}% + 실질금리 {rr:+.1f}%")
-        phase = "topBubble"
-    # 4. Late Boom
-    elif cg is not None and ds is not None and g is not None and cg >= 2.0 and ds > 0 and g > 0:
-        signals.append(f"신용갭 {cg:+.1f}%p 상승 + 부채서비스 {ds:+.1f}%p 악화")
-        phase = "lateBoom"
-    # 5. Beautiful Deleveraging
-    elif ds is not None and g is not None and ds < 0 and g > 0:
-        signals.append(f"부채서비스 {ds:+.1f}%p 개선 + 성장 {g:+.1f}% 양호")
-        phase = "beautifulDeleveraging"
-    # 6. Early Boom (기본)
-    else:
-        signals.append("신용 완만 + 성장 건강")
-        phase = "earlyBoom"
+    phase = _dalioPhase(gdpGrowth, creditGap, realRate, debtServiceYoY, signals)
 
     if totalDebtToGdp is not None:
         signals.append(f"총부채/GDP {totalDebtToGdp:.0f}%")

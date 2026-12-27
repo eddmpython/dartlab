@@ -18,6 +18,39 @@ from dartlab.synth.scanBridge import extractAnnualConsolidated, isEdgarSchema
 log = logging.getLogger(__name__)
 
 
+def _operatingByYear(annual, edgar) -> dict[str, float]:
+    yearly: dict[str, float] = {}
+    if edgar:
+        # EDGAR: operating_profit 컬럼 직접 사용
+        yearCol = "fy"
+        for row in annual.iter_rows(named=True):
+            y = str(row.get(yearCol, ""))
+            v = row.get("operating_profit")
+            if y and v is not None:
+                try:
+                    v = float(v)
+                except (ValueError, TypeError):
+                    continue
+                if y not in yearly or abs(v) > abs(yearly.get(y, 0)):
+                    yearly[y] = v
+    else:
+        # 계속영업이익은 별도 계정이다. 표준계정이 없는 행에만 정확한 계정명을 적용한다.
+        operating = pl.col("account_nm").str.replace_all(r"\s", "").is_in(["영업이익", "영업이익(손실)", "영업손익"])
+        if "account_id_std" in annual.columns:
+            standard = pl.col("account_id_std").fill_null("")
+            operating = (standard == "operating_profit") | ((standard == "") & operating)
+        stock = annual.filter(pl.col("sj_div").is_in(["IS", "CIS"]) & operating)
+        if "reprt_code" in stock.columns:
+            stock = stock.filter(pl.col("reprt_code") == "11011")
+        for row in stock.iter_rows(named=True):
+            y = row.get("bsns_year")
+            v = parseNumber(row.get("thstrm_amount"))
+            if y and v is not None:
+                if y not in yearly or abs(v) > abs(yearly.get(y, 0)):
+                    yearly[y] = v
+    return yearly
+
+
 def calcEarnings(stockCode: str, *, market: str = "auto", **kwargs) -> dict:
     """SUE + PEAD 이익 모멘텀 분석.
 
@@ -111,35 +144,7 @@ def calcEarnings(stockCode: str, *, market: str = "auto", **kwargs) -> dict:
     edgar = isEdgarSchema(full)
     annual = extractAnnualConsolidated(full)
 
-    yearly: dict[str, float] = {}
-    if edgar:
-        # EDGAR: operating_profit 컬럼 직접 사용
-        yearCol = "fy"
-        for row in annual.iter_rows(named=True):
-            y = str(row.get(yearCol, ""))
-            v = row.get("operating_profit")
-            if y and v is not None:
-                try:
-                    v = float(v)
-                except (ValueError, TypeError):
-                    continue
-                if y not in yearly or abs(v) > abs(yearly.get(y, 0)):
-                    yearly[y] = v
-    else:
-        # 계속영업이익은 별도 계정이다. 표준계정이 없는 행에만 정확한 계정명을 적용한다.
-        operating = pl.col("account_nm").str.replace_all(r"\s", "").is_in(["영업이익", "영업이익(손실)", "영업손익"])
-        if "account_id_std" in annual.columns:
-            standard = pl.col("account_id_std").fill_null("")
-            operating = (standard == "operating_profit") | ((standard == "") & operating)
-        stock = annual.filter(pl.col("sj_div").is_in(["IS", "CIS"]) & operating)
-        if "reprt_code" in stock.columns:
-            stock = stock.filter(pl.col("reprt_code") == "11011")
-        for row in stock.iter_rows(named=True):
-            y = row.get("bsns_year")
-            v = parseNumber(row.get("thstrm_amount"))
-            if y and v is not None:
-                if y not in yearly or abs(v) > abs(yearly.get(y, 0)):
-                    yearly[y] = v
+    yearly = _operatingByYear(annual, edgar)
 
     if len(yearly) < 2:
         return {**result, "error": f"연도 부족 ({len(yearly)}개)"}

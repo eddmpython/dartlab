@@ -32,6 +32,34 @@ FinancialSeries = dict[str, dict[str, list[float | None]]]
 SeriesPair = tuple[FinancialSeries, list[str]]
 
 
+def _auditOpinionDetails(auditResult, auditors, opinions, kamCounts):
+    hasGoingConcern = False
+    # docs 기반: opinionDf (KAM, goingConcern 포함)
+    opDf = getattr(auditResult, "opinionDf", None)
+    if opDf is not None and len(opDf) > 0:
+        # KAM 건수 추출
+        if "keyAuditMatters" in opDf.columns:
+            for row in opDf.iter_rows(named=True):
+                kam = row.get("keyAuditMatters")
+                if kam and isinstance(kam, str) and len(kam.strip()) > 0:
+                    kamCounts.append(kam.count(",") + 1)
+                else:
+                    kamCounts.append(0)
+
+        # goingConcern 확인 (최신기)
+        if "goingConcern" in opDf.columns:
+            latestGc = opDf.row(-1, named=True).get("goingConcern")
+            if latestGc and isinstance(latestGc, str) and len(latestGc.strip()) > 0:
+                hasGoingConcern = True
+
+        # opinionDf에서 auditors/opinions 보강 (Report API 없을 때)
+        if not auditors and "auditor" in opDf.columns:
+            auditors = opDf["auditor"].to_list()
+        if not opinions and "opinion" in opDf.columns:
+            opinions = opDf["opinion"].to_list()
+    return auditors, opinions, hasGoingConcern
+
+
 def _extractAuditData(company: Company | None) -> AuditDataForAnomaly | None:
     """Company에서 감사 데이터를 추출하여 AuditDataForAnomaly DTO 생성."""
     if company is None:
@@ -60,30 +88,7 @@ def _extractAuditData(company: Company | None) -> AuditDataForAnomaly | None:
             if rawOpinions:
                 opinions = list(rawOpinions)
 
-            # docs 기반: opinionDf (KAM, goingConcern 포함)
-            opDf = getattr(auditResult, "opinionDf", None)
-            if opDf is not None and len(opDf) > 0:
-                # KAM 건수 추출
-                if "keyAuditMatters" in opDf.columns:
-                    for row in opDf.iter_rows(named=True):
-                        kam = row.get("keyAuditMatters")
-                        if kam and isinstance(kam, str) and len(kam.strip()) > 0:
-                            kamCounts.append(kam.count(",") + 1)
-                        else:
-                            kamCounts.append(0)
-
-                # goingConcern 확인 (최신기)
-                if "goingConcern" in opDf.columns:
-                    latestGc = opDf.row(-1, named=True).get("goingConcern")
-                    if latestGc and isinstance(latestGc, str) and len(latestGc.strip()) > 0:
-                        hasGoingConcern = True
-
-                # opinionDf에서 auditors/opinions 보강 (Report API 없을 때)
-                if not auditors and "auditor" in opDf.columns:
-                    auditors = opDf["auditor"].to_list()
-                if not opinions and "opinion" in opDf.columns:
-                    opinions = opDf["opinion"].to_list()
-
+            auditors, opinions, hasGoingConcern = _auditOpinionDetails(auditResult, auditors, opinions, kamCounts)
             # feeDf에서 보수 추출
             feeDf = getattr(auditResult, "feeDf", None)
             if feeDf is not None and len(feeDf) > 0:
@@ -187,6 +192,31 @@ def _seriesPairsFromCompany(company) -> tuple[SeriesPair | None, SeriesPair | No
         )
 
     return None, None
+
+
+def _marketDistress(isFinancial, marketData, ratios):
+    mertonDict: dict | None = None
+    if not isFinancial and marketData is not None:
+        try:
+            from dartlab.synth.distress.merton import calcEquityVolatility, solveMerton
+
+            vol = calcEquityVolatility(marketData.dailyReturns)
+            if vol > 0:
+                mertonResult = solveMerton(
+                    equityValue=marketData.marketCap,
+                    debtFaceValue=ratios.totalLiabilities or 0,
+                    equityVolatility=vol,
+                    riskFreeRate=marketData.riskFreeRate,
+                )
+                if mertonResult is not None:
+                    mertonDict = {
+                        "d2d": mertonResult.d2d,
+                        "pd": mertonResult.pd,
+                        "converged": mertonResult.converged,
+                    }
+        except ImportError:
+            pass  # scipy 미설치 → Merton 축 제외, 4축으로 동작
+    return mertonDict
 
 
 def analyzeFinancial(
@@ -316,27 +346,7 @@ def analyzeFinancial(
     # Merton 시장 기반 모델 (비금융 + marketData 제공 시).
     # credit 의 MertonResult dataclass → dict 로 변환해 distress 에 전달.
     # distress 는 도메인 결과 dataclass 직접 import 안 함 (옵션 C 사상).
-    mertonDict: dict | None = None
-    if not isFinancial and marketData is not None:
-        try:
-            from dartlab.synth.distress.merton import calcEquityVolatility, solveMerton
-
-            vol = calcEquityVolatility(marketData.dailyReturns)
-            if vol > 0:
-                mertonResult = solveMerton(
-                    equityValue=marketData.marketCap,
-                    debtFaceValue=ratios.totalLiabilities or 0,
-                    equityVolatility=vol,
-                    riskFreeRate=marketData.riskFreeRate,
-                )
-                if mertonResult is not None:
-                    mertonDict = {
-                        "d2d": mertonResult.d2d,
-                        "pd": mertonResult.pd,
-                        "converged": mertonResult.converged,
-                    }
-        except ImportError:
-            pass  # scipy 미설치 → Merton 축 제외, 4축으로 동작
+    mertonDict = _marketDistress(isFinancial, marketData, ratios)
 
     distress = calcDistress(ratios, anomalies, isFinancial, mertonResult=mertonDict)
 

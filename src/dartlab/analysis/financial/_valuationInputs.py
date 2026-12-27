@@ -15,6 +15,17 @@ from dartlab.core.utils.extract import AnnualSeries
 log = logging.getLogger(__name__)
 
 
+class _ValuationSeries(AnnualSeries):
+    """평가 시계열과 해당 평가에 사용한 공시·주식 수 근거."""
+
+    flowPeriods: list[str]
+    debtInputs: dict
+    flowEvidence: dict[str, dict]
+    flowBlockedReason: str
+    sharesInput: dict | None
+    valuationBasis: dict
+
+
 def _historicalValuationBlock(basePeriod: str | None, method: str) -> dict | None:
     """시장·공시 vintage가 없는 과거 가치평가 결론을 공통 차단한다."""
     if basePeriod is None:
@@ -149,7 +160,7 @@ def _flowPeriods(year: int, quarter: int) -> list[str]:
     return [f"{i // 4}-Q{i % 4 + 1}" for i in range(end - 4, end)]
 
 
-def _bindFlowEvidence(out: AnnualSeries, source: dict | None, periods: list[str]) -> None:
+def _bindFlowEvidence(out: _ValuationSeries, source: dict | None, periods: list[str]) -> None:
     """같은 시계열의 원문과 분기 합을 고정한다. 다른 범위·통화를 섞으면 DCF를 보류한다."""
     out.flowPeriods = periods
     out.debtInputs = deepcopy(getattr(source, "debtEvidence", {}).get(periods[-1], {}))
@@ -194,7 +205,7 @@ def _splitSeries(built: Any) -> tuple[dict | None, list | None]:
     return built, None
 
 
-def _replacePartialFlows(out: AnnualSeries, quarterly: dict | None, width: int) -> None:
+def _replacePartialFlows(out: _ValuationSeries, quarterly: dict | None, width: int) -> None:
     """최근 네 분기에 맞는 손익·현금흐름만 합산하고 누적액이 남지 않게 한다."""
     for sj in _FLOW_STATEMENTS:
         rows = out.get(sj)
@@ -211,7 +222,7 @@ def _replacePartialFlows(out: AnnualSeries, quarterly: dict | None, width: int) 
             rows[key] = replaced
 
 
-def _partialYearBasis(out: AnnualSeries, periods: list, last: str) -> dict:
+def _partialYearBasis(out: _ValuationSeries, periods: list, last: str) -> dict:
     """손익 근거를 확인해 최근 네 분기 또는 직전 결산 연도를 표시한다."""
     income = out.get("IS", {}) if isinstance(out.get("IS"), dict) else {}
     # 은행은 매출 계정이 없고 순이익이 net_income 에만 있는 회사가 있다(기업은행).
@@ -230,7 +241,7 @@ def _partialYearBasis(out: AnnualSeries, periods: list, last: str) -> dict:
     }
 
 
-def _buildValuationSeries(company: Any) -> tuple[AnnualSeries | None, dict]:
+def _buildValuationSeries(company: Any) -> tuple[_ValuationSeries | None, dict]:
     """연간 시계열의 마지막 부분 연도 열을 최근 4분기 합(TTM)으로 교체한다.
 
     연간 시계열의 마지막 열이 "2026Q3" 처럼 결산 전 연도이면 손익과 현금흐름 값은
@@ -247,12 +258,12 @@ def _buildValuationSeries(company: Any) -> tuple[AnnualSeries | None, dict]:
 
     from dartlab.analysis.valuation._parentBasis import fillParentProfit
 
-    out = AnnualSeries({sj: (dict(rows) if isinstance(rows, dict) else rows) for sj, rows in series.items()})
+    out = _ValuationSeries({sj: (dict(rows) if isinstance(rows, dict) else rows) for sj, rows in series.items()})
     # 지배주주 순이익은 공시마다 행 이름이 갈라져 있어 정식 행 하나로 모은다.
     fillParentProfit(out)
     last = str(periods[-1]) if periods else None
     partial = _PARTIAL_YEAR.fullmatch(last) if last else None
-    if partial is None:
+    if partial is None or last is None or periods is None:
         if last and re.fullmatch(r"\d{4}", last):
             _bindFlowEvidence(out, series, _flowPeriods(int(last), 4))
         return out, {"basePeriod": last, "basis": "annual"}
@@ -264,7 +275,7 @@ def _buildValuationSeries(company: Any) -> tuple[AnnualSeries | None, dict]:
     expected = _flowPeriods(int(partial.group(1)), int(partial.group(2)))
     sameEnd = bool(qSeries) and bool(qPeriods) and list(qPeriods[-4:]) == expected
     evidenceSource = qSeries
-    if sameEnd and isinstance(qSeries.get("IS"), dict):
+    if sameEnd and qSeries is not None and isinstance(qSeries.get("IS"), dict):
         # 분기마다 다른 이름으로 들어온 지배주주 순이익을 한 행으로 모아야 4분기 합이 나온다.
         qSeries = {**qSeries, "IS": dict(qSeries["IS"])}
         fillParentProfit(qSeries)
@@ -287,7 +298,7 @@ def _quarterlySeries(company: Any) -> dict | None:
     return series or None
 
 
-def _valuationSeries(company: Any) -> tuple[AnnualSeries | None, dict]:
+def _valuationSeries(company: Any) -> tuple[_ValuationSeries | None, dict]:
     """가치평가 입력 시계열과 기준 기간. 회사마다 한 번 만들어 캐시한다."""
     cache = getattr(company, "_cache", None)
     if cache is not None and _VALUATION_SERIES_KEY in cache:

@@ -6,6 +6,8 @@ Phase 9 A1: story/templates.py 에서 L0 으로 이동.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 
 def _extractCommon(company):
     """공통 데이터 추출 (체크 함수 공용)."""
@@ -172,7 +174,7 @@ def _checkFranchise(company) -> bool:
     return cv is not None and cv < 0.15
 
 
-_TEMPLATE_CHECKS: list[tuple[str, object]] = [
+_TEMPLATE_CHECKS: list[tuple[str, Callable[..., bool]]] = [
     ("턴어라운드", _checkTurnaround),
     ("지주", _checkHolding),
     ("성장", _checkGrowth),

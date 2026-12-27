@@ -29,6 +29,38 @@ def _renderSectorKpis(result, console) -> None:
     console.print(Panel(st, title=f"[bold]섹터 KPI — {result.sectorKpis.sectorName}[/bold]", border_style="yellow"))
 
 
+def _appendNarrative(result, lines: list[str], sep: str) -> None:
+    if result.narrativeAnalysis and result.narrativeAnalysis.paragraphs:
+        lines.append(f"\n{sep}")
+        lines.append("  Deep Analysis")
+        lines.append(sep)
+        for p in result.narrativeAnalysis.paragraphs:
+            lines.append(f"  [{p.dimension}] {p.body}")
+        if result.narrativeAnalysis.crossReferences:
+            for cr in result.narrativeAnalysis.crossReferences:
+                lines.append(f"  * {cr}")
+        if result.narrativeAnalysis.forwardImplications:
+            for fi in result.narrativeAnalysis.forwardImplications:
+                lines.append(f"  -> {fi}")
+
+
+def _appendValuation(result, lines: list[str], sep: str) -> None:
+    if result.valuationAnalysis:
+        va = result.valuationAnalysis
+        lines.append(f"\n{sep}")
+        lines.append("  Valuation")
+        lines.append(sep)
+        if va.dcfPerShare is not None:
+            lines.append(f"  DCF: {va.dcfPerShare:,.0f}원")
+        if va.ddmPerShare is not None:
+            lines.append(f"  DDM: {va.ddmPerShare:,.0f}원")
+        if va.relativePerShare is not None:
+            lines.append(f"  상대가치: {va.relativePerShare:,.0f}원")
+        if va.fairValueRange:
+            lo, hi = va.fairValueRange
+            lines.append(f"  적정범위: {lo:,.0f} ~ {hi:,.0f}원 ({va.verdict})")
+
+
 def summary(result) -> str:
     """plain text 전체 출력 (rich 없는 환경용).
 
@@ -102,33 +134,9 @@ def summary(result) -> str:
         lines.append(f"  - {b}")
     lines.append(f"  확신도: {th.confidence:.0%}")
 
-    if result.narrativeAnalysis and result.narrativeAnalysis.paragraphs:
-        lines.append(f"\n{sep}")
-        lines.append("  Deep Analysis")
-        lines.append(sep)
-        for p in result.narrativeAnalysis.paragraphs:
-            lines.append(f"  [{p.dimension}] {p.body}")
-        if result.narrativeAnalysis.crossReferences:
-            for cr in result.narrativeAnalysis.crossReferences:
-                lines.append(f"  * {cr}")
-        if result.narrativeAnalysis.forwardImplications:
-            for fi in result.narrativeAnalysis.forwardImplications:
-                lines.append(f"  -> {fi}")
+    _appendNarrative(result, lines, sep)
 
-    if result.valuationAnalysis:
-        va = result.valuationAnalysis
-        lines.append(f"\n{sep}")
-        lines.append("  Valuation")
-        lines.append(sep)
-        if va.dcfPerShare is not None:
-            lines.append(f"  DCF: {va.dcfPerShare:,.0f}원")
-        if va.ddmPerShare is not None:
-            lines.append(f"  DDM: {va.ddmPerShare:,.0f}원")
-        if va.relativePerShare is not None:
-            lines.append(f"  상대가치: {va.relativePerShare:,.0f}원")
-        if va.fairValueRange:
-            lo, hi = va.fairValueRange
-            lines.append(f"  적정범위: {lo:,.0f} ~ {hi:,.0f}원 ({va.verdict})")
+    _appendValuation(result, lines, sep)
 
     if result.riskAnalysis and result.riskAnalysis.distress:
         d = result.riskAnalysis.distress

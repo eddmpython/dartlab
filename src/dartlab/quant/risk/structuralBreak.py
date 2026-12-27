@@ -121,7 +121,11 @@ def detectStructuralBreak(
         "threshold": threshold,
         "interpretation": (
             f"sup t-stat={round(sup, 2)} at idx {break_idx}. "
-            + (f"break 감지 (mean {round(pre, 3)} → {round(post, 3)})." if is_break else "break 미감지.")
+            + (
+                f"break 감지 (mean {round(pre, 3)} → {round(post, 3)})."
+                if pre is not None and post is not None
+                else "break 미감지."
+            )
         ),
     }
 

@@ -142,8 +142,8 @@ def decomposeRoicChange(
     marginT1: float,
     turnoverT: float,
     turnoverT1: float,
-    taxT: float,
-    taxT1: float,
+    taxT: float | None,
+    taxT1: float | None,
 ) -> dict:
     """ROIC 변화 driver 분해 — Damodaran Ch.11.
 

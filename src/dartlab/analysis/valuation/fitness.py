@@ -219,7 +219,7 @@ def calcMethodFitness(company: Any, *, basePeriod: str | None = None) -> dict:
 def _dcfFitness(company: Any, basePeriod: str | None) -> dict:
     """DCF 적합도: FCF 안정성 + 시계열 길이."""
     try:
-        from dartlab.analysis.financial.cashFlowStructure import calcCashFlowOverview
+        from dartlab.analysis.financial.cashflow import calcCashFlowOverview
 
         data = calcCashFlowOverview(company, basePeriod=basePeriod)
         if not data:
@@ -257,13 +257,13 @@ def _dcfFitness(company: Any, basePeriod: str | None) -> dict:
 def _rimFitness(company: Any, basePeriod: str | None) -> dict:
     """RIM 적합도: ROE-CoE Spread + Omega."""
     try:
-        from dartlab.analysis.valuation.residualIncome import calcRIM
+        from dartlab.analysis.financial._valuationOther import calcResidualIncome
 
-        rim = calcRIM(company, basePeriod=basePeriod)
+        rim = calcResidualIncome(company, basePeriod=basePeriod)
         if not rim:
             return {"fitness": 0.2, "reason": "RIM 데이터 부족"}
 
-        omega = getattr(rim, "omega", None) or (rim.get("omega") if isinstance(rim, dict) else None)
+        omega = rim.get("omega")
         fitness = 0.5
         reasons = []
 

@@ -186,11 +186,12 @@ def _analyzeInvestor(data: np.ndarray, name: str) -> dict:
     if n == 0:
         return {"name": name, "error": "데이터 없음"}
 
-    result = {"name": name}
+    result: dict[str, str | float] = {"name": name}
 
     # 최근 합계
     result["total5d"] = float(np.sum(data[-5:])) if n >= 5 else float(np.sum(data))
-    result["total20d"] = float(np.sum(data[-20:])) if n >= 20 else float(np.sum(data))
+    total = float(np.sum(data[-20:])) if n >= 20 else float(np.sum(data))
+    result["total20d"] = total
 
     # 순매수 연속 일수 (streak)
     streak = 0
@@ -218,7 +219,6 @@ def _analyzeInvestor(data: np.ndarray, name: str) -> dict:
         )
 
     # 추세
-    total = result.get("total20d", 0)
     if total > 0:
         result["trend"] = "매수 우위"
     elif total < 0:

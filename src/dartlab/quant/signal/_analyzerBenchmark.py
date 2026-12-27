@@ -167,7 +167,7 @@ def _categoryEdgeAudit(
         high = arr.get("high")
         low = arr.get("low")
         volume = arr.get("volume")
-        if close is None or len(close) < 300:
+        if close is None or high is None or low is None or len(close) < 300:
             continue
 
         n = len(close)

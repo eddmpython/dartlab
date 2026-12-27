@@ -72,13 +72,13 @@ def parentProfitRow(isRows: dict) -> list[float | None] | None:
     nci = _firstPerColumn(isRows, _NCI_PROFIT_KEYS, width)
     net = _firstPerColumn(isRows, _NET_PROFIT_KEYS, width)
     out: list[float | None] = []
-    for i in range(width):
-        if direct[i] is not None:
-            out.append(direct[i])
-        elif cont[i] is not None:
-            out.append(cont[i] + (disc[i] or 0))
-        elif net[i] is not None and nci[i] is not None:
-            out.append(net[i] - nci[i])
+    for parent, continuing, discontinued, profit, minority in zip(direct, cont, disc, net, nci, strict=True):
+        if parent is not None:
+            out.append(parent)
+        elif continuing is not None:
+            out.append(continuing + (discontinued or 0))
+        elif profit is not None and minority is not None:
+            out.append(profit - minority)
         else:
             out.append(None)
     if all(v is None for v in out):
@@ -129,9 +129,10 @@ def parentEquityValues(series: dict) -> list[float | None]:
         return total
     parent = list(getAnnualValues(series, "BS", "owners_of_parent_equity"))
     nci = getAnnualValues(series, "BS", "noncontrolling_interests_equity")
-    for i in range(len(parent)):
-        if parent[i] is None and i < len(total) and total[i] is not None:
-            parent[i] = total[i] - (nci[i] if i < len(nci) and nci[i] is not None else 0)
+    for i, (value, equity) in enumerate(zip(parent, total, strict=False)):
+        if value is None and equity is not None:
+            minority = nci[i] if i < len(nci) else None
+            parent[i] = equity - (minority or 0)
     return parent
 
 
@@ -174,10 +175,10 @@ def parentProfitValues(series: dict, warnings: list[str] | None = None) -> list[
     estimated = False
     for i in range(width):
         p = parent[i] if parent and i < len(parent) else None
-        if p is None and i < len(net) and net[i] is not None:
+        if p is None and i < len(net) and (netProfit := net[i]) is not None:
             share = _parentShare(series, i)
             if share is not None:
-                p = net[i] * share
+                p = netProfit * share
                 estimated = True
         out.append(p)
     if estimated and warnings is not None:
@@ -198,8 +199,8 @@ def parentProfitLatest(series: dict, warnings: list[str] | None = None) -> float
         return None
     if getattr(series, "isAnnual", False):
         return vals[-1]
-    lastFour = vals[-4:]
-    if len(lastFour) == 4 and all(v is not None for v in lastFour):
+    lastFour = [v for v in vals[-4:] if v is not None]
+    if len(lastFour) == 4:
         return float(sum(lastFour))
     return None
 

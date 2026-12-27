@@ -97,6 +97,8 @@ def johansenTest(Y: np.ndarray, *, lag: int = 1) -> dict:
     if Y.ndim != 2:
         return {"error": "Y must be 2D (T × k)"}
     T, k = Y.shape
+    if k == 0:
+        return {"error": "at least one series required"}
     if k > 5:
         return {"error": "k > 5 not supported (critical table)"}
     if T < k * 20:
@@ -159,7 +161,7 @@ def johansenTest(Y: np.ndarray, *, lag: int = 1) -> dict:
     for r in range(k):
         trace_stats[r] = -n * np.sum(np.log(1 - eig_vals[r:]))
 
-    crit = _TRACE_CRIT_TABLE.get(k, [3.84] * k)
+    crit = _TRACE_CRIT_TABLE[k]
 
     # cointRank: 첫 번째 r 인데 trace_stats[r] ≤ critical[r] (수락)
     coint_rank = 0

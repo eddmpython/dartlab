@@ -52,6 +52,60 @@ def _olsBeta(stockDates: list[str], stockRet: np.ndarray, benchRet: dict[str, fl
     return cov / var, len(pairs)
 
 
+def _babScores(sub, betaWindow, volWindow, start, benchmark, benchmarkMode, resolveBenchmark):
+    bench_maps = {
+        ("KOSPI", "코스피"): _benchmarkReturns("KOSPI", start),
+        ("KOSDAQ", "코스닥"): _benchmarkReturns("KOSDAQ", start),
+    }
+    if benchmark:
+        bm = resolveBenchmark(None, market="KR", benchmark=benchmark)
+        bench_maps[(bm["indexMarket"], bm["indexName"])] = _benchmarkReturns(
+            bm["indexMarket"],
+            start,
+            indexName=bm["indexName"],
+        )
+
+    beta_scores: dict[str, float] = {}
+    vol_scores: dict[str, float] = {}
+    obs: dict[str, int] = {}
+    benchmark_used: dict[str, dict] = {}
+
+    for part in sub.partition_by("ISU_CD", as_dict=False):
+        if part.height < min(61, max(betaWindow, volWindow)):
+            continue
+        code = part["ISU_CD"][0]
+        close = part["TDD_CLSPRC"].to_numpy().astype(np.float64)
+        dates = part["BAS_DD"].to_list()
+        with np.errstate(divide="ignore", invalid="ignore"):
+            ret = np.diff(np.log(close))
+        ret_dates = [f"{d[:4]}-{d[4:6]}-{d[6:8]}" for d in dates[1:]]
+
+        r_beta = ret[-betaWindow:] if len(ret) >= betaWindow else ret
+        d_beta = ret_dates[-len(r_beta) :]
+        if benchmark:
+            bm_meta = resolveBenchmark(code, market="KR", benchmark=benchmark)
+        elif benchmarkMode == "market":
+            bm_meta = resolveBenchmark(code, market="KR")
+        else:
+            bm_meta = resolveBenchmark(code, market="KR", benchmarkMode=benchmarkMode)
+        bm_key = (bm_meta["indexMarket"], bm_meta["indexName"])
+        if bm_key not in bench_maps:
+            bench_maps[bm_key] = _benchmarkReturns(bm_key[0], start, indexName=bm_key[1])
+        benchRet = bench_maps.get(bm_key, {})
+        beta, nObs = _olsBeta(d_beta, r_beta, benchRet or {})
+        if beta is not None and np.isfinite(beta):
+            beta_scores[code] = float(beta)
+            obs[code] = int(nObs)
+            benchmark_used[code] = bm_meta
+
+        if len(ret) >= min(30, volWindow):
+            r_vol = ret[-volWindow:]
+            r_vol = r_vol[np.isfinite(r_vol)]
+            if len(r_vol) >= 30:
+                vol_scores[code] = float(np.std(r_vol, ddof=1) * np.sqrt(252)) * 100
+    return beta_scores, vol_scores, obs, benchmark_used
+
+
 def calcBAB(
     *,
     market: str = "KR",
@@ -141,56 +195,9 @@ def calcBAB(
         .sort(["ISU_CD", "BAS_DD"])
     )
 
-    bench_maps = {
-        ("KOSPI", "코스피"): _benchmarkReturns("KOSPI", start),
-        ("KOSDAQ", "코스닥"): _benchmarkReturns("KOSDAQ", start),
-    }
-    if benchmark:
-        bm = resolveBenchmark(None, market="KR", benchmark=benchmark)
-        bench_maps[(bm["indexMarket"], bm["indexName"])] = _benchmarkReturns(
-            bm["indexMarket"],
-            start,
-            indexName=bm["indexName"],
-        )
-
-    beta_scores: dict[str, float] = {}
-    vol_scores: dict[str, float] = {}
-    obs: dict[str, int] = {}
-    benchmark_used: dict[str, dict] = {}
-
-    for part in sub.partition_by("ISU_CD", as_dict=False):
-        if part.height < min(61, max(betaWindow, volWindow)):
-            continue
-        code = part["ISU_CD"][0]
-        close = part["TDD_CLSPRC"].to_numpy().astype(np.float64)
-        dates = part["BAS_DD"].to_list()
-        with np.errstate(divide="ignore", invalid="ignore"):
-            ret = np.diff(np.log(close))
-        ret_dates = [f"{d[:4]}-{d[4:6]}-{d[6:8]}" for d in dates[1:]]
-
-        r_beta = ret[-betaWindow:] if len(ret) >= betaWindow else ret
-        d_beta = ret_dates[-len(r_beta) :]
-        if benchmark:
-            bm_meta = resolveBenchmark(code, market="KR", benchmark=benchmark)
-        elif benchmarkMode == "market":
-            bm_meta = resolveBenchmark(code, market="KR")
-        else:
-            bm_meta = resolveBenchmark(code, market="KR", benchmarkMode=benchmarkMode)
-        bm_key = (bm_meta["indexMarket"], bm_meta["indexName"])
-        if bm_key not in bench_maps:
-            bench_maps[bm_key] = _benchmarkReturns(bm_key[0], start, indexName=bm_key[1])
-        benchRet = bench_maps.get(bm_key, {})
-        beta, nObs = _olsBeta(d_beta, r_beta, benchRet or {})
-        if beta is not None and np.isfinite(beta):
-            beta_scores[code] = float(beta)
-            obs[code] = int(nObs)
-            benchmark_used[code] = bm_meta
-
-        if len(ret) >= min(30, volWindow):
-            r_vol = ret[-volWindow:]
-            r_vol = r_vol[np.isfinite(r_vol)]
-            if len(r_vol) >= 30:
-                vol_scores[code] = float(np.std(r_vol, ddof=1) * np.sqrt(252)) * 100
+    beta_scores, vol_scores, obs, benchmark_used = _babScores(
+        sub, betaWindow, volWindow, start, benchmark, benchmarkMode, resolveBenchmark
+    )
 
     if not beta_scores:
         return None

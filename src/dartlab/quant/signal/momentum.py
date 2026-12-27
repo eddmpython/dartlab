@@ -34,6 +34,34 @@ def _momentumSeries(close: np.ndarray) -> dict:
     return out
 
 
+def _addMonthlyStreak(result: dict, close: np.ndarray) -> None:
+    n = len(close)
+    # ── 모멘텀 연속성 (streak) ──
+    if n >= 22:
+        monthly_returns = []
+        for i in range(min(12, n // 22)):
+            start_idx = -(i + 1) * 22
+            end_idx = -i * 22 if i > 0 else None
+            if abs(start_idx) <= n:
+                if end_idx is None:
+                    mr = close[-1] / close[start_idx] - 1
+                else:
+                    mr = close[end_idx] / close[start_idx] - 1
+                monthly_returns.append(mr)
+
+        if monthly_returns:
+            # 최근 연속 양(+)/음(-) 개월 수
+            streak = 0
+            direction = 1 if monthly_returns[0] > 0 else -1
+            for mr in monthly_returns:
+                if (mr > 0 and direction > 0) or (mr <= 0 and direction <= 0):
+                    streak += 1
+                else:
+                    break
+            result["streak"] = streak * direction
+            result["streakDirection"] = "상승" if direction > 0 else "하락"
+
+
 def calcMomentum(stockCode: str, *, market: str = "auto", series: bool = False, **kwargs) -> dict:
     """모멘텀 종합 분석 — Jegadeesh-Titman + Moskowitz TS + 52w-high.
 
@@ -188,30 +216,7 @@ def calcMomentum(stockCode: str, *, market: str = "auto", series: bool = False, 
     else:
         result["crashRisk"] = None
 
-    # ── 모멘텀 연속성 (streak) ──
-    if n >= 22:
-        monthly_returns = []
-        for i in range(min(12, n // 22)):
-            start_idx = -(i + 1) * 22
-            end_idx = -i * 22 if i > 0 else None
-            if abs(start_idx) <= n:
-                if end_idx is None:
-                    mr = close[-1] / close[start_idx] - 1
-                else:
-                    mr = close[end_idx] / close[start_idx] - 1
-                monthly_returns.append(mr)
-
-        if monthly_returns:
-            # 최근 연속 양(+)/음(-) 개월 수
-            streak = 0
-            direction = 1 if monthly_returns[0] > 0 else -1
-            for mr in monthly_returns:
-                if (mr > 0 and direction > 0) or (mr <= 0 and direction <= 0):
-                    streak += 1
-                else:
-                    break
-            result["streak"] = streak * direction
-            result["streakDirection"] = "상승" if direction > 0 else "하락"
+    _addMonthlyStreak(result, close)
 
     # ── 종합 판단 ──
     signals_count = sum(1 for v in ts_signals.values() if isinstance(v, dict) and v.get("signal") == "long")

@@ -207,6 +207,67 @@ def _unavailable(*, market: str, stockCode: str | None, reasonCode: str, detail:
     return result
 
 
+def _altmanUniverse(cur, industryByCode, resolvedMarket, resolvedVariant, year):
+    company_types = dict(industryByCode) if industryByCode is not None else _companyTypeMap(cur, resolvedMarket)
+    marketCaps = _fetchYearEndMarketcaps(resolvedMarket, str(year)) if resolvedVariant == "z" else {}
+    scores: dict[str, float] = {}
+    components_by_code: dict[str, dict] = {}
+    excluded: dict[str, str] = {}
+    missingByCode: dict[str, list[str]] = {}
+
+    partitions = cur.partition_by("stockCode", as_dict=True)
+    for code_key, stock in partitions.items():
+        code = code_key[0] if isinstance(code_key, tuple) else code_key
+        if not isinstance(code, str) or stock.is_empty():
+            continue
+        applicability = _applicabilityReason(
+            company_types.get(code),
+            market=resolvedMarket,
+            variant=resolvedVariant,
+        )
+        if applicability is not None:
+            excluded[code] = applicability
+            continue
+
+        score, missing, components = _scoreOne(
+            stock,
+            marketCap=marketCaps.get(code),
+            variant=resolvedVariant,
+        )
+        if score is None:
+            excluded[code] = "required_input_missing_or_invalid"
+            missingByCode[code] = missing
+            continue
+        scores[code] = score
+        components_by_code[code] = components
+    return scores, components_by_code, excluded, missingByCode
+
+
+def _altmanCoverage(scores, excluded, missingByCode) -> dict:
+    excluded_counts = dict(Counter(excluded.values()))
+    missing_input_counts = dict(Counter(name for names in missingByCode.values() for name in names))
+    coverage = {
+        "candidates": len(scores) + len(excluded),
+        "calculated": len(scores),
+        "excluded": len(excluded),
+        "excludedByReason": excluded_counts,
+        "missingInputsByField": missing_input_counts,
+    }
+    return coverage
+
+
+def _altmanDistribution(scores, zoneFn):
+    counts = {"safe": 0, "grey": 0, "distress": 0}
+    for score in scores.values():
+        counts[zoneFn(score)] += 1
+    total = len(scores)
+    zones = {key: {"count": count, "pct": round(100 * count / total, 1)} for key, count in counts.items()}
+    sorted_items = sorted(scores.items(), key=lambda item: -item[1])
+    top_safe = [(code, round(score, 2)) for code, score in sorted_items[:10]]
+    top_distress = [(code, round(score, 2)) for code, score in sorted_items[-10:]]
+    return zones, top_safe, top_distress
+
+
 def calcAltmanFactor(
     *,
     market: str = "auto",
@@ -297,49 +358,12 @@ def calcAltmanFactor(
             detail=f"{year} 회계연도 데이터가 비어 있습니다.",
         )
 
-    company_types = dict(industryByCode) if industryByCode is not None else _companyTypeMap(cur, resolved_market)
-    market_caps = _fetchYearEndMarketcaps(resolved_market, str(year)) if resolved_variant == "z" else {}
-    scores: dict[str, float] = {}
-    components_by_code: dict[str, dict] = {}
-    excluded: dict[str, str] = {}
-    missing_by_code: dict[str, list[str]] = {}
-
-    partitions = cur.partition_by("stockCode", as_dict=True)
-    for code_key, stock in partitions.items():
-        code = code_key[0] if isinstance(code_key, tuple) else code_key
-        if not isinstance(code, str) or stock.is_empty():
-            continue
-        applicability = _applicabilityReason(
-            company_types.get(code),
-            market=resolved_market,
-            variant=resolved_variant,
-        )
-        if applicability is not None:
-            excluded[code] = applicability
-            continue
-
-        score, missing, components = _scoreOne(
-            stock,
-            marketCap=market_caps.get(code),
-            variant=resolved_variant,
-        )
-        if score is None:
-            excluded[code] = "required_input_missing_or_invalid"
-            missing_by_code[code] = missing
-            continue
-        scores[code] = score
-        components_by_code[code] = components
+    scores, components_by_code, excluded, missing_by_code = _altmanUniverse(
+        cur, industryByCode, resolved_market, resolved_variant, year
+    )
 
     methodology = _methodology(resolved_variant, year=str(year))
-    excluded_counts = dict(Counter(excluded.values()))
-    missing_input_counts = dict(Counter(name for names in missing_by_code.values() for name in names))
-    coverage = {
-        "candidates": len(scores) + len(excluded),
-        "calculated": len(scores),
-        "excluded": len(excluded),
-        "excludedByReason": excluded_counts,
-        "missingInputsByField": missing_input_counts,
-    }
+    coverage = _altmanCoverage(scores, excluded, missing_by_code)
     if not scores:
         reason_code = excluded.get(stockCode, "no_eligible_companies") if stockCode else "no_eligible_companies"
         result = _unavailable(
@@ -365,12 +389,7 @@ def calcAltmanFactor(
         return result
 
     zone_fn = _zoneZ if resolved_variant == "z" else _zoneZpp
-    counts = {"safe": 0, "grey": 0, "distress": 0}
-    for score in scores.values():
-        counts[zone_fn(score)] += 1
     total = len(scores)
-    zones = {key: {"count": count, "pct": round(100 * count / total, 1)} for key, count in counts.items()}
-    sorted_items = sorted(scores.items(), key=lambda item: -item[1])
     thresholds = methodology["thresholds"]
 
     if stockCode:
@@ -420,8 +439,7 @@ def calcAltmanFactor(
             ),
         }
 
-    top_safe = [(code, round(score, 2)) for code, score in sorted_items[:10]]
-    top_distress = [(code, round(score, 2)) for code, score in sorted_items[-10:]]
+    zones, top_safe, top_distress = _altmanDistribution(scores, zone_fn)
     return {
         "status": "ok",
         "available": True,

@@ -13,6 +13,12 @@ identity 보존을 위해 revenueForecast.py 가 본 모듈에서 re-export 한�
 from __future__ import annotations
 
 import math
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import polars as pl
+
+    from dartlab.analysis.forecast._forecastTypes import ForecastResult
 
 # 두 타입은 실행 시점에도 필요하다. 예전에는 TYPE_CHECKING 안에서만 들여와서, 이 모듈이
 # `BacklogSignal(...)` 을 만드는 순간 NameError 가 났다. 모듈 수준 `__getattr__` 은 함수
@@ -38,7 +44,7 @@ def __getattr__(name: str) -> object:
     return _lazy(name)
 
 
-def forecastMetric(*args, **kwargs) -> dict | None:
+def forecastMetric(*args, **kwargs) -> ForecastResult:
     """시계열 예측 본체로 위임한다.
 
     예전에는 `revenueForecast` 파사드에서 이 이름을 찾았는데 그 파사드는 이 함수를
@@ -67,7 +73,7 @@ def _classifyLifecycle(*args, **kwargs):
 
 
 def _extractSegmentForecasts(
-    segmentRevenue: object,  # pl.DataFrame | None (TYPE_CHECKING 회피)
+    segmentRevenue: pl.DataFrame | None,
     horizon: int = 3,
 ) -> list[SegmentForecast]:
     """세그먼트별 개별 시계열 예측.
@@ -196,7 +202,7 @@ def _segmentBottomUpGrowth(
 
     growthRates: list[float] = []
     # 세그먼트 합산: 각 연도별 세그먼트 projected 합
-    prevTotal = sum(sf.historical[-1] for sf in segmentForecasts if sf.historical)
+    prevTotal = sum(last for sf in segmentForecasts if sf.historical and (last := sf.historical[-1]) is not None)
     if prevTotal <= 0:
         return []
 
@@ -221,9 +227,19 @@ def _segmentBottomUpGrowth(
 # ══════════════════════════════════════
 
 
+def _absoluteColumnTotal(frame: pl.DataFrame, column: str) -> float:
+    """수주잔고와 매출의 숫자 행만 절댓값으로 합산한다."""
+    total = 0.0
+    for row in frame.iter_rows(named=True):
+        value = row.get(column)
+        if isinstance(value, (int, float)):
+            total += abs(value)
+    return total
+
+
 def _computeBacklogSignal(
-    orderDf: object,  # pl.DataFrame | None
-    salesDf: object,  # pl.DataFrame | None
+    orderDf: pl.DataFrame | None,
+    salesDf: pl.DataFrame | None,
     sectorKey: str | None = None,
 ) -> BacklogSignal | None:
     """수주잔고 기반 선행 시그널 계산.
@@ -265,17 +281,8 @@ def _computeBacklogSignal(
         latestOrderCol = orderValCols[0]  # 첫 컬럼이 최근
         latestSalesCol = salesValCols[0]
 
-        orderTotal = 0.0
-        for row in orderDf.iter_rows(named=True):
-            v = row.get(latestOrderCol)
-            if v is not None and isinstance(v, (int, float)):
-                orderTotal += abs(v)
-
-        salesTotal = 0.0
-        for row in salesDf.iter_rows(named=True):
-            v = row.get(latestSalesCol)
-            if v is not None and isinstance(v, (int, float)):
-                salesTotal += abs(v)
+        orderTotal = _absoluteColumnTotal(orderDf, latestOrderCol)
+        salesTotal = _absoluteColumnTotal(salesDf, latestSalesCol)
 
         if salesTotal <= 0 or orderTotal <= 0:
             return None
@@ -288,16 +295,8 @@ def _computeBacklogSignal(
         for i in range(min(nPeriods, 3)):
             oCol = orderValCols[i]
             sCol = salesValCols[i]
-            oSum = sum(
-                abs(row.get(oCol, 0) or 0)
-                for row in orderDf.iter_rows(named=True)
-                if isinstance(row.get(oCol), (int, float))
-            )
-            sSum = sum(
-                abs(row.get(sCol, 0) or 0)
-                for row in salesDf.iter_rows(named=True)
-                if isinstance(row.get(sCol), (int, float))
-            )
+            oSum = _absoluteColumnTotal(orderDf, oCol)
+            sSum = _absoluteColumnTotal(salesDf, sCol)
             if sSum > 0:
                 brRatios.append(oSum / sSum)
 

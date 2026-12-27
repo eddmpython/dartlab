@@ -31,7 +31,7 @@ def _lazy(name):
     return getattr(importlib.import_module("dartlab.analysis.forecast.simulation"), name)
 
 
-def simulateScenario(*args, **kwargs) -> dict | None:
+def simulateScenario(*args, **kwargs) -> SimulationResult:
     """simulation.simulateScenario lazy proxy — 본체로 위임.
 
     Requires:

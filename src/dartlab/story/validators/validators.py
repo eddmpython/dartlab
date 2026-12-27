@@ -10,6 +10,7 @@ story 보고서 끝에 3-test 결과를 부착하여 스토리의 신뢰도를 �
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 
@@ -137,7 +138,7 @@ def _experienceTest(company) -> TestResult:
 # 각 검사는 자기가 읽는 지표를 함께 등록한다. 그 지표가 없으면 검사는 통과가 아니라
 # 미적용이다. 예전에는 지표가 하나도 없어도 "20개 전부 통과" 가 찍혔다.
 
-_INVARIANTS: list[tuple[str, tuple[str, ...], callable]] = []
+_INVARIANTS: list[tuple[str, tuple[str, ...], Callable[[dict], bool]]] = []
 
 
 def _register(desc: str, *keys: str):
@@ -213,7 +214,7 @@ def _invFcfIdentity(m: dict) -> bool:
 @_register("영업이익 = 매출 - COGS - SGA (decomposition)", "revenue", "cogs", "sga", "operatingIncome")
 def _invOperatingIncomeDecomp(m: dict) -> bool:
     rev, cogs, sga, opi = m.get("revenue"), m.get("cogs"), m.get("sga"), m.get("operatingIncome")
-    if all(x is not None for x in (rev, cogs, sga, opi)):
+    if rev is not None and cogs is not None and sga is not None and opi is not None:
         expected = rev - cogs - sga
         if expected != 0 and abs(opi - expected) / abs(expected) > 0.15:
             return False
@@ -223,7 +224,7 @@ def _invOperatingIncomeDecomp(m: dict) -> bool:
 @_register("ROIC = NOPAT / InvestedCapital", "roic", "nopat", "investedCapital")
 def _invRoicIdentity(m: dict) -> bool:
     roic, nopat, ic = m.get("roic"), m.get("nopat"), m.get("investedCapital")
-    if all(x is not None for x in (roic, nopat, ic)) and ic != 0:
+    if roic is not None and nopat is not None and ic is not None and ic != 0:
         expected_pct = (nopat / ic) * 100
         if abs(roic - expected_pct) > 5:
             return False
@@ -233,7 +234,7 @@ def _invRoicIdentity(m: dict) -> bool:
 @_register("ROE = NI / Equity", "roe", "netIncome", "equity")
 def _invRoeIdentity(m: dict) -> bool:
     roe, ni, eq = m.get("roe"), m.get("netIncome"), m.get("equity")
-    if all(x is not None for x in (roe, ni, eq)) and eq != 0:
+    if roe is not None and ni is not None and eq is not None and eq != 0:
         expected_pct = (ni / eq) * 100
         if abs(roe - expected_pct) > 5:
             return False
@@ -243,7 +244,7 @@ def _invRoeIdentity(m: dict) -> bool:
 @_register("Interest Coverage = EBIT / Interest", "interestCoverage", "ebit", "interestExpense")
 def _invInterestCoverage(m: dict) -> bool:
     ic, ebit, interest = m.get("interestCoverage"), m.get("ebit"), m.get("interestExpense")
-    if all(x is not None for x in (ic, ebit, interest)) and interest != 0:
+    if ic is not None and ebit is not None and interest is not None and interest != 0:
         expected = ebit / interest
         if abs(ic - expected) > 1:
             return False
@@ -255,7 +256,7 @@ def _invInterestCoverage(m: dict) -> bool:
 )
 def _invWorkingCapital(m: dict) -> bool:
     wc, ca, cl = m.get("workingCapital"), m.get("currentAssets"), m.get("currentLiabilities")
-    if all(x is not None for x in (wc, ca, cl)):
+    if wc is not None and ca is not None and cl is not None:
         expected = ca - cl
         if expected != 0 and abs(wc - expected) / abs(expected) > 0.10:
             return False
@@ -274,7 +275,7 @@ def _invDebtEbitda(m: dict) -> bool:
 @_register("Free Float × 주가 = Market Cap (sanity)", "marketCap", "price", "sharesOutstanding")
 def _invMarketCap(m: dict) -> bool:
     mc, px, shares = m.get("marketCap"), m.get("price"), m.get("sharesOutstanding")
-    if all(x is not None for x in (mc, px, shares)):
+    if mc is not None and px is not None and shares is not None:
         expected = px * shares
         if expected != 0 and abs(mc - expected) / abs(expected) > 0.20:
             return False

@@ -12,7 +12,7 @@ import numpy as np
 import polars as pl
 
 from dartlab.core.memory import memoizedCalc as _memoized_calc
-from dartlab.core.polarsUtil import isEmptyDf
+from dartlab.core.polarsUtil import isValidDf
 from dartlab.quant.screen._extendedCache import (
     _benchmarkMetaForCompany,
     _detectMarket,
@@ -128,7 +128,7 @@ def calcTechnicalVerdict(company) -> dict | None:
         TargetMarkets: KR (Naver), US (Yahoo).
     """
     ohlcv = _fetchOhlcv(company)
-    if isEmptyDf(ohlcv) or len(ohlcv) < 30:
+    if not isValidDf(ohlcv) or len(ohlcv) < 30:
         return None
 
     from dartlab.quant.signal.analyzer import technicalVerdict
@@ -189,7 +189,7 @@ def calcTechnicalSignals(company) -> dict | None:
         "최근 N 일 매수 신호" 답변 시 signals 합산 + recentEvents 인용.
     """
     ohlcv = _fetchOhlcv(company)
-    if isEmptyDf(ohlcv) or len(ohlcv) < 60:
+    if not isValidDf(ohlcv) or len(ohlcv) < 60:
         return None
 
     close = ohlcv["close"].to_numpy().astype(np.float64)
@@ -289,11 +289,11 @@ def calcMarketBeta(company) -> dict | None:
         "이 종목의 베타" 답변 시 value + interpretation 인용.
     """
     ohlcv = _fetchOhlcv(company)
-    if isEmptyDf(ohlcv) or len(ohlcv) < 60:
+    if not isValidDf(ohlcv) or len(ohlcv) < 60:
         return None
 
     benchmark = _fetchBenchmarkForCompany(company)
-    if isEmptyDf(benchmark):
+    if not isValidDf(benchmark):
         return None
 
     from dartlab.quant.signal.analyzer import _calcBeta, _relativeStrength
@@ -490,7 +490,7 @@ def calcMarketRisk(company) -> dict | None:
         "변동성 위험" 답변 시 volatilityGrade + atrPercent + β 인용.
     """
     ohlcv = _fetchOhlcv(company)
-    if isEmptyDf(ohlcv) or len(ohlcv) < 30:
+    if not isValidDf(ohlcv) or len(ohlcv) < 30:
         return None
 
     close = ohlcv["close"].to_numpy().astype(np.float64)
@@ -578,7 +578,7 @@ def calcMarketAnalysisFlags(company) -> list[str]:
     flags: list[str] = []
 
     ohlcv = _fetchOhlcv(company)
-    if isEmptyDf(ohlcv) or len(ohlcv) < 30:
+    if not isValidDf(ohlcv) or len(ohlcv) < 30:
         return flags
 
     tv = technicalVerdict(

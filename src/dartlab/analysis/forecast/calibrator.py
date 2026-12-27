@@ -66,7 +66,7 @@ def calibrateScenarios(
     # ── 규칙 1: 컨센서스 vs DCF 괴리 ──
     if market.consensus and dcfBaselinePrice > 0:
         consensus_price = market.consensus.target_price
-        if consensus_price > 0:
+        if consensus_price is not None and consensus_price > 0:
             ratio = consensus_price / dcfBaselinePrice
             if ratio > 1.5:
                 # 컨센서스가 DCF보다 50% 이상 높음 → optimistic ↑

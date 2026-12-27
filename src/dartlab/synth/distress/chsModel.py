@@ -117,7 +117,7 @@ def calcCHS(
         Dataflow: 재무 + 주가 → 8 변수 (NIMTA/TLMTA/CASHMTA/SIGMA/RSIZE/EXRET/MB/PRICE) → logit → PD.
         TargetMarkets: 상장 회사 (한국/미국). 비상장 부적용.
     """
-    if any(v is None for v in [netIncome, totalLiabilities, cash, totalAssets, marketCap]):
+    if netIncome is None or totalLiabilities is None or cash is None or totalAssets is None or marketCap is None:
         return None
 
     if marketCap <= 0 or totalAssets <= 0:

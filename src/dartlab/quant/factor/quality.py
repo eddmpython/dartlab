@@ -68,6 +68,26 @@ def _crosssecZscore(value: float, allValues: list[float]) -> float:
     return float(max(-3, min(3, z)))
 
 
+def _qualityMetrics(stock) -> dict:
+    sales = extractAccount(stock, "sales")
+    op = extractAccount(stock, "operating_profit")
+    ni = extractAccount(stock, "net_income")
+    assets = extractAccount(stock, "total_assets")
+    debt = extractAccount(stock, "total_liabilities")
+    equity = extractAccount(stock, "total_equity")
+
+    metrics: dict = {}
+    if sales and sales > 0 and op is not None:
+        metrics["operatingMargin"] = round(op / sales * 100, 2)
+    if assets and assets > 0 and ni is not None:
+        metrics["ROA"] = round(ni / assets * 100, 2)
+    if equity and equity > 0 and ni is not None:
+        metrics["ROE"] = round(ni / equity * 100, 2)
+    if assets and assets > 0 and debt is not None:
+        metrics["debtRatio"] = round(debt / assets * 100, 2)
+    return metrics
+
+
 def calcQuality(stockCode: str, *, market: str = "auto", **kwargs) -> dict:
     """Asness 퀄리티 팩터 — 횡단면 z-score 기반 (QMJ).
 
@@ -194,22 +214,7 @@ def calcQuality(stockCode: str, *, market: str = "auto", **kwargs) -> dict:
         result["year"] = str(yr)
         if stock.is_empty():
             return {**result, "error": f"{yr} 데이터 없음"}
-    sales = extractAccount(stock, "sales")
-    op = extractAccount(stock, "operating_profit")
-    ni = extractAccount(stock, "net_income")
-    assets = extractAccount(stock, "total_assets")
-    debt = extractAccount(stock, "total_liabilities")
-    equity = extractAccount(stock, "total_equity")
-
-    metrics: dict = {}
-    if sales and sales > 0 and op is not None:
-        metrics["operatingMargin"] = round(op / sales * 100, 2)
-    if assets and assets > 0 and ni is not None:
-        metrics["ROA"] = round(ni / assets * 100, 2)
-    if equity and equity > 0 and ni is not None:
-        metrics["ROE"] = round(ni / equity * 100, 2)
-    if assets and assets > 0 and debt is not None:
-        metrics["debtRatio"] = round(debt / assets * 100, 2)
+    metrics = _qualityMetrics(stock)
 
     result["metrics"] = metrics
 

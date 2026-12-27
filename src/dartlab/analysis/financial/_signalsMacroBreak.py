@@ -145,7 +145,7 @@ def calcStructuralBreak(company, *, basePeriod: str | None = None) -> dict | Non
     revVals = [_get(revRow, c) for c in reversed(yCols)]
     oiVals = [_get(oiRow, c) for c in reversed(yCols)]
     marginVals = [
-        _safe(oi, rev) * 100 if rev != 0 and _safe(oi, rev) is not None else None for rev, oi in zip(revVals, oiVals)
+        ratio * 100 if rev != 0 and (ratio := _safe(oi, rev)) is not None else None for rev, oi in zip(revVals, oiVals)
     ]
 
     for name, vals in [

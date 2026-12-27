@@ -83,6 +83,8 @@ def calcPriceTarget(company: Any, *, basePeriod: str | None = None) -> dict | No
         return historicalBlock
 
     series, shares, currency = _getSeriesAndShares(company)
+    if series is None:
+        return None
     price = _fetchPriceContext(company)
     currentPrice = price["currentPrice"] if price else None
     marketCap = price["marketCap"] if price else None
@@ -166,15 +168,7 @@ def calcPriceTarget(company: Any, *, basePeriod: str | None = None) -> dict | No
     return withLabelNotice(out, "signal", alternative="upside, percentiles")
 
 
-def _classifyCompanyType(company: Any, series: dict) -> tuple[str, dict[str, float]]:
-    """기업 특성 분류 -> 최적 모델 가중치 반환 (CFA 프레임워크 기반).
-
-    Returns:
-        (companyType, weights) where companyType is one of:
-        "financial", "growth", "cyclical", "dividend", "general"
-    """
-    from dartlab.core.utils.extract import getAnnualValues, getRevenueGrowth3Y
-
+def _valuationSector(company) -> tuple[bool, bool, str]:
     sector = getattr(company, "sector", None)
     sectorStr = ""
     isFinancial = False
@@ -200,6 +194,19 @@ def _classifyCompanyType(company: Any, series: dict) -> tuple[str, dict[str, flo
         or "홀딩스" in corpName
         or stockCode in _holdingCodes
     )
+    return isHolding, isFinancial, igStr
+
+
+def _classifyCompanyType(company: Any, series: dict) -> tuple[str, dict[str, float]]:
+    """기업 특성 분류 -> 최적 모델 가중치 반환 (CFA 프레임워크 기반).
+
+    Returns:
+        (companyType, weights) where companyType is one of:
+        "financial", "growth", "cyclical", "dividend", "general"
+    """
+    from dartlab.core.utils.extract import getAnnualValues, getRevenueGrowth3Y
+
+    isHolding, isFinancial, igStr = _valuationSector(company)
     if isHolding:
         # 지주사: DCF(연결 기반) 과대평가 위험 → 상대가치/RIM 우선, DCF 대폭 축소
         return "holding", {"DCF": 0.05, "DDM": 0.10, "상대가치": 0.15, "RIM": 0.30, "NAV": 0.40}
@@ -321,7 +328,7 @@ def _calcModelValues(company: Any, *, basePeriod: str | None = None) -> dict | N
     estimates: list[dict] = []
 
     def _add(method: str, value: float | None, weight: float) -> None:
-        if _inRange(value):
+        if value is not None and _inRange(value):
             estimates.append({"method": method, "value": float(value), "weight": weight})
 
     dcf = calcDcf(company)

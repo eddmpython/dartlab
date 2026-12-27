@@ -22,7 +22,10 @@ import importlib
 import re
 import warnings
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from dartlab.quant.strategy.backtest import BacktestResult
 
 import polars as pl
 
@@ -338,7 +341,7 @@ class Quant:
 
         return buildAxisGuideDataFrame(
             _AXIS_REGISTRY,
-            groupExtractor=lambda _k, e: _GROUPS.get(e.group, e.group),
+            groupExtractor=lambda _k, e: _GROUPS.get(e.group, e.group) or "기타",
             descriptionExtractor=_desc,
             apiKey=None,
         )
@@ -376,7 +379,7 @@ class Quant:
         return "\n".join(lines)
 
     # scan → quant 폐쇄 루프 — axis 미등록 (top-level helper)
-    def scanBacktest(self, scanResult, **kwargs) -> dict:
+    def scanBacktest(self, scanResult, **kwargs) -> BacktestResult:
         """scan 결과 universe + signalFn / style → multi-asset backtest.
 
         ``runScanBacktest`` 를 ``dartlab.quant`` attribute 로 노출. axis 미등록 —

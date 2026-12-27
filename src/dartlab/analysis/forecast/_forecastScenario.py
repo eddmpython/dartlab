@@ -119,13 +119,15 @@ def scenarioAnalysis(
     bull = _scenarioDict(bullDcf)
     bear = _scenarioDict(bearDcf)
 
-    prob = {"base": 50, "bull": 25, "bear": 25}
+    prob = {"base": 50.0, "bull": 25.0, "bear": 25.0}
 
     weighted = None
-    baseV = base.get("perShareValue", 0)
-    bullV = bull.get("perShareValue", 0)
-    bearV = bear.get("perShareValue", 0)
-    if baseV > 0 or bullV > 0 or bearV > 0:
+    baseV = base["perShareValue"]
+    bullV = bull["perShareValue"]
+    bearV = bear["perShareValue"]
+    if baseV is None or bullV is None or bearV is None:
+        warnings.append("시나리오별 주당 가치가 누락되어 확률가중 계산을 보류합니다.")
+    elif baseV > 0 or bullV > 0 or bearV > 0:
         weighted = round(
             baseV * prob["base"] / 100 + bullV * prob["bull"] / 100 + bearV * prob["bear"] / 100,
             0,

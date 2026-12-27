@@ -218,7 +218,7 @@ def _buildPanel(statements: Mapping[str, pl.DataFrame]) -> list[dict[str, Any]]:
     periods = _periods(statements.values())
     rows: list[dict[str, Any]] = []
     for period in periods[:6]:
-        row = {"period": period}
+        row: dict[str, str | float | None] = {"period": period}
         for metric, aliases in _ACCOUNT_ALIASES.items():
             row[metric] = _valueForMetric(statements, aliases, period)
         rows.append(row)

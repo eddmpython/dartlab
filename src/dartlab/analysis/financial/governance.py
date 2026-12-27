@@ -671,12 +671,11 @@ def _loadExecutiveDocs(company):
         if not cr or "<TR" not in cr:
             continue
         year = _annualYear(per)
-        isAnnual = year is not None and lastRcept.get(year) == rc
         for t in parsePanelXmlTables(cr):
             if not t or not _isExecutiveTable(t[0]):
                 continue
             rows.extend({"name": r[0], "cells": " ".join(r[1:])} for r in t[1:] if r and r[0])
-            if isAnnual:
+            if year is not None and lastRcept.get(year) == rc:
                 people.extend(_tablePeople(t, year))
     if not rows:
         return None

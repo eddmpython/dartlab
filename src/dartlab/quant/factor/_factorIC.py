@@ -29,6 +29,23 @@ _FACTOR_KEY_MAP = {
 }
 
 
+def _rankCorrelations(fwd, scoreVec) -> list[float]:
+    ic_series = []
+    for t in range(fwd.shape[0]):
+        row = fwd[t]
+        valid = np.isfinite(row) & np.isfinite(scoreVec)
+        if valid.sum() < 20:
+            continue
+        sr = _rank1d(scoreVec[valid])
+        rr = _rank1d(row[valid])
+        if sr.std() == 0 or rr.std() == 0:
+            continue
+        ic = float(np.corrcoef(sr, rr)[0, 1])
+        if np.isfinite(ic):
+            ic_series.append(ic)
+    return ic_series
+
+
 @withMemoryBudget(limitMb=300)
 def calcFactorIC(
     factorName: str = "value",
@@ -205,19 +222,7 @@ def calcFactorIC(
 
     score_vec = np.array([scores[c] for c in stock_cols], dtype=np.float64)
 
-    ic_series = []
-    for t in range(fwd.shape[0]):
-        row = fwd[t]
-        valid = np.isfinite(row) & np.isfinite(score_vec)
-        if valid.sum() < 20:
-            continue
-        sr = _rank1d(score_vec[valid])
-        rr = _rank1d(row[valid])
-        if sr.std() == 0 or rr.std() == 0:
-            continue
-        ic = float(np.corrcoef(sr, rr)[0, 1])
-        if np.isfinite(ic):
-            ic_series.append(ic)
+    ic_series = _rankCorrelations(fwd, score_vec)
 
     if len(ic_series) < 10:
         return None

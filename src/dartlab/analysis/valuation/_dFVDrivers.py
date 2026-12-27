@@ -196,8 +196,9 @@ def buildDriverScenarios(
         from dartlab.analysis.valuation.dcf import multiStageDcf
     except ImportError:
         return None
-    if shares is None or shares <= 0:
+    if shares is None or shares <= 0 or not float(shares).is_integer():
         return None
+    shareCount = int(shares)
     yearsVec = [1] * len(growthRates)
 
     def _run(waccP: float, mult: float) -> float | None:
@@ -209,7 +210,7 @@ def buildDriverScenarios(
             terminalGrowthRate=terminalGrowth,
             wacc=waccP,
             netDebt=netDebt,
-            shares=shares,
+            shares=shareCount,
         )
         return r.get("perShare")
 

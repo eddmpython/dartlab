@@ -30,6 +30,58 @@ def _getStockCode(company) -> str | None:
 # ══════════════════════════════════════
 
 
+def _reportedEvents(company, basePeriod, cols, revGrowth, margins) -> list[dict]:
+    events: list[dict] = []
+
+    # 1. 공시 텍스트 급변 감지 (disclosureDelta 활용)
+    try:
+        from dartlab.analysis.financial.predictionSignals import calcDisclosureDelta  # noqa: PLC0415
+
+        discDelta = calcDisclosureDelta(company, basePeriod=basePeriod)
+        if discDelta and discDelta.get("changeIntensity"):
+            intensity = discDelta["changeIntensity"]
+            if intensity.get("totalChangeBytes", 0) > 50000:
+                eventIdx = 0  # 최신 기간
+                events.append(
+                    _buildEvent(
+                        period=cols[eventIdx] if eventIdx < len(cols) else "unknown",
+                        eventType="disclosureShock",
+                        magnitude=intensity.get("totalChangeBytes", 0) / 10000,
+                        revGrowth=revGrowth,
+                        margins=margins,
+                        eventIdx=eventIdx,
+                    )
+                )
+    except (AttributeError, TypeError, KeyError):
+        pass
+
+    # 2. 구조변화점 감지 (structuralBreak 재활용)
+    try:
+        from dartlab.analysis.financial.predictionSignals import calcStructuralBreak  # noqa: PLC0415
+
+        breakResult = calcStructuralBreak(company, basePeriod=basePeriod)
+        if breakResult:
+            for metric, detail in breakResult.get("metrics", {}).items():
+                if detail.get("breakDetected"):
+                    breakYear = detail.get("breakYear")
+                    if breakYear:
+                        eventIdx = _findPeriodIdx(cols, breakYear)
+                        if eventIdx is not None:
+                            events.append(
+                                _buildEvent(
+                                    period=cols[eventIdx] if eventIdx < len(cols) else str(breakYear),
+                                    eventType="structuralBreak",
+                                    magnitude=abs(detail.get("postBreakGrowth", 0) - detail.get("preBreakGrowth", 0)),
+                                    revGrowth=revGrowth,
+                                    margins=margins,
+                                    eventIdx=eventIdx,
+                                )
+                            )
+    except (AttributeError, TypeError, KeyError):
+        pass
+    return events
+
+
 @memoizedCalc
 def calcEventImpact(company, *, basePeriod: str | None = None) -> dict | None:
     """이벤트 충격 분석 — 공시 급변/지배구조 변화 시점 전후 재무 패턴.
@@ -100,54 +152,7 @@ def calcEventImpact(company, *, basePeriod: str | None = None) -> dict | None:
     revGrowth = _calcGrowthRates(revValues)
     margins = _calcMargins(revValues, oiValues)
 
-    events: list[dict] = []
-
-    # 1. 공시 텍스트 급변 감지 (disclosureDelta 활용)
-    try:
-        from dartlab.analysis.financial.predictionSignals import calcDisclosureDelta  # noqa: PLC0415
-
-        discDelta = calcDisclosureDelta(company, basePeriod=basePeriod)
-        if discDelta and discDelta.get("changeIntensity"):
-            intensity = discDelta["changeIntensity"]
-            if intensity.get("totalChangeBytes", 0) > 50000:
-                eventIdx = 0  # 최신 기간
-                events.append(
-                    _buildEvent(
-                        period=cols[eventIdx] if eventIdx < len(cols) else "unknown",
-                        eventType="disclosureShock",
-                        magnitude=intensity.get("totalChangeBytes", 0) / 10000,
-                        revGrowth=revGrowth,
-                        margins=margins,
-                        eventIdx=eventIdx,
-                    )
-                )
-    except (AttributeError, TypeError, KeyError):
-        pass
-
-    # 2. 구조변화점 감지 (structuralBreak 재활용)
-    try:
-        from dartlab.analysis.financial.predictionSignals import calcStructuralBreak  # noqa: PLC0415
-
-        breakResult = calcStructuralBreak(company, basePeriod=basePeriod)
-        if breakResult:
-            for metric, detail in breakResult.get("metrics", {}).items():
-                if detail.get("breakDetected"):
-                    breakYear = detail.get("breakYear")
-                    if breakYear:
-                        eventIdx = _findPeriodIdx(cols, breakYear)
-                        if eventIdx is not None:
-                            events.append(
-                                _buildEvent(
-                                    period=cols[eventIdx] if eventIdx < len(cols) else str(breakYear),
-                                    eventType="structuralBreak",
-                                    magnitude=abs(detail.get("postBreakGrowth", 0) - detail.get("preBreakGrowth", 0)),
-                                    revGrowth=revGrowth,
-                                    margins=margins,
-                                    eventIdx=eventIdx,
-                                )
-                            )
-    except (AttributeError, TypeError, KeyError):
-        pass
+    events = _reportedEvents(company, basePeriod, cols, revGrowth, margins)
 
     # 3. 매출 급변 감지 (|성장률| > 30% = 충격)
     for i, g in enumerate(revGrowth):
@@ -172,7 +177,7 @@ def calcEventImpact(company, *, basePeriod: str | None = None) -> dict | None:
         }
 
     # 회복력 판단
-    recoveries = [e.get("recoveryYears") for e in events if e.get("recoveryYears") is not None]
+    recoveries = [years for e in events if (years := e.get("recoveryYears")) is not None]
     avgRecovery = sum(recoveries) / len(recoveries) if recoveries else None
     resilience = (
         "high"
@@ -241,7 +246,7 @@ def _buildEvent(
     recoveryYears = None
     if postRevGrowth is not None and postRevGrowth < 0:
         for j in range(eventIdx - 1, -1, -1):
-            if j < len(revGrowth) and revGrowth[j] is not None and revGrowth[j] > 0:
+            if j < len(revGrowth) and (growth := revGrowth[j]) is not None and growth > 0:
                 recoveryYears = eventIdx - j
                 break
 

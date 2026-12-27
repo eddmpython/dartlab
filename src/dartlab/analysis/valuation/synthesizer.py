@@ -209,14 +209,14 @@ def _extractConsensus(
     warnings: list[str],
 ) -> float | None:
     """컨센서스 목표가 추출."""
-    if not market or not market.consensus:
+    c = market.consensus if market else None
+    if c is None or c.target_price is None:
         removed = weights.pop("consensus", 0)
         if removed > 0:
             _redistribute(weights, removed)
             warnings.append("컨센서스 데이터 미가용 — 가중치 재배분")
         return None
 
-    c = market.consensus
     confidence = 0.7  # 기본 신뢰도
 
     # 애널리스트 수에 따른 신뢰도 조정

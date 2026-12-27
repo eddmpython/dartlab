@@ -95,17 +95,23 @@ from dartlab.simulate.scenarioComposition import (
     bindConditionalPlayScenarioDeckReceipt,
     buildScenarioCoefficientBindingFromVerifiedMultivariableAdmission,
     compareOneCompanyTwoScenarioStrategies,
+    conditionalPlayControlExecutionPayload,
     conditionalPlayControlExecutionSubjectHash,
+    conditionalPlayControlSurfacePayload,
     conditionalPlayControlSurfaceSubjectHash,
+    conditionalPlayReplayArtifact,
+    conditionalPlayReplayPayload,
     conditionalPlayReplaySubjectHash,
     conditionalPlayScenarioDeckArtifact,
     conditionalPlayScenarioDeckParentReceiptIds,
+    conditionalPlayScenarioDeckPayload,
     conditionalPlayScenarioDeckSubjectHash,
     executeConditionalPlayControlPatch,
     executeConditionalPlayScenarioDeck,
     runConditionalScenarioExperiment,
     scenarioCoefficientBindingHash,
     scenarioCoefficientExposureContractHash,
+    validateConditionalPlayScenarioDeckReceipt,
 )
 from dartlab.simulate.stateCompiler import (
     StateCompileSpec,
@@ -4196,6 +4202,15 @@ def testConditionalPlayControlPatchExecutesAssumptionAndStrategyReplays(tmp_path
         maxInvestment=200.0,
     )
     patchedAssumptionExperiment = assumptionExecution.patchedExperiment
+    replay = conditionalPlayReplayPayload(experiment.playReplayReport)
+    surface = conditionalPlayControlSurfacePayload(controlSurface)
+    assert conditionalPlayReplayArtifact(experiment.playReplayReport) == canonicalPayloadBytes(replay)
+    assert replay["controls"]["lockedControlIds"] == surface["lockedControlIds"]
+    assert replay["shape"]["cellCount"] == len(replay["cells"])
+    assert surface["shape"]["controlCount"] == len(surface["rows"])
+    execution = conditionalPlayControlExecutionPayload(assumptionExecution)
+    assert execution["changedControlIds"] == (assumptionPatch.controlId,)
+    assert execution["patchedExperimentHash"] == patchedAssumptionExperiment.experimentHash
     assert conditionalPlayControlExecutionSubjectHash(assumptionExecution) == assumptionExecution.executionHash
     assert assumptionExecution.semanticPlane == "assumptionDelta"
     assert assumptionExecution.baseExperimentHash == experiment.experimentHash
@@ -4755,6 +4770,12 @@ def testConditionalPlayScenarioDeckExecutesMultiPlaneStages(tmp_path) -> None:
         for receiptId in ledger.coefficientAdmissionReceiptIds
     )
     deckReceipt = _issueConditionalPlayScenarioDeckReceipt(context, deck)
+    verified = validateConditionalPlayScenarioDeckReceipt(deck, deckReceipt.receiptId, context[4])
+    payload = conditionalPlayScenarioDeckPayload(deck)
+    assert verified.parentReceiptIds == payload["lineageParents"]["parentReceiptIds"]
+    assert payload["recommendationStatus"] == "disabled"
+    assert payload["sourceSealPreserved"] is True
+    assert payload["stagePatchedExperimentHashes"][-1] == finalExperiment.experimentHash
     sealedDeck = bindConditionalPlayScenarioDeckReceipt(deck, deckReceipt.receiptId, context[4])
     assert sealedDeck.deckHash == deck.deckHash
     assert conditionalPlayScenarioDeckSubjectHash(sealedDeck) == deck.deckHash

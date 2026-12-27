@@ -133,9 +133,9 @@ def buildAnalysisProduct(
     if not isinstance(representative, dict):
         representative = {"coverage": {}, "assessment": {}, "gaps": []}
 
-    coverage = representative.get("coverage") if isinstance(representative.get("coverage"), dict) else {}
-    assessment = representative.get("assessment") if isinstance(representative.get("assessment"), dict) else {}
-    components = coverage.get("components") if isinstance(coverage.get("components"), list) else []
+    coverage = value if isinstance(value := representative.get("coverage"), dict) else {}
+    assessment = value if isinstance(value := representative.get("assessment"), dict) else {}
+    components = value if isinstance(value := coverage.get("components"), list) else []
     observed = [row for row in components if isinstance(row, dict) and row.get("status") == "observed"]
     requiredObserved = int(coverage.get("observedRequiredDomains") or 0)
     requiredTotal = len(_REQUIRED_DOMAINS)
@@ -192,7 +192,7 @@ def buildAnalysisProduct(
         }
         for row in observed
     ]
-    drivers = assessment.get("drivers") if isinstance(assessment.get("drivers"), list) else []
+    drivers = values if isinstance(values := assessment.get("drivers"), list) else []
     falsifiers = _falsifiers(assessment)
     claims = _analysisClaims(
         drivers,
@@ -287,7 +287,7 @@ def _looksLikeCashZeroFill(value: Any) -> bool:
     return hasActivity and bool(cashValues) and all(value in (None, 0, 0.0) for value in cashValues)
 
 
-def _buildAssessment(blocks: dict[str, dict[str, Any]], observedRequiredDomains: int) -> dict[str, Any]:
+def _assessmentDrivers(blocks) -> list[dict[str, Any]]:
     drivers: list[dict[str, Any]] = []
 
     margin = _latestHistoryValue(blocks, "earnings", "marginTrend", "operatingMargin")
@@ -299,7 +299,7 @@ def _buildAssessment(blocks: dict[str, dict[str, Any]], observedRequiredDomains:
         )
 
     growth = blocks.get("earnings", {}).get("growthTrend")
-    cagr = growth.get("cagr") if isinstance(growth, dict) and isinstance(growth.get("cagr"), dict) else {}
+    cagr = data if isinstance(growth, dict) and isinstance(data := growth.get("cagr"), dict) else {}
     revenueCagr = _number(cagr.get("revenue"))
     if revenueCagr is not None:
         contribution = 1 if revenueCagr >= 5 else 0 if revenueCagr >= 0 else -1
@@ -334,6 +334,11 @@ def _buildAssessment(blocks: dict[str, dict[str, Any]], observedRequiredDomains:
         drivers.append(
             _driver("interestCoverage", "이자보상배율", value, "배", contribution, period, "resilience.coverageTrend")
         )
+    return drivers
+
+
+def _buildAssessment(blocks: dict[str, dict[str, Any]], observedRequiredDomains: int) -> dict[str, Any]:
+    drivers = _assessmentDrivers(blocks)
 
     scored = [row for row in drivers if isinstance(row.get("scoreContribution"), int)]
     score = sum(row["scoreContribution"] for row in scored)
@@ -450,7 +455,7 @@ def _scenarioRows(representative: dict[str, Any]) -> list[dict[str, Any]]:
             for key, value in shocks.items()
         ]
 
-    assessment = representative.get("assessment") if isinstance(representative.get("assessment"), dict) else {}
+    assessment = value if isinstance(value := representative.get("assessment"), dict) else {}
     drivers = {
         str(row.get("id")): row for row in assessment.get("drivers", []) if isinstance(row, dict) and row.get("id")
     }

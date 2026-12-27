@@ -29,6 +29,7 @@ class RIMResult:
     currency: str = "KRW"
 
     DISCLAIMER: str = "본 분석은 투자 참고용이며 투자 권유가 아닙니다."
+    omega: float | None = None
 
     def __repr__(self) -> str:
         lines = ["[RIM 밸류에이션]"]
@@ -171,9 +172,6 @@ def calcResidualIncome(
             currency=currency,
         )
 
-    # 평균 RI -> 영구가치 추정
-    sum(riValues) / len(riValues)
-
     # fade factor(omega) 동적 추정 -- ROE-CoE spread 지속성
     omega = _estimateOmega(niVals, eqVals, coeDecimal, warnings)
 
@@ -214,6 +212,7 @@ def calcResidualIncome(
         upside=upside,
         terminalValue=round(tv, 0) if tv else None,
         warnings=warnings,
+        omega=omega,
         currency=currency,
     )
 

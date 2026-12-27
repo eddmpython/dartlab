@@ -418,6 +418,39 @@ def _inferNoteUnitScale(rawByYear: dict[str, float], revByYear: dict[str, float]
     return 1_000_000  # 미추론 = 백만원 (codebase 기본)
 
 
+def _noteResearchCosts(company, revByYear):
+    for nt in ("NT_D834310", "NT_D834315"):
+        try:
+            note = company.panel(nt, freq="year")
+        except Exception:  # noqa: BLE001
+            continue
+        if note is None or not hasattr(note, "columns"):
+            continue
+        labcol = "label" if "label" in note.columns else note.columns[0]
+        rd = note.filter(pl.col(labcol).cast(pl.Utf8).str.contains(_RND_NOTE_PAT.pattern))
+        if rd.is_empty():
+            continue
+        yearCols = [c for c in note.columns if _YEAR4.fullmatch(c)]
+        rows = rd.to_dicts()
+        # 중복("…, 판관비") 후순위 + 최다 데이터 행
+        rows.sort(
+            key=lambda r: (
+                any(s in str(r.get(labcol)) for s in _RND_NOTE_SKIP),
+                -sum(parseNumStr(r.get(c)) is not None for c in yearCols),
+            )
+        )
+        best = rows[0]
+        raw = {c: parseNumStr(best.get(c)) for c in yearCols}
+        raw = {c: v for c, v in raw.items() if v is not None}
+        if not raw:
+            continue
+        scale = _inferNoteUnitScale(raw, revByYear)
+        rndByYear = {c: v * scale for c, v in raw.items()}
+        source, label = f"SGA-note/{nt}", str(best.get(labcol))
+        return rndByYear, source, label
+    return {}, None, None
+
+
 @memoizedCalc
 def calcRndExpense(company, *, basePeriod: str | None = None) -> dict | None:
     """연구개발비 시계열 + R&D 집약도 — IS 별도라인 → 판관비명세 주석 2-tier.
@@ -499,7 +532,7 @@ def calcRndExpense(company, *, basePeriod: str | None = None) -> dict | None:
     yCols = annualColsFromPeriods(revPeriods, basePeriod, _MAX_YEARS)
     if not yCols:
         return None
-    revByYear = {_year4(c): revRow.get(c) for c in yCols if _year4(c)}
+    revByYear = {year: val for c in yCols if (year := _year4(c)) and (val := revRow.get(c)) is not None}
 
     # Tier 1 — IS 별도 라인 (원, 정규화 완료)
     rndByYear: dict[str, float] = {}
@@ -508,41 +541,13 @@ def calcRndExpense(company, *, basePeriod: str | None = None) -> dict | None:
     if rndParsed:
         rndData, _ = rndParsed
         rndRow = next((v for v in rndData.values() if v), {})  # 회사별 snakeId 변형 흡수
-        rndByYear = {_year4(c): rndRow.get(c) for c in yCols if _year4(c) and rndRow.get(c) is not None}
+        rndByYear = {year: val for c in yCols if (year := _year4(c)) and (val := rndRow.get(c)) is not None}
         if rndByYear:
             source, label = "IS-line", "연구개발비"
 
     # Tier 2 — 판관비명세 주석 (raw → 단위 추론 환산)
     if not rndByYear:
-        for nt in ("NT_D834310", "NT_D834315"):
-            try:
-                note = company.panel(nt, freq="year")
-            except Exception:  # noqa: BLE001
-                continue
-            if note is None or not hasattr(note, "columns"):
-                continue
-            labcol = "label" if "label" in note.columns else note.columns[0]
-            rd = note.filter(pl.col(labcol).cast(pl.Utf8).str.contains(_RND_NOTE_PAT.pattern))
-            if rd.is_empty():
-                continue
-            yearCols = [c for c in note.columns if _YEAR4.fullmatch(c)]
-            rows = rd.to_dicts()
-            # 중복("…, 판관비") 후순위 + 최다 데이터 행
-            rows.sort(
-                key=lambda r: (
-                    any(s in str(r.get(labcol)) for s in _RND_NOTE_SKIP),
-                    -sum(parseNumStr(r.get(c)) is not None for c in yearCols),
-                )
-            )
-            best = rows[0]
-            raw = {c: parseNumStr(best.get(c)) for c in yearCols}
-            raw = {c: v for c, v in raw.items() if v is not None}
-            if not raw:
-                continue
-            scale = _inferNoteUnitScale(raw, revByYear)
-            rndByYear = {c: v * scale for c, v in raw.items()}
-            source, label = f"SGA-note/{nt}", str(best.get(labcol))
-            break
+        rndByYear, source, label = _noteResearchCosts(company, revByYear)
 
     if not rndByYear:
         return {"available": False, "history": [], "latest": None, "source": None, "label": None}

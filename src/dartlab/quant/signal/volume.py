@@ -12,6 +12,41 @@ from dartlab.core.polarsUtil import isEmptyDf
 from dartlab.quant.screen.dataAccess import fetchOhlcv, ohlcvToArrays
 
 
+def _addVolumeVerdict(result: dict) -> None:
+    # ── 종합 판단 ──
+    bullish = 0
+    bearish = 0
+    if result.get("obvDivergence") == "bullish_divergence":
+        bullish += 2
+    elif result.get("obvDivergence") == "bearish_divergence":
+        bearish += 2
+    if result.get("obvTrend") == "상승":
+        bullish += 1
+    else:
+        bearish += 1
+    if result.get("adLineTrend") == "누적":
+        bullish += 1
+    else:
+        bearish += 1
+    if result.get("mfiSignal") == "과매도":
+        bullish += 1
+    elif result.get("mfiSignal") == "과매수":
+        bearish += 1
+    if result.get("volumeSignal") in ("급증", "증가") and result.get("obvTrend") == "상승":
+        bullish += 1
+
+    total = bullish + bearish
+    if total > 0:
+        score = (bullish - bearish) / total
+        if score > 0.3:
+            result["volumeVerdict"] = "bullish"
+        elif score < -0.3:
+            result["volumeVerdict"] = "bearish"
+        else:
+            result["volumeVerdict"] = "neutral"
+        result["volumeScore"] = round(score, 2)
+
+
 def calcVolume(stockCode: str, *, market: str = "auto", **kwargs) -> dict:
     """거래량 종합 분석 — OBV/AD/PVT + 가격-거래량 다이버전스.
 
@@ -90,11 +125,12 @@ def calcVolume(stockCode: str, *, market: str = "auto", **kwargs) -> dict:
     arr = ohlcvToArrays(ohlcv)
     close = arr.get("close")
     volume = arr.get("volume")
-    high = arr.get("high", close)
-    low = arr.get("low", close)
 
     if close is None or volume is None or len(close) < 20:
         return {"error": f"{stockCode} 데이터 부족"}
+
+    high = arr.get("high", close)
+    low = arr.get("low", close)
 
     n = len(close)
     result: dict = {
@@ -184,38 +220,7 @@ def calcVolume(stockCode: str, *, market: str = "auto", **kwargs) -> dict:
         result["forceIndex"] = round(latest_fi, 2)
         result["forceIndexSignal"] = "매수" if latest_fi > 0 else "매도"
 
-    # ── 종합 판단 ──
-    bullish = 0
-    bearish = 0
-    if result.get("obvDivergence") == "bullish_divergence":
-        bullish += 2
-    elif result.get("obvDivergence") == "bearish_divergence":
-        bearish += 2
-    if result.get("obvTrend") == "상승":
-        bullish += 1
-    else:
-        bearish += 1
-    if result.get("adLineTrend") == "누적":
-        bullish += 1
-    else:
-        bearish += 1
-    if result.get("mfiSignal") == "과매도":
-        bullish += 1
-    elif result.get("mfiSignal") == "과매수":
-        bearish += 1
-    if result.get("volumeSignal") in ("급증", "증가") and result.get("obvTrend") == "상승":
-        bullish += 1
-
-    total = bullish + bearish
-    if total > 0:
-        score = (bullish - bearish) / total
-        if score > 0.3:
-            result["volumeVerdict"] = "bullish"
-        elif score < -0.3:
-            result["volumeVerdict"] = "bearish"
-        else:
-            result["volumeVerdict"] = "neutral"
-        result["volumeScore"] = round(score, 2)
+    _addVolumeVerdict(result)
 
     return result
 

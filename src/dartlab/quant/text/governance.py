@@ -152,7 +152,7 @@ def calcGovernanceQuant(stockCode: str, *, market: str = "auto", **kwargs) -> di
     """
     market = resolveMarket(stockCode, market)
     result: dict = {"stockCode": stockCode, "market": market}
-    sub_scores: dict[str, float | None] = {}
+    sub_scores: dict[str, float] = {}
     available = []
 
     # 1) majorHolder: 소유집중도. 최대주주와 특수관계인의 계 행에서 의결권 있는 주식의 기말 지분율을 읽는다.
@@ -166,18 +166,19 @@ def calcGovernanceQuant(stockCode: str, *, market: str = "auto", **kwargs) -> di
         pcts = [_safeFloat(v) for v in totals.get_column("trmend_posesn_stock_qota_rt").to_list()]
         totals = totals.with_columns(pl.Series("_pct", pcts, dtype=pl.Float64)).filter(pl.col("_pct").is_not_null())
         if not totals.is_empty():
-            available.append("majorHolder")
             max_pct = _latestPeriodRows(totals).get_column("_pct").max()
-            # 30-50% = 양호, >70% = 과도 집중, <20% = 분산
-            if 25 <= max_pct <= 55:
-                sub_scores["ownership"] = 80
-            elif max_pct > 70:
-                sub_scores["ownership"] = 30
-            elif max_pct < 15:
-                sub_scores["ownership"] = 50
-            else:
-                sub_scores["ownership"] = 60
-            result["maxHolderPct"] = round(max_pct, 2)
+            if isinstance(max_pct, (float, int)):
+                available.append("majorHolder")
+                # 30-50% = 양호, >70% = 과도 집중, <20% = 분산
+                if 25 <= max_pct <= 55:
+                    sub_scores["ownership"] = 80
+                elif max_pct > 70:
+                    sub_scores["ownership"] = 30
+                elif max_pct < 15:
+                    sub_scores["ownership"] = 50
+                else:
+                    sub_scores["ownership"] = 60
+                result["maxHolderPct"] = round(max_pct, 2)
 
     # 2) auditOpinion — 감사의견 품질
     ao = _filterStock(loadScanParquet("auditOpinion", market), stockCode) if market == "KR" else None

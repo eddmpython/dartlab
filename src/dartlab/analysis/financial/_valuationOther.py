@@ -81,6 +81,8 @@ def calcResidualIncome(company: Any, *, basePeriod: str | None = None) -> dict |
         "RIM 적정가" 답변 시 intrinsicValue + upside 인용.
     """
     series, shares, currency = _getSeriesAndShares(company)
+    if series is None:
+        return None
     sp = _getSectorParams(company)
     price = _fetchPriceContext(company)
     currentPrice = price["currentPrice"] if price else None
@@ -108,6 +110,7 @@ def calcResidualIncome(company: Any, *, basePeriod: str | None = None) -> dict |
         "intrinsicValue": result.intrinsicValue,
         "upside": result.upside,
         "terminalValue": result.terminalValue,
+        "omega": result.omega,
         "warnings": result.warnings,
         "currentPrice": currentPrice,
         "currency": currency,
@@ -260,7 +263,7 @@ def calcReverseImplied(company: Any, *, basePeriod: str | None = None) -> dict |
 
     series, shares, currency = _getSeriesAndShares(company)
     price = _fetchPriceContext(company)
-    if not price or not price.get("marketCap"):
+    if series is None or not price or not price.get("marketCap"):
         return None
 
     # 다른 모델과 같은 회사 할인율로 역산한다. 할인율을 못 구하면 함수 기본값(10%)이다.

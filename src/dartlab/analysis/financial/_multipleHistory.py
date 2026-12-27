@@ -104,12 +104,12 @@ def _ttm(values: list[float | None], i: int, periods: list[str] | None = None) -
     """
     if i < 3:
         return None
-    window = values[i - 3 : i + 1]
-    if any(v is None for v in window):
+    window = [v for v in values[i - 3 : i + 1] if v is not None]
+    if len(window) != 4:
         return None
     if periods is not None:
-        idx = [_quarterIndex(p) for p in periods[i - 3 : i + 1]]
-        if any(x is None for x in idx) or idx[-1] - idx[0] != 3:
+        idx = [q for p in periods[i - 3 : i + 1] if (q := _quarterIndex(p)) is not None]
+        if len(idx) != 4 or any(b - a != 1 for a, b in zip(idx, idx[1:])):
             return None
     return float(sum(window))
 

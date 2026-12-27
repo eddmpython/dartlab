@@ -261,6 +261,38 @@ def monteCarloForecast(
 # ── 스트레스 테스트 ──
 
 
+def _survivalRisk(revChange: float, debtRatio3y: float | None, intCov3y: float | None, divSustainable: bool) -> str:
+    # 생존 위험도 판단
+    riskScore = 0
+    if revChange < -20:
+        riskScore += 2
+    elif revChange < -10:
+        riskScore += 1
+
+    if debtRatio3y is not None and debtRatio3y > 300:
+        riskScore += 2
+    elif debtRatio3y is not None and debtRatio3y > 200:
+        riskScore += 1
+
+    if intCov3y is not None and intCov3y < 1:
+        riskScore += 2
+    elif intCov3y is not None and intCov3y < 2:
+        riskScore += 1
+
+    if not divSustainable:
+        riskScore += 1
+
+    if riskScore >= 5:
+        survivalRisk = "critical"
+    elif riskScore >= 3:
+        survivalRisk = "high"
+    elif riskScore >= 1:
+        survivalRisk = "medium"
+    else:
+        survivalRisk = "low"
+    return survivalRisk
+
+
 def stressTest(
     series: dict,
     sectorKey: str | None = None,
@@ -366,34 +398,7 @@ def stressTest(
         if finalFcf < divAmount:
             divSustainable = False
 
-    # 생존 위험도 판단
-    riskScore = 0
-    if revChange < -20:
-        riskScore += 2
-    elif revChange < -10:
-        riskScore += 1
-
-    if debtRatio3y is not None and debtRatio3y > 300:
-        riskScore += 2
-    elif debtRatio3y is not None and debtRatio3y > 200:
-        riskScore += 1
-
-    if intCov3y is not None and intCov3y < 1:
-        riskScore += 2
-    elif intCov3y is not None and intCov3y < 2:
-        riskScore += 1
-
-    if not divSustainable:
-        riskScore += 1
-
-    if riskScore >= 5:
-        survivalRisk = "critical"
-    elif riskScore >= 3:
-        survivalRisk = "high"
-    elif riskScore >= 1:
-        survivalRisk = "medium"
-    else:
-        survivalRisk = "low"
+    survivalRisk = _survivalRisk(revChange, debtRatio3y, intCov3y, divSustainable)
 
     # 회복 전망
     elasticity = getElasticity(sectorKey)

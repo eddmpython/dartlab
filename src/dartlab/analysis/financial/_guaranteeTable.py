@@ -143,7 +143,10 @@ def _captionUnits(caption: str | None) -> _Units:
         part = re.sub(rf"({_MULT_RE})\s+", r"\1", part)
         part = re.sub(r"\s+(?=단위)", "", part)  # '원화 단위:백만원'을 한 낱말로 읽는다
         for token in re.split(r"[,/;·\s]+", part):
-            prefix, body = re.match(r"^(?:([가-힣]*)단위:)?(.*)$", token).groups()
+            match = re.match(r"^(?:([가-힣]*)단위:)?(.*)$", token)
+            if match is None:
+                continue
+            prefix, body = match.groups()
             if body in _MULT and prefix in ("원화", "외화"):  # '원화단위: 백만', '외화단위: 천'
                 if prefix == "원화" and won is None:
                     won = _MULT[body]
@@ -418,6 +421,17 @@ def ecosFxRate(currency: str, period: str) -> float | None:
     return values[i]
 
 
+def _latestGuaranteePeriods(sub) -> dict[int, str]:
+    """연도마다 가장 최근 우발부채 공시 기간을 보존한다."""
+    lastPeriod: dict[int, str] = {}
+    for period in sub["period"].unique().to_list():
+        if isinstance(period, str) and period[:4].isdigit():
+            year = int(period[:4])
+            if year not in lastPeriod or period > lastPeriod[year]:
+                lastPeriod[year] = period
+    return lastPeriod
+
+
 def guaranteeTotals(texts, fxRate: FxRate | None = None) -> list[dict]:
     """panel 본문 칸(panelTextRows)에서 연도마다 마지막 공시의 채무보증 합계를 만든다.
 
@@ -439,11 +453,7 @@ def guaranteeTotals(texts, fxRate: FxRate | None = None) -> list[dict]:
         return []
     fxRate = fxRate or ecosFxRate
     sub = texts.filter(pl.col("sectionLeaf").str.contains("우발"))
-    lastPeriod: dict[int, str] = {}
-    for period in sub["period"].unique().to_list():
-        if period and period[:4].isdigit():
-            year = int(period[:4])
-            lastPeriod[year] = max(lastPeriod.get(year, period), period)
+    lastPeriod = _latestGuaranteePeriods(sub)
 
     rows = []
     for year, period in sorted(lastPeriod.items()):
@@ -490,7 +500,7 @@ def guaranteeTotals(texts, fxRate: FxRate | None = None) -> list[dict]:
                 }
             )
     latestYear = max(lastPeriod, default=None)
-    if rows and rows[-1]["year"] != latestYear:
+    if latestYear is not None and rows and rows[-1]["year"] != latestYear:
         rows.append(
             {
                 "year": latestYear,

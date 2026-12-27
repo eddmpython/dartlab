@@ -24,7 +24,7 @@ import numpy as np
 import polars as pl
 
 from dartlab.core.market import resolveMarket
-from dartlab.core.polarsUtil import isEmptyDf
+from dartlab.core.polarsUtil import isValidDf
 from dartlab.quant.screen.dataAccess import fetchOhlcv, ohlcvToArrays
 
 _KR_MACRO_DEFAULT = ("USDKRW", "BASE_RATE", "CPI", "M2")
@@ -68,7 +68,7 @@ def _capmBetaAlpha(stockClose: np.ndarray, bmClose: np.ndarray) -> tuple[float, 
     ols = _ols(r_i, r_m)
     if not np.isfinite(ols["beta"]):
         return None
-    return ols["beta"], ols["alpha"] * 252.0, ols["r2"], ols["n"]
+    return ols["beta"], ols["alpha"] * 252.0, ols["r2"], int(ols["n"])
 
 
 def _alignDates(stockDf: pl.DataFrame, otherDf: pl.DataFrame, *, otherValueCol: str) -> tuple[np.ndarray, np.ndarray]:
@@ -76,7 +76,7 @@ def _alignDates(stockDf: pl.DataFrame, otherDf: pl.DataFrame, *, otherValueCol: 
 
     other_df 의 결측은 forward-fill 로 보간 (월별 거시 변수 호환).
     """
-    if isEmptyDf(stockDf) or isEmptyDf(otherDf):
+    if not isValidDf(stockDf) or not isValidDf(otherDf):
         return np.array([]), np.array([])
     if "date" not in stockDf.columns or "date" not in otherDf.columns:
         return np.array([]), np.array([])
@@ -97,7 +97,7 @@ def _alignDates(stockDf: pl.DataFrame, otherDf: pl.DataFrame, *, otherValueCol: 
 def _macroBetaSet(stockDf: pl.DataFrame, macroDf: pl.DataFrame, macroVars: tuple[str, ...]) -> dict[str, float]:
     """거시 wide DF 의 각 컬럼별 β 산출 — Δlog stock vs Δ macro (변수에 따라 Δ 또는 Δlog)."""
     out: dict[str, float] = {}
-    if isEmptyDf(stockDf) or isEmptyDf(macroDf):
+    if not isValidDf(stockDf) or not isValidDf(macroDf):
         return out
     cols_present = [c for c in macroVars if c in macroDf.columns]
     for var in cols_present:
@@ -158,7 +158,7 @@ def _flowMetrics(stockCode: str, market: str) -> dict[str, Any]:
     except (ImportError, ValueError, TypeError, RuntimeError):
         out["flowAvailable"] = False
         return out
-    if isEmptyDf(flow_df):
+    if not isValidDf(flow_df):
         out["flowAvailable"] = False
         return out
     cols = flow_df.columns
@@ -190,6 +190,53 @@ def _flowMetrics(stockCode: str, market: str) -> dict[str, Any]:
         out["smartMoneyNetRecent5d"] = round(float(np.sum(smart[-5:])), 0)
         out["smartMoneyNetLast"] = round(float(smart[-1]), 0)
     return out
+
+
+def _addMarketBeta(result, stockDf, stockCode, market, startDate, endDate) -> None:
+    # 2. CAPM β / α (vs 시장 지수)
+    try:
+        from dartlab.quant.benchmark.data import fetchBenchmarkOhlcv
+
+        bm_df = fetchBenchmarkOhlcv(
+            stockCode,
+            market=market,
+            benchmarkMode="market",
+            start=startDate,
+            end=endDate,
+        )
+        if isValidDf(bm_df):
+            joined = stockDf.join(
+                bm_df.select(["date", "close"]).rename({"close": "bmClose"}),
+                on="date",
+                how="inner",
+            ).sort("date")
+            if joined.height >= 30:
+                sc = joined["close"].to_numpy().astype(np.float64)
+                bc = joined["bmClose"].to_numpy().astype(np.float64)
+                capm = _capmBetaAlpha(sc, bc)
+                if capm is not None:
+                    beta, alpha_ann, r2, n_capm = capm
+                    result["marketBeta"] = round(beta, 4)
+                    result["marketAlpha"] = round(alpha_ann, 4)
+                    result["marketR2"] = round(r2, 4)
+                    result["nObsCAPM"] = int(n_capm)
+    except (ImportError, ValueError, TypeError, RuntimeError) as exc:
+        result["marketBetaError"] = type(exc).__name__
+
+
+def _summarizeMarket(result) -> None:
+    # 5. summary
+    pieces = []
+    if "marketBeta" in result:
+        pieces.append(f"β={result['marketBeta']}")
+    if "usdkrwBeta" in result:
+        pieces.append(f"USDKRW β={result['usdkrwBeta']:+.3f}")
+    if "fedFundsBeta" in result:
+        pieces.append(f"FEDFUNDS β={result['fedFundsBeta']:+.3f}")
+    if "smartMoneyZ60d" in result:
+        pieces.append(f"smartMoney Z={result['smartMoneyZ60d']:+.2f}")
+    if pieces:
+        result["summary"] = " · ".join(pieces)
 
 
 def calcMarketContext(
@@ -284,7 +331,7 @@ def calcMarketContext(
 
     # 1. 종목 OHLCV
     ohlcv = fetchOhlcv(stockCode, **kwargs)
-    if isEmptyDf(ohlcv):
+    if not isValidDf(ohlcv):
         return {"error": f"{stockCode} 주가 데이터 없음", "stockCode": stockCode, "market": market}
 
     arr = ohlcvToArrays(ohlcv)
@@ -316,41 +363,13 @@ def calcMarketContext(
         "lastClose": round(last_close, 4),
     }
 
-    # 2. CAPM β / α (vs 시장 지수)
-    try:
-        from dartlab.quant.benchmark.data import fetchBenchmarkOhlcv
-
-        bm_df = fetchBenchmarkOhlcv(
-            stockCode,
-            market=market,
-            benchmarkMode="market",
-            start=start_date,
-            end=end_date,
-        )
-        if not isEmptyDf(bm_df):
-            joined = stockDf.join(
-                bm_df.select(["date", "close"]).rename({"close": "bmClose"}),
-                on="date",
-                how="inner",
-            ).sort("date")
-            if joined.height >= 30:
-                sc = joined["close"].to_numpy().astype(np.float64)
-                bc = joined["bmClose"].to_numpy().astype(np.float64)
-                capm = _capmBetaAlpha(sc, bc)
-                if capm is not None:
-                    beta, alpha_ann, r2, n_capm = capm
-                    result["marketBeta"] = round(beta, 4)
-                    result["marketAlpha"] = round(alpha_ann, 4)
-                    result["marketR2"] = round(r2, 4)
-                    result["nObsCAPM"] = int(n_capm)
-    except (ImportError, ValueError, TypeError, RuntimeError) as exc:
-        result["marketBetaError"] = type(exc).__name__
+    _addMarketBeta(result, stockDf, stockCode, market, start_date, end_date)
 
     # 3. 거시 민감도
     if macroVars is None:
-        macroVars: tuple[str, ...] = _KR_MACRO_DEFAULT if market == "KR" else _US_MACRO_DEFAULT
+        variables = _KR_MACRO_DEFAULT if market == "KR" else _US_MACRO_DEFAULT
     else:
-        macroVars = tuple(macroVars)
+        variables = tuple(macroVars)
 
     macroDf = None
     macro_source = "none"  # wide / singleFallback / none — 결과 키로 단일 노출
@@ -360,25 +379,25 @@ def calcMarketContext(
 
         g = requireGatherProvider().entry
         macroDf = g("macro", market=market)
-        if not isEmptyDf(macroDf):
+        if isValidDf(macroDf):
             macro_source = "wide"
     except (ImportError, ValueError, TypeError, RuntimeError) as exc:
         wide_error = type(exc).__name__
         macroDf = None
 
     # wide 호출 실패 또는 빈 DF 시 var 별 단일 fetch fallback
-    if isEmptyDf(macroDf):
+    if not isValidDf(macroDf):
         try:
             from dartlab.core.gatherProvider import requireGatherProvider
 
             g = requireGatherProvider().entry
             parts: list[pl.DataFrame] = []
-            for var in macroVars:
+            for var in variables:
                 try:
                     single = g("macro", var)
                 except (ImportError, ValueError, TypeError, RuntimeError):
                     continue
-                if isEmptyDf(single):
+                if not isValidDf(single):
                     continue
                 cols = single.columns
                 if "date" in cols and "value" in cols:
@@ -398,26 +417,15 @@ def calcMarketContext(
     result["macroSource"] = macro_source
     if wide_error is not None:
         result["macroWideErrorType"] = wide_error  # 진단용 (singleFallback 성공해도 wide 실패 사유 보존)
-    if macroDf is not None and not isEmptyDf(macroDf):
-        macro_betas = _macroBetaSet(stockDf, macroDf, macroVars)
+    if macroDf is not None and isValidDf(macroDf):
+        macro_betas = _macroBetaSet(stockDf, macroDf, variables)
         result.update(macro_betas)
-        result["macroVarsUsed"] = list(macroVars)
+        result["macroVarsUsed"] = list(variables)
 
     # 4. 수급 (KR only)
     flow_metrics = _flowMetrics(stockCode, market)
     result.update(flow_metrics)
 
-    # 5. summary
-    pieces = []
-    if "marketBeta" in result:
-        pieces.append(f"β={result['marketBeta']}")
-    if "usdkrwBeta" in result:
-        pieces.append(f"USDKRW β={result['usdkrwBeta']:+.3f}")
-    if "fedFundsBeta" in result:
-        pieces.append(f"FEDFUNDS β={result['fedFundsBeta']:+.3f}")
-    if "smartMoneyZ60d" in result:
-        pieces.append(f"smartMoney Z={result['smartMoneyZ60d']:+.2f}")
-    if pieces:
-        result["summary"] = " · ".join(pieces)
+    _summarizeMarket(result)
 
     return result

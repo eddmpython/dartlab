@@ -166,47 +166,8 @@ def calcIndependentDirectorQuality(*args, **kwargs):
     return _f(*args, **kwargs)
 
 
-@memoizedCalc
-def calcGovernanceFlags(company, *, basePeriod: str | None = None) -> list[tuple[str, str]]:
-    """지배구조 경고/기회 플래그.
-
-    Returns
-    -------
-    list[tuple[str, str]]
-        (message, severity) 쌍 목록. severity: "warning" | "opportunity"
-
-    Capabilities:
-        - 5 governance sub-calc 결과 → warning/opportunity 플래그 자동 누적
-        - 최대주주/이사회/감사/보수/사외이사 결과 종합
-
-    Guide:
-        story governance 플래그 박스. flag ≥ 2 = governance 위험 다중 신호.
-
-    When:
-        Story governance flag + AI 거버넌스 위험 답변.
-
-    How:
-        5 sub-calc 호출 → 임계 비교 → 플래그 누적.
-
-    Requires:
-        governance sub-calc 가용.
-
-    Raises:
-        없음.
-
-    Example:
-        >>> calcGovernanceFlags(company)
-        [('최대주주 지분 70%+', 'warning')]
-
-    See Also:
-        - calcOwnerConcentration : 종합 owner score
-        - governance.* : sub-calc
-
-    AIContext:
-        "거버넌스 위험" 답변 시 flag 인용.
-    """
+def _ownershipAndBoardFlags(company) -> list[tuple[str, str]]:
     flags: list[tuple[str, str]] = []
-
     # 최대주주 지분
     ownership = calcOwnershipTrend(company)
     if ownership and ownership["history"]:
@@ -234,7 +195,11 @@ def calcGovernanceFlags(company, *, basePeriod: str | None = None) -> list[tuple
                 flags.append((f"사외이사비율 {outsideRatio:.0f}% -- 이사회 독립성 취약", "warning"))
             elif outsideRatio >= 50:
                 flags.append((f"사외이사비율 {outsideRatio:.0f}% -- 이사회 독립성 양호", "opportunity"))
+    return flags
 
+
+def _auditAndExecutiveFlags(company) -> list[tuple[str, str]]:
+    flags: list[tuple[str, str]] = []
     # 감사의견
     audit = calcAuditOpinionTrend(company)
     if audit and audit["history"]:
@@ -259,7 +224,11 @@ def calcGovernanceFlags(company, *, basePeriod: str | None = None) -> list[tuple
         avgT = ceo.get("avgTenureYears")
         if avgT is not None and avgT < 3:
             flags.append((f"대표이사 평균 재임 {avgT:.1f}년 -- 단기 재임 구간 (crash risk)", "warning"))
+    return flags
 
+
+def _ownerShareFlags(company) -> list[tuple[str, str]]:
+    flags: list[tuple[str, str]] = []
     # 오너 집중도 (본인/특수관계 분리) — None 보고 누락 vs 0 진짜 무지분 구분
     owner = calcOwnerConcentration(company)
     if owner and owner.get("latest"):
@@ -281,7 +250,11 @@ def calcGovernanceFlags(company, *, basePeriod: str | None = None) -> list[tuple
         ch = owner.get("top1Change5y")
         if ch is not None and ch <= -5:
             flags.append((f"본인 지분 5년간 {ch:+.1f}%p 희석 -- 승계/상속 이벤트 가능", "warning"))
+    return flags
 
+
+def _legalAndPartyFlags(company) -> list[tuple[str, str]]:
+    flags: list[tuple[str, str]] = []
     # 법적 이벤트 리스크 (제재·소송·채무보증) — None 보고 누락 vs 0 무이벤트 구분
     legal = calcLegalEventRisk(company)
     if legal:
@@ -334,7 +307,57 @@ def calcGovernanceFlags(company, *, basePeriod: str | None = None) -> list[tuple
                     "warning",
                 )
             )
+    return flags
 
+
+@memoizedCalc
+def calcGovernanceFlags(company, *, basePeriod: str | None = None) -> list[tuple[str, str]]:
+    """지배구조 경고/기회 플래그.
+
+    Returns
+    -------
+    list[tuple[str, str]]
+        (message, severity) 쌍 목록. severity: "warning" | "opportunity"
+
+    Capabilities:
+        - 5 governance sub-calc 결과 → warning/opportunity 플래그 자동 누적
+        - 최대주주/이사회/감사/보수/사외이사 결과 종합
+
+    Guide:
+        story governance 플래그 박스. flag ≥ 2 = governance 위험 다중 신호.
+
+    When:
+        Story governance flag + AI 거버넌스 위험 답변.
+
+    How:
+        5 sub-calc 호출 → 임계 비교 → 플래그 누적.
+
+    Requires:
+        governance sub-calc 가용.
+
+    Raises:
+        없음.
+
+    Example:
+        >>> calcGovernanceFlags(company)
+        [('최대주주 지분 70%+', 'warning')]
+
+    See Also:
+        - calcOwnerConcentration : 종합 owner score
+        - governance.* : sub-calc
+
+    AIContext:
+        "거버넌스 위험" 답변 시 flag 인용.
+    """
+    flags: list[tuple[str, str]] = []
+
+    flags.extend(_ownershipAndBoardFlags(company))
+
+    flags.extend(_auditAndExecutiveFlags(company))
+
+    flags.extend(_ownerShareFlags(company))
+
+    flags.extend(_legalAndPartyFlags(company))
     return flags
 
 

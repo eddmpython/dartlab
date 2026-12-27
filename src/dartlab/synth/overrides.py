@@ -299,6 +299,103 @@ def applyOverride(autoValue: Any, overrideKey: str, overrides: dict) -> Any:
     return overrides[overrideKey]
 
 
+def _addLifecycleFlags(assumptions, flags) -> None:
+    # ── 생애주기 ↔ 성장 지표 모순 검사 (Damodaran Corporate Life Cycle) ──
+    lc_phase = assumptions.get("lifeCyclePhase")
+    cagr = assumptions.get("revenueCAGR")
+    if lc_phase == "decline" and isinstance(cagr, (int, float)) and cagr > 15.0:
+        flags.append(
+            {
+                "flag": "lifecycle_conflict",
+                "reason": f"생애주기 decline 판정인데 매출 CAGR {cagr:.1f}% — turnaround 재진입 가능성",
+                "suggestedRetry": {"lifeCyclePhase": "turnaround"},
+            }
+        )
+    elif lc_phase == "matureStable" and isinstance(cagr, (int, float)) and cagr > 20.0:
+        flags.append(
+            {
+                "flag": "lifecycle_conflict",
+                "reason": f"matureStable 판정인데 CAGR {cagr:.1f}% — highGrowth 재평가",
+                "suggestedRetry": {"lifeCyclePhase": "highGrowth"},
+            }
+        )
+    elif lc_phase in ("earlyGrowth", "highGrowth") and isinstance(cagr, (int, float)) and cagr < 0:
+        flags.append(
+            {
+                "flag": "lifecycle_conflict",
+                "reason": f"{lc_phase} 판정인데 CAGR {cagr:.1f}% — 구조조정 가능성",
+                "suggestedRetry": {"lifeCyclePhase": "turnaround"},
+            }
+        )
+
+    # pSurvival 하한 검증 — AI 가 자의적으로 0.1 등 극단값 주입 방지
+    p_surv = assumptions.get("pSurvival")
+    if isinstance(p_surv, (int, float)):
+        if p_surv < 0.30:
+            flags.append(
+                {
+                    "flag": "survival_extreme_low",
+                    "reason": f"pSurvival {p_surv:.2f} 는 사실상 청산 가정 — liquidation 모델 직접 선택 권장",
+                    "suggestedRetry": {"primaryModel": "liquidation"},
+                }
+            )
+        elif p_surv > 1.0:
+            flags.append(
+                {
+                    "flag": "survival_invalid",
+                    "reason": f"pSurvival {p_surv:.2f} > 1 (확률 범위 초과)",
+                    "suggestedRetry": {"pSurvival": 0.99},
+                }
+            )
+
+
+def _addMarketFlags(assumptions, flags) -> None:
+    # ── Phase 3 규칙 ──
+    # Implied ERP 가 historical 과 ±3%p 초과 이탈
+    implied = assumptions.get("impliedERP")
+    historical = assumptions.get("historicalERP")
+    if isinstance(implied, (int, float)) and isinstance(historical, (int, float)):
+        if abs(implied - historical) > 3.0:
+            flags.append(
+                {
+                    "flag": "implied_far_from_historical",
+                    "reason": f"Implied ERP {implied:.1f}% vs historical {historical:.1f}% — 시장 과열/공포 가능성",
+                    "suggestedRetry": {"impliedERP": False},
+                }
+            )
+
+    # Bottom-up beta peer 부족
+    peer_count = assumptions.get("peerCount")
+    if isinstance(peer_count, int) and peer_count < 5:
+        flags.append(
+            {
+                "flag": "peer_count_low",
+                "reason": f"Bottom-up beta peer {peer_count}개 — 섹터 기본값 사용 권장",
+                "suggestedRetry": {"bottomUpBeta": False},
+            }
+        )
+
+    # Control + Synergy 이중계산 위험
+    control_premium = assumptions.get("controlPremium")
+    synergy = assumptions.get("synergy")
+    standalone = assumptions.get("standaloneValue")
+    if (
+        isinstance(control_premium, (int, float))
+        and isinstance(synergy, (int, float))
+        and isinstance(standalone, (int, float))
+        and standalone > 0
+    ):
+        total_extra = control_premium + synergy
+        if total_extra > standalone * 0.5:
+            flags.append(
+                {
+                    "flag": "control_synergy_double_count",
+                    "reason": f"Control premium + Synergy = {total_extra:,.0f} 이 standalone × 50% 초과 — 이중계산 의심",
+                    "suggestedRetry": {"synergyType": "cost"},  # 최소 시너지로 축소
+                }
+            )
+
+
 def detectExtremeFlags(assumptions: dict | None) -> list[dict]:
     """assumptions 값을 룰 기반으로 검사 → "의심스럽다 + 재호출 권고" flag 리스트.
 
@@ -396,98 +493,9 @@ def detectExtremeFlags(assumptions: dict | None) -> list[dict]:
             }
         )
 
-    # ── 생애주기 ↔ 성장 지표 모순 검사 (Damodaran Corporate Life Cycle) ──
-    lc_phase = assumptions.get("lifeCyclePhase")
-    cagr = assumptions.get("revenueCAGR")
-    if lc_phase == "decline" and isinstance(cagr, (int, float)) and cagr > 15.0:
-        flags.append(
-            {
-                "flag": "lifecycle_conflict",
-                "reason": f"생애주기 decline 판정인데 매출 CAGR {cagr:.1f}% — turnaround 재진입 가능성",
-                "suggestedRetry": {"lifeCyclePhase": "turnaround"},
-            }
-        )
-    elif lc_phase == "matureStable" and isinstance(cagr, (int, float)) and cagr > 20.0:
-        flags.append(
-            {
-                "flag": "lifecycle_conflict",
-                "reason": f"matureStable 판정인데 CAGR {cagr:.1f}% — highGrowth 재평가",
-                "suggestedRetry": {"lifeCyclePhase": "highGrowth"},
-            }
-        )
-    elif lc_phase in ("earlyGrowth", "highGrowth") and isinstance(cagr, (int, float)) and cagr < 0:
-        flags.append(
-            {
-                "flag": "lifecycle_conflict",
-                "reason": f"{lc_phase} 판정인데 CAGR {cagr:.1f}% — 구조조정 가능성",
-                "suggestedRetry": {"lifeCyclePhase": "turnaround"},
-            }
-        )
+    _addLifecycleFlags(assumptions, flags)
 
-    # pSurvival 하한 검증 — AI 가 자의적으로 0.1 등 극단값 주입 방지
-    p_surv = assumptions.get("pSurvival")
-    if isinstance(p_surv, (int, float)):
-        if p_surv < 0.30:
-            flags.append(
-                {
-                    "flag": "survival_extreme_low",
-                    "reason": f"pSurvival {p_surv:.2f} 는 사실상 청산 가정 — liquidation 모델 직접 선택 권장",
-                    "suggestedRetry": {"primaryModel": "liquidation"},
-                }
-            )
-        elif p_surv > 1.0:
-            flags.append(
-                {
-                    "flag": "survival_invalid",
-                    "reason": f"pSurvival {p_surv:.2f} > 1 (확률 범위 초과)",
-                    "suggestedRetry": {"pSurvival": 0.99},
-                }
-            )
-
-    # ── Phase 3 규칙 ──
-    # Implied ERP 가 historical 과 ±3%p 초과 이탈
-    implied = assumptions.get("impliedERP")
-    historical = assumptions.get("historicalERP")
-    if isinstance(implied, (int, float)) and isinstance(historical, (int, float)):
-        if abs(implied - historical) > 3.0:
-            flags.append(
-                {
-                    "flag": "implied_far_from_historical",
-                    "reason": f"Implied ERP {implied:.1f}% vs historical {historical:.1f}% — 시장 과열/공포 가능성",
-                    "suggestedRetry": {"impliedERP": False},
-                }
-            )
-
-    # Bottom-up beta peer 부족
-    peer_count = assumptions.get("peerCount")
-    if isinstance(peer_count, int) and peer_count < 5:
-        flags.append(
-            {
-                "flag": "peer_count_low",
-                "reason": f"Bottom-up beta peer {peer_count}개 — 섹터 기본값 사용 권장",
-                "suggestedRetry": {"bottomUpBeta": False},
-            }
-        )
-
-    # Control + Synergy 이중계산 위험
-    control_premium = assumptions.get("controlPremium")
-    synergy = assumptions.get("synergy")
-    standalone = assumptions.get("standaloneValue")
-    if (
-        isinstance(control_premium, (int, float))
-        and isinstance(synergy, (int, float))
-        and isinstance(standalone, (int, float))
-        and standalone > 0
-    ):
-        total_extra = control_premium + synergy
-        if total_extra > standalone * 0.5:
-            flags.append(
-                {
-                    "flag": "control_synergy_double_count",
-                    "reason": f"Control premium + Synergy = {total_extra:,.0f} 이 standalone × 50% 초과 — 이중계산 의심",
-                    "suggestedRetry": {"synergyType": "cost"},  # 최소 시너지로 축소
-                }
-            )
+    _addMarketFlags(assumptions, flags)
 
     return flags
 

@@ -109,6 +109,31 @@ def _annualProvision(company: Any, cutoff: tuple[int, int] | None) -> tuple[floa
     return None
 
 
+def _bankRoePbr(company, latest, ownerNi, equity, basePeriod) -> dict:
+    # ROE, PBR
+    niTtm = _sumLast4(ownerNi)
+    ownersEquity = equity[-1]
+    roePbr: dict = {"period": latest, "netIncomeTTM": niTtm, "ownersEquity": ownersEquity}
+    roePbr["roe"] = _pct(niTtm, ownersEquity)
+    if basePeriod is None and ownersEquity and ownersEquity > 0:
+        try:
+            from dartlab.analysis.financial._companyLookup import _getSharesOutstanding
+            from dartlab.analysis.valuation._valuationInputAccess import _getCurrentPriceLight
+
+            shares = _getSharesOutstanding(company)
+            price = _getCurrentPriceLight(company)
+        except (ImportError, AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError) as exc:
+            log.debug("은행 PBR 입력 실패: %s", exc)
+            shares, price = None, None
+        if shares and shares > 0:
+            bps = ownersEquity / shares
+            roePbr["bps"] = round(bps)
+            if price and price > 0:
+                roePbr["currentPrice"] = round(price)
+                roePbr["pbr"] = round(price / bps, 2)
+    return roePbr
+
+
 @memoizedCalc
 def calcBankKpis(company: Any, *, basePeriod: str | None = None) -> dict | None:
     """은행·금융지주 핵심 KPI.
@@ -186,27 +211,7 @@ def calcBankKpis(company: Any, *, basePeriod: str | None = None) -> dict | None:
 
     result: dict = {"period": latest}
 
-    # ROE, PBR
-    niTtm = _sumLast4(ownerNi)
-    ownersEquity = equity[-1]
-    roePbr: dict = {"period": latest, "netIncomeTTM": niTtm, "ownersEquity": ownersEquity}
-    roePbr["roe"] = _pct(niTtm, ownersEquity)
-    if basePeriod is None and ownersEquity and ownersEquity > 0:
-        try:
-            from dartlab.analysis.financial._companyLookup import _getSharesOutstanding
-            from dartlab.analysis.valuation._valuationInputAccess import _getCurrentPriceLight
-
-            shares = _getSharesOutstanding(company)
-            price = _getCurrentPriceLight(company)
-        except (ImportError, AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError) as exc:
-            log.debug("은행 PBR 입력 실패: %s", exc)
-            shares, price = None, None
-        if shares and shares > 0:
-            bps = ownersEquity / shares
-            roePbr["bps"] = round(bps)
-            if price and price > 0:
-                roePbr["currentPrice"] = round(price)
-                roePbr["pbr"] = round(price / bps, 2)
+    roePbr = _bankRoePbr(company, latest, ownerNi, equity, basePeriod)
     if roePbr.get("roe") is not None or roePbr.get("pbr") is not None:
         result["roePbr"] = roePbr
 

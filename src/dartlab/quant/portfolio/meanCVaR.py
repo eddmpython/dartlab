@@ -135,6 +135,9 @@ def optimizeMeanCVaR(
         AIContext:
             "5% 최악 손실 평균" 답변에 인용.
         """
+        returns = R @ weights
+        tail = returns[returns <= np.quantile(returns, alpha)]
+        return -float(tail.mean()) if tail.size else 0.0
 
     # Projected gradient descent (단순)
     lr = 0.005
@@ -143,7 +146,6 @@ def optimizeMeanCVaR(
     best_obj = float("inf")
 
     for _it in range(n_iter):
-        eps = 1e-5
         port = R @ w
         var_thresh = np.quantile(port, alpha)
         tail_mask = port <= var_thresh

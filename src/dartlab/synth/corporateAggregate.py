@@ -345,7 +345,7 @@ def leverageCycle(financeDf: pl.DataFrame) -> LeverageCycleResult:
         return LeverageCycleResult([], [], 0, "stable", "데이터부족", "부채비율 데이터 부족")
 
     periods = result.get_column("year").to_list()
-    medians = [round(v, 1) if v is not None else 0 for v in result.get_column("median_ratio").to_list()]
+    medians: list[float] = [round(v, 1) if v is not None else 0.0 for v in result.get_column("median_ratio").to_list()]
 
     current = medians[-1]
     if len(medians) >= 2:

@@ -22,9 +22,14 @@ thesisKillChain 과 evidenceForensics 가 같은 본문을 각자 갖고 있었�
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
-from typing import Any
+from typing import Any, TypeGuard
 
 import polars as pl
+
+
+def _singleRow(data: object) -> TypeGuard[Mapping[str, Any]]:
+    """열 이름이 문자열인 단일 매핑은 행 목록과 구분한다."""
+    return isinstance(data, Mapping) and all(isinstance(key, str) for key in data)
 
 
 def rowsOf(data: Iterable[Mapping[str, Any]] | pl.DataFrame | Mapping[str, Any] | None) -> list[dict[str, Any]]:
@@ -40,7 +45,7 @@ def rowsOf(data: Iterable[Mapping[str, Any]] | pl.DataFrame | Mapping[str, Any] 
         return []
     if isinstance(data, pl.DataFrame):
         return [dict(row) for row in data.to_dicts()]
-    if isinstance(data, Mapping):
+    if _singleRow(data):
         return [dict(data)]
     if isinstance(data, str):
         return []

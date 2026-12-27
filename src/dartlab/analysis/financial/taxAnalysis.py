@@ -312,7 +312,7 @@ def _effectiveTaxRateFlags(history: list[dict], flags: list[str]) -> None:
             flags.append("유효세율 3기 연속 법정세율의 50% 미만. 세금혜택 구조적 의존")
 
     # 유효세율 변동성
-    rates = [h.get("effectiveTaxRate") for h in history[:5] if h.get("effectiveTaxRate") is not None]
+    rates = [rate for h in history[:5] if (rate := h.get("effectiveTaxRate")) is not None]
     if len(rates) >= 3:
         mean = sum(rates) / len(rates)
         if mean > 0:
@@ -339,8 +339,8 @@ def _deferredTaxFlags(hist: list[dict], flags: list[str]) -> None:
 
     # 이연법인세자산 3기 연속 증가
     if len(hist) >= 3:
-        dtas = [h.get("deferredTaxAsset") for h in hist[:3]]
-        if all(v is not None for v in dtas) and dtas[0] > dtas[1] > dtas[2] > 0:
+        dtas = [v for h in hist[:3] if (v := h.get("deferredTaxAsset")) is not None]
+        if len(dtas) == 3 and dtas[0] > dtas[1] > dtas[2] > 0:
             flags.append("이연법인세자산 3기 연속 증가. 실현 가능성 점검 필요")
 
 

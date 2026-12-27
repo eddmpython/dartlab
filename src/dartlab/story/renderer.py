@@ -95,6 +95,56 @@ def _renderCirculationSummary(console, summary: str, ly) -> None:
     console.print(Padding(panel, (0, 0, 0, ly.indentH2)))
 
 
+def _renderSectionOpinion(console, section, h2, ly) -> None:
+    from rich.padding import Padding
+    from rich.text import Text
+
+    if section.aiOpinion:
+        console.print()
+        console.print(f"{h2}[bold cyan]AI 분석 요약[/]")
+        for aiLine in section.aiOpinion.split("\n"):
+            if aiLine.strip():
+                console.print(
+                    Padding(
+                        Text(aiLine.strip(), style="cyan"),
+                        (0, 0, 0, ly.indentH2),
+                    )
+                )
+
+
+def _renderSectionHelper(console, section, h2) -> bool:
+    helperRendered = False
+    if section.helper:
+        console.print()
+        for line in section.helper.split("\n"):
+            if line.strip():
+                console.print(f"{h2}[dim italic]{line}[/]")
+        console.print()
+        helperRendered = True
+    return helperRendered
+
+
+def _renderSectionHeading(console, section, block, ly, h1, h2, helperRendered, prevBlockType) -> bool:
+    if block.level == 1:
+        console.print()
+        console.print(f"{h1}[bold cyan]■ {block.title}[/]")
+        _renderSectionOpinion(console, section, h2, ly)
+        # 헬퍼 텍스트: H2 들여쓰기, 위아래 빈줄
+        if not helperRendered and _renderSectionHelper(console, section, h2):
+            helperRendered = True
+        else:
+            for _ in range(ly.gapAfterH1):
+                console.print()
+    else:
+        if prevBlockType is not None:
+            for _ in range(ly.gapBetween):
+                console.print()
+        console.print(f"{h2}[bold white]▸ {block.title}[/]")
+        for _ in range(ly.gapAfterH2):
+            console.print()
+    return helperRendered
+
+
 def _renderSection(console, section: Section, ly: StoryLayout) -> None:
     """한 섹션 렌더링."""
     from rich.padding import Padding
@@ -121,63 +171,15 @@ def _renderSection(console, section: Section, ly: StoryLayout) -> None:
     if section.title:
         console.print()
         console.print(f"{h1}[bold cyan]■ {section.title}[/]")
-        if section.aiOpinion:
-            console.print()
-            console.print(f"{h2}[bold cyan]AI 분석 요약[/]")
-            for aiLine in section.aiOpinion.split("\n"):
-                if aiLine.strip():
-                    console.print(
-                        Padding(
-                            Text(aiLine.strip(), style="cyan"),
-                            (0, 0, 0, ly.indentH2),
-                        )
-                    )
+        _renderSectionOpinion(console, section, h2, ly)
         # 순환 서사 threads
         if section.threads:
             _renderSectionThreads(console, section.threads, ly)
-        if section.helper:
-            console.print()
-            for line in section.helper.split("\n"):
-                if line.strip():
-                    console.print(f"{h2}[dim italic]{line}[/]")
-            console.print()
-            helperRendered = True
+        helperRendered = _renderSectionHelper(console, section, h2)
 
     for block in section.blocks:
         if isinstance(block, HeadingBlock):
-            if block.level == 1:
-                console.print()
-                console.print(f"{h1}[bold cyan]■ {block.title}[/]")
-                # AI 의견: 대제목 바로 아래 (story가 채움)
-                if section.aiOpinion:
-                    console.print()
-                    console.print(f"{h2}[bold cyan]AI 분석 요약[/]")
-                    for aiLine in section.aiOpinion.split("\n"):
-                        if aiLine.strip():
-                            console.print(
-                                Padding(
-                                    Text(aiLine.strip(), style="cyan"),
-                                    (0, 0, 0, ly.indentH2),
-                                )
-                            )
-                # 헬퍼 텍스트: H2 들여쓰기, 위아래 빈줄
-                if section.helper and not helperRendered:
-                    console.print()
-                    for line in section.helper.split("\n"):
-                        if line.strip():
-                            console.print(f"{h2}[dim italic]{line}[/]")
-                    console.print()
-                    helperRendered = True
-                else:
-                    for _ in range(ly.gapAfterH1):
-                        console.print()
-            else:
-                if prevBlockType is not None:
-                    for _ in range(ly.gapBetween):
-                        console.print()
-                console.print(f"{h2}[bold white]▸ {block.title}[/]")
-                for _ in range(ly.gapAfterH2):
-                    console.print()
+            helperRendered = _renderSectionHeading(console, section, block, ly, h1, h2, helperRendered, prevBlockType)
 
         elif isinstance(block, TextBlock):
             if prevBlockType is not None and prevBlockType is not HeadingBlock:

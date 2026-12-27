@@ -87,26 +87,32 @@ def priceShockNews(
     if ohlcvFetcher is None:
         from dartlab.synth.marketDataAccess import fetchOhlcv as _default_o
 
-        def ohlcvFetcher(c, m):
+        def _defaultOhlcvFetcher(c, m):
             """default ohlcv fetcher."""
             return _default_o(c, market=m)
+
+        ohlcvFetcher = _defaultOhlcvFetcher
 
     if benchmarkFetcher is None:
         from dartlab.synth.marketDataAccess import fetchBenchmark as _default_b
 
-        def benchmarkFetcher(m):
+        def _defaultBenchmarkFetcher(m):
             """default benchmark fetcher — KR=KOSPI, US=SPY."""
             return _default_b(market=m)
+
+        benchmarkFetcher = _defaultBenchmarkFetcher
 
     if newsLoader is None:
         from dartlab.core.di import getAnalysisInputs
 
-        def newsLoader(s, e, m):
+        def _defaultNewsLoader(s, e, m):
             """default news loader — loadNewsArchive 위임."""
             try:
                 return getAnalysisInputs().fetchNewsArchive(s, e, m)
             except Exception:
                 return pl.DataFrame()
+
+        newsLoader = _defaultNewsLoader
 
     stockDf = ohlcvFetcher(stockCode, market)
     benchDf = benchmarkFetcher(market)

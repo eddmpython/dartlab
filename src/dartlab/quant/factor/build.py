@@ -42,7 +42,7 @@ log = logging.getLogger(__name__)
 
 
 _FACTOR_CACHE: dict[tuple[str, str], dict] = {}
-_PORTFOLIO_CACHE: dict[tuple[str, str, int], np.ndarray] = {}
+_PORTFOLIO_CACHE: dict[tuple[str, str, int], np.ndarray | None] = {}
 
 # 팩터 형성 시점 규약. 같은 패키지의 `_factorIC.calcFactorIC` 와 같은 규약이다.
 # FY Y-1 재무는 Y 년 3 월경 공시되므로, 그 정보로 가른 포트폴리오에 귀속시킬 수 있는
@@ -112,7 +112,7 @@ def _fetchYearEndMarketcaps(market: str, year: str, *, asof: str | None = None) 
         return {}
 
 
-def _buildUniverseMetrics(market: str, year: str) -> dict[str, dict[str, float]]:
+def _buildUniverseMetrics(market: str, year: str) -> dict[str, dict[str, float | None]]:
     """전종목 단년도 펀더멘털 + 시총 dict.
 
     Returns:
@@ -148,7 +148,7 @@ def _buildUniverseMetrics(market: str, year: str) -> dict[str, dict[str, float]]
     # 연도말 시총 (KR 만 채워짐)
     market_caps = _fetchYearEndMarketcaps(market, year)
 
-    out: dict[str, dict[str, float]] = {}
+    out: dict[str, dict[str, float | None]] = {}
     # 성능 fix (G5): partition_by 한 번 호출 → O(n) lookup. 기존 filter 는 O(n²) 라
     # n=2000 종목에서 5분 timeout 유발 (qFactor / qmj 등 _build_universe_metrics 의존 모듈).
     cur_parts = cur.partition_by("stockCode", as_dict=True)
@@ -190,12 +190,14 @@ def _buildUniverseMetrics(market: str, year: str) -> dict[str, dict[str, float]]
     return out
 
 
-def _quintilePortfolios(metrics: dict[str, dict[str, float]], key: str, reverse: bool) -> tuple[list[str], list[str]]:
+def _quintilePortfolios(
+    metrics: dict[str, dict[str, float | None]], key: str, reverse: bool
+) -> tuple[list[str], list[str]]:
     """지표 5분위 → 상위 20% / 하위 20% 종목군.
 
     reverse=True면 상위가 작은 값.
     """
-    items = [(c, m[key]) for c, m in metrics.items() if m.get(key) is not None]
+    items = [(c, val) for c, m in metrics.items() if (val := m.get(key)) is not None]
     if len(items) < 50:
         return [], []
     items.sort(key=lambda x: x[1], reverse=reverse)
@@ -369,7 +371,7 @@ def buildFactors(market: str = "KR") -> dict | None:
     cn_ret = _portfolioReturns(low_ag, market, retYear)
     ag_ret = _portfolioReturns(high_ag, market, retYear)
 
-    if any(x is None for x in [s_ret, b_ret, h_ret, l_ret]):
+    if s_ret is None or b_ret is None or h_ret is None or l_ret is None:
         return None
 
     # 길이 정규화 (가장 짧은 시계열 기준)

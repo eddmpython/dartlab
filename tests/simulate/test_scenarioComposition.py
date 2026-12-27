@@ -96,6 +96,10 @@ from dartlab.simulate.scenarioComposition import (
     scenarioPathPackageArtifact,
     scenarioPathPackageParentReceiptIds,
     scenarioPathPackageSubjectHash,
+    validateConditionalScenarioExperimentReceipt,
+    validateConditionalStrategyEvaluationReceipt,
+    validateScenarioCoefficientBindings,
+    validateScenarioPathPackageReceipt,
 )
 from dartlab.simulate.stateCompiler import (
     StateCompileSpec,
@@ -1892,6 +1896,10 @@ def testConditionalPathPackageReceiptDocumentsOverlayWithoutRecommendation(tmp_p
     stressCase = _conditionalOverlayCase("stress", (-0.03, -0.02), basePathSet)
     baseReceipt = _issueScenarioPathPackageReceipt(database, artifacts, private, trusted, baseCase.pathSet)
     stressReceipt = _issueScenarioPathPackageReceipt(database, artifacts, private, trusted, stressCase.pathSet)
+    verified = validateScenarioPathPackageReceipt(baseCase.pathSet, baseReceipt.receiptId, verifier)
+    assert verified.subjectHash == scenarioPathPackageSubjectHash(baseCase.pathSet)
+    with pytest.raises(ScenarioCompositionError, match="verification failed"):
+        validateScenarioPathPackageReceipt(stressCase.pathSet, baseReceipt.receiptId, verifier)
     baseCase = replace(baseCase, admissionVerifier=verifier, scenarioPathPackageReceiptId=baseReceipt.receiptId)
     stressCase = replace(stressCase, admissionVerifier=verifier, scenarioPathPackageReceiptId=stressReceipt.receiptId)
 
@@ -2125,6 +2133,8 @@ def testHistoryOnlyOperatingPathAndPolicyCertificateOpenRecommendation(tmp_path)
 def testConditionalScenarioExperimentReceiptDocumentsResultsWithoutRecommendation(tmp_path) -> None:
     database, artifacts, private, trusted, verifier, experiment = _signedConditionalExperiment(tmp_path)
     receipt = _issueConditionalExperimentReceipt(database, artifacts, private, trusted, experiment)
+    verified = validateConditionalScenarioExperimentReceipt(experiment, receipt.receiptId, verifier)
+    assert verified.parentReceiptIds == conditionalScenarioExperimentParentReceiptIds(experiment)
     sealed = bindConditionalScenarioExperimentReceipt(experiment, receipt.receiptId, verifier)
     payload = conditionalScenarioExperimentPayload(experiment)
     parentReceiptIds = conditionalScenarioExperimentParentReceiptIds(experiment)
@@ -2251,6 +2261,8 @@ def testConditionalStrategyEvaluationReceiptDocumentsJudgementWithoutRecommendat
         _signedConditionalStrategyEvaluation(tmp_path)
     )
     receipt = _issueConditionalStrategyEvaluationReceipt(database, artifacts, private, trusted, evaluation)
+    verified = validateConditionalStrategyEvaluationReceipt(evaluation, receipt.receiptId, verifier)
+    assert verified.parentReceiptIds == (sealedExperiment.experimentReceiptId,)
     sealedEvaluation = bindConditionalStrategyEvaluationReceipt(evaluation, receipt.receiptId, verifier)
     payload = conditionalStrategyEvaluationPayload(evaluation)
     parentReceiptIds = conditionalStrategyEvaluationParentReceiptIds(evaluation)
@@ -2440,6 +2452,8 @@ def testOneCompanyScenarioLoopHashBindsCoefficientBindingContent() -> None:
 
 def testOneCompanyScenarioLoopRejectsMeasuredExposureWithoutBinding() -> None:
     base = _measured_case("base", ((0.0, 0.0), (0.1, -0.1)))
+    with pytest.raises(ScenarioCompositionError, match="unique admission receipts"):
+        validateScenarioCoefficientBindings(replace(base, coefficientBindings=base.coefficientBindings * 2))
     with pytest.raises(ScenarioCompositionError, match="coefficient binding"):
         compareOneCompanyTwoScenarioStrategies(
             "005930",

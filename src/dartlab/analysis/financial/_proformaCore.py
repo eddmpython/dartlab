@@ -22,27 +22,15 @@ from dartlab.core.sourceErrors import isOptionalSourceError
 from dartlab.core.utils.extract import getLatest, getTTM
 
 if TYPE_CHECKING:
-    from dartlab.analysis.financial.proforma import (
-        HistoricalRatios,
-        ProformaFinancials,
-        ProformaInput,
-        ProFormaResult,
-        ProformaResult,
-        ProformaScenario,
-        ProFormaYear,
-    )
+    from dartlab.analysis.financial.proforma import ProFormaResult, ProFormaYear
     from dartlab.synth.scenario import SectorElasticity
 
 
 def __getattr__(name: str):
     if name in {
         "HistoricalRatios",
-        "ProformaFinancials",
-        "ProformaInput",
-        "ProformaResult",
         "ProFormaResult",
         "ProFormaYear",
-        "ProformaScenario",
     }:
         from dartlab.analysis.financial import proforma as _pf
 
@@ -253,7 +241,7 @@ def computeCompanyWacc(
     # 수익률을 요구한다는 결론은 받아들일 수 없어 하한을 둔다.
     keFloor = rf + keFloorBeta * erp if keFloorBeta is not None else None
     keFloorApplied = keFloor is not None and ke < keFloor
-    if keFloorApplied:
+    if keFloor is not None and keFloorApplied:
         ke = keFloor
 
     taxRate = _effectiveTaxRate(series, mkt)
@@ -295,7 +283,7 @@ def computeCompanyWacc(
     return wacc, details
 
 
-def _extractBaseYear(series: dict) -> dict[str, float]:
+def _extractBaseYear(series: dict) -> dict[str, float | None]:
     """현재(기준) 연도 실적 스냅샷 추출."""
     rev = getTTM(series, "IS", "sales") or 0
     gp = getTTM(series, "IS", "gross_profit")
@@ -450,12 +438,14 @@ def buildProforma(
     )
 
     # 3. 기준연도 추출
-    base = _extractBaseYear(series)
+    snapshot = _extractBaseYear(series)
+    # 매출총이익 원값의 결측은 그대로 제공하고 계산에는 관측된 숫자만 사용한다.
+    base = {key: value for key, value in snapshot.items() if value is not None}
     if base["revenue"] <= 0:
         warnings.append("기준 매출이 0 — pro-forma 불가")
         return ProFormaResult(
             historical_ratios=ratios,
-            base_year=base,
+            base_year=snapshot,
             projections=[],
             scenarioName=scenarioName,
             revenueGrowthPath=revenueGrowthPath,
@@ -655,7 +645,7 @@ def buildProforma(
 
     return ProFormaResult(
         historical_ratios=ratios,
-        base_year=base,
+        base_year=snapshot,
         projections=projections,
         scenarioName=scenarioName,
         revenueGrowthPath=revenueGrowthPath,

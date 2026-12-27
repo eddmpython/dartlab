@@ -10,6 +10,7 @@ CI / 무모델 환경에서도 동작 — LM-dict 만으로도 narrative pulse �
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping, Sequence
 from typing import Literal
 
 import polars as pl
@@ -115,13 +116,30 @@ def _hfPipelineOrNone(market: str):
     priority = _MODEL_PRIORITY_KR if market == "KR" else _MODEL_PRIORITY_US
     for model_name, label in priority:
         try:
-            pipe = pipeline("sentiment-analysis", model=model_name, top_k=None)
+            pipe = pipeline("text-classification", model=model_name, top_k=None)
             log.info("sentiment 모델 로드: %s (%s)", model_name, label)
             return model_name, pipe, label
         except Exception as exc:
             log.debug("모델 %s 로드 실패: %s", model_name, type(exc).__name__)
             continue
     return None
+
+
+def _sentimentPair(
+    prediction: Mapping[str, str | float] | Sequence[Mapping[str, str | float]],
+) -> tuple[float, str]:
+    """단일 후보와 top_k=None에서 받은 전체 후보를 같은 부호 규칙으로 변환한다."""
+    best = prediction if isinstance(prediction, Mapping) else max(prediction, key=lambda row: float(row["score"]))
+    raw = best["label"]
+    if not isinstance(raw, str):
+        raise ValueError("감성 분류 이름이 문자열이 아닙니다")
+    label = raw.lower()
+    score = float(best["score"])
+    if "pos" in label or label in {"positive", "4 stars", "5 stars"}:
+        return score, "pos"
+    if "neg" in label or label in {"negative", "1 star", "2 stars"}:
+        return -score, "neg"
+    return 0.0, "neutral"
 
 
 def scoreNewsBatch(
@@ -200,49 +218,29 @@ def scoreNewsBatch(
 
     # 1·2 층 — transformers 모델 시도
     pipeRes = _hfPipelineOrNone(market) if model == "auto" else None
+    pairs: list[tuple[float, str]] = []
+    versions: list[str] = []
     if pipeRes is not None:
-        modelName, pipe, version = pipeRes
-        scores: list[float] = []
-        labels: list[str] = []
+        _, pipe, version = pipeRes
         for i in range(0, len(titles), batchSize):
             chunk = titles[i : i + batchSize]
             try:
-                outs = pipe(chunk)
-                for out in outs:
-                    # top_k=None → list of dicts; take highest score + sign
-                    if isinstance(out, list):
-                        best = max(out, key=lambda x: x["score"])
-                    else:
-                        best = out
-                    label_raw = best["label"].lower()
-                    score_raw = float(best["score"])
-                    if "pos" in label_raw or label_raw in {"positive", "4 stars", "5 stars"}:
-                        scores.append(score_raw)
-                        labels.append("pos")
-                    elif "neg" in label_raw or label_raw in {"negative", "1 star", "2 stars"}:
-                        scores.append(-score_raw)
-                        labels.append("neg")
-                    else:
-                        scores.append(0.0)
-                        labels.append("neutral")
+                batch = [_sentimentPair(out) for out in pipe(chunk)]
+                if len(batch) != len(chunk):
+                    raise ValueError("헤드라인과 감성 분류 결과의 건수가 다릅니다")
+                source = version
             except Exception as exc:
                 log.warning("pipeline batch %d 실패: %s — LM-dict fallback", i, exc)
-                for t in chunk:
-                    s, lab = _lmDictScore(t, market)
-                    scores.append(s)
-                    labels.append(lab)
-        return df.with_columns(
-            pl.Series("sentiment_score", scores, dtype=pl.Float64),
-            pl.Series("sentiment_label", labels, dtype=pl.Utf8),
-            pl.lit(version).alias("model_version"),
-        )
+                batch = [_lmDictScore(t, market) for t in chunk]
+                source = "lm_dict_v1"
+            pairs.extend(batch)
+            versions.extend([source] * len(batch))
+    else:
+        pairs = [_lmDictScore(t, market) for t in titles]
+        versions = ["lm_dict_v1"] * len(titles)
 
-    # 3 층 — LM-dict fallback
-    pairs = [_lmDictScore(t, market) for t in titles]
-    scores = [p[0] for p in pairs]
-    labels = [p[1] for p in pairs]
     return df.with_columns(
-        pl.Series("sentiment_score", scores, dtype=pl.Float64),
-        pl.Series("sentiment_label", labels, dtype=pl.Utf8),
-        pl.lit("lm_dict_v1").alias("model_version"),
+        pl.Series("sentiment_score", [p[0] for p in pairs], dtype=pl.Float64),
+        pl.Series("sentiment_label", [p[1] for p in pairs], dtype=pl.Utf8),
+        pl.Series("model_version", versions, dtype=pl.Utf8),
     )

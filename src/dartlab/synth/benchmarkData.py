@@ -5,12 +5,12 @@ from __future__ import annotations
 import logging
 from datetime import date as _date
 from datetime import timedelta
-from typing import Any
+from typing import Any, Literal, overload
 
 import polars as pl
 
 from dartlab.core.market import resolveMarket
-from dartlab.core.polarsUtil import isEmptyDf
+from dartlab.core.polarsUtil import isValidDf
 from dartlab.synth.benchmarkMap import INDEX_ALIASES, indexExists, primaryIndustryNode, sectorCandidates
 
 log = logging.getLogger(__name__)
@@ -107,7 +107,7 @@ def _latestSectorCandidate(stockCode: str, listedMarket: str | None) -> dict[str
         from dartlab.gather.bulkData.hfBulk import loadFiltered
 
         raw = loadFiltered(start=_defaultStart(45), adjustment="raw")
-        if isEmptyDf(raw) or not {"ISU_CD", "SECT_TP_NM", "BAS_DD"}.issubset(set(raw.columns)):
+        if not isValidDf(raw) or not {"ISU_CD", "SECT_TP_NM", "BAS_DD"}.issubset(set(raw.columns)):
             return None
         rows = raw.filter(pl.col("ISU_CD") == stockCode).sort("BAS_DD", descending=True).head(1)
         if rows.is_empty():
@@ -154,7 +154,7 @@ def _styleCandidate(stockCode: str | None, listedMarket: str | None) -> dict[str
 
         raw = loadFiltered(start=_defaultStart(45), adjustment="raw")
         required = {"ISU_CD", "MKT_NM", "BAS_DD", "MKTCAP"}
-        if isEmptyDf(raw) or not required.issubset(set(raw.columns)):
+        if not isValidDf(raw) or not required.issubset(set(raw.columns)):
             return None
         marketRows = raw.filter(pl.col("MKT_NM") == listedMarket)
         if marketRows.is_empty():
@@ -430,6 +430,48 @@ def _krxIndexToOhlcv(raw: pl.DataFrame, indexName: str) -> pl.DataFrame:
     return out
 
 
+@overload
+def fetchBenchmarkOhlcv(
+    stockCode: str | None = None,
+    *,
+    market: str = "auto",
+    benchmark: str | None = None,
+    benchmarkMode: str = "market",
+    start: str | None = None,
+    end: str | None = None,
+    returnMeta: Literal[True],
+    includeStackDetail: bool = False,
+) -> tuple[pl.DataFrame | None, dict[str, Any]]: ...
+
+
+@overload
+def fetchBenchmarkOhlcv(
+    stockCode: str | None = None,
+    *,
+    market: str = "auto",
+    benchmark: str | None = None,
+    benchmarkMode: str = "market",
+    start: str | None = None,
+    end: str | None = None,
+    returnMeta: Literal[False] = False,
+    includeStackDetail: bool = False,
+) -> pl.DataFrame | None: ...
+
+
+@overload
+def fetchBenchmarkOhlcv(
+    stockCode: str | None = None,
+    *,
+    market: str = "auto",
+    benchmark: str | None = None,
+    benchmarkMode: str = "market",
+    start: str | None = None,
+    end: str | None = None,
+    returnMeta: bool,
+    includeStackDetail: bool = False,
+) -> pl.DataFrame | None | tuple[pl.DataFrame | None, dict[str, Any]]: ...
+
+
 def fetchBenchmarkOhlcv(
     stockCode: str | None = None,
     *,
@@ -440,7 +482,7 @@ def fetchBenchmarkOhlcv(
     end: str | None = None,
     returnMeta: bool = False,
     includeStackDetail: bool = False,
-) -> pl.DataFrame | tuple[pl.DataFrame | None, dict[str, Any]]:
+) -> pl.DataFrame | None | tuple[pl.DataFrame | None, dict[str, Any]]:
     """quant용 벤치마크 OHLCV를 로드한다.
 
     KR은 ``krxIndex`` HF 데이터셋을 사용하고, US는 기존 ``price`` 경로를 유지한다.
@@ -523,7 +565,7 @@ def fetchBenchmarkOhlcv(
             log.warning("US 벤치마크 로드 실패(%s): %s", meta["symbol"], type(exc).__name__)
             df = None
 
-    if isEmptyDf(df):
+    if not isValidDf(df):
         meta["nObs"] = 0
         return (None, meta) if returnMeta else None
 
@@ -599,7 +641,7 @@ def benchmarkSnapshot(
         "benchmarkUsed": meta,
         "benchmarkStack": meta.get("benchmarkStack"),
     }
-    if isEmptyDf(df):
+    if not isValidDf(df):
         return {**result, "error": "벤치마크 데이터 없음"}
 
     close = df.get_column("close").to_list()

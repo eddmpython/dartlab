@@ -206,6 +206,61 @@ def _loadAccount(lf: pl.LazyFrame, sj: str, account: str, year: str) -> dict[str
     return getAccountValue(annual, account, year=year)
 
 
+def _rankingMarketCaps(market, year, asof) -> dict[str, float]:
+    market_caps: dict[str, float] = {}
+    if market == "KR":
+        try:
+            from dartlab.core.di import getQuantAccessor
+
+            mc_long = getQuantAccessor().fetchUniverseBulk(
+                start=f"{year}-12-25", end=f"{year}-12-31", adjustment="raw", asof=asof
+            )
+            if mc_long is not None and not mc_long.is_empty():
+                latest = (
+                    mc_long.sort("BAS_DD", descending=True)
+                    .unique(subset=["ISU_CD"], keep="first")
+                    .select(["ISU_CD", "MKTCAP"])
+                )
+                market_caps = {
+                    row["ISU_CD"]: float(row["MKTCAP"])
+                    for row in latest.iter_rows(named=True)
+                    if row.get("MKTCAP") and row["MKTCAP"] > 0
+                }
+        except Exception as exc:
+            log.warning("ranking: KR 시총 fetch 실패: %s", type(exc).__name__)
+    return market_caps
+
+
+def _rankingMetrics(allCodes, sales, op, ni, assets, debt, equity, marketCaps, hasSizeValue) -> list[dict]:
+    ranked = []
+    for code in allCodes:
+        s = sales.get(code, 0)
+        o = op.get(code)
+        n = ni.get(code)
+        a = assets.get(code, 0)
+        d = debt.get(code, 0)
+        eq = equity.get(code)
+
+        margin = (o / s * 100) if s > 0 and o is not None else None
+        roa = (n / a * 100) if a > 0 and n is not None else None
+        dr = (d / a * 100) if a > 0 else None
+        mc = marketCaps.get(code) if hasSizeValue else None
+        by = (eq / mc) if (hasSizeValue and mc and mc > 0 and eq is not None and eq > 0) else None
+
+        if margin is not None or roa is not None:
+            ranked.append(
+                {
+                    "stockCode": code,
+                    "opMargin": round(margin, 2) if margin else None,
+                    "ROA": round(roa, 2) if roa else None,
+                    "debtRatio": round(dr, 2) if dr else None,
+                    "marketCap": round(mc, 0) if mc else None,
+                    "bookYield": round(by, 4) if by else None,
+                }
+            )
+    return ranked
+
+
 def calcRanking(
     *,
     market: str = "KR",
@@ -319,27 +374,7 @@ def calcRanking(
     equity = _loadAccount(lf, "BS", "자본총계", year)
 
     # 시총 (KR 만) — size + bookYield 팩터용
-    market_caps: dict[str, float] = {}
-    if market == "KR":
-        try:
-            from dartlab.core.di import getQuantAccessor
-
-            mc_long = getQuantAccessor().fetchUniverseBulk(
-                start=f"{year}-12-25", end=f"{year}-12-31", adjustment="raw", asof=asof
-            )
-            if mc_long is not None and not mc_long.is_empty():
-                latest = (
-                    mc_long.sort("BAS_DD", descending=True)
-                    .unique(subset=["ISU_CD"], keep="first")
-                    .select(["ISU_CD", "MKTCAP"])
-                )
-                market_caps = {
-                    row["ISU_CD"]: float(row["MKTCAP"])
-                    for row in latest.iter_rows(named=True)
-                    if row.get("MKTCAP") and row["MKTCAP"] > 0
-                }
-        except Exception as exc:
-            log.warning("ranking: KR 시총 fetch 실패: %s", type(exc).__name__)
+    market_caps = _rankingMarketCaps(market, year, asof)
 
     # 공통 종목
     all_codes = set(sales) & set(assets)
@@ -348,32 +383,7 @@ def calcRanking(
 
     # 지표 계산
     has_size_value = market == "KR" and len(market_caps) >= 100
-    ranked = []
-    for code in all_codes:
-        s = sales.get(code, 0)
-        o = op.get(code)
-        n = ni.get(code)
-        a = assets.get(code, 0)
-        d = debt.get(code, 0)
-        eq = equity.get(code)
-
-        margin = (o / s * 100) if s > 0 and o is not None else None
-        roa = (n / a * 100) if a > 0 and n is not None else None
-        dr = (d / a * 100) if a > 0 else None
-        mc = market_caps.get(code) if has_size_value else None
-        by = (eq / mc) if (has_size_value and mc and mc > 0 and eq is not None and eq > 0) else None
-
-        if margin is not None or roa is not None:
-            ranked.append(
-                {
-                    "stockCode": code,
-                    "opMargin": round(margin, 2) if margin else None,
-                    "ROA": round(roa, 2) if roa else None,
-                    "debtRatio": round(dr, 2) if dr else None,
-                    "marketCap": round(mc, 0) if mc else None,
-                    "bookYield": round(by, 4) if by else None,
-                }
-            )
+    ranked = _rankingMetrics(all_codes, sales, op, ni, assets, debt, equity, market_caps, has_size_value)
 
     if not ranked:
         return {**result, "error": "순위 산출 가능 종목 없음"}

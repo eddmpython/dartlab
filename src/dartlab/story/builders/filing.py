@@ -145,7 +145,9 @@ def filingSegmentStoryBlock(data: dict | None) -> list:
 
 def newFilingSentencesBlock(data: dict | None) -> list:
     """calcNewFilingSentences 결과 -> 전년 사업보고서에 없던 문장 인용."""
-    sentences = (data or {}).get("sentences") or []
+    if not data:
+        return []
+    sentences = data.get("sentences") or []
     if not sentences:
         return []
     return [

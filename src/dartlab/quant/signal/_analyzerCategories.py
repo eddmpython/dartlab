@@ -240,29 +240,23 @@ def _categoryPattern(df: pl.DataFrame) -> dict:
     chart_pattern = "none"
     chart_direction = 0
     try:
-        from dartlab.quant.regime.chartPatterns import calcChartPatterns as _detect
+        from dartlab.quant.regime.chartPatterns import detectDoubleBottom, detectDoubleTop, detectHeadShoulders
+        from dartlab.quant.regime.pattern import _findPivots
 
-        cp = _detect.__wrapped__(close, high, low) if hasattr(_detect, "__wrapped__") else None
-        if cp is None:
-            from dartlab.quant.regime.chartPatterns import (
-                detectDoubleBottom,
-                detectDoubleTop,
-                detectHeadShoulders,
-            )
-
-            for fn, name, d in [
-                (detectDoubleBottom, "double_bottom", +1),
-                (detectDoubleTop, "double_top", -1),
-                (detectHeadShoulders, "head_shoulders", -1),
-            ]:
-                try:
-                    r = fn(close, high, low)
-                    if r and r.get("detected"):
-                        chart_pattern = name
-                        chart_direction = d
-                        break
-                except (TypeError, ValueError, IndexError):
-                    continue
+        dates = df["date"].to_list() if "date" in df.columns else list(range(len(close)))
+        pivots = _findPivots(high, low, threshold=0.05)
+        for fn, name, direction in [
+            (detectDoubleBottom, "double_bottom", +1),
+            (detectDoubleTop, "double_top", -1),
+            (detectHeadShoulders, "head_shoulders", -1),
+        ]:
+            try:
+                if fn(pivots, close, dates) is not None:
+                    chart_pattern = name
+                    chart_direction = direction
+                    break
+            except (TypeError, ValueError, IndexError, ZeroDivisionError):
+                continue
     except ImportError:
         pass
 

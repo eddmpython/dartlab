@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import functools
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -131,7 +132,7 @@ class ProFormaResult:
     """3-statement pro-forma 전체 결과."""
 
     historical_ratios: HistoricalRatios
-    base_year: dict[str, float]
+    base_year: dict[str, float | None]
     projections: list[ProFormaYear]
     scenarioName: str
     revenueGrowthPath: list[float]
@@ -470,7 +471,7 @@ def _ehrDepreciationRatio(s: dict, capexRatio: float, trends: dict) -> tuple[flo
     return 3.0, warnings
 
 
-def _olsFixedVar(y: list[float], x: list[float]) -> tuple[float, float, float] | None:
+def _olsFixedVar(y: Sequence[float | None], x: Sequence[float | None]) -> tuple[float, float, float] | None:
     """비용 y 를 매출 x 에 회귀: y = fixed + varRatio*x. 반환 (fixed, varRatio, r2) 또는 None.
 
     영업레버리지 분해(06 D5)의 코어. 표본<4·기울기 밖([0,1])·저적합(R2<0.7)·고정비 음수는

@@ -158,11 +158,8 @@ def isTerminal() -> bool:
 
     if hasattr(sys, "ps1"):
         return False
-    try:
-        from IPython import get_ipython
-
-        if get_ipython() is not None:
-            return False
-    except ImportError:
-        pass
+    # 실행 중인 IPython 셸만 확인하면 된다. 일반 터미널에서는 선택 패키지를 로드하지 않는다.
+    getter = getattr(sys.modules.get("IPython"), "get_ipython", None)
+    if callable(getter) and getter() is not None:
+        return False
     return sys.stderr.isatty()

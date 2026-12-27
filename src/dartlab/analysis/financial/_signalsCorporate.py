@@ -14,6 +14,7 @@ from dartlab.analysis.financial._companyLookup import _getSectorKey
 from dartlab.analysis.financial._predictionProbability import _DIRECTION_SCORES, _bayesUpdate, _clamp
 from dartlab.core.market import isKrStockCode
 from dartlab.core.memory import memoizedCalc
+from dartlab.core.scanAccess import getScanAccess
 from dartlab.core.utils.calc import safeDiv as _safe
 from dartlab.core.utils.helpers import annualColsFromPeriods, toDictBySnakeId
 from dartlab.core.utils.safe import get as _get
@@ -418,15 +419,10 @@ def calcAnnouncementTiming(company, *, basePeriod: str | None = None) -> dict | 
 
     # scan growth에서 동종 업종 성장률 로드
     try:
-        from dartlab.scan import Scan
-
-        scan = Scan()
-        growthResult = scan("growth")
-        if growthResult is None or not hasattr(growthResult, "df"):
+        df = getScanAccess().axis("growth")
+        if df is None or df.is_empty():
             return None
-
-        df = growthResult.df
-    except (ImportError, ValueError, AttributeError):
+    except (ImportError, ValueError, AttributeError, KeyError, OSError, RuntimeError):
         return None
 
     # 업종 필터 (sector 컬럼이 있으면 사용, 없으면 전체)
@@ -446,7 +442,7 @@ def calcAnnouncementTiming(company, *, basePeriod: str | None = None) -> dict | 
 
     # 성장률 방향 집계
     growthCol = None
-    for col in ("revenueGrowth", "revenueCagr3y", "growth", "매출성장률"):
+    for col in ("revenueGrowth", "revenueCagr3y", "revenueCagr", "growth", "매출성장률"):
         if col in peerDf.columns:
             growthCol = col
             break
@@ -483,7 +479,7 @@ def calcAnnouncementTiming(company, *, basePeriod: str | None = None) -> dict | 
     peerConsensus = (directions["up"] - directions["down"]) / reported
 
     # 벨웨더 신호 (다수 방향)
-    maxDir = max(directions, key=directions.get)
+    maxDir = max(directions, key=directions.__getitem__)
     if directions[maxDir] / reported >= 0.6:
         bellwetherSignal = "positive" if maxDir == "up" else ("negative" if maxDir == "down" else "neutral")
     else:
@@ -613,45 +609,40 @@ def _getLinkedCompanies(company, stockCode: str) -> list[dict]:
     """관계사/투자회사 목록 추출."""
     linked = []
 
-    # 1. 투자관계 (network edges에서)
-    try:
-        from dartlab.scan.network.edges import buildInvestEdges
+    if not isinstance(stockCode, str) or not isKrStockCode(stockCode) or getattr(company, "currency", None) != "KRW":
+        return linked
 
-        investDf = buildInvestEdges(stockCode)
-        if investDf is not None and hasattr(investDf, "height") and investDf.height > 0:
-            for row in investDf.iter_rows(named=True):
-                toCode = row.get("to_code", "")
-                if toCode and row.get("is_listed"):
-                    linked.append(
-                        {
-                            "code": toCode,
-                            "name": row.get("to_name", ""),
-                            "relationship": "투자",
-                        }
-                    )
-    except (ImportError, ValueError, TypeError):
+    # 투자관계는 이미 로드한 시장 그래프를 우선 사용하고 이 회사의 출자만 집계한다.
+    try:
+        graph = (getattr(company, "_cache", None) or {}).get("_network_data")
+        investDf = graph.get("invest_edges") if graph is not None else getScanAccess().axis("investEdges")
+        if investDf is not None and not investDf.is_empty():
+            outgoing = investDf.filter(investDf["from_code"] == stockCode)
+            for row in outgoing.iter_rows(named=True):
+                toCode = row.get("to_code")
+                if toCode and toCode != stockCode and row.get("is_listed"):
+                    linked.append({"code": toCode, "name": row.get("to_name", ""), "relationship": "투자"})
+    except (ImportError, ValueError, TypeError, AttributeError, KeyError, OSError, RuntimeError):
         pass
 
     # 2. 관계사 거래 (relatedPartyTx 파이프라인 직접 호출)
     # Company facade namespace 제거(Plan v10 P3) 후 getattr(company, "relatedPartyTx")
     # 는 항상 None 반환하는 dead branch 였음. KRW 상장 종목에만 호출.
     try:
-        stockCode = getattr(company, "stockCode", None)
-        if isinstance(stockCode, str) and isKrStockCode(stockCode) and getattr(company, "currency", None) == "KRW":
-            from dartlab.analysis.financial.governance import _loadRelatedPartyTx
+        from dartlab.analysis.financial.governance import _loadRelatedPartyTx
 
-            rpt = _loadRelatedPartyTx(company)
-            if rpt and rpt.revenueTxDf is not None:
-                for row in rpt.revenueTxDf.iter_rows(named=True):
-                    entity = row.get("entity", "")
-                    if entity and entity not in {lc["name"] for lc in linked}:
-                        linked.append(
-                            {
-                                "code": "",
-                                "name": entity,
-                                "relationship": "거래",
-                            }
-                        )
+        rpt = _loadRelatedPartyTx(company)
+        if rpt and rpt.revenueTxDf is not None:
+            for row in rpt.revenueTxDf.iter_rows(named=True):
+                entity = row.get("entity", "")
+                if entity and entity not in {lc["name"] for lc in linked}:
+                    linked.append(
+                        {
+                            "code": "",
+                            "name": entity,
+                            "relationship": "거래",
+                        }
+                    )
     except (
         ValueError,
         KeyError,
@@ -669,17 +660,12 @@ def _getLinkedCompanies(company, stockCode: str) -> list[dict]:
 def _loadGrowthMap() -> dict[str, float]:
     """scan growth에서 전종목 매출 성장률 맵을 로드."""
     try:
-        from dartlab.scan import Scan
-
-        scan = Scan()
-        result = scan("growth")
-        if result is None or not hasattr(result, "df"):
+        df = getScanAccess().axis("growth")
+        if df is None or df.is_empty():
             return {}
-
-        df = result.df
         codeCol = "stockCode" if "stockCode" in df.columns else df.columns[0]
         growthCol = None
-        for col in ("revenueGrowth", "revenueCagr3y", "growth"):
+        for col in ("revenueGrowth", "revenueCagr3y", "revenueCagr", "growth"):
             if col in df.columns:
                 growthCol = col
                 break

@@ -20,6 +20,94 @@ from dartlab.analysis.valuation.types import opinionFromUpside, withLabelNotice
 _DEFAULT_HOLDING_DISCOUNT = 0.40  # 한국 시장 평균 (Damodaran 0.20 + 한국 갭)
 
 
+def _affiliateBookValues(company) -> tuple[list[dict], float, int, int] | None:
+    # 자회사 데이터 추출
+    affiliates: list[dict] = []
+    affiliate_book_sum = 0.0
+    listed = 0
+    unlisted = 0
+    try:
+        import polars as pl
+
+        from dartlab.providers.dart.panel.text import panelTableRows
+
+        _code = getattr(company, "stockCode", None)
+        _r = (
+            (panelTableRows(_code, sectionPattern="타법인") or panelTableRows(_code, sectionPattern="출자"))
+            if _code
+            else []
+        )
+        inv = pl.DataFrame(_r) if _r else None
+        if inv is not None and hasattr(inv, "iter_rows"):
+            for row in inv.iter_rows(named=True):
+                name = row.get("법인명") or ""
+                ratio_raw = row.get("기말잔액(지분율)") or ""
+                book_raw = row.get("기말잔액(장부가액)")
+                if book_raw is None or book_raw <= 0:
+                    continue
+                # 지분율 파싱 ("100.00%" → 1.0)
+                try:
+                    ratio = float(str(ratio_raw).rstrip("%")) / 100.0
+                except (ValueError, TypeError):
+                    ratio = 0.0
+                listing_flag = "비상장" if "(비상장)" in name else "상장"
+                if listing_flag == "상장":
+                    listed += 1
+                else:
+                    unlisted += 1
+                book_value = float(book_raw)
+                affiliate_book_sum += book_value
+                affiliates.append(
+                    {
+                        "name": name.replace("(비상장)", "").strip(),
+                        "shareRatio": ratio,
+                        "bookValue": book_value,
+                        "listingFlag": listing_flag,
+                    }
+                )
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return None
+
+    if not affiliates or affiliate_book_sum <= 0:
+        return None
+    return affiliates, affiliate_book_sum, listed, unlisted
+
+
+def _estimateHoldingShares(company) -> int | None:
+    # shares 역산: calcDcf 우선, 실패 시 시가총액 / 현재가
+    shares: int | None = None
+    try:
+        from dartlab.analysis.financial.valuation import calcDcf
+
+        dcf_result = calcDcf(company)
+        if isinstance(dcf_result, dict):
+            eq = dcf_result.get("equityValue")
+            ps = dcf_result.get("perShareValue")
+            if eq and ps and ps > 0:
+                shares = int(eq / ps)
+    except (ImportError, AttributeError, ValueError, TypeError):
+        pass
+    if not shares:
+        # fallback: 모회사 자본 × 한국 지주 평균 PBR 0.5 → 시총 추정 → shares
+        cur_p = _getCurrentPriceLight(company)
+        if cur_p and cur_p > 0:
+            try:
+                from dartlab.core.utils.helpers import toDictBySnakeId
+
+                bs = company.select("BS", ["자본총계"])
+                parsed = toDictBySnakeId(bs)
+                if parsed:
+                    data, periods = parsed
+                    if periods:
+                        eq = (data.get("total_stockholders_equity") or {}).get(periods[0])
+                        if eq and eq > 0:
+                            estimated_market_cap = float(eq) * 0.5  # 한국 지주 PBR 0.5
+                            shares = int(estimated_market_cap / cur_p)
+            except (AttributeError, KeyError, TypeError, ValueError):
+                pass
+    return shares
+
+
 def calcSotpNav(
     company: Any,
     *,
@@ -84,55 +172,10 @@ def calcSotpNav(
     overrides = overrides or {}
     warnings: list[str] = []
 
-    # 자회사 데이터 추출
-    affiliates: list[dict] = []
-    affiliate_book_sum = 0.0
-    listed = 0
-    unlisted = 0
-    try:
-        import polars as pl
-
-        from dartlab.providers.dart.panel.text import panelTableRows
-
-        _code = getattr(company, "stockCode", None)
-        _r = (
-            (panelTableRows(_code, sectionPattern="타법인") or panelTableRows(_code, sectionPattern="출자"))
-            if _code
-            else []
-        )
-        inv = pl.DataFrame(_r) if _r else None
-        if inv is not None and hasattr(inv, "iter_rows"):
-            for row in inv.iter_rows(named=True):
-                name = row.get("법인명") or ""
-                ratio_raw = row.get("기말잔액(지분율)") or ""
-                book_raw = row.get("기말잔액(장부가액)")
-                if book_raw is None or book_raw <= 0:
-                    continue
-                # 지분율 파싱 ("100.00%" → 1.0)
-                try:
-                    ratio = float(str(ratio_raw).rstrip("%")) / 100.0
-                except (ValueError, TypeError):
-                    ratio = 0.0
-                listing_flag = "비상장" if "(비상장)" in name else "상장"
-                if listing_flag == "상장":
-                    listed += 1
-                else:
-                    unlisted += 1
-                book_value = float(book_raw)
-                affiliate_book_sum += book_value
-                affiliates.append(
-                    {
-                        "name": name.replace("(비상장)", "").strip(),
-                        "shareRatio": ratio,
-                        "bookValue": book_value,
-                        "listingFlag": listing_flag,
-                    }
-                )
-    except (AttributeError, KeyError, TypeError, ValueError):
+    bookValues = _affiliateBookValues(company)
+    if bookValues is None:
         return None
-
-    if not affiliates or affiliate_book_sum <= 0:
-        return None
+    affiliates, affiliate_book_sum, listed, unlisted = bookValues
 
     # 모회사 별도 자산 - 부채 (단순 추정: 자본총계 × 30% 잉여현금/투자부동산 비중)
     parent_net = 0.0
@@ -184,37 +227,7 @@ def calcSotpNav(
         except (AttributeError, KeyError, TypeError, ValueError):
             pass
 
-    # shares 역산: calcDcf 우선, 실패 시 시가총액 / 현재가
-    shares: int | None = None
-    try:
-        from dartlab.analysis.financial.valuation import calcDcf
-
-        dcf_result = calcDcf(company)
-        if isinstance(dcf_result, dict):
-            eq = dcf_result.get("equityValue")
-            ps = dcf_result.get("perShareValue")
-            if eq and ps and ps > 0:
-                shares = int(eq / ps)
-    except (ImportError, AttributeError, ValueError, TypeError):
-        pass
-    if not shares:
-        # fallback: 모회사 자본 × 한국 지주 평균 PBR 0.5 → 시총 추정 → shares
-        cur_p = _getCurrentPriceLight(company)
-        if cur_p and cur_p > 0:
-            try:
-                from dartlab.core.utils.helpers import toDictBySnakeId
-
-                bs = company.select("BS", ["자본총계"])
-                parsed = toDictBySnakeId(bs)
-                if parsed:
-                    data, periods = parsed
-                    if periods:
-                        eq = (data.get("total_stockholders_equity") or {}).get(periods[0])
-                        if eq and eq > 0:
-                            estimated_market_cap = float(eq) * 0.5  # 한국 지주 PBR 0.5
-                            shares = int(estimated_market_cap / cur_p)
-            except (AttributeError, KeyError, TypeError, ValueError):
-                pass
+    shares = _estimateHoldingShares(company)
 
     if not shares:
         return None

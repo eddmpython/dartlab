@@ -121,12 +121,12 @@ def _scenarioSet(dfv: dict) -> dict | None:
         return None
     legs: list[dict] = []
     scenarioMethod = dfv.get("scenarioMethod") or {}
-    drivers = scenarioMethod.get("drivers") if isinstance(scenarioMethod.get("drivers"), dict) else {}
+    drivers = value if isinstance(value := scenarioMethod.get("drivers"), dict) else {}
     for key, label in (("bear", "약세"), ("base", "기본"), ("bull", "강세")):
         iv = scen.get(key)
         if iv is None:
             continue
-        legDrivers = drivers.get(key) if isinstance(drivers.get(key), dict) else {}
+        legDrivers = value if isinstance(value := drivers.get(key), dict) else {}
         upside = round((iv - current) / current * 100, 1) if current else None
         legs.append(
             {

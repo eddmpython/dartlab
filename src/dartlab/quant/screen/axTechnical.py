@@ -21,6 +21,8 @@ class _OHLCVWrapper:
         self.stockCode = stockCode
         self.currency = "KRW" if market == "KR" else "USD"
         self._cache = {"_quant_ohlcv": ohlcv}
+        self.benchmark: str | None = None
+        self.benchmarkMode = "market"
 
 
 def _getOhlcv(stockCode: str, **kwargs):
@@ -93,8 +95,8 @@ def calcIndicators(stockCode: str, **kwargs: Any) -> Any:
         "기술 지표 보여줘" 답변 시 DataFrame 의 최신값 인용.
     """
     ohlcv, err = _getOhlcv(stockCode, **kwargs)
-    if err:
-        return err
+    if err is not None or ohlcv is None:
+        return err or {"error": f"{stockCode} 주가 데이터 없음"}
     from dartlab.quant.signal.analyzer import enrichWithIndicators
 
     return enrichWithIndicators(ohlcv)
@@ -159,8 +161,8 @@ def calcSignals(stockCode: str, **kwargs: Any) -> Any:
         "최근 매수 시그널 N 개" 답변 시 bullish/bearish 인용.
     """
     ohlcv, err = _getOhlcv(stockCode, **kwargs)
-    if err:
-        return err
+    if err is not None or ohlcv is None:
+        return err or {"error": f"{stockCode} 주가 데이터 없음"}
     from dartlab.quant.screen.extended import calcTechnicalSignals
 
     market = resolveMarket(stockCode, kwargs.pop("market", "auto"))
@@ -225,8 +227,8 @@ def calcVerdict(stockCode: str, **kwargs: Any) -> dict:
     benchmark = kwargs.pop("benchmark", None)
     benchmarkMode = kwargs.pop("benchmarkMode", "market")
     ohlcv, err = _getOhlcv(stockCode, **kwargs)
-    if err:
-        return err
+    if err is not None or ohlcv is None:
+        return err or {"error": f"{stockCode} 주가 데이터 없음"}
     from dartlab.quant.signal.analyzer import technicalVerdict
 
     market = resolveMarket(stockCode, kwargs.pop("market", "auto"))
@@ -293,8 +295,8 @@ def calcBeta(stockCode: str, **kwargs: Any) -> dict:
     benchmark = kwargs.pop("benchmark", None)
     benchmarkMode = kwargs.pop("benchmarkMode", "market")
     ohlcv, err = _getOhlcv(stockCode, **kwargs)
-    if err:
-        return err
+    if err is not None or ohlcv is None:
+        return err or {"error": f"{stockCode} 주가 데이터 없음"}
     from dartlab.quant.screen.extended import calcMarketBeta
 
     market = resolveMarket(stockCode, kwargs.pop("market", "auto"))
@@ -373,7 +375,7 @@ def calcDivergence(stockCode: str, **kwargs: Any) -> dict:
 
     technical = None
     priceAsOf = None
-    if not err:
+    if err is None and ohlcv is not None:
         from dartlab.quant.signal.analyzer import technicalVerdict
 
         technical = technicalVerdict(
