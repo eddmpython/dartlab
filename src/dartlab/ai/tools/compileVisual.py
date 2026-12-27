@@ -3,7 +3,7 @@
 LLM 이 분석 결과를 차트·표로 표현하고 싶을 때 호출. data + chartType 입력 →
 viewSpec.normalizeViewSpec 가 받는 spec 반환 (visualRef).
 
-agent.py 가 tool 결과의 visualRef 감지 시 VIEW_SPEC event 발행 → ChartRenderer 인라인.
+에이전트는 visualRef를 VIEW_SPEC 이벤트로 전달한다. 표시 형식은 수신 화면에서 결정한다.
 
 휴리스틱 chartType (LLM 이 결정 — 이 도구는 단순 spec 변환):
 - "line"      : 시계열 (x=date, y=numeric)
@@ -50,7 +50,7 @@ def compileVisual(
     source: str | None = None,
     **extra: Any,
 ) -> ToolResult:
-    """data + chartType → visualRef. ChartRenderer 가 인라인 렌더."""
+    """데이터와 차트 종류를 검증하고 화면에 전달할 시각화 참조를 발급한다."""
     del extra
     if not data or not isinstance(data, list):
         return ToolResult(False, "data 가 비어 있거나 list 가 아닙니다", error="invalid_data")

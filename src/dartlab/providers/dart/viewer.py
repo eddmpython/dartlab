@@ -6,7 +6,7 @@ sections 원본 데이터를 프론트엔드가 바로 렌더링할 수 있는 �
 핵심:
 - 블록 분류: finance / report / text / structured / raw_markdown
 - finance topic은 sections 우회 → 속도 보장
-- text 블록에 changeSummary + inline diff 포함
+- text 블록에 최신 본문과 동주기별 변경 상태 포함
 - 블록 메타데이터 (단위, 스케일, periods 등)
 """
 

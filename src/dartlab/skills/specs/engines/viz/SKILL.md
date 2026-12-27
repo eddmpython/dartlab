@@ -5,7 +5,7 @@ kind: curated
 scope: builtin
 status: observed
 category: engines
-purpose: Viz 는 분석 결과를 19 종 차트 spec (line · bar · table · radar · waterfall · heatmap · histogram · combo · sparkline · pie + DartLab 특화 차트) 으로 변환하는 시각화 엔진이다. RunPython 안에서 `emit_chart(spec)` · `emit_diagram(type, source)` 로 stdout 마커 출력 → AI 도구 결과로 인라인 렌더. 트리거 — '시각화', '차트', 'emit_chart', 'CompileVisual'.
+purpose: Viz는 분석 결과를 차트와 도표 자료로 변환한다. `emit_chart`, `emit_diagram`, `compileVisual`이 발급하는 시각화 참조와 표시 화면의 지원 범위를 확인한다.
 whenToUse:
   - viz
   - 시각화
@@ -47,7 +47,7 @@ requiredEvidence:
   - sourceRef
 expectedOutputs:
   - 차트 spec dict
-  - 메시지 흐름 인라인 차트
+  - 메시지에 전달되는 시각화 자료와 근거
   - 회사 페이지 정적 차트 manifest
 runtimeCompatibility:
   server:
@@ -63,12 +63,12 @@ runtimeCompatibility:
 failureModes:
   - evidenceBinding · evidenceIds 둘 다 없는 spec — emit_chart 가 거부
   - 단일값 또는 근거 없는 장식 시각화 시도
-  - ChartRenderer 미등록 chartType 사용 — 등록 chartType 만 허용
+  - 선택한 생성기 또는 화면이 지원하지 않는 차트 종류 요청
   - period 없는 시계열 차트 (x 축 라벨 없음)
 forbidden:
   - evidenceBinding 또는 evidenceIds 누락된 ChartSpec emit 금지.
   - DataFrame 원본 없이 추측 데이터로 차트 만들지 않는다.
-  - 등록 chartType 외 임의 chartType 발급 금지 (ChartRenderer 매칭 실패).
+  - 생성기가 허용하는 chartType만 요청한다. 화면의 지원 범위는 별도로 확인한다.
 examples:
   - 영업이익률 시계열 line chart
   - peer ROE 비교 bar chart
@@ -115,7 +115,7 @@ testUniverse:
 
 ## 엔진 역할
 
-`viz` 는 분석 결과를 차트 spec 으로 변환한다. 직접 차트 이미지를 그리지 않고 — *spec dict* 를 만들어 (a) `emit_chart(spec)` 로 stdout 마커 출력 → AI tool result 로 인라인 렌더 또는 (b) `landing/static/charts/{code}/manifest.json` 정적 빌드 → svelte `ChartRenderer` 가 등록 chartType 단일 분기 렌더.
+`viz`는 차트 자료와 근거를 생성한다. `emit_chart(spec)`의 결과는 에이전트 이벤트로 전달된다. 정적 차트 자료는 `landing/static/charts/{code}/manifest.json`에서 조회한다. 로컬 채팅은 제목, 요약과 출처를 표시한다. 공유 컴포넌트의 지원 범위만으로 특정 화면에 차트가 표시된다고 판단하지 않는다.
 
 **evidence 회로 강제** — 모든 ChartSpec 은 `evidenceBinding` 또는 `evidenceIds` 가 채워져야 emit. drill-back 으로 차트 점 클릭 시 source 데이터 패널 진입.
 
@@ -176,15 +176,15 @@ uv run python -X utf8 landing/_scripts/buildCompanyCharts.py --code 005930
 1. **차트 생성은 `CompileVisual` tool 1 회** — chartType + data + 인자. RunPython 직접 matplotlib/plotly 호출 금지 (visualRef 미발급 → UI 렌더 실패).
 2. **모든 차트의 `evidenceBinding` 필수** — 차트 안 모든 값에 ref 박힌 source 명시. evidenceBinding 누락 시 거부 (해결책 포함 경고).
 3. **데이터 부족 시 차트 만들지 마라** — 표 + coverage note 로 낮춘다. 환각 차트 (X 값 없는 그래프, peer 4 개 미만 분포 등) 금지.
-4. **본문 안 차트 인용에 `[visualRef:...]` 표기** — UI 가 inline 렌더링하므로 ref id 필수.
+4. **시각화 참조** 본문에 `[visualRef:...]`로 결과의 식별자를 명시한다.
 
 ## 호출 동작
 
-`emit_chart(spec)` — ChartSpec dict 를 stdout 에 `[VIZ_SPEC_START]...[VIZ_SPEC_END]` 마커로 출력. agent 가 `extract_viz_specs(stdout)` 로 추출 → `view_spec` TraceEvent → 클라이언트 `ChartRenderer` 가 인라인 렌더. `evidenceBinding` 또는 `evidenceIds` 누락 시 거부 (해결책 포함 경고).
+`emit_chart(spec)`는 ChartSpec을 `[VIZ_SPEC_START]...[VIZ_SPEC_END]`로 구분해 출력한다. 에이전트는 `extract_viz_specs(stdout)`로 추출해 `view_spec` 이벤트로 전달한다. `evidenceBinding` 또는 `evidenceIds`로 근거를 연결한다.
 
 `emit_diagram(type, source)` — mermaid · graphviz 같은 다이어그램 소스. 같은 마커 패턴.
 
-CompileVisual tool (registry) — LLM 이 분석 결과를 자율적으로 차트로 elevate. `chartType` + `data` 인자 받아 visualRef 발급, agent 가 VIEW_SPEC 이벤트로 인라인.
+`compileVisual`은 `chartType`과 `data`를 받아 `visualRef`를 발급한다. 호출 가능한 종류는 `src/dartlab/ai/tools/compileVisual.py`에서 확인한다.
 
 ## 등록 chartType (19 종)
 
@@ -195,7 +195,7 @@ CompileVisual tool (registry) — LLM 이 분석 결과를 자율적으로 차�
 | Phase 1.5 (계속) | `balance-structure-trend` `cashflow-signed-matrix` | 재무구조 추이 / 현금흐름 부호 |
 | Market | `price-chart` | OHLCV 주가 · 거래량 · 이동평균 · 벤치마크 |
 
-ChartRenderer (`ui/shared/chart/ChartRenderer.svelte`) 가 등록 chartType 을 단일 분기한다. 등록 외 chartType 은 매칭 실패.
+`ui/shared/chart/ChartRenderer.svelte`는 위 목록 중 `table`과 `histogram`을 제외한 차트와 Mermaid 소스를 처리한다. 지원하지 않는 종류에는 안내 문구를 표시한다. 두 앱의 현재 진입점은 이 컴포넌트를 직접 호출하지 않는다.
 
 ## recipe 연결 원칙
 
@@ -277,7 +277,7 @@ landing/static/charts/{code}/manifest.json + section JSON
 $lib/browser/charts.ts (loadChartManifest / loadAllChartSpecs)
         │
         ↓
-<ChartRenderer spec={...} onPointClick={...} />
+선택한 화면에서 ChartRenderer를 연결한 경우에만 차트 표시
         │
         ↓ (drill-back)
 EvidencePanel (pointRef 또는 evidenceBinding 패널)
@@ -287,9 +287,9 @@ EvidencePanel (pointRef 또는 evidenceBinding 패널)
 
 1. RunPython 안에서 DataFrame 또는 dict 데이터 확보.
 2. `emit_chart(spec)` — chartType + data + evidenceBinding 필수.
-3. AI 답변에 인라인 차트 자동 노출 (agent VIEW_SPEC 이벤트).
+3. `VIEW_SPEC` 이벤트의 결과와 실제 화면에서 확인한 표시 범위를 구분한다.
 4. 회사 페이지 정적 차트는 `buildCompanyCharts.py` 운영자 절차.
-5. drill-back 시 `pointRefs` 가 EvidencePanel 진입점.
+5. 원문을 확인할 때 `pointRefs`의 기간과 출처를 대조한다.
 
 ## 기본 검증
 

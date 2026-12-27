@@ -1190,7 +1190,7 @@
       "id": "engines.viz",
       "title": "Viz (차트·다이어그램 spec)",
       "category": "engines",
-      "purpose": "Viz 는 분석 결과를 19 종 차트 spec (line · bar · table · radar · waterfall · heatmap · histogram · combo · sparkline · pie + DartLab 특화 차트) 으로 변환하는 시각화 엔진이다. RunPython 안에서 `emit_chart(spec)` · `emit_diagram(type, source)` 로 stdout 마커 출력 → AI 도구 결과로 인라인 렌더. 트리거 — '시각화', '차트', 'emit_chart', 'CompileVisual'.",
+      "purpose": "Viz는 분석 결과를 차트와 도표 자료로 변환한다. `emit_chart`, `emit_diagram`, `compileVisual`이 발급하는 시각화 참조와 표시 화면의 지원 범위를 확인한다.",
       "whenToUse": [
         "viz",
         "시각화",
@@ -1211,7 +1211,7 @@
         "engines.viz.priceChart",
         "engines.viz.financialStructureCharts"
       ],
-      "bodyPreview": "## 엔진 역할\n\n`viz` 는 분석 결과를 차트 spec 으로 변환한다. 직접 차트 이미지를 그리지 않고 — *spec dict* 를 만들어 (a) `emit_chart(spec)` 로 stdout 마커 출력 → AI tool result 로 인라인 렌더 또는 (b) `landing/static/charts/{code}/manifest.json` 정적 빌드 → svelte `ChartRenderer` 가 등록 chartType 단일 분기 렌더.\n\n**evidence 회로 강제** — 모든 ChartSpec 은 `evidenceBinding` 또는 `evidenceIds` 가 채워져야 emit. drill-back 으로 차트 점 클릭 시 source 데이터 패널 진입.\n\n## 공개 호출 방식\n\n```python\n# RunPython 안에서\nfrom dartlab.viz import emit_chart, emit_diagram\nimport dartlab\n\nc = dartlab.Company(\"005930\")\nratios = c.panel(\"ratios\", freq=\"Q\")\n\n# 1. 시계열 line\nemit_chart({\n    \"chartType\": \"lin"
+      "bodyPreview": "## 엔진 역할\n\n`viz`는 차트 자료와 근거를 생성한다. `emit_chart(spec)`의 결과는 에이전트 이벤트로 전달된다. 정적 차트 자료는 `landing/static/charts/{code}/manifest.json`에서 조회한다. 로컬 채팅은 제목, 요약과 출처를 표시한다. 공유 컴포넌트의 지원 범위만으로 특정 화면에 차트가 표시된다고 판단하지 않는다.\n\n**evidence 회로 강제** — 모든 ChartSpec 은 `evidenceBinding` 또는 `evidenceIds` 가 채워져야 emit. drill-back 으로 차트 점 클릭 시 source 데이터 패널 진입.\n\n## 공개 호출 방식\n\n```python\n# RunPython 안에서\nfrom dartlab.viz import emit_chart, emit_diagram\nimport dartlab\n\nc = dartlab.Company(\"005930\")\nratios = c.panel(\"ratios\", freq=\"Q\")\n\n# 1. 시계열 line\nemit_chart({\n    \"chartType\": \"lin"
     },
     {
       "id": "engines.viz.balanceStructureTrend",

@@ -5381,13 +5381,13 @@
     },
     {
       "id": "engines.viz",
-      "bodyPreview": "## 엔진 역할\n\n`viz` 는 분석 결과를 차트 spec 으로 변환한다. 직접 차트 이미지를 그리지 않고 — *spec dict* 를 만들어 (a) `emit_chart(spec)` 로 stdout 마커 출력 → AI tool result 로 인라인 렌더 또는 (b) `landing/static/charts/{code}/manifest.json` 정적 빌드 → svelte `ChartRenderer` 가 등록 chartType 단일 분기 렌더.\n\n**evidence 회로 강제** — 모든 ChartSpec 은 `evidenceBinding` 또는 `evidenceIds` 가 채워져야 emit. drill-back 으로 차트 점 클릭 시 source 데이터 패널 진입.\n\n## 공개 호출 방식\n\n```python\n# RunPython 안에서\nfrom dartlab.viz import emit_chart, emit_diagram\nimport dartlab\n\nc = dartlab.Company(\"005930\")\nratios = c.panel(\"ratios\", freq=\"Q\")\n\n# 1. 시계열 line\nemit_chart({\n    \"chartType\": \"line\",\n    \"title\": \"영업이익률 추이\",\n    \"data\": [{\"period\": p, \"value\": v}\n             for p, v in zip(ratios[\"period\"], ratios[\"operatingMargin\"])],\n    \"xAxis\": \"period\",\n    \"yAxis\": \"value\",\n    \"unit\": \"%\",\n    \"evidenceBinding\": {\n        \"tableRef\": \"table:005930:ratios:Q\",\n        \"source\": \"dart\",\n        \"stockCode\": \"005930\",\n        \"topic\": \"ratios\",\n    },\n})\n\n# 2. peer 비교 bar\nemit_chart({\n    \"chartType\": \"bar\",\n    \"title\": \"peer ROE\",\n    \"data\": peer_rows,\n    \"xAxis\": \"stockCode\",\n    \"yAxis\": \"roe\",\n    \"evidenceIds\": [\"scan:profitability:2025Q3\"],\n})\n\n# 3. 다이어그램 (mermaid)\nemit_diagram(\"mermaid\", \"graph LR\\n  A-->B\\n  B-->C\")\n\n# 4. CompileVisual tool (AI 도구 경로 — auto evidence)\n# LLM 이 자율 호출\n```\n\n```bash\n# 회사 페이지 정적 차트 빌드\nuv run python -X utf8 landing/_scripts/buildCompanyCharts.py --code 005930\n# → landing/static/charts/005930/manifest.json + section JSON\n```\n\n## 강행 호출 룰 (a",
+      "bodyPreview": "## 엔진 역할\n\n`viz`는 차트 자료와 근거를 생성한다. `emit_chart(spec)`의 결과는 에이전트 이벤트로 전달된다. 정적 차트 자료는 `landing/static/charts/{code}/manifest.json`에서 조회한다. 로컬 채팅은 제목, 요약과 출처를 표시한다. 공유 컴포넌트의 지원 범위만으로 특정 화면에 차트가 표시된다고 판단하지 않는다.\n\n**evidence 회로 강제** — 모든 ChartSpec 은 `evidenceBinding` 또는 `evidenceIds` 가 채워져야 emit. drill-back 으로 차트 점 클릭 시 source 데이터 패널 진입.\n\n## 공개 호출 방식\n\n```python\n# RunPython 안에서\nfrom dartlab.viz import emit_chart, emit_diagram\nimport dartlab\n\nc = dartlab.Company(\"005930\")\nratios = c.panel(\"ratios\", freq=\"Q\")\n\n# 1. 시계열 line\nemit_chart({\n    \"chartType\": \"line\",\n    \"title\": \"영업이익률 추이\",\n    \"data\": [{\"period\": p, \"value\": v}\n             for p, v in zip(ratios[\"period\"], ratios[\"operatingMargin\"])],\n    \"xAxis\": \"period\",\n    \"yAxis\": \"value\",\n    \"unit\": \"%\",\n    \"evidenceBinding\": {\n        \"tableRef\": \"table:005930:ratios:Q\",\n        \"source\": \"dart\",\n        \"stockCode\": \"005930\",\n        \"topic\": \"ratios\",\n    },\n})\n\n# 2. peer 비교 bar\nemit_chart({\n    \"chartType\": \"bar\",\n    \"title\": \"peer ROE\",\n    \"data\": peer_rows,\n    \"xAxis\": \"stockCode\",\n    \"yAxis\": \"roe\",\n    \"evidenceIds\": [\"scan:profitability:2025Q3\"],\n})\n\n# 3. 다이어그램 (mermaid)\nemit_diagram(\"mermaid\", \"graph LR\\n  A-->B\\n  B-->C\")\n\n# 4. CompileVisual tool (AI 도구 경로 — auto evidence)\n# LLM 이 자율 호출\n```\n\n```bash\n# 회사 페이지 정적 차트 빌드\nuv run python -X utf8 landing/_scripts/buildCompanyCharts.py --code 005930\n# → landing/static/charts/005930/manifest.json + section JSON\n```\n\n## 강행 호출 룰 (a",
       "title": "Viz (차트·다이어그램 spec)",
       "category": "engines",
       "categoryTitle": "Engines",
       "kind": "curated",
       "status": "observed",
-      "purpose": "Viz 는 분석 결과를 19 종 차트 spec (line · bar · table · radar · waterfall · heatmap · histogram · combo · sparkline · pie + DartLab 특화 차트) 으로 변환하는 시각화 엔진이다. RunPython 안에서 `emit_chart(spec)` · `emit_diagram(type, source)` 로 stdout 마커 출력 → AI 도구 결과로 인라인 렌더. 트리거 — '시각화', '차트', 'emit_chart', 'CompileVisual'.",
+      "purpose": "Viz는 분석 결과를 차트와 도표 자료로 변환한다. `emit_chart`, `emit_diagram`, `compileVisual`이 발급하는 시각화 참조와 표시 화면의 지원 범위를 확인한다.",
       "whenToUse": [
         "viz",
         "시각화",
@@ -5464,20 +5464,20 @@
       ],
       "expectedOutputs": [
         "차트 spec dict",
-        "메시지 흐름 인라인 차트",
+        "메시지에 전달되는 시각화 자료와 근거",
         "회사 페이지 정적 차트 manifest"
       ],
       "visualGuidance": [],
       "failureModes": [
         "evidenceBinding · evidenceIds 둘 다 없는 spec — emit_chart 가 거부",
         "단일값 또는 근거 없는 장식 시각화 시도",
-        "ChartRenderer 미등록 chartType 사용 — 등록 chartType 만 허용",
+        "선택한 생성기 또는 화면이 지원하지 않는 차트 종류 요청",
         "period 없는 시계열 차트 (x 축 라벨 없음)"
       ],
       "forbidden": [
         "evidenceBinding 또는 evidenceIds 누락된 ChartSpec emit 금지.",
         "DataFrame 원본 없이 추측 데이터로 차트 만들지 않는다.",
-        "등록 chartType 외 임의 chartType 발급 금지 (ChartRenderer 매칭 실패)."
+        "생성기가 허용하는 chartType만 요청한다. 화면의 지원 범위는 별도로 확인한다."
       ],
       "examples": [
         "영업이익률 시계열 line chart",
