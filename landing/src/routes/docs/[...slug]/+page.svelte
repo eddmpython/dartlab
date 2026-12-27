@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { onMount } from 'svelte';
 
 	let { data } = $props();
@@ -20,7 +20,7 @@
 	const fullUrl = $derived(`${base}${target}`);
 
 	onMount(() => {
-		goto(fullUrl, { replaceState: true });
+		goto(fullUrl, { replace: true });
 	});
 </script>
 

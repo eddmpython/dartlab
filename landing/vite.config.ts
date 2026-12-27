@@ -1,5 +1,6 @@
 import tailwindcss from '@tailwindcss/vite';
 import { sveltekit } from '@sveltejs/kit/vite';
+import kitOptions from './kit.config.js';
 import { defineConfig, type ViteDevServer } from 'vite';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -12,6 +13,7 @@ const blogDir = path.resolve(__dirname, '..', 'blog');
 const skillsDir = path.resolve(__dirname, '..', 'src', 'dartlab', 'skills');
 const pyodideDir = path.resolve(__dirname, '..', 'pyodide');
 const sharedChartDir = path.resolve(__dirname, '..', 'ui', 'shared', 'chart');
+const siteBase = path.resolve(__dirname, '../ui/shared/siteBase.ts');
 const uiPackagesDir = path.resolve(__dirname, '..', 'ui', 'packages');
 
 const pyprojectText = fs.readFileSync(path.resolve(__dirname, '..', 'pyproject.toml'), 'utf-8');
@@ -376,7 +378,7 @@ function hfMediaFallbackPlugin() {
 }
 
 export default defineConfig({
-	plugins: [tailwindcss(), blogAssetsPlugin(), blogIndexPlugin(), skillCatalogPlugin(), govPriceDevPlugin(), naverPriceDevPlugin(), newsDevPlugin(), hfMediaFallbackPlugin(), sveltekit()],
+	plugins: [tailwindcss(), blogAssetsPlugin(), blogIndexPlugin(), skillCatalogPlugin(), govPriceDevPlugin(), naverPriceDevPlugin(), newsDevPlugin(), hfMediaFallbackPlugin(), sveltekit(kitOptions)],
 	define: {
 		__DARTLAB_VERSION__: JSON.stringify(dartlabVersion),
 		__PYPROC_VERSION__: JSON.stringify(pyprocVersion)
@@ -385,7 +387,6 @@ export default defineConfig({
 		format: 'es'
 	},
 	build: {
-		emptyOutDir: true,
 		// Svelte 전처리 전 원본을 Vite의 동적 import 분석기가 파싱하지 않게 한다.
 		dynamicImportVarsOptions: {
 			exclude: [/\.svelte(?:\?|$)/]
@@ -393,6 +394,9 @@ export default defineConfig({
 	},
 	resolve: {
 		alias: {
+			'$lib': path.resolve(__dirname, 'src/lib'),
+			'$site': siteBase,
+			'$pyodide': pyodideDir,
 			'@blog': blogDir,
 			'$chart': sharedChartDir,
 			'$skills': skillsDir
@@ -441,7 +445,8 @@ export default defineConfig({
 				pyodideDir,
 				sharedChartDir,
 				skillsDir,
-				uiPackagesDir
+				uiPackagesDir,
+				siteBase
 			]
 		}
 	}

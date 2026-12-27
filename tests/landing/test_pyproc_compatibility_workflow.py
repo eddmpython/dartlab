@@ -47,7 +47,7 @@ def test_pyproc_pull_requests_run_all_compatibility_gates() -> None:
     assert "schedule:" not in workflow
     assert "contents: read" in workflow
     assert workflow.count('- "package.json"') == 2
-    assert workflow.count('- "landing/svelte.config.js"') == 2
+    assert workflow.count('- "landing/kit.config.js"') == 2
     assert "npm ci" in workflow
     assert "pyprocSmoke.mjs" in workflow
     assert "pyprocForkSmoke.mjs" in workflow

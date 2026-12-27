@@ -2,7 +2,7 @@
 	// 로컬 챗. 옛 React ui/web 챗 GUI(ChatGPT 양식: 사이드바 대화이력 + 아바타 + 마크다운 + 둥근 composer)를
 	// Svelte 로 옮긴 것. AiPort.streamAsk(mode:'chat') 한 포트로 대화(터미널 모드와 같은 Ask engine 계약).
 	import { onMount, tick } from 'svelte';
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { page } from '$app/state';
 	import { isKrStockCode, normalizeKrCode } from '@dartlab/ui-contracts';
 	import { getLocalRuntime } from '$lib/runtime/localRuntime';

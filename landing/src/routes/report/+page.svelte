@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { PageData } from './$types';
-  import { base } from '$app/paths';
+  import { base } from '$site';
   import { onMount } from 'svelte';
   import { setStaticBase, loadJson } from '@dartlab/ui-runtime/data/dartlabData';
   import type { IndexRow } from '@dartlab/ui-contracts';

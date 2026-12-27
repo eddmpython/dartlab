@@ -1,7 +1,7 @@
 <script lang="ts">
 	// 릴스 가로 줄: 다트랩 인스타그램에 게시한 기업스토리 릴스 표지(9:16). 누르면 인스타그램 게시물이 새 탭으로 열리고,
 	// 회사 이름은 그 회사 기업 페이지로 간다. 게시한 릴스가 없으면 줄 전체를 숨긴다.
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { Play } from 'lucide-svelte';
 	import ScrollRow from './ScrollRow.svelte';
 	import SectionHead from './SectionHead.svelte';

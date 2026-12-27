@@ -3,7 +3,7 @@
 	// 화면에서 그리는 편)를 그 다음에 최신순으로 둔다. 회사 이름·종목코드·제목으로 거르고, ?sym=<코드> 는 그 회사로 거른 채,
 	// ?post=<slug> 는 그 편을 연 채로 시작한다. 지난 카드뉴스는 화면에 들어올 때만 그린다(FeedCard).
 	import type { PageData } from './$types';
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { Search } from 'lucide-svelte';
 	import { setStaticBase } from '@dartlab/ui-runtime/data/dartlabData';
 	import { getPublicRuntime } from '$lib/runtime/publicRuntime';

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import Playground from '$lib/components/blog/Playground.svelte';
 </script>
 

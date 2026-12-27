@@ -1,4 +1,4 @@
-import { base } from '$app/paths';
+import { base } from '$site';
 import { redirect } from '@sveltejs/kit';
 import type { PageLoad } from './$types';
 

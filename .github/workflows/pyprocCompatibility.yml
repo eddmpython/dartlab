@@ -7,7 +7,7 @@ on:
       - "landing/package.json"
       - "package-lock.json"
       - "landing/runtime-manifest.json"
-      - "landing/svelte.config.js"
+      - "landing/kit.config.js"
       - "landing/vite.config.ts"
       - "landing/vitest.config.ts"
       - "landing/src/app.d.ts"
@@ -23,7 +23,7 @@ on:
       - "landing/package.json"
       - "package-lock.json"
       - "landing/runtime-manifest.json"
-      - "landing/svelte.config.js"
+      - "landing/kit.config.js"
       - "landing/vite.config.ts"
       - "landing/vitest.config.ts"
       - "landing/src/app.d.ts"
@@ -48,7 +48,7 @@ jobs:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
-          node-version: "20"
+          node-version: "22"
           cache: npm
       - run: npm ci
       - name: Install matching Pyodide package
@@ -65,7 +65,7 @@ jobs:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
-          node-version: "20"
+          node-version: "22"
           cache: npm
       - run: npm ci
       - name: Check, test, and build landing
@@ -81,7 +81,7 @@ jobs:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
-          node-version: "20"
+          node-version: "22"
           cache: npm
       - run: npm ci
       - name: Install Playwright Chromium

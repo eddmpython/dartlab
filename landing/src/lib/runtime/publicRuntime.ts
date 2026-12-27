@@ -2,7 +2,7 @@
 // 공유 엔진(duckdb-wasm) 의존 메서드(reportFacts·changes)는 landing 잔류 모듈을 주입해 의존 방향을
 // 보존한다 (packages → landing 역참조 금지). 컴포넌트는 setDartLabRuntime/useDartLabRuntime 컨텍스트로,
 // 라우트 load·scan 글루 같은 비컴포넌트 셸 코드만 getPublicRuntime() 을 직접 부른다.
-import { base } from '$app/paths';
+import { base } from '$site';
 import type { DartLabRuntime, ExportInput, ViewerPort } from '@dartlab/ui-contracts';
 import { createPublicRuntime, type PublicExportShared } from '@dartlab/ui-runtime';
 import { loadLiveCompanyReportFacts, loadLiveCompanyChanges } from '$lib/browser/companyLive';

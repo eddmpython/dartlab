@@ -1,7 +1,7 @@
 <script lang="ts">
 	// 숫자가 크게 변한 회사: 탭 5개(수익성 개선·악화, 매출 급증·급락, 부채 부담)와 카드 6장.
 	// 큰 숫자는 탭의 기준 지표이고 오르면 빨강, 내리면 파랑이다. 카드는 기업 페이지(없으면 터미널)로 간다.
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import SectionHead from './SectionHead.svelte';
 	import { shortDate, type MoverEntry, type MoverTab } from './homeTypes';
 

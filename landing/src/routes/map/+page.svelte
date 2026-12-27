@@ -15,7 +15,7 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import type { PageData } from './$types';
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { replaceParams, useCompanyCondition } from '$lib/companyCondition.svelte';
 	import { companyScreens, comparisonHref } from '$lib/companyScreens';
 	import { loadJson } from '@dartlab/ui-runtime/data/dartlabData';

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { Activity, Database, Search, Sparkles, Table2 } from 'lucide-svelte';
 	import CompanyQuickSearch from '$lib/components/search/CompanyQuickSearch.svelte';
 	import {

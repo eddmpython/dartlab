@@ -2,7 +2,7 @@
 	import { companyHref, companyPageCodes, loadCompanyPageCodes } from '$lib/companyLink';
 	import Header from '$lib/components/sections/Header.svelte';
 	import Footer from '$lib/components/sections/Footer.svelte';
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { FreshnessBadge } from '@dartlab/ui-surfaces/map';
 	import type { PageData } from './$types';
 

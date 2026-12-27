@@ -6,7 +6,7 @@
  * 빌드: `landing/_scripts/buildCompanyCharts.py`.
  */
 
-import { base } from '$app/paths';
+import { base } from '$site';
 
 export interface ChartSpec {
 	chartType: string;

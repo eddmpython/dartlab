@@ -2,7 +2,7 @@
 // 단일 DB `dartlab-notebooks` · 단일 store `notebooks`(keyPath=id, value=Notebook 전체).
 // 노트북 문서(셀·코드·출력)는 IndexedDB 에 영속되어 새로고침·재시작 후에도 남는다.
 // 공유·이식은 파일 export/import(notebookFormat.ts)로.
-import { browser } from '$app/environment';
+import { browser } from '$app/env';
 import type { Notebook } from '../stores/notebookStore';
 
 const DB_NAME = 'dartlab-notebooks';

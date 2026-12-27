@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { onMount } from 'svelte';
 
 	const landscapePdfUrl = `${base}/cheatsheets/dartlab-cheatsheet-landscape.pdf#page=1&zoom=page-width`;

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { brand } from '$lib/brand';
 	import { Button } from '$lib/components/ui/button';
 </script>

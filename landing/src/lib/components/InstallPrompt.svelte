@@ -3,7 +3,7 @@
 	//  ① standalone 실행(홈화면 아이콘으로 연 앱)이면 숨김  ② 안드/데스크톱은 beforeinstallprompt(설치 안 됨일 때만
 	//     발생)로만 노출 + appinstalled 즉시 숨김  ③ iOS Safari 탭만 수동 힌트 1회(설치여부 감지 불가 · show-once).
 	// 닫으면 localStorage 로 다시 안 뜸. 라우트 무관(루트 레이아웃 마운트).
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { onMount } from 'svelte';
 
 	const DISMISS_KEY = 'dl-install-dismissed';

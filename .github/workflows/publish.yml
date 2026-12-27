@@ -83,7 +83,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: "20"
+          node-version: "22"
 
       - name: Build local UI (shared surfaces)
         # 단계-10 wheel 전환: pip 번들 UI = ui/apps/local (SvelteKit 챗·터미널 셸, @dartlab/ui-surfaces

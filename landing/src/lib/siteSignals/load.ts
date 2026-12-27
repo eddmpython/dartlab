@@ -1,4 +1,4 @@
-import { base } from '$app/paths';
+import { base } from '$site';
 import { INITIAL_PUBLIC_PAYLOAD } from './model';
 import type { SiteSignalsPublicPayload } from './types';
 

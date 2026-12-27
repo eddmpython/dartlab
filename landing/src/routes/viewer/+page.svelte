@@ -2,7 +2,7 @@
 	// /viewer 진입 · 마지막 본 종목(캐시) 또는 기본 삼성전자(005930)로 즉시 이동. 인덱스 UI 없음.
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { base } from '$app/paths';
+	import { base } from '$site';
 
 	onMount(() => {
 		let code = '005930';
@@ -11,7 +11,7 @@
 		} catch {
 			/* localStorage 불가 → 기본 */
 		}
-		void goto(`${base}/viewer/company/${code}`, { replaceState: true });
+		void goto(`${base}/viewer/company/${code}`, { replace: true });
 	});
 </script>
 

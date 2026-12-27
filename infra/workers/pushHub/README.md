@@ -43,9 +43,9 @@ VAPID 키쌍 생성은 [`tests/_attempts/pushHub/genVapid.mjs`](../../../tests/_
 ## 테스트
 
 ```bash
-cd infra/workers/pushHub && npm ci && npm test     # vitest-pool-workers (401/409/purge·fan-out·JWT)
+cd infra/workers/pushHub && npm ci && npm test
 ```
 
-⚠ 하네스 config 는 **설치한 `@cloudflare/vitest-pool-workers` 버전의 공식 템플릿**에서 스캐폴드한다(버전마다
-API 가 달라 손코딩 금지, [08 §4]). `vitest.config.js` 의 `defineWorkersConfig`·`miniflare.d1Databases`·`migrations`
-경로가 설치 버전과 맞아야 첫 `npm test` green. 본 디렉터리 config 는 0.8.x 계열 기준 초안.
+Node.js 22.19 이상에서 `@cloudflare/vitest-plugin`의 `cloudflareTest`로 Worker를 실행한다.
+`vitest.config.js`는 `wrangler.toml`과 `migrations/`를 사용한다. 발송 요청은 로컬에서 대체하고
+인증·중복 요청·구독 만료·주제별 발송과 JWT 처리를 검증한다.

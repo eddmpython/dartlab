@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { page } from '$app/state';
 	import { CompanyCard } from '@dartlab/ui-surfaces/map';
 	import type { PageData } from './$types';

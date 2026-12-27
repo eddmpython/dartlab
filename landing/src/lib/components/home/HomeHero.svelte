@@ -1,6 +1,6 @@
 <script lang="ts">
 	// 첫 화면 첫 섹션: 공시 반영 날짜, 제목, 회사 검색, 기업이야기가 있는 회사 알약, 분석 아바타.
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import CompanySearch from './CompanySearch.svelte';
 	import { shortDate } from './homeTypes';
 

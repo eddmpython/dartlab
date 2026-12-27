@@ -1,6 +1,6 @@
 <script lang="ts">
 	// 첫 섹션 아래 빠른 이동 4칸. 오늘 공시 건수는 브라우저가 받은 공시(TodayFilings 와 같은 자료)로 채운다.
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { ChartColumn, ChevronRight, FileText, Network, TrendingUp } from 'lucide-svelte';
 	import { shortDate, type HomeFilings } from './homeTypes';
 

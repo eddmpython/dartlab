@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { Activity, Hash, Percent, Search, Sparkles, TrendingDown, TrendingUp } from 'lucide-svelte';
 	import CompanyQuickSearch from '$lib/components/search/CompanyQuickSearch.svelte';
 	import {

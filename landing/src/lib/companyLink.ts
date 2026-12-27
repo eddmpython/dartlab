@@ -1,8 +1,8 @@
 // 회사 이름 연결 · 어느 화면에서 회사 이름을 눌러도 같은 곳이 열린다.
 // 기업 페이지가 있는 회사는 기업 페이지, 없는 회사는 공시뷰어(둘 다 회사 줄에서 터미널·보고서·산업지도로 이동한다).
 // 기업 페이지 목록은 빌드가 만든 company/codes.json 을 브라우저에서 한 번만 받는다.
-import { browser } from '$app/environment';
-import { base } from '$app/paths';
+import { browser } from '$app/env';
+import { base } from '$site';
 import { writable } from 'svelte/store';
 
 export const companyPageCodes = writable<Set<string>>(new Set());

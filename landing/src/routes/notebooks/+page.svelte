@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { Plus, FolderOpen } from 'lucide-svelte';

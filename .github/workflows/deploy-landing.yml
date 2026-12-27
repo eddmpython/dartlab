@@ -142,7 +142,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: "20"
+          node-version: "22"
 
       - name: Build site
         # 루트 npm 워크스페이스 (플랫폼 단계-1a): 설치는 repo 루트 lockfile 단일,

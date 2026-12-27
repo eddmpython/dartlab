@@ -1,7 +1,7 @@
 <script lang="ts">
 	// 기업 페이지의 작은 산업지도 · 공급사 5곳(알약)에서 이 회사(원)로 화살표를 긋는다. 공급사를 누르면 기업 페이지가 있는
 	// 회사는 그 페이지로, 없는 회사는 산업지도에서 그 회사를 연다. 넓은 화면과 휴대폰 폭은 배치만 다른 그림 2개다.
-	import { base } from '$app/paths';
+	import { base } from '$site';
 
 	interface Supplier {
 		code: string;

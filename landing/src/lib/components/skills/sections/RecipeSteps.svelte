@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { isCatalogSkillId, getSkillMeta } from '$lib/skills/catalog';
 	import { ArrowRight, Link2 } from 'lucide-svelte';
 

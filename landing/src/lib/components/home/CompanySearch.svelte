@@ -1,7 +1,7 @@
 <script lang="ts">
 	// 첫 화면 회사 검색. 회사 목록(map/search-index*.json)은 입력창에 처음 들어올 때 받는다.
 	// 기업 페이지(/company/<코드>)가 있는 회사는 기업 페이지로, 나머지는 터미널로 간다.
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { goto } from '$app/navigation';
 	import { loadJson, setStaticBase } from '@dartlab/ui-runtime/data/dartlabData';
 	import type { IndexRow } from '@dartlab/ui-contracts';

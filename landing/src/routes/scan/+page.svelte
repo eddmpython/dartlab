@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { SlidersHorizontal } from 'lucide-svelte';
 	import Header from '$lib/components/sections/Header.svelte';
 	import { FreshnessBadge } from '@dartlab/ui-surfaces/map';
@@ -510,7 +510,7 @@
 
 	// ── onMount: URL ?q= 우선, ?preset= fallback, then DuckDB ─
 	onMount(() => {
-		const url = new URL(page.url);
+		const url = new URL(page.url.href);
 		if (url.searchParams.get('explore') === '1') openDataExplorer();
 		const q = url.searchParams.get('q');
 		const presetId = url.searchParams.get('preset');

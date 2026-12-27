@@ -1,6 +1,6 @@
 <script lang="ts">
 	// 사이트 바닥글. 머리글에서 뺀 라이브러리 안내(Developers·Skills·Notebooks)와 SNS·후원을 여기에 모은다.
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { brand } from '$lib/brand';
 
 	const footerLinks = {

@@ -1,6 +1,6 @@
 <script lang="ts">
 	// 카드뉴스 가로 줄: 첫 장 그림(4:5)과 첫 장 문장. 누르면 카드뉴스 화면에서 그 편이 열린다.
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import ScrollRow from './ScrollRow.svelte';
 	import SectionHead from './SectionHead.svelte';
 	import { shortDate } from './homeTypes';

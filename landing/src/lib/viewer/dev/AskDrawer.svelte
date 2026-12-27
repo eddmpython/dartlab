@@ -2,7 +2,7 @@
 	// 본진 공시뷰어 우측 AI Q&A 채팅 드로어 · 헤더 아바타 버튼으로 열리고 격자를 밀고 나온다(push).
 	// 모델은 명시적 [받기] 버튼+프로그래스바로 1회 다운로드(상태 가시화). 받기 전에도 결정론 답·근거는 즉시(다운로드 0).
 	// 받은 뒤엔 질문하면 그 위에서 대화로 자동 응답(멀티턴). 근거 칩 → 부모 onSearchResult(셀 glow) 재사용.
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { Download, Send, Sparkles, X } from 'lucide-svelte';
 	import {
 		plainText,

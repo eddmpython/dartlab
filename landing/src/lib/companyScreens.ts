@@ -25,7 +25,7 @@ export function splitCodes(value: string | null): string[] {
 	return (value ?? '').split(',').filter(Boolean);
 }
 
-export function readCondition(params: URLSearchParams): CompanyCondition {
+export function readCondition(params: Pick<URLSearchParams, 'get'>): CompanyCondition {
 	const codes = splitCodes(params.get('codes'));
 	return {
 		period: params.get('period') ?? '',

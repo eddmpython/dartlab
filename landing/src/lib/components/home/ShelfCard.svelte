@@ -1,6 +1,6 @@
 <script lang="ts">
 	// 첫 화면 글 카드 한 장(기업이야기 줄과 글 찾기가 같이 쓴다): 16:9 그림, 회사나 분류와 날짜, 제목 두 줄.
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { assetUrl, shortDate, type ShelfPost } from './homeTypes';
 
 	let { post, kicker }: { post: ShelfPost; kicker: string } = $props();

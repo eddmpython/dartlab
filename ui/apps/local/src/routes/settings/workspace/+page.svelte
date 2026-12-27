@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { getLocalRuntime } from '$lib/runtime/localRuntime';
 	import { getAgentRuntimeStatus } from '$lib/runtime/agentRuntimeApi';
 

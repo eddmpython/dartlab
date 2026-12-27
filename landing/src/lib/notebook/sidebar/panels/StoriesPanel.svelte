@@ -1,7 +1,7 @@
 <script lang="ts">
 	// 노트북 옆에 두는 dartlab 이야기 목록. 배우면서 실습하는 자리라 이 카테고리만 보여 준다.
 	// 글이 SSOT 이고 여기선 posts.ts 색인을 읽기만 한다(사본·별도 색인 없음).
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { Search, ExternalLink } from 'lucide-svelte';
 	import { blogAssetUrl, getPostsByCategory } from '$lib/blog/posts';
 

@@ -16,7 +16,7 @@ export function useCompanyCondition(): { readonly current: CompanyCondition } {
 }
 
 export function replaceParams(change: Record<string, string>): void {
-	const url = new URL(untrack(() => page.url));
+	const url = new URL(untrack(() => page.url.href));
 	const changed = Object.entries(change).filter(([key, value]) => (url.searchParams.get(key) ?? '') !== value);
 	if (!changed.length) return;
 	for (const [key, value] of changed) {
@@ -24,5 +24,5 @@ export function replaceParams(change: Record<string, string>): void {
 		else url.searchParams.delete(key);
 	}
 	url.search = url.search.replaceAll('%2C', ',');
-	void goto(url, { replaceState: true, keepFocus: true, noScroll: true });
+	void goto(url, { replace: true, reset: false });
 }

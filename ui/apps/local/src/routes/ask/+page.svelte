@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { onMount } from 'svelte';
 
-	onMount(() => void goto(`${base}/chat`, { replaceState: true }));
+	onMount(() => void goto(`${base}/chat`, { replace: true }));
 </script>
 
 <section aria-live="polite">

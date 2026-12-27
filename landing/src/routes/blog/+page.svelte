@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { brand } from '$lib/brand';
 	import { ArrowRight, Calendar } from 'lucide-svelte';
 	import { blogAssetUrl, getCategoryGroups, getCategoryPath, getDistinctSeriesLabel, getLatestPosts, getSeriesGroups, getSeriesPath } from '$lib/blog/posts';

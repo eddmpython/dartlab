@@ -1,6 +1,6 @@
 <script lang="ts">
 	// 글 찾기: 분류 알약을 누르면 그 자리에서 그 분류 최신 8편으로 바뀌고, 글 검색은 엔터로 검색 화면에 간다.
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { goto } from '$app/navigation';
 	import { Search } from 'lucide-svelte';
 	import SectionHead from './SectionHead.svelte';

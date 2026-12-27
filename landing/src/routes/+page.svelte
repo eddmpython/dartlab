@@ -3,7 +3,7 @@
 	// 기업이야기, 카드뉴스, 글 찾기.
 	// 공시만 브라우저에서 받고 나머지 자료는 +page.server.ts 가 빌드할 때 골라 넣는다.
 	import { onMount } from 'svelte';
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { brand } from '$lib/brand';
 	import Header from '$lib/components/sections/Header.svelte';
 	import Footer from '$lib/components/sections/Footer.svelte';

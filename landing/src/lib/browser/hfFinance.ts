@@ -1,4 +1,4 @@
-import { browser } from '$app/environment';
+import { browser } from '$app/env';
 import { loadDartDb, sqlEscape } from '$lib/data/duckdb';
 import type { BrowserShowFreq, BrowserShowTopic, BrowserTable } from './types';
 

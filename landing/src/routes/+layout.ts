@@ -1,4 +1,4 @@
-import { base } from '$app/paths';
+import { base } from '$site';
 import { setStaticBase } from '@dartlab/ui-runtime/data/dartlabData';
 
 setStaticBase(base);

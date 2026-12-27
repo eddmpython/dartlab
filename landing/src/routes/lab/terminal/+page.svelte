@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { base } from '$app/paths';
+	import { base } from '$site';
 
 	// /lab/terminal → /terminal 본진 승격 (검증 완료).
 	onMount(() => {
-		goto(`${base}/terminal`, { replaceState: true });
+		goto(`${base}/terminal`, { replace: true });
 	});
 </script>
 

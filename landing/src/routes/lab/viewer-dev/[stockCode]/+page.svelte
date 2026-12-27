@@ -2,7 +2,7 @@
 	// 공시뷰어 · panel 하나로 브라우저 readWide → TOC + 항목×기간 격자 + 타임라인 + 원본 링크.
 	// 디자인 = scan 방식(flat #050811 · #1e2433 보더 · 오렌지 단일 액센트). 풀블리드(좌우 패딩 0 · 갭 0).
 	import { onMount, untrack } from 'svelte';
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { goto } from '$app/navigation';
 	import { Maximize2, Minimize2, Columns3, MessageSquare, Bug, Table2, X, Plus, Search, Download } from 'lucide-svelte';
 	import { brand } from '$lib/brand';

@@ -3,7 +3,7 @@
 	// 모두 기존 조인키·헬퍼 재사용(신규 데이터 0): 카드=manifests/carousels.json(code 조인), 팟캐스트=R2 index.json
 	// (stockCode/topicSlug 조인), 터미널=?sym= 딥링크, 공유=navigator.share→클립보드 폴백.
 	// 발행된 슬롯만 렌더(없으면 숨김) · 카드/팟캐스트는 라이브 fetch 라 mount 후 채워진다(점진 노출).
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { onMount } from 'svelte';
 	import { isKrStockCode } from '@dartlab/ui-contracts';
 	import { loadCarousels } from '$lib/cards/contract';

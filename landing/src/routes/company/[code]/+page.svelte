@@ -2,7 +2,7 @@
 	// 기업 페이지 · 회사 줄(탭) 아래에 이야기와 카드뉴스 표지, 핵심 숫자 4개, 5년 숫자와 최근 분기, 산업지도 공급사,
 	// 그 회사 콘텐츠, 그 회사를 연 채로 가는 화면을 한 페이지에 둔다. 숫자·글·카드뉴스 목록은 빌드할 때 HTML 에 들어가고,
 	// 카드뉴스 표지와 넘겨 보기, 분기 자료가 없는 회사의 짧은 보고서만 화면을 연 뒤 브라우저가 만든다.
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { onMount } from 'svelte';
 	import { ChevronRight, FileText, LayoutGrid, Terminal, Factory } from 'lucide-svelte';
 	import { setStaticBase } from '@dartlab/ui-runtime/data/dartlabData';

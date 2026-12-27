@@ -1,7 +1,7 @@
 <script lang="ts">
 	// 산업지도로 가는 띠. 그림은 종이 화면의 산업지도를 기본 보기로 찍은 것(static/home/map-band.webp)이다.
 	// 빌드한 HTML 의 base 는 상대 경로라 CSS url() 대신 img 로 둔다(CSS 안의 상대 주소는 스타일 파일 기준으로 풀린다).
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { ArrowRight } from 'lucide-svelte';
 
 	let { industryCount }: { industryCount: number } = $props();

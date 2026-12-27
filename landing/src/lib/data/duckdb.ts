@@ -25,7 +25,7 @@
  *   );
  */
 
-import { browser } from '$app/environment';
+import { browser } from '$app/env';
 import { attachOpfs, OPFS_DB_ALIAS } from './duckdbOpfs';
 
 const DUCKDB_VERSION = '1.29.0';

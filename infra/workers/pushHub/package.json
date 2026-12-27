@@ -6,14 +6,12 @@
     "test": "vitest run",
     "deploy": "wrangler deploy"
   },
-  "overrides": {
-    "postcss": "8.5.25",
-    "sharp": "0.35.5",
-    "undici": "7.30.2"
-  },
   "devDependencies": {
-    "@cloudflare/vitest-pool-workers": "^0.18.4",
+    "@cloudflare/vitest-plugin": "1.13.2",
     "vitest": "^4.1.12",
-    "wrangler": "^4.110.0"
+    "wrangler": "4.177.0"
+  },
+  "engines": {
+    "node": ">=22.19"
   }
 }

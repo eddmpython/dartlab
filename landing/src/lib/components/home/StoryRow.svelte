@@ -1,6 +1,6 @@
 <script lang="ts">
 	// 기업이야기 가로 줄: 넓은 화면은 4장이 보이고 옆으로 넘긴다.
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import ScrollRow from './ScrollRow.svelte';
 	import SectionHead from './SectionHead.svelte';
 	import ShelfCard from './ShelfCard.svelte';

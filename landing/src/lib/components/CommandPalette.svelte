@@ -3,7 +3,7 @@
 	// 회사는 기업 페이지가 있으면 그 페이지로, 없으면 터미널로 간다.
 	// 회사 줄의 '+ 비교'가 { compareWith, compareName } 을 실어 열면 한국 회사만 찾고, 지금 비교하는 회사에 고른 회사를 추가해 비교 화면으로 간다.
 	// 보고서처럼 회사만 바꿔 같은 화면에 머무는 곳은 { switchTo: '/report?sym={code}' } 를 실어 열고, 고른 회사의 같은 화면으로 간다.
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { companyHrefs, readCondition } from '$lib/companyScreens';

@@ -1,8 +1,8 @@
 // /terminal(본진) · /lab/terminal-dev(격리 개발) 공용 라우트 로더 SSOT · 복사 드리프트 차단.
 // landing 셸 글루: getPublicRuntime(컴포지션 루트)·$app 의존이라 surface 패키지로 못 옮긴다 (단계-4b).
 // 씨데이터 JSON 7종 병렬 로드 + 마지막 본 종목 워밍업(주가·재무·제품맵 · public runtime 포트 경유).
-import { browser } from '$app/environment';
-import { base } from '$app/paths';
+import { browser } from '$app/env';
+import { base } from '$site';
 import { loadJson, setStaticBase } from '@dartlab/ui-runtime/data/dartlabData';
 import { getPublicRuntime } from '$lib/runtime/publicRuntime';
 import {

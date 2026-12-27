@@ -6,12 +6,14 @@
 /**
  * dartlab Service Worker · 설치형 PWA(앱 셸 오프라인) + 데이터 무간섭.
  *
- * - 앱 셸(build/files: 해시 불변 JS·CSS·정적 자산)은 install 시 프리캐시 → cache-first.
+ * - 앱 셸(해시 불변 JS·CSS·정적 자산)은 install 시 프리캐시 → cache-first.
  * - 내비게이션(HTML)은 network-first → 성공분 캐시 → 오프라인이면 캐시 폴백.
  * - ⛔ 크로스오리진(HF parquet·프록시 /media·/news 등 데이터)은 SW 가 절대 가로채지 않는다. hyparquet/DuckDB
  *   의 Range 요청을 네트워크에 그대로 맡겨야 첫 방문자의 저장소·메모리를 불리지 않는다(설계 불변).
  */
-import { base, build, files, version } from '$service-worker';
+import { version } from '$app/env';
+import { assets, immutable } from '$app/manifest';
+import { base } from '$site';
 import {
 	SUBSCRIBE_URL,
 	VAPID_PUBLIC_KEY,
@@ -24,7 +26,7 @@ import { sanitizeNotificationText, safeSelfRoute } from '$lib/notify/sanitize';
 declare const self: ServiceWorkerGlobalScope;
 
 const SHELL = `dartlab-shell-${version}`;
-const SHELL_ASSETS = [...build, ...files];
+const SHELL_ASSETS = [...immutable, ...assets].map(({ path }) => `${base}/${path}`);
 const ASSET_SET = new Set(SHELL_ASSETS);
 
 /**

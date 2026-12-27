@@ -3,7 +3,7 @@
 	import Header from '$lib/components/sections/Header.svelte';
 	import Footer from '$lib/components/sections/Footer.svelte';
 	import type { PageData } from './$types';
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { FreshnessBadge, rollupProfitPool } from '@dartlab/ui-surfaces/map';
 
 	let { data }: { data: PageData } = $props();

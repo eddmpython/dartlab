@@ -1,6 +1,5 @@
-// vitest-pool-workers 설정. Cloudflare 0.18.x 는 Vitest 4 + cloudflareTest 플러그인 API 를 쓴다.
-// 스키마 = migrations/(exec 멀티라인 금지).
-import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-pool-workers';
+// 로컬 Worker 실행 환경은 실제 배포와 같은 D1 마이그레이션을 사용한다.
+import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-plugin';
 import { defineConfig } from 'vitest/config';
 
 const migrations = await readD1Migrations('./migrations');

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { brand } from '$lib/brand';
 	import SubjectHub from '$lib/subjects/SubjectHub.svelte';
 	import BlogActionBar from '$lib/blog/BlogActionBar.svelte';

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { BookOpenCheck, Bot, Network, Search, ShieldCheck } from 'lucide-svelte';
 
 	const flows = [

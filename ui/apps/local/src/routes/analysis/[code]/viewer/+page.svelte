@@ -3,7 +3,7 @@
 	// (@dartlab/ui-runtime/data/parquet/hfRange, 브라우저)로 landing 공개 뷰어와 동일 동작. 터미널 오버레이의 iframe 타깃
 	// 이기도 하다(viewer.urlForCompany → ?terminalEmbed=1 → embedded 모드: 헤더·title 숨김·100% 높이).
 	// 정량재무 다이얼로그(DuckDB-WASM)는 local 셸이 provideDuckDb 미주입 → 빈값 정직 강등(기존 로컬 터미널 재무 패리티).
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ViewerStudio } from '@dartlab/ui-surfaces/viewer';
@@ -23,7 +23,7 @@
 	function onNavigate(next: string, nextVs: string[]) {
 		const q = nextVs.filter((c) => c && c !== next).join(',');
 		return goto(`${base}/analysis/${encodeURIComponent(next)}/viewer${q ? `?vs=${q}` : ''}`, {
-			invalidateAll: true
+			refreshAll: true
 		});
 	}
 

@@ -1,7 +1,7 @@
 <script lang="ts">
 	// 사이트 머리글. 읽는 메뉴(기업이야기·카드뉴스·블로그)와 분석 도구(공시뷰어·터미널·스캔·산업지도)를 선으로 나누고,
 	// 회사 검색(Ctrl K)과 알림 종을 오른쪽에 둔다. 라이브러리 안내(Developers·Skills·Notebooks)와 SNS 는 바닥글에 있다.
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { page } from '$app/state';
 	import { Search, Menu, X, Bell, Construction } from 'lucide-svelte';
 	import { notifyReady, OPEN_NOTIFY_EVENT } from '$lib/components/NotifyOptIn.svelte';

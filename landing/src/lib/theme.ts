@@ -4,7 +4,7 @@
 // 나머지 화면은 다크다.
 // app.html 의 첫 페인트 스크립트가 같은 규칙을 한 번 더 적는다(깜빡임 방지) · 규칙을 바꾸면 둘을 같이 수정한다.
 import { writable } from 'svelte/store';
-import { browser } from '$app/environment';
+import { browser } from '$app/env';
 
 export type ThemePref = 'dark' | 'light';
 const KEY = 'dl-theme';

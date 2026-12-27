@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { ArrowLeftRight, Plus } from 'lucide-svelte';
 	import { useCompanyCondition } from '$lib/companyCondition.svelte';
 	import { companyScreens, type ScreenKey } from '$lib/companyScreens';

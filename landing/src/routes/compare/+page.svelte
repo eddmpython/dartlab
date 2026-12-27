@@ -7,7 +7,7 @@
 	import Footer from '$lib/components/sections/Footer.svelte';
 	import { MAX_COMPARE_TARGETS, normalizeCompareTargets } from '@dartlab/ui-surfaces/viewer';
 	import { Plus, X } from 'lucide-svelte';
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { page } from '$app/state';
 	import { compareMetric, FreshnessBadge, industryStanding, supplyConcentration } from '@dartlab/ui-surfaces/map';
 	import { loadJson } from '@dartlab/ui-runtime/data/dartlabData';

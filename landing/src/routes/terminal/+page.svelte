@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { PageData } from './$types';
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import { createEngine, TerminalSurface, type RawData } from '@dartlab/ui-surfaces/terminal';

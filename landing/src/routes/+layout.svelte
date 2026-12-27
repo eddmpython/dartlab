@@ -3,7 +3,7 @@
 	import '@dartlab/ui-design/styles/v2-tokens.css';
 	import '@dartlab/ui-design/styles/tokens.css';
 	import '@dartlab/ui-design/styles/typography.css';
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { page } from '$app/state';
 	import { themePref, termThemePref, applyTheme } from '$lib/theme';
 	import { loadFinanceRows } from '@dartlab/ui-runtime/data/financeRows';

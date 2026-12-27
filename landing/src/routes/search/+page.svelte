@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Header from '$lib/components/sections/Header.svelte';
 	import Footer from '$lib/components/sections/Footer.svelte';
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { posts } from '$lib/blog/posts';
 	import skillIndex from '$skills/catalog.json';
 	import { buildAbsoluteUrl, buildBreadcrumbJsonLd } from '$lib/seo';

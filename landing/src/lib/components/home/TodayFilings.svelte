@@ -1,7 +1,7 @@
 <script lang="ts">
 	// 오늘의 주요 공시 2열 10줄. 회사 이름은 기업 페이지(없으면 터미널)로, 공시 이름은 DART 원문(새 탭)으로 간다.
 	// 자료는 첫 화면(+page.svelte)이 loadTodayFilings 로 받아 첫 섹션 날짜, 빠른 이동과 함께 쓴다.
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { ExternalLink } from 'lucide-svelte';
 	import SectionHead from './SectionHead.svelte';
 	import { shortDate, type HomeFilings } from './homeTypes';

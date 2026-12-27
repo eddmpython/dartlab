@@ -1,6 +1,6 @@
 <script lang="ts">
 	// 글 카드 한 장(표지, 분류, 날짜, 제목, 요약). 첫 화면 글 목록과 기업 페이지의 그 회사 글 목록이 같이 쓴다.
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { Calendar } from 'lucide-svelte';
 	import CardThumb from '$lib/blog/CardThumb.svelte';
 	import type { FeedItem } from '$lib/blog/posts';

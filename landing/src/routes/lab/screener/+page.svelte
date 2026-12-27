@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { base } from '$app/paths';
+	import { base } from '$site';
 
 	// /lab/screener → /scan 으로 통합 (Scan Studio).
 	onMount(() => {
-		goto(`${base}/scan`, { replaceState: true });
+		goto(`${base}/scan`, { replace: true });
 	});
 </script>
 

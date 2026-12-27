@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { page } from '$app/state';
 
 	// /screener → /scan (Scan Studio) 으로 통합. base64 ?q= 페이로드 보존 (v2 디코더가 v1 호환).
@@ -12,7 +12,7 @@
 		if (q) params.set('q', q);
 		if (preset) params.set('preset', preset);
 		const next = params.toString() ? `${base}/scan?${params.toString()}` : `${base}/scan`;
-		goto(next, { replaceState: true });
+		goto(next, { replace: true });
 	});
 </script>
 

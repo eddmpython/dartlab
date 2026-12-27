@@ -1,3 +1,5 @@
+import adapter from '@sveltejs/adapter-static';
+import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
 import path from 'node:path';
@@ -6,6 +8,7 @@ import { naverPriceDevPlugin } from '../../shared/vite/naverPriceDev';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // 워크스페이스 패키지 소스(@dartlab/ui-*)는 ui/packages 아래 심볼릭링크 — dev fs.allow 로 읽기 허용.
+const siteBase = path.resolve(__dirname, '../../shared/siteBase.ts');
 const uiPackagesDir = path.resolve(__dirname, '..', '..', 'packages');
 
 // dev: 로컬 Python API 서버(`dartlab ai`) 기본 포트 8400(HF Spaces 7860). SvelteKit dev 가 /api → 서버로 프록시.
@@ -24,7 +27,21 @@ process.env.VITE_DARTLAB_MARKET_FILINGS_PROXY ??= 'https://dartlab-hf-proxy.eddm
 process.env.VITE_DARTLAB_IPO_FILINGS_PROXY ??= 'https://dartlab-hf-proxy.eddmpython.workers.dev/ipo-filings';
 
 export default defineConfig({
-	plugins: [naverPriceDevPlugin(), sveltekit()],
+	plugins: [
+		naverPriceDevPlugin(),
+		sveltekit({
+			preprocess: vitePreprocess(),
+			paths: { relative: false },
+			// 동적 회사 경로는 Python 서버가 index.html을 제공하는 SPA로 배포한다.
+			adapter: adapter({ pages: 'build', assets: 'build', fallback: 'index.html', precompress: false, strict: false })
+		})
+	],
+	resolve: {
+		alias: {
+			'$lib': path.resolve(__dirname, 'src/lib'),
+			'$site': siteBase
+		}
+	},
 	server: {
 		host: '127.0.0.1',
 		port: 5174,
@@ -33,7 +50,7 @@ export default defineConfig({
 			'/api': { target: apiTarget, changeOrigin: true }
 		},
 		fs: {
-			allow: [uiPackagesDir]
+			allow: [uiPackagesDir, siteBase]
 		}
 	},
 	optimizeDeps: {

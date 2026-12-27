@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { page } from '$app/state';
 	import NotebookEditor from '$lib/notebook/NotebookEditor.svelte';
 	import type { Notebook } from '$lib/notebook/stores/notebookStore';

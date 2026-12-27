@@ -10,8 +10,11 @@ pytestmark = pytest.mark.unit
 
 
 def testSvelteConfigPreprocessesTypeScriptBeforeViteBuild() -> None:
-    config = Path("landing/svelte.config.js").read_text(encoding="utf-8")
+    config = Path("landing/kit.config.js").read_text(encoding="utf-8")
+    vite = Path("landing/vite.config.ts").read_text(encoding="utf-8")
 
+    assert "import kitOptions from './kit.config.js';" in vite
+    assert "sveltekit(kitOptions)" in vite
     assert "import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';" in config
     assert config.index("vitePreprocess(),") < config.index("mdsvex({")
 
@@ -24,7 +27,7 @@ def testViteSkipsRawSvelteFilesInDynamicImportAnalysis() -> None:
 
 
 def testSvelteWorkspacesUseVerifiedViteToolchain() -> None:
-    """vite 7 과 vite-plugin-svelte 6 을 정확한 판 하나로 모든 작업 공간에 맞춘다.
+    """vite 8 과 vite-plugin-svelte 7 을 정확한 판 하나로 모든 작업 공간에 맞춘다.
 
     vite override 는 숫자 대신 루트 devDependencies 를 따라간다(`$vite`). 숫자로 고정하면
     Dependabot 이 devDependencies 만 올려 `npm install` 이 EOVERRIDE 로 실패한다.
@@ -40,8 +43,8 @@ def testSvelteWorkspacesUseVerifiedViteToolchain() -> None:
     assert overrides["vite"] == "$vite"
     assert overrides["@sveltejs/vite-plugin-svelte"] == pinned["@sveltejs/vite-plugin-svelte"]
 
-    assert re.fullmatch(r"7\.\d+\.\d+", pinned["vite"])
-    assert re.fullmatch(r"6\.\d+\.\d+", pinned["@sveltejs/vite-plugin-svelte"])
+    assert re.fullmatch(r"8\.\d+\.\d+", pinned["vite"])
+    assert re.fullmatch(r"7\.\d+\.\d+", pinned["@sveltejs/vite-plugin-svelte"])
 
     sources = []
     for package_path in (

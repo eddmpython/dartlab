@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { ArrowRight, Search } from 'lucide-svelte';
 	import { loadCompanies, type Co } from '@dartlab/ui-surfaces/viewer';
 

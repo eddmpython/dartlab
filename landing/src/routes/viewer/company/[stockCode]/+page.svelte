@@ -5,7 +5,7 @@
 	// 공개 셸이 surface 에 SvelteKit 결합을 주입: basePath(에셋)·repoUrl(이슈 링크)·header(사이트 Header 스니펫).
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { base } from '$app/paths';
+	import { base } from '$site';
 	import { page } from '$app/state';
 	import { brand } from '$lib/brand';
 	import Header from '$lib/components/sections/Header.svelte';
@@ -15,9 +15,9 @@
 
 	let { data }: { data: { code: string; vs?: string[]; vsRejected?: Array<{ code: string; reason: string }> } } = $props();
 
-	// invalidateAll: 같은 경로 + ?vs= 쿼리만 바뀌는 goto 가 load 를 다시 안 돌리는 케이스 방지.
+	// refreshAll: 같은 경로 + ?vs= 쿼리만 바뀌는 goto 가 load 를 다시 안 돌리는 케이스 방지.
 	function onNavigate(code: string, vs: string[]) {
-		return goto(companyHrefs(base, code, { period: page.url.searchParams.get('period') ?? '', vs }).viewer, { invalidateAll: true });
+		return goto(companyHrefs(base, code, { period: page.url.searchParams.get('period') ?? '', vs }).viewer, { refreshAll: true });
 	}
 
 	// 기업 페이지가 있는 회사 목록 · 개요 탭은 기업 페이지가 있는 회사에만 보인다(없는 회사는 404 가 된다).
