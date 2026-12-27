@@ -52,6 +52,7 @@ if not _IS_PYODIDE:
 
 # 실행 시에는 아래 등록표와 모듈 프록시만 사용한다. 타입 검사 시에는 호출형 모듈도
 # 실제 위임하는 인스턴스의 시그니처로 노출한다. 함수의 인자를 여기서 재정의하지 않는다.
+# OpenDart와 OpenEdgar는 호환 경로와 같은 타입으로 선언해 생성한 객체를 서로 전달할 수 있다.
 if TYPE_CHECKING:
     from dartlab._aiEntries import ask
     from dartlab._listingDispatch import listing
@@ -61,14 +62,14 @@ if TYPE_CHECKING:
     from dartlab.credit import credit
     from dartlab.dataHub import DataHub as _DataHub
     from dartlab.frame.select import ChartResult, SelectResult
-    from dartlab.gather.dart.dart import OpenDart
-    from dartlab.gather.edgar.edgar import OpenEdgar
     from dartlab.gather.entry import GatherEntry as _GatherEntry
     from dartlab.gather.fred import Fred
     from dartlab.gather.krx.listing import codeToName, nameToCode
     from dartlab.industry import Industry as _Industry
     from dartlab.macro import Macro as _Macro
+    from dartlab.providers.dart.openapi import OpenDart
     from dartlab.providers.dart.panel import compare
+    from dartlab.providers.edgar.openapi import OpenEdgar
     from dartlab.quant import Quant as _Quant
     from dartlab.scan import Scan as _Scan
     from dartlab.simulate.entry import simulate

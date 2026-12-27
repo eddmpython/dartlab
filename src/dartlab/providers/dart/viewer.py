@@ -630,37 +630,6 @@ def _selectNearestPeriodText(
     return (None, None)
 
 
-def _classifyTextSectionStatus(
-    firstPeriod: str,
-    latestPeriod: str,
-    periodCount: int,
-    topicLatestPeriod: str,
-    latestViewStatus: TextViewStatus | None = None,
-) -> TextSectionStatus:
-    """Phase B 슬림화 — ChangeSummary 의존 폐기. 단순 stale/new/stable 분류."""
-    if latestPeriod != topicLatestPeriod:
-        return "stale"
-    if periodCount == 1 and firstPeriod == latestPeriod:
-        return "new"
-    if latestViewStatus == "updated":
-        return "updated"
-    return "stable"
-
-
-def _findPreviousComparablePeriod(periods: list[str], currentPeriod: str) -> str | None:
-    """현재 period의 직전 동주기 period를 찾는다."""
-    for period in reversed(periods):
-        if _periodSortKey(period) >= _periodSortKey(currentPeriod):
-            continue
-        if _isSameReportType(period, currentPeriod):
-            return period
-    return None
-
-
-# Phase B 슬림화 — _appendDiffChunk / _buildPositionAnchoredDiff 폐기
-# (ViewerDiffChunk 와 함께). diff chunks frontend 미사용.
-
-
 def _headingLevel(line: str) -> int:
     """한글 공시 heading 패턴에서 계층 레벨 추출. 0=unknown."""
     import re
@@ -708,20 +677,6 @@ def _extractInlineHeadingLines(text: str) -> tuple[list[str], str]:
     if not bodyText:
         return ([], text.strip())
     return (headings, bodyText)
-
-
-def _isSameReportType(p1: str, p2: str) -> bool:
-    """같은 보고서 유형인지 (연간↔연간, Q1↔Q1 등)."""
-    q1 = re.search(r"Q(\d)", p1)
-    q2 = re.search(r"Q(\d)", p2)
-    if q1 is None and q2 is None:
-        return True
-    if q1 and q2:
-        return q1.group(1) == q2.group(1)
-    return False
-
-
-# ── Table 블록 ──
 
 
 # ── 재내보내기 (분리: viewerSerialize.py · viewerTable.py · viewerTextSection.py) ──

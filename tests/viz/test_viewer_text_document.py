@@ -96,6 +96,7 @@ def test_viewer_text_document_uses_same_freq_for_previous_period():
     section = document.sections[0]
     previous = {item.period.label: item.prevPeriod.label if item.prevPeriod else None for item in section.timeline}
     assert previous == {"2025": "2023", "2025Q1": "2024Q1", "2024Q1": None, "2023": None}
+    assert [item.status for item in section.timeline] == ["updated", "updated", "new", "new"]
 
 
 def testViewerTextDocumentKeepsLatestParagraphOrderWithoutLegacyDiff():
@@ -117,5 +118,28 @@ def testViewerTextDocumentKeepsLatestParagraphOrderWithoutLegacyDiff():
     assert payload is not None
     section = payload["sections"][0]
     assert section["latest"]["body"] == "문단 A\n\n문단 C\n\n문단 D"
+    assert section["status"] == section["latest"]["status"] == "updated"
     assert "views" not in section and "diff" not in section["latest"]
     assert [item["period"]["label"] for item in section["timeline"]] == ["2025", "2024"]
+    assert [item["status"] for item in section["timeline"]] == ["updated", "new"]
+
+
+def testViewerCountsCompareBodiesWithinReportTypeAndKeepStaleIndependent():
+    blocks = [
+        _text_block(0, "body", {"2024": "매출 10", "2025Q1": "매출 20", "2025": "매출 20"}),
+        _text_block(1, "body", {"2024": "[요약]&cr;A &amp; B", "2025": "[개요]\nA & B"}),
+        _text_block(2, "body", {"2024Q1": "연결 실적", "2025": "연결 실적"}),
+        _text_block(3, "body", {"2023": "구형 제품", "2024": "신형 제품"}),
+    ]
+    payload = serializeViewerTextDocument(viewerTextDocument("businessOverview", blocks))
+    assert payload is not None
+    assert payload["sectionCount"] == 4
+    assert payload["updatedCount"] == payload["stableCount"] == payload["newCount"] == payload["staleCount"] == 1
+    updated, stable, new, stale = payload["sections"]
+    assert updated["status"] == "updated"
+    assert updated["latest"]["prevPeriod"]["label"] == "2024"
+    assert stable["status"] == "stable" and stable["latest"]["body"] == "A & B"
+    assert new["status"] == new["latest"]["status"] == "new"
+    assert new["latest"]["prevPeriod"] is None
+    assert stale["status"] == "stale"
+    assert stale["latest"]["status"] == stale["timeline"][0]["status"] == "updated"

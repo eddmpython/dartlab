@@ -10,17 +10,16 @@ import html
 import re
 
 from dartlab.providers.dart.viewer import (
+    PeriodRef,
+    TextViewStatus,
     ViewerBlock,
     ViewerTextHeading,
     ViewerTextSection,
     ViewerTextTimelineEntry,
     ViewerTextView,
-    _classifyTextSectionStatus,
     _extractInlineHeadingLines,
-    _findPreviousComparablePeriod,
     _headingLevel,
     _periodRef,
-    _periodSortKey,
     _selectNearestPeriodText,
     _textPeriodMap,
 )
@@ -28,26 +27,19 @@ from dartlab.providers.dart.viewer import (
 
 def _buildTextView(
     *,
-    period: str,
-    periodMap: dict[str, str],
+    period: PeriodRef,
+    body: str,
+    previous: ViewerTextView | None,
 ) -> ViewerTextView:
-    """section 의 한 period snapshot — sections row cell value 그대로 (Phase B 슬림화).
-
-    Phase B 슬림화: diff (position-anchored chunks) + digest (변경 요약 카드) 폐기.
-    frontend SectionRow 가 `latest.body` 만 표시, `latest.diff`/`latest.digest`/`latest.status`
-    미사용. ~30 라인 dead-code 회피.
-
-    status 는 section-level (`section.timeline[].status`) 가 frontend 가 사용 — view-level
-    status 는 미사용이라 stable default.
-    """
-    orderedPeriods = sorted(periodMap.keys(), key=_periodSortKey)
-    _inlineHeadings, body = _extractInlineHeadingLines(periodMap[period])
-    prevPeriod = _findPreviousComparablePeriod(orderedPeriods, period)
+    """제목을 분리한 본문을 직전 동주기와 비교한다. 비교 대상이 없으면 신규다."""
+    status: TextViewStatus = "new"
+    if previous is not None:
+        status = "stable" if body == previous.body else "updated"
     return ViewerTextView(
-        period=_periodRef(period),
-        prevPeriod=_periodRef(prevPeriod) if prevPeriod is not None else None,
+        period=period,
+        prevPeriod=previous.period if previous is not None else None,
         body=body,
-        status="stable",
+        status=status,
     )
 
 
@@ -75,10 +67,19 @@ def _buildTextSection(
     if not periodMap:
         return None
 
-    periods = sorted(periodMap.keys(), key=_periodSortKey)
+    # 연간(None)과 각 분기를 구분한다. 오래된 순서로 한 번만 읽고 이력은 최신순으로 제공한다.
+    periods = sorted(map(_periodRef, periodMap), key=lambda p: p.sortKey)
+    previousByQuarter: dict[int | None, ViewerTextView] = {}
+    timeline: list[ViewerTextTimelineEntry] = []
+    inlineHeadings: list[str] = []
+    for period in periods:
+        inlineHeadings, body = _extractInlineHeadingLines(periodMap[period.label])
+        view = _buildTextView(period=period, body=body, previous=previousByQuarter.get(period.quarter))
+        previousByQuarter[period.quarter] = view
+        timeline.append(ViewerTextTimelineEntry(period=period, prevPeriod=view.prevPeriod, status=view.status))
+    timeline.reverse()
     latestPeriod = periods[-1]
-    latestView = _buildTextView(period=latestPeriod, periodMap=periodMap)
-    inlineHeadings, _ = _extractInlineHeadingLines(periodMap[latestPeriod])
+    latestView = previousByQuarter[latestPeriod.quarter]
 
     headingPath: list[ViewerTextHeading] = []
     for headingBlock in headingBlocks:
@@ -102,19 +103,8 @@ def _buildTextSection(
             ViewerTextHeading(
                 block=block.block,
                 text=headingText,
-                period=_periodRef(latestPeriod),
+                period=latestPeriod,
                 level=_headingLevel(headingText),
-            )
-        )
-
-    timeline: list[ViewerTextTimelineEntry] = []
-    for period in sorted(periodMap.keys(), key=_periodSortKey, reverse=True):
-        view = _buildTextView(period=period, periodMap=periodMap)
-        timeline.append(
-            ViewerTextTimelineEntry(
-                period=view.period,
-                prevPeriod=view.prevPeriod,
-                status=view.status,
             )
         )
 
@@ -124,16 +114,10 @@ def _buildTextSection(
         bodyBlock=block.block,
         headingPath=headingPath,
         latest=latestView,
-        latestPeriod=_periodRef(latestPeriod),
-        firstPeriod=_periodRef(periods[0]),
+        latestPeriod=latestPeriod,
+        firstPeriod=periods[0],
         periodCount=len(periods),
-        status=_classifyTextSectionStatus(
-            firstPeriod=periods[0],
-            latestPeriod=latestPeriod,
-            periodCount=len(periods),
-            topicLatestPeriod=topicLatestPeriod,
-            latestViewStatus=latestView.status,
-        ),
+        status="stale" if latestPeriod.label != topicLatestPeriod else latestView.status,
         latestChange=None,
         preview=_previewText(latestView.body),
         timeline=timeline,
@@ -199,14 +183,3 @@ def _splitSentences(text: str) -> list[str]:
         paragraphs.append(" ".join(current).strip())
 
     return [paragraph for paragraph in paragraphs if paragraph]
-
-
-# Phase B 슬림화 — _wordLevelDiff / _computeInlineDiff / _buildChangeSummary /
-# _buildDigestDirect / _buildDigest / _extractNumericChanges / _buildAnnotatedBlame
-# 일괄 폐기 (~330 라인). 모두 ChangeSummary / InlineDiff / ChangeDigest / AnnotatedLine
-# dataclass 의존 — Phase B 1단계 호출 site 0 후 dead.
-
-# Phase B 슬림화: _wordLevelDiff / _computeInlineDiff / _buildChangeSummary /
-# _buildDigestDirect / _buildDigest / _extractNumericChanges / _buildAnnotatedBlame
-# 일괄 폐기. ChangeSummary / InlineDiff / ChangeDigest / AnnotatedLine dataclass 동시 폐기.
-# `_isSameReportType` 는 `_findPreviousComparablePeriod` 에서 계속 사용.

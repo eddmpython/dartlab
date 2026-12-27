@@ -474,12 +474,8 @@ dev = [
 [tool.importlinter]
 root_package = "dartlab"
 
-# 계층과 격리 계약은 Guard와 import-linter에서 각각 검증한다.
-# CI fast 의 lint-imports step 은 continue-on-error(`|| pass`) - *의도된 advisory* (숨은 fail 아님).
-# 레이어 단방향의 blocking SSOT = `tests/audit/dartlabGuard.py`(architecture-l0-l15 게이트, strict) +
-# `cycleScan.py` + `tests/architecture/test_l2|l15_no_cross_import`(P1-7 에서 importlib 동적 import
-# 탐지 추가). import-linter 는 transitive 가시화 보조 - 이중 가드라 advisory 유지가 정합.
-# (debt-honesty P1-6 결정: blocking 전환 대신 advisory 명시 + stale ignore 정정)
+# CI Fast의 lint 게이트는 lint-imports 계약 위반과 검사 실행 실패를 모두 차단한다.
+# Guard는 별도 게이트에서 계층 격리와 동적 import를 검증한다.
 
 # ── Contract 1: 상하 layer 단방향 (L2 는 exhaustive=false 로 제외, 별도 forbidden)
 [[tool.importlinter.contracts]]

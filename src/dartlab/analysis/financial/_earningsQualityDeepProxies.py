@@ -15,17 +15,15 @@ def _beneishInterpretation(*args, **kwargs):
 
 
 def calcBeneishMScore(*args, **kwargs):
-    """Beneish M-Score 본 점수 — earningsQuality.py 본체 위임 (cycle 회피 lazy proxy).
+    """Beneish M-Score의 구형 키워드 호출을 earningsQuality에 위임한다.
 
-    Requires:
-        earningsQuality.py 본체 import.
+    원식에 필요한 계정의 의미가 공급자 간에 일치하지 않아 점수와 판정을 발행하지 않는다.
 
     Raises:
-        없음.
+        TypeError: 위치 인자를 전달하거나 필수 키워드가 누락된 경우.
 
-    Example:
-        >>> calcBeneishMScore(company)["mScore"]
-        -2.1
+    Returns:
+        status가 unavailable이고 mScore가 None인 결과와 원식 입력의 누락 사유.
     """
     from dartlab.analysis.financial.earningsQuality import calcBeneishMScore as _f
 

@@ -68,6 +68,13 @@ def test_rootTypesFollowRuntimeOwners():
             module, attribute = imports[name]
             factory = getattr(import_module(module), attribute)
             assert inspect.signature(value).parameters == inspect.signature(factory).parameters
+        elif name in ("OpenDart", "OpenEdgar"):
+            # 동일한 메서드를 선언해도 별개의 클래스이면 두 경로의 인자를 혼용할 수 없다.
+            regulator = name.removeprefix("Open").lower()
+            facade = f"dartlab.providers.{regulator}.openapi"
+            assert imports[name] == (facade, name)
+            module, attribute = dartlab._LAZY_ATTRS[name]
+            assert value is getattr(import_module(facade), name) is getattr(import_module(module), attribute)
         elif name in dartlab._LAZY_ATTRS:
             assert imports[name] == dartlab._LAZY_ATTRS[name]
         elif name in imports:
