@@ -132,7 +132,9 @@ jobs:
       - name: 회사 화면·산업지도와 시장 뉴스 시험
         if: matrix.gate == 'architecture-pilot'
         run: |
-          npm ci --workspace landing --workspace @dartlab/ui-runtime --ignore-scripts --no-audit --no-fund
+          npm ci --workspace landing --workspace @dartlab/ui-local --workspace @dartlab/ui-runtime --ignore-scripts --no-audit --no-fund
+          npm --workspace landing run check
+          npm --workspace @dartlab/ui-local run check
           npm --workspace landing test
           npm --workspace @dartlab/ui-runtime test -- marketNews.test.ts
       # T13-5 — pip wheel cache (의존 설치 시간 단축, 평균 30-60 percent)

@@ -34,6 +34,28 @@ def testDiagnosticsRequireCompleteResults(code, count):
         checks._readToolResult(code, Counter({("issue",): count}), "sample")
 
 
+def testTypecheckBlocksWarningsAndVerifiesCounts(tmp_path, monkeypatch):
+    summary = {"filesAnalyzed": 1, "errorCount": 0, "warningCount": 1}
+    item = {
+        "file": str(tmp_path / "__init__.py"),
+        "severity": "warning",
+        "rule": "reportUnsupportedDunderAll",
+        "message": "missing export",
+    }
+
+    def run(command, **kwargs):
+        assert "--warnings" in command
+        output = json.dumps({"summary": summary, "generalDiagnostics": [item]})
+        return SimpleNamespace(returncode=1, stdout=output)
+
+    monkeypatch.setattr(checks.subprocess, "run", run)
+    expected = ("__init__.py", "warning", "reportUnsupportedDunderAll", "missing export")
+    assert checks._static(tmp_path, tmp_path / "unused.json", "typecheck") == Counter([expected])
+    summary.update(errorCount=1, warningCount=0)
+    with pytest.raises(ValueError, match="error"):
+        checks._static(tmp_path, tmp_path / "unused.json", "typecheck")
+
+
 def testMachineReadableSecurityDiagnostics():
     deps = {"dependencies": [{"name": "lib", "vulns": [{"id": "known"}]}]}
     npm = {"vulnerabilities": {"widget": {"via": [{"url": "advisory"}], "severity": "high"}}}
@@ -67,3 +89,11 @@ def testBrokenQualityToolsAreNotCleanResults(monkeypatch):
     result.returncode = 3
     result.stdout = "unused"
     assert qualityGate._runVulture(["src"]) == ["unused"]
+
+
+def testDeadCodeGateRejectsTheFirstFinding(monkeypatch):
+    assert qualityGate._loadBaseline()["vulture_count"] == qualityGate._DEFAULT_BASELINE["vulture_count"] == 0
+    monkeypatch.setattr(qualityGate, "_runVulture", lambda _: ["unreferenced"])
+    assert any("unreferenced" in line for line in qualityGate._checkDeadCode(["src"]))
+    monkeypatch.setattr(qualityGate, "_runVulture", lambda _: [])
+    assert qualityGate._checkDeadCode(["src"]) == []

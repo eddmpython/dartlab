@@ -61,7 +61,7 @@ def _readToolResult(code: int, diagnostics: _DIAGNOSTICS, name: str) -> _DIAGNOS
 def _static(repo: Path, output: Path, gate: str) -> _DIAGNOSTICS:
     isType = gate == "typecheck"
     if isType:
-        command = ["pyright", "--outputjson", "--pythonpath", sys.executable]
+        command = ["pyright", "--warnings", "--outputjson", "--pythonpath", sys.executable]
     else:
         command = [
             "deptry",
@@ -83,14 +83,18 @@ def _static(repo: Path, output: Path, gate: str) -> _DIAGNOSTICS:
         data = json.loads(result.stdout)
         if data["summary"]["filesAnalyzed"] < 1:
             raise ValueError("타입 검사 대상이 없습니다.")
+        reported = Counter()
         for item in data["generalDiagnostics"]:
-            if item["severity"] != "error":
+            severity = item["severity"]
+            if severity not in ("error", "warning"):
                 continue
+            reported[severity] += 1
             relative = Path(item["file"]).resolve().relative_to(repo.resolve()).as_posix()
             message = item["message"].replace(str(repo), ".")
-            found[(relative, item.get("rule", "error"), message)] += 1
-        if found.total() != data["summary"]["errorCount"]:
-            raise ValueError("타입 검사 오류 수가 일치하지 않습니다.")
+            found[(relative, severity, item.get("rule", severity), message)] += 1
+        for severity in ("error", "warning"):
+            if reported[severity] != data["summary"][f"{severity}Count"]:
+                raise ValueError(f"타입 검사 {severity} 수가 일치하지 않습니다.")
     else:
         for item in json.loads(output.read_text(encoding="utf-8")):
             found[(item["location"]["file"], item["error"]["code"], item["module"])] += 1

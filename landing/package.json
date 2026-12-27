@@ -12,7 +12,7 @@
 		"sync-brand": "node scripts/syncBrand.js",
 		"preview": "vite preview",
 		"prepare": "svelte-kit sync || echo ''",
-		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+		"check": "svelte-kit sync && tsc --noEmit --project tsconfig.worker.json && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
 		"test": "vitest run"
 	},
 	"devDependencies": {

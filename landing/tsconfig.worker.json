@@ -1,0 +1,11 @@
+{
+	"extends": "$app/tsconfig/service-worker",
+	"compilerOptions": {
+		"strict": true,
+		"paths": {
+			"$lib/*": ["./src/lib/*"],
+			"$site": ["../ui/shared/siteBase.ts"]
+		}
+	},
+	"files": ["src/service-worker.ts"]
+}

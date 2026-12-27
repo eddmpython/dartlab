@@ -19,5 +19,6 @@
 			"$pyodide/*": ["../pyodide/*"]
 		}
 	},
-	"include": ["src", "*.ts"]
+	"include": ["src", "*.ts", "../ui/shared/chart/**/*.svelte", "../ui/packages/surfaces/src/**/*.svelte"],
+	"exclude": ["src/service-worker.ts"]
 }

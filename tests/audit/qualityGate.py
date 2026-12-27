@@ -9,7 +9,7 @@
 규칙:
     1. 신규/변경 함수: 복잡도 D(25) 초과 금지
     2. 전체 E/F 함수 수: baseline 이하 유지 (늘어나면 실패)
-    3. vulture 죽은 코드: 90% confidence 이상 경고
+    3. Vulture 미사용 코드 신뢰도 90% 이상은 허용하지 않는다.
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ _SRC = str(_ROOT / "src" / "dartlab")
 _DEFAULT_BASELINE = {
     "ef_count": 0,
     "cdef_count": 767,
-    "vulture_count": 13,
+    "vulture_count": 0,
 }
 
 
@@ -195,7 +195,7 @@ def _runVulture(paths: list[str]) -> list[str]:
 
 
 def _checkDeadCode(paths: list[str]) -> list[str]:
-    """죽은 코드 검사. 경고 메시지 리스트."""
+    """신뢰도 90% 이상의 미사용 코드 진단을 반환한다."""
     findings = _runVulture(paths)
     baseline = _loadBaseline()
     maxCount = baseline.get("vulture_count", _DEFAULT_BASELINE["vulture_count"])

@@ -159,7 +159,7 @@ npm --prefix ui/apps/local run check
 npm --prefix ui/apps/local run build
 ```
 
-`check` 의 기존 warning 은 별도로 추적하되 신규 error 는 허용하지 않는다. 실제 시각 완료 판정은 audit receipt 와 스크린숏을 함께 남긴 경우에만 내린다.
+공유 컴포넌트는 공개 앱과 로컬 앱의 해석 환경이 다르므로 저장소 루트에서 `npm --workspace landing run check`와 `npm --workspace @dartlab/ui-local run check`를 모두 실행한다. 두 검사 모두 오류와 경고가 없어야 통과한다. 실제 화면은 검수 결과와 스크린숏을 함께 확인한다.
 
 ## 다음 단계
 
