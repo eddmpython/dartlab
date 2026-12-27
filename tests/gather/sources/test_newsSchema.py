@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+from datetime import date, datetime, timezone
+
 import polars as pl
 import pytest
 
@@ -48,3 +50,29 @@ def test_coerce_casts_and_drops_extra_columns() -> None:
     assert "extra_col" not in out.columns
     assert out.schema["date"] == pl.Date
     assert out["date"][0].isoformat() == "2026-06-08"
+
+
+def testArchiveDateAndCaptureTimezoneRemainDistinct() -> None:
+    raw = pl.DataFrame(
+        {
+            "date": [" 2024-02-29 ", "2023-02-29", "", "20240229", None],
+            "captured_at": [
+                "2024-02-29T00:15:00.123456+09:00",
+                "2024-02-29T00:15:00+0900",
+                "invalid",
+                None,
+                "2024-02-29T00:15:00",
+            ],
+        }
+    )
+    actual = coerceToCanonical(raw)
+    assert dict(actual.schema) == NEWS_ARCHIVE_SCHEMA
+    assert actual["date"].to_list() == [date(2024, 2, 29), None, None, None, None]
+    assert actual["captured_at"].to_list() == [
+        datetime(2024, 2, 28, 15, 15, 0, 123456, tzinfo=timezone.utc),
+        datetime(2024, 2, 28, 15, 15, tzinfo=timezone.utc),
+        None,
+        None,
+        None,
+    ]
+    assert coerceToCanonical(actual).equals(actual)

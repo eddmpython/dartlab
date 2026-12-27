@@ -238,6 +238,7 @@ addopts = "-v --tb=short --import-mode=importlib"
 # 루트 `.pytest_cache/` 대신 도구 캐시 폴더 `.cache/` 아래에 둔다 (ruff cache-dir 과 같은 이유).
 cache_dir = ".cache/pytest"
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 # Hypothesis ghostwriter draft 폴더는 자동 수집 제외 - 명시 호출 시에만 실행.
 # (`tests/_drafts/` 안 fuzz draft 는 사용자 review 후 정식 위치로 이동.)
 # pytest default (`*.egg .* CVS _darcs {arch} dist node_modules venv`) + `_drafts` 추가.

@@ -385,15 +385,14 @@ class _ReportAccessor:
             >>> c._report.result("dividend")
               내부 backing namespace.
         """
+        # 전용 결과의 캐시는 _pivot이 관리한다. 내부 분석은 폐기 예정인 호환 속성에 의존하지 않는다.
+        if apiType in self._PIVOT_NAMES:
+            return self._pivot(apiType)
+
         cacheKey = f"_result_{apiType}_{quarterNum}"
         cacheHit, cached = self._cache.lookup(cacheKey)
         if cacheHit:
             return cached
-
-        if apiType in self._PIVOT_NAMES:
-            result = getattr(self, apiType)
-            self._cache[cacheKey] = result
-            return result
 
         from dartlab.providers.dart.report import extractResult
 

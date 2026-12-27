@@ -9,22 +9,8 @@ log = logging.getLogger(__name__)
 
 
 def _gcAfterAxis() -> None:
-    """11 axis sequential 호출 사이의 메모리 압박 완화.
-
-    각 axis (analyze_cycle/rates/assets/...) 가 fetch_multi · regime model · OLS 등
-    polars 큰 transient 를 만든다. Python ref 는 axis 함수 return 후 풀리지만
-    polars Rust 힙은 즉시 회수 안 됨. ``gc.collect()`` 와 폴라스의 string cache
-    회수를 명시 호출해 다음 axis 진입 전 RSS 정리.
-
-    R5 매크로 종합 호출 7632 MB peak 의 직접 fix (5 질문 batch v2 측정).
-    """
+    """분석 축 사이에 순환 참조를 수집한다. Polars 전역 설정은 호출자가 관리한다."""
     gc.collect()
-    try:
-        import polars as pl
-
-        pl.disable_string_cache()
-    except (ImportError, AttributeError):
-        pass
 
 
 def _scoreCycle(cycle: dict) -> tuple[float, list[str]]:

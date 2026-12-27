@@ -1,11 +1,40 @@
 """providers/dart/accessor/reportAccessor.py mirror smoke — P6."""
 
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import polars as pl
 import pytest
 
 pytestmark = pytest.mark.unit
+
+
+@pytest.mark.parametrize(
+    ("name", "pivot"),
+    [
+        ("audit", "pivotAudit"),
+        ("majorHolder", "pivotMajorHolder"),
+        ("dividend", "pivotDividend"),
+        ("employee", "pivotEmployee"),
+        ("executive", "pivotExecutive"),
+    ],
+)
+@pytest.mark.filterwarnings("error::DeprecationWarning")
+def testResultSharesCacheWithDeprecatedAliasWithoutUsingIt(monkeypatch, name, pivot):
+    import dartlab.providers.dart.report as reportModule
+    from dartlab.providers.dart.accessor.reportAccessor import _ReportAccessor
+
+    company = SimpleNamespace(stockCode="005930", rawReport=pl.DataFrame())
+    accessor = _ReportAccessor(company)
+    compute = Mock(return_value=object())
+    monkeypatch.setattr(reportModule, pivot, compute)
+
+    result = accessor.result(name)
+    assert result is compute.return_value
+    with pytest.warns(DeprecationWarning, match=rf"report\.{name} "):
+        assert getattr(accessor, name) is result
+    assert accessor.result(name, quarterNum=4) is result
+    compute.assert_called_once_with("005930", baseDf=company.rawReport)
 
 
 def test_imports():

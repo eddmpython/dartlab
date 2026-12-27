@@ -7,6 +7,7 @@ import json
 import os
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
+from multiprocessing import get_context
 from pathlib import Path
 
 import pyarrow as pa
@@ -190,7 +191,7 @@ def test_loadResourceManifest_cacheIsProcessSafe(tmp_path: Path) -> None:
     cachePath = tmp_path / "manifest.json"
     _writeResourceRoot(root)
     arguments = (str(root), str(cachePath))
-    with ProcessPoolExecutor(max_workers=2) as executor:
+    with ProcessPoolExecutor(max_workers=2, mp_context=get_context("spawn")) as executor:
         results = tuple(executor.map(_loadManifestInProcess, (arguments, arguments)))
     assert results[0][0] == results[1][0]
     assert sorted(result[1] for result in results) == [False, True]

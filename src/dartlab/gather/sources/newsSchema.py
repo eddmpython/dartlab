@@ -53,6 +53,14 @@ NEWS_BASE_COLS: tuple[str, ...] = (
 )
 
 
+def _publicationDate(df: pl.DataFrame, *, strict: bool) -> pl.Expr:
+    """뉴스 발행일은 공급자가 표기한 현지 날짜로 유지한다."""
+    day = pl.col("date")
+    if df.schema["date"] == pl.String:
+        return day.str.strip_chars().str.to_date("%Y-%m-%d", strict=strict)
+    return day.cast(pl.Date, strict=strict)
+
+
 def coerceToCanonical(df: pl.DataFrame | None) -> pl.DataFrame:
     """임의 뉴스 DataFrame 을 canonical 17컬럼으로 정렬·보강.
 
@@ -102,7 +110,13 @@ def coerceToCanonical(df: pl.DataFrame | None) -> pl.DataFrame:
         return pl.DataFrame(schema=NEWS_ARCHIVE_SCHEMA)
     exprs = []
     for col, dtype in NEWS_ARCHIVE_SCHEMA.items():
-        if col in df.columns:
+        if col == "date" and col in df.columns:
+            exprs.append(_publicationDate(df, strict=False))
+        elif col == "captured_at" and df.schema.get(col) == pl.String:
+            exprs.append(
+                pl.col(col).str.to_datetime("%Y-%m-%dT%H:%M:%S%.f%z", time_unit="us", time_zone="UTC", strict=False)
+            )
+        elif col in df.columns:
             exprs.append(pl.col(col).cast(dtype, strict=False).alias(col))
         else:
             # pl.lit(None).cast(dtype) — List(Utf8) 등 nested dtype 에도 안전한 null 리터럴.

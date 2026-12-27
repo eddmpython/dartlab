@@ -15,6 +15,7 @@ Layer: L2.5 simulate. numpy 만 의존.
 from __future__ import annotations
 
 from itertools import combinations
+from statistics import NormalDist
 
 import numpy as np
 
@@ -59,7 +60,10 @@ def cscvPbo(perf: np.ndarray, sBlocks: int = 16) -> dict:
         oosBest.append(rOos[nStar])
     lam = np.array(lambdas)
     isB, oosB = np.array(isBest), np.array(oosBest)
-    slope = float(np.polyfit(isB, oosB, 1)[0]) if len(isB) > 1 else float("nan")
+    # 표본 내 성과가 일정하면 절편과 기울기를 분리해 추정할 수 없다.
+    design = np.column_stack((isB, np.ones_like(isB)))
+    coefficients, _, rank, _ = np.linalg.lstsq(design, oosB, rcond=None)
+    slope = float(coefficients[0]) if rank == 2 else float("nan")
     return {
         "pbo": float((lam <= 0).mean()),
         "nCombos": len(lam),
@@ -78,6 +82,7 @@ def deflatedSharpe(perf: np.ndarray, *, nEff: int | None = None) -> dict:
     Returns:
         {"srMax", "sr0", "dsr", "nEff"}. dsr>=0.95 만 발간 승격 (06 §5).
     """
+    perf = perf[~np.isnan(perf).all(axis=1)]
     means = np.nanmean(perf, axis=1)
     stds = np.nanstd(perf, axis=1)
     srs = means / np.where(stds > 0, stds, np.nan)
@@ -88,47 +93,11 @@ def deflatedSharpe(perf: np.ndarray, *, nEff: int | None = None) -> dict:
     varSr = float(np.var(srs, ddof=1))
     from math import erf, log, sqrt
 
-    def normInv(p: float) -> float:
-        """표준정규 역 CDF (Acklam 근사, scipy 외부 의존 회피). p 를 (0,1) 안으로 클램프 (log 0 가드)."""
-        p = min(max(p, 1e-12), 1 - 1e-12)
-        a = [
-            -39.6968302866538,
-            220.946098424521,
-            -275.928510446969,
-            138.357751867269,
-            -30.6647980661472,
-            2.50662827745924,
-        ]
-        b = [-54.4760987982241, 161.585836858041, -155.698979859887, 66.8013118877197, -13.2806815528857]
-        c = [
-            -0.00778489400243029,
-            -0.322396458041136,
-            -2.40075827716184,
-            -2.54973253934373,
-            4.37466414146497,
-            2.93816398269878,
-        ]
-        d = [0.00778469570904146, 0.32246712907004, 2.445134137143, 3.75440866190742]
-        pl_ = 0.02425
-        if p < pl_:
-            q = sqrt(-2 * log(p))
-            return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / (
-                (((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1
-            )
-        if p <= 1 - pl_:
-            q = p - 0.5
-            r = q * q
-            return (
-                (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5])
-                * q
-                / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1)
-            )
-        q = sqrt(-2 * log(1 - p))
-        return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / (
-            (((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1
-        )
-
-    sr0 = sqrt(varSr) * ((1 - _EULER) * normInv(1 - 1.0 / n) + _EULER * normInv(1 - 1.0 / (n * np.e)))
+    normal = NormalDist()
+    # 한 번만 시도한 경우에도 역누적분포의 양 끝은 제외한다.
+    p = min(max(1 - 1.0 / n, 1e-12), 1 - 1e-12)
+    q = min(max(1 - 1.0 / (n * np.e), 1e-12), 1 - 1e-12)
+    sr0 = sqrt(varSr) * ((1 - _EULER) * normal.inv_cdf(p) + _EULER * normal.inv_cdf(q))
     srMax = float(np.nanmax(srs))
     nObs = perf.shape[1]
     dsr = 0.5 * (1 + erf(((srMax - sr0) * sqrt(max(nObs - 1, 1))) / sqrt(2)))

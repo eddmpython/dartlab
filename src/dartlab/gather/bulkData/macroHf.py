@@ -104,7 +104,7 @@ def loadObservations(source: str) -> pl.DataFrame:
     AIContext: macro engine 의 실제 시계열 source — fetchSeries 가 filter 후 wide pivot.
     Guide: 전체 시리즈 long DataFrame (수십 MB). 단일 시리즈만 필요하면 fetchSeries 권장.
     When: macro engine 의 bulk 비교 분석 / fetchSeries 내부 호출 시.
-    How: ``loadData("observations", category=...)`` + ``date`` 컬럼 ``pl.Date`` cast.
+    How: 관측일 문자열은 YYYY-MM-DD로 해석하고 날짜형은 그대로 유지한다.
 
     Parameters
     ----------
@@ -140,7 +140,10 @@ def loadObservations(source: str) -> pl.DataFrame:
     from dartlab.core.dataLoader import loadData
 
     df = loadData("observations", category=_category(source))
-    if "date" in df.columns:
+    dateType = df.schema.get("date")
+    if dateType == pl.String:
+        df = df.with_columns(pl.col("date").str.strip_chars().str.to_date("%Y-%m-%d"))
+    elif dateType is not None and dateType != pl.Date:
         df = df.with_columns(pl.col("date").cast(pl.Date))
     return df
 

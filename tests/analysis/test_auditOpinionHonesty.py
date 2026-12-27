@@ -3,10 +3,44 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
 pytestmark = pytest.mark.unit
+
+
+@pytest.mark.filterwarnings("error::DeprecationWarning")
+def testGovernanceAndAuditKeepLegacySignalsWithoutDeprecatedAccess(monkeypatch) -> None:
+    import dartlab.providers.dart.report as reportModule
+    from dartlab.analysis.financial.insight._gradingGovernance import analyzeGovernance
+    from dartlab.analysis.financial.insight.pipeline import _extractAuditData, analyzeAudit
+    from dartlab.providers.dart.accessor.reportAccessor import _ReportAccessor
+
+    audit = SimpleNamespace(opinions=["적정의견", "한정의견"], auditors=["삼일", "삼일"])
+    major = SimpleNamespace(totalShareRatio=[52.5])
+    dividend = SimpleNamespace(dps=[100, 120, 150])
+    legacy = Mock(audit=audit, majorHolder=major, dividend=dividend, internalControl=None, auditSystem=None)
+    oldCompany = Mock(report=legacy)
+    expected = analyzeGovernance(oldCompany)
+    expectedAudit = _extractAuditData(oldCompany)
+    assert expected.grade != "N" and expected.risks and expected.opportunities
+    assert expectedAudit is not None and expectedAudit.opinions == audit.opinions
+
+    company = SimpleNamespace(stockCode="005930", rawReport=None)
+    company._report = _ReportAccessor(company)
+    company._report.internalControl = None
+    company._report.auditSystem = None
+    monkeypatch.setattr(reportModule, "pivotAudit", Mock(return_value=audit))
+    monkeypatch.setattr(reportModule, "pivotMajorHolder", Mock(return_value=major))
+    monkeypatch.setattr(reportModule, "pivotDividend", Mock(return_value=dividend))
+
+    assert analyzeGovernance(company) == expected
+    assert _extractAuditData(company) == expectedAudit
+    flags = analyzeAudit(company)
+    assert flags == analyzeAudit(oldCompany)
+    assert any(flag.severity == "danger" for flag in flags)
+    reportModule.pivotAudit.assert_called_once()
 
 
 def testAuditFlagsDistinguishMissingTextAndRepeatedRiskKeywords() -> None:

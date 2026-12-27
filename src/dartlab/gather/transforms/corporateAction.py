@@ -24,6 +24,8 @@ from datetime import date as _date
 
 import polars as pl
 
+from dartlab.gather.transforms.adjustPrice import _applyFactors
+
 log = logging.getLogger(__name__)
 
 # 지원 action_type. 새 유형 추가 시 본 set 에만.
@@ -60,7 +62,7 @@ def buildAdjustmentSeries(
 
     Capabilities: split/dividend 누적 factor 계산 + asof 이전 events 만 사용.
     AIContext: PIT 친화 SSOT — backtest 의 adjustment factor 단일 진입.
-    Guide: split ratio R = 분할비. 가격 조정 factor = 1/R. dividend 는 (close - div) / close 비율.
+    Guide: 분할 계수는 비율의 역수다. 배당, 합병, 스핀오프의 계수는 현재 1이다.
     When: 가격 시계열 조정 직전 (adjustPrice 의 입력).
     How: events 필터 (effective_date ≤ asof) → 종목별 sort → 누적 곱.
 
@@ -154,7 +156,7 @@ def adjustPrice(
     AIContext: 백테스트 진입 가격 정규화 — 분할 전후 가격 비교 가능.
     Guide: df 에 ticker 컬럼 없으면 events[0].ticker 가정 (단일 종목).
     When: 가격 시계열 backtest 직전.
-    How: buildAdjustmentSeries 호출 → date 기준 inner join (as-of) → multiply.
+    How: 조회 기준일까지 확정된 이벤트 중 시세일보다 늦은 이벤트의 계수만 곱한다.
 
     Args:
         df: 가격 시계열 (date + close + 옵션 ticker).
@@ -187,30 +189,16 @@ def adjustPrice(
     if adj_series.is_empty():
         return df.with_columns(pl.lit(1.0).alias("adjustment_factor"))
 
-    # 종목별로 effective_date 이전 가격에 cumulative_factor 적용.
-    # 단순화: events 의 마지막 (최신) cumulative_factor 를 그 시점 이전 모든 가격에 적용.
-    # (각 event ex-date 직전까지 곱) → as-of join 패턴.
     if tickerCol not in df.columns:
-        if not events:
-            return df.with_columns(pl.lit(1.0).alias("adjustment_factor"))
         df = df.with_columns(pl.lit(events[0].ticker).alias(tickerCol))
-
-    # adj_series 를 ticker 별 (effective_date desc) backward fill 패턴으로 lookup.
-    df_sorted = df.sort([tickerCol, dateCol])
-    adj_sorted = adj_series.sort([tickerCol, "effective_date"])
-
-    joined = df_sorted.join_asof(
-        adj_sorted.select([tickerCol, "effective_date", "cumulative_factor"]),
-        left_on=dateCol,
-        right_on="effective_date",
-        by=tickerCol,
-        strategy="forward",
+    factors = adj_series.select(
+        pl.col("ticker").alias(tickerCol),
+        pl.col("effective_date").alias(dateCol),
+        pl.col("factor").alias("adjustment_factor"),
     )
-    joined = joined.with_columns(
-        pl.col("cumulative_factor").fill_null(1.0).alias("adjustment_factor"),
-        (pl.col(priceCol) * pl.col("cumulative_factor").fill_null(1.0)).alias(priceCol),
-    ).drop(["effective_date", "cumulative_factor"], strict=False)
-    return joined
+    return _applyFactors(
+        df, factors, dateCol=dateCol, codeCol=tickerCol, priceCols=(priceCol,), factorCol="adjustment_factor"
+    )
 
 
 def _eventFactor(ev: CorporateActionEvent) -> float:

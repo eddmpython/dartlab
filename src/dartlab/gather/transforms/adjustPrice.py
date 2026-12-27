@@ -33,20 +33,12 @@ events 부재 시 raw 그대로 + warning 1회. 호출자는 항상 동일 시�
 from __future__ import annotations
 
 import logging
-import warnings
 from typing import Literal
 
 import polars as pl
 
 log = logging.getLogger(__name__)
 
-# Polars join_asof 가 by group 안의 정렬을 검증할 수 없다는 informational warning.
-# rawSorted = raw.sort([codeCol, dateCol]) 로 이미 정렬했으므로 안전.
-warnings.filterwarnings(
-    "ignore",
-    message="Sortedness of columns cannot be checked when 'by' groups provided",
-    category=UserWarning,
-)
 
 _DEFAULT_PRICE_COLS = ("TDD_OPNPRC", "TDD_HGPRC", "TDD_LWPRC", "TDD_CLSPRC")
 _warnedNoEvents = False
@@ -272,6 +264,34 @@ def applyAdjustment(
     return result
 
 
+def _applyFactors(
+    raw: pl.DataFrame,
+    factors: pl.DataFrame,
+    *,
+    dateCol: str,
+    codeCol: str,
+    priceCols: tuple[str, ...],
+    factorCol: str,
+) -> pl.DataFrame:
+    """종목별로 각 시세일보다 늦게 발생한 조정 계수만 곱한다."""
+    if factors.is_empty():
+        return raw.with_columns(pl.lit(1.0).alias(factorCol))
+
+    # 같은 날짜에는 이벤트를 먼저 배치한다. 역순 누적 시 당일 시세에 당일 계수가 포함되지 않는다.
+    # 정렬 대상은 종목, 날짜, 계수, 원본 행 번호로 제한한다.
+    prices = raw.select(codeCol, dateCol).with_row_index("_priceRow")
+    timeline = pl.concat([factors.drop_nulls(), prices], how="diagonal").sort([codeCol, dateCol], maintain_order=True)
+    rows = (
+        timeline.with_columns(
+            pl.col(factorCol).fill_null(1.0).cum_prod(reverse=True).over(codeCol)
+        )  # polars-streaming-unsupported: over
+        .filter(pl.col("_priceRow").is_not_null())
+        .with_columns(pl.when(pl.col(dateCol).is_null()).then(1.0).otherwise(pl.col(factorCol)).alias(factorCol))
+    )
+    result = raw[rows["_priceRow"]].with_columns(rows[factorCol])
+    return result.with_columns((pl.col(c) * pl.col(factorCol)).alias(c) for c in priceCols if c in raw.columns)
+
+
 def _applySplitFactor(
     raw: pl.DataFrame,
     events: pl.DataFrame,
@@ -280,46 +300,11 @@ def _applySplitFactor(
     dateCol: str,
     codeCol: str,
 ) -> pl.DataFrame:
-    """Backward chaining split/bonus/rights factor (CRSP 표준).
-
-    events.ratio = newShares/oldShares. 가격 조정 factor = 1/ratio.
-    raw 의 각 row 에 대해 raw.date 이후 발생한 모든 split events 의 누적 factor.
-    """
+    """분할비의 역수를 분할일 이전 시세에 적용한다."""
     if events.is_empty():
         return raw.with_columns(pl.lit(1.0).alias("splitFactor"))
-
-    ev = (
-        events.sort([codeCol, dateCol])
-        .with_columns(
-            [
-                (1.0 / pl.col("ratio")).alias("_priceAdj"),
-                pl.col(dateCol).alias("_evDate"),
-            ]
-        )
-        .with_columns(
-            pl.col("_priceAdj").cum_prod(reverse=True).over(codeCol).alias("_revCum")
-        )  # polars-streaming-unsupported: over
-        .select([codeCol, dateCol, "_evDate", "_priceAdj", "_revCum"])
-    )
-    rawSorted = raw.sort([codeCol, dateCol])
-    joined = (
-        rawSorted.join_asof(ev, on=dateCol, by=codeCol, strategy="forward")  # polars-streaming-unsupported: asof
-        .with_columns(
-            # CRSP: ex-day 본인의 가격은 raw (factor=1), 그 *이전* 가격에만 누적 factor.
-            # forward 매칭이 raw.date <= ev.date 라 ev.date == raw.date 인 경우
-            # 그 ev 자체를 누적에서 제외 (revCum / priceAdj = 다음 ev 부터의 누적).
-            pl.when(pl.col(dateCol) == pl.col("_evDate"))
-            .then(pl.col("_revCum") / pl.col("_priceAdj"))
-            .otherwise(pl.col("_revCum"))
-            .fill_null(1.0)
-            .alias("splitFactor")
-        )
-        .drop(["_evDate", "_priceAdj", "_revCum"])
-    )
-    adjusts = [(pl.col(c) * pl.col("splitFactor")).alias(c) for c in priceCols if c in joined.columns]
-    if adjusts:
-        joined = joined.with_columns(adjusts)
-    return joined
+    factors = events.select(codeCol, dateCol, (1.0 / pl.col("ratio")).alias("splitFactor"))
+    return _applyFactors(raw, factors, dateCol=dateCol, codeCol=codeCol, priceCols=priceCols, factorCol="splitFactor")
 
 
 def _applyDivFactor(
@@ -344,34 +329,11 @@ def _applyDivFactor(
         return raw.with_columns(pl.lit(1.0).alias("divFactor"))
 
     closeLookup = raw.select([codeCol, dateCol, closeCol]).rename({closeCol: "_exClose"})
-    ev = (
-        events.sort([codeCol, dateCol])
-        .join(closeLookup, on=[codeCol, dateCol], how="left")
-        .filter(pl.col("_exClose").is_not_null() & (pl.col("_exClose") > 0))
-        .with_columns(
-            [
-                (pl.col("_exClose") / (pl.col("_exClose") + pl.col("divPerShare"))).alias("_divAdj"),
-                pl.col(dateCol).alias("_evDate"),
-            ]
+    factors = (
+        events.join(closeLookup, on=[codeCol, dateCol], how="left")
+        .filter(pl.col("_exClose") > 0)
+        .select(
+            codeCol, dateCol, (pl.col("_exClose") / (pl.col("_exClose") + pl.col("divPerShare"))).alias("divFactor")
         )
-        .with_columns(
-            pl.col("_divAdj").cum_prod(reverse=True).over(codeCol).alias("_revCumDiv")
-        )  # polars-streaming-unsupported: over
-        .select([codeCol, dateCol, "_evDate", "_divAdj", "_revCumDiv"])
     )
-    rawSorted = raw.sort([codeCol, dateCol])
-    joined = (
-        rawSorted.join_asof(ev, on=dateCol, by=codeCol, strategy="forward")  # polars-streaming-unsupported: asof
-        .with_columns(
-            pl.when(pl.col(dateCol) == pl.col("_evDate"))
-            .then(pl.col("_revCumDiv") / pl.col("_divAdj"))
-            .otherwise(pl.col("_revCumDiv"))
-            .fill_null(1.0)
-            .alias("divFactor")
-        )
-        .drop(["_evDate", "_divAdj", "_revCumDiv"])
-    )
-    adjusts = [(pl.col(c) * pl.col("divFactor")).alias(c) for c in priceCols if c in joined.columns]
-    if adjusts:
-        joined = joined.with_columns(adjusts)
-    return joined
+    return _applyFactors(raw, factors, dateCol=dateCol, codeCol=codeCol, priceCols=priceCols, factorCol="divFactor")

@@ -7,6 +7,7 @@ market 가드 · 무키 graceful · <b>태그/엔티티 정리 · 응답 파싱 
 from __future__ import annotations
 
 import asyncio
+from datetime import date
 
 import pytest
 
@@ -107,6 +108,28 @@ def test_archive_canonical_columns(monkeypatch: pytest.MonkeyPatch) -> None:
     assert df.height == 1
     assert df["description"][0] == "snippet"
     assert df["market"][0] == "KR"
+
+
+def testNaverArchiveKeepsLocalDayAndHandlesMissingDates(monkeypatch: pytest.MonkeyPatch) -> None:
+    from dartlab.gather.types import SourceUnavailableError
+
+    items = _parseItems(
+        {
+            "items": [
+                {"link": "https://example.test/one", "pubDate": "Thu, 29 Feb 2024 00:01:00 +0900"},
+                {"link": "https://example.test/two"},
+            ]
+        }
+    )
+
+    async def fetch(*args, **kwargs):
+        return items
+
+    monkeypatch.setattr(naverNews, "_fetchAsync", fetch)
+    archive = naverNews.fetchHeadlinesForArchive(["sample"], days=3650)
+    assert archive["date"].to_list() == [date(2024, 2, 29)]
+    with pytest.raises(SourceUnavailableError, match="pubDate"):
+        _parseItems({"items": [{"link": "https://example.test/bad", "pubDate": "bad"}]})
 
 
 def test_archive_non_kr_raises() -> None:

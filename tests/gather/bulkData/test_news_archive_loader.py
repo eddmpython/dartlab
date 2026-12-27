@@ -27,7 +27,7 @@ def _writeDay(root: Path, market: str, day: str, rows: list[dict], *, sourceDir:
     p = root / sourceDir / market / f"{day}.parquet"
     p.parent.mkdir(parents=True, exist_ok=True)
     df = pl.DataFrame(rows).with_columns(
-        pl.col("date").cast(pl.Date),
+        pl.col("date").str.to_date("%Y-%m-%d"),
         pl.col("captured_at").cast(pl.Datetime("us", time_zone="UTC")),
     )
     df.write_parquet(p)

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import date, datetime, timezone
+
 import polars as pl
 import pytest
 
@@ -34,7 +36,7 @@ def _mockLoadData(stockCode: str, category: str, **_kwargs):
                 "date": ["2024-01-01", "2024-02-01", "2024-01-01"],
                 "value": [5.33, 5.33, 100.0],
             }
-        ).with_columns(pl.col("date").cast(pl.Date))
+        )
     if category == "macroEcos" and stockCode == "manifest":
         return pl.DataFrame(
             {
@@ -54,10 +56,40 @@ def _mockLoadData(stockCode: str, category: str, **_kwargs):
             }
         )
     if category == "macroEcos" and stockCode == "observations":
-        return pl.DataFrame({"seriesId": ["CPI"], "date": ["2024-01-01"], "value": [110.0]}).with_columns(
-            pl.col("date").cast(pl.Date)
-        )
+        return pl.DataFrame({"seriesId": ["CPI"], "date": [date(2024, 1, 1)], "value": [110.0]})
     raise AssertionError((stockCode, category))
+
+
+def testMacroObservationDatesAndManifest(monkeypatch):
+    import dartlab.core.dataLoader as dataLoader
+    from dartlab.gather.bulkData import macroHf
+
+    monkeypatch.setattr(dataLoader, "loadData", _mockLoadData)
+    assert macroHf.loadManifest("ecos")["seriesId"].to_list() == ["CPI"]
+    assert macroHf.availableSeries("fred") == {"FEDFUNDS", "GDP"}
+    assert macroHf.latestUpdatedAt("fred") == datetime(2026, 4, 28, tzinfo=timezone.utc)
+    for source in ("fred", "ecos"):
+        data = macroHf.loadObservations(source)
+        assert data.schema["date"] == pl.Date
+        assert data["date"][0] == date(2024, 1, 1)
+    series = macroHf.fetchSeries("fred", "FEDFUNDS", start="20240201", end="2024-02-29")
+    assert series["date"].to_list() == [date(2024, 2, 1)]
+
+
+def testMacroObservationDateConversionIsStrict(monkeypatch):
+    import dartlab.core.dataLoader as dataLoader
+    from dartlab.gather.bulkData import macroHf
+
+    def load(values):
+        monkeypatch.setattr(dataLoader, "loadData", lambda *a, **kw: pl.DataFrame({"date": values}))
+        return macroHf.loadObservations("fred")["date"]
+
+    leapDay = date(2024, 2, 29)
+    assert load([" 2024-02-29 ", None]).to_list() == [leapDay, None]
+    assert load([datetime(2024, 2, 29, 23, 59)]).to_list() == [leapDay]
+    assert load([None]).dtype == pl.Date
+    with pytest.raises(pl.exceptions.InvalidOperationError):
+        load(["2023-02-29"])
 
 
 def test_gather_macro_uses_hf_without_api_key(monkeypatch):
@@ -113,12 +145,10 @@ def test_gather_macro_api_key_uses_direct_fred_path(monkeypatch):
             self.closed = False
 
         def series(self, seriesId, **kwargs):
-            return pl.DataFrame({"date": ["2024-01-01"], "value": [1.0]}).with_columns(pl.col("date").cast(pl.Date))
+            return pl.DataFrame({"date": [date(2024, 1, 1)], "value": [1.0]})
 
         def compare(self, seriesIds, **kwargs):
-            return pl.DataFrame({"date": ["2024-01-01"], seriesIds[0]: [1.0]}).with_columns(
-                pl.col("date").cast(pl.Date)
-            )
+            return pl.DataFrame({"date": [date(2024, 1, 1)], seriesIds[0]: [1.0]})
 
         def close(self):
             self.closed = True
@@ -140,12 +170,8 @@ def test_fetchMulti_drops_series_with_duplicate_dates(monkeypatch):
 
     def _fake(source, sid, *, start=None, end=None):
         if sid == "MULTI":
-            return pl.DataFrame(
-                {"date": ["2026-08-01", "2026-08-01", "2026-08-01"], "value": [80.0, 87.0, 96.5]}
-            ).with_columns(pl.col("date").cast(pl.Date))
-        return pl.DataFrame({"date": ["2026-08-01", "2026-08-02"], "value": [2.75, 2.75]}).with_columns(
-            pl.col("date").cast(pl.Date)
-        )
+            return pl.DataFrame({"date": [date(2026, 8, 1)] * 3, "value": [80.0, 87.0, 96.5]})
+        return pl.DataFrame({"date": [date(2026, 8, 1), date(2026, 8, 2)], "value": [2.75, 2.75]})
 
     monkeypatch.setattr(macroHf, "fetchSeries", _fake)
     out = macroHf.fetchMulti("ecos", ["BASE_RATE", "MULTI"])
@@ -160,9 +186,7 @@ def test_fetchMulti_keeps_clean_series_unchanged(monkeypatch):
 
     def _fake(source, sid, *, start=None, end=None):
         value = 2.75 if sid == "BASE_RATE" else 1424.0
-        return pl.DataFrame({"date": ["2026-08-01", "2026-08-02"], "value": [value, value]}).with_columns(
-            pl.col("date").cast(pl.Date)
-        )
+        return pl.DataFrame({"date": [date(2026, 8, 1), date(2026, 8, 2)], "value": [value, value]})
 
     monkeypatch.setattr(macroHf, "fetchSeries", _fake)
     out = macroHf.fetchMulti("ecos", ["BASE_RATE", "USDKRW"])
@@ -176,9 +200,7 @@ def test_fetchMulti_returns_empty_when_every_series_is_ambiguous(monkeypatch):
     from dartlab.gather.bulkData import macroHf
 
     def _fake(source, sid, *, start=None, end=None):
-        return pl.DataFrame({"date": ["2026-08-01", "2026-08-01"], "value": [1.0, 2.0]}).with_columns(
-            pl.col("date").cast(pl.Date)
-        )
+        return pl.DataFrame({"date": [date(2026, 8, 1)] * 2, "value": [1.0, 2.0]})
 
     monkeypatch.setattr(macroHf, "fetchSeries", _fake)
 

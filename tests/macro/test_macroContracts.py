@@ -11,6 +11,27 @@ import pytest
 pytestmark = pytest.mark.unit
 
 
+def test_analyzeSummary_cleans_between_axes_without_resetting_global_cache(monkeypatch):
+    from unittest.mock import Mock
+
+    from dartlab.macro import summary
+    from dartlab.macro.cycles import cycle
+    from dartlab.macro.rates import rates
+
+    cleanup = Mock()
+    cache_reset = Mock()
+    monkeypatch.setattr(summary, "gc", cleanup)
+    monkeypatch.setattr(pl, "disable_string_cache", cache_reset, raising=False)
+    first = Mock(return_value={"status": "observed"})
+    monkeypatch.setattr(cycle, "analyzeCycle", first)
+    monkeypatch.setattr(rates, "analyzeRates", Mock(side_effect=LookupError("missing rates")))
+    with pytest.raises(LookupError, match="missing rates"):
+        summary.analyzeSummary(market="KR", asOf="2024-12-31")
+    first.assert_called_once_with(market="KR", asOf="2024-12-31", overrides=None)
+    cleanup.collect.assert_called_once_with()
+    cache_reset.assert_not_called()
+
+
 @pytest.mark.parametrize(("market", "source"), [("KR", "dart"), ("US", "edgar")])
 def testConfiguredScanRoot(tmp_path, monkeypatch, market, source):
     from dartlab.core import dataLoader

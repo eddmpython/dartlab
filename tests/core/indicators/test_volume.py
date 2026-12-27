@@ -147,7 +147,8 @@ def testVwapIsUndefinedWhileCumulativeVolumeIsZero() -> None:
     close = np.array([10.0, 12.0])
     volume = np.array([0.0, 100.0])
 
-    result = vvwap(high, low, close, volume)
+    with np.errstate(divide="raise", invalid="raise"):
+        result = vvwap(high, low, close, volume)
 
     assert np.isnan(result[0])
     assert result[1] == pytest.approx(12.0)

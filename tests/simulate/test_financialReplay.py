@@ -5,6 +5,7 @@ from pathlib import Path
 
 import polars as pl
 import pytest
+from polars.testing import assert_frame_equal
 
 from dartlab.simulate.financialReplay import REPLAY_METRICS, buildEdgarFinancialReplay
 from dartlab.simulate.hindcast import WorldModelTournamentSpec, runWorldModelTournament
@@ -93,6 +94,20 @@ def testFinancialReplayRunsExistingTournamentWithHonestCoverage() -> None:
     assert report.episodeCount == 2 and report.modelCount == 2
     assert report.selectionStatus == "insufficientEvidence" and not report.selectedModelId
     assert report.admissionStatus == "notAdmitted"
+
+
+@pytest.mark.unit
+@pytest.mark.filterwarnings("error:.*String.*Date:DeprecationWarning")
+def testReplayMatchesCompactAndIsoFactDates() -> None:
+    facts = replayFacts()
+    compact = facts.with_columns(pl.col("filed", "start", "end").str.replace_all("-", ""))
+    isoReplay = buildEdgarFinancialReplay(facts, entityId="TEST", knowledgeAsOf="20250801")
+    compactReplay = buildEdgarFinancialReplay(compact, entityId="TEST", knowledgeAsOf="20250801")
+
+    assert len(isoReplay.episodes) == 2
+    assert compactReplay.episodes == isoReplay.episodes
+    assert_frame_equal(compactReplay.census, isoReplay.census)
+    assert_frame_equal(compactReplay.evidence, isoReplay.evidence)
 
 
 @pytest.mark.unit

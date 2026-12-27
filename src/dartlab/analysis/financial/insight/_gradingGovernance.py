@@ -10,6 +10,7 @@ identity 보존을 위해 grading.py 가 본 모듈에서 re-export 한다.
 
 from __future__ import annotations
 
+from inspect import getattr_static
 from typing import TYPE_CHECKING
 
 from dartlab.analysis.financial.insight._gradingGovernanceSignals import (
@@ -26,6 +27,21 @@ from dartlab.analysis.financial.insight.types import Flag, InsightResult
 
 if TYPE_CHECKING:
     from dartlab.core.protocols import RawProviderCompanyProtocol
+
+
+def _companyReport(company):
+    """내부 공시 접근자를 우선하고 report만 제공하는 회사도 지원한다."""
+    if getattr_static(company, "_report", None) is not None:
+        return company._report
+    return getattr(company, "report", None)
+
+
+def _reportResult(report, apiType: str):
+    """DART는 통합 결과를 읽고, 속성만 구현한 공급자는 기존 경로를 유지한다."""
+    # 동적 속성 조회가 result라는 임의의 자료나 모의 객체를 만드는 것을 막는다.
+    if callable(getattr_static(report, "result", None)):
+        return report.result(apiType)
+    return getattr(report, apiType, None)
 
 
 def _analyzeGovernanceFromSections(company: RawProviderCompanyProtocol) -> InsightResult:
@@ -148,19 +164,19 @@ def analyzeGovernance(company: RawProviderCompanyProtocol | None) -> InsightResu
         return InsightResult("N", "기업 데이터 없음")
 
     # report namespace가 없으면 sections 기반 fallback (EDGAR 등)
-    rpt = getattr(company, "report", None)
+    rpt = _companyReport(company)
     if rpt is None:
         return _analyzeGovernanceFromSections(company)
 
-    audit = rpt.audit
+    audit = _reportResult(rpt, "audit")
 
     signals = [
-        _majorHolderSignal(rpt.majorHolder, details, risks, opps),
+        _majorHolderSignal(_reportResult(rpt, "majorHolder"), details, risks, opps),
         _auditOpinionSignal(audit, details, risks),
         _auditorStabilitySignal(audit, details, risks),
         _internalControlSignal(rpt, details, risks),
         _auditCommitteeSignal(rpt, details),
-        _dividendSignal(rpt.dividend, details, risks, opps),
+        _dividendSignal(_reportResult(rpt, "dividend"), details, risks, opps),
     ]
     for scoreDelta, maxDelta in signals:
         score += scoreDelta

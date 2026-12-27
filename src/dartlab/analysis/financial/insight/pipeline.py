@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
 
+from dartlab.analysis.financial.insight._gradingGovernance import _companyReport, _reportResult
 from dartlab.analysis.financial.insight.anomaly import detectAuditRedFlags, runAnomalyDetection
 from dartlab.analysis.financial.insight.detector import detectFinancialSector
 from dartlab.analysis.financial.insight.distress import calcDistress
@@ -65,7 +66,7 @@ def _extractAuditData(company: Company | None) -> AuditDataForAnomaly | None:
     if company is None:
         return None
 
-    rpt = getattr(company, "report", None)
+    rpt = _companyReport(company)
     if rpt is None:
         return None
 
@@ -78,7 +79,7 @@ def _extractAuditData(company: Company | None) -> AuditDataForAnomaly | None:
 
     # docs 파이프라인 감사 데이터 (opinionDf, feeDf)
     try:
-        auditResult = getattr(rpt, "audit", None)
+        auditResult = _reportResult(rpt, "audit")
         if auditResult is not None:
             # Report API 기반: auditors, opinions 시계열
             rawAuditors = getattr(auditResult, "auditors", None)

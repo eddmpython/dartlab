@@ -606,13 +606,8 @@ def _failureReasonFromDone(data: dict) -> str:
 async def _syncGenToAsync(genFn, *args, **kwargs):
     """동기 제너레이터 → async 큐 브릿지 (timeout · cancel 대응).
 
-    요청 종료(정상·예외·소비자 break·asyncio cancel 모두) 시 Polars string cache 를
-    해제하고 GC 를 촉발한다. `/api/ask` 요청마다 AI tool loop 가 만든
-    Company 인스턴스·pivot DataFrame 이 쌓여 네이티브 힙이 비대화하는
-    문제 방어 — `pl.disable_string_cache()` 는 100~200MB, `gc.collect()`
-    는 Python 참조가 해제된 DataFrame 의 Rust 힙 회수를 촉발한다.
-    BoundedCache 의 EMERGENCY 임계를 넘지 못한 중간 누적분을 요청 경계
-    에서 정리하는 용도.
+    요청 종료 시 취소 신호를 전달하고 순환 참조를 수집한다.
+    다른 요청과 공유하는 Polars 전역 설정은 변경하지 않는다.
 
     안정성 튜닝:
       - queue maxsize : env `DARTLAB_STREAM_QUEUE_MAX` (기본 1024).
@@ -674,13 +669,7 @@ async def _syncGenToAsync(genFn, *args, **kwargs):
 
 
 def _releaseRuntimeHeap() -> None:
-    """요청 종료 시 Polars 네이티브 힙 회수 촉발. 실패해도 조용히 넘어간다."""
-    try:
-        import polars as pl
-
-        pl.disable_string_cache()
-    except (ImportError, AttributeError):
-        pass
+    """종료 처리 실패가 원래 응답이나 예외를 대체하지 않도록 한다."""
     try:
         import gc
 

@@ -23,8 +23,9 @@ _MAPPINGS_PATH = _REFERENCE_DATA / "accountMappings.json"
 class TestMappingJsonIntegrity:
     """accountMappings.json의 구조적 무결성."""
 
+    @staticmethod
     @pytest.fixture(scope="class")
-    def mapping_data(self):
+    def mapping_data():
         assert _MAPPINGS_PATH.exists(), f"{_MAPPINGS_PATH} not found"
         with open(_MAPPINGS_PATH, encoding="utf-8") as f:
             return json.load(f)
@@ -92,8 +93,9 @@ _CRITICAL_SNAKE_IDS = [
 class TestCriticalAccounts:
     """핵심 18개 계정의 매핑 도달 가능성."""
 
+    @staticmethod
     @pytest.fixture(scope="class")
-    def target_snake_ids(self):
+    def target_snake_ids():
         with open(_MAPPINGS_PATH, encoding="utf-8") as f:
             data = json.load(f)
         return set(data["mappings"].values())

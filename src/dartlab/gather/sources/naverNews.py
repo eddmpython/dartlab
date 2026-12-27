@@ -31,7 +31,7 @@ from dartlab.core.providers.dataCredentials import getKey
 from ..infra.resilience import circuitBreaker as _circuit_breaker
 from ..infra.resilience import healthTracker as _health_tracker
 from ..types import CircuitOpenError, NewsItem, SourceUnavailableError
-from .newsSchema import coerceToCanonical
+from .newsSchema import _publicationDate, coerceToCanonical
 
 log = logging.getLogger(__name__)
 
@@ -306,7 +306,8 @@ def fetchHeadlinesForArchive(
 
     if not rows:
         return coerceToCanonical(None)
-    df = pl.DataFrame(rows).with_columns(pl.col("date").cast(pl.Date, strict=False))
+    df = pl.DataFrame(rows)
+    df = df.with_columns(_publicationDate(df, strict=False))
     if days and days > 0:
         cutoff = (datetime.now(tz=timezone.utc) - timedelta(days=days)).date()
         df = df.filter(pl.col("date").is_not_null() & (pl.col("date") >= cutoff))

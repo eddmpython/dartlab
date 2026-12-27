@@ -14,7 +14,7 @@ import polars as pl
 from ..infra.resilience import circuitBreaker as _circuit_breaker
 from ..infra.resilience import healthTracker as _health_tracker
 from ..types import CircuitOpenError, NewsItem, SourceUnavailableError
-from .newsSchema import coerceToCanonical
+from .newsSchema import _publicationDate, coerceToCanonical
 
 log = logging.getLogger(__name__)
 
@@ -250,7 +250,7 @@ def toDataFrame(items: list[NewsItem], *, provider: str = _SOURCE_NAME) -> pl.Da
     ]
     df = pl.DataFrame(rows)
     if "date" in df.columns:
-        df = df.with_columns(pl.col("date").cast(pl.Date))
+        df = df.with_columns(_publicationDate(df, strict=True))
         df = df.sort("date", descending=True)
     return df
 
@@ -414,7 +414,7 @@ def fetchHeadlinesForArchive(
     if not rows:
         return coerceToCanonical(None)
     df = pl.DataFrame(rows)
-    df = df.with_columns(pl.col("date").cast(pl.Date))
+    df = df.with_columns(_publicationDate(df, strict=True))
     df = df.sort(["date", "url"], descending=[True, False])
     df = coerceToCanonical(df)
     return df.head(limit) if limit is not None else df

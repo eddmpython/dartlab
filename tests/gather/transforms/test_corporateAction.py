@@ -101,12 +101,35 @@ def test_adjustPrice_single_ticker_split() -> None:
     out = adjustPrice(prices, events)
     # 분할 ex-date 이전 가격은 1/50 (= 0.02) 적용 → 50,000 으로 정규화
     assert "adjustment_factor" in out.columns
-    # forward join — 2018-01-01 → 다가오는 split 의 cumulative 0.02 적용
+    # 분할 당일에는 이미 조정된 가격이 입력된다.
+    assert out["close"].to_list() == pytest.approx([50_000.0, 50_000.0, 51_000.0])
     row_jan = out.filter(pl.col("date") == date(2018, 1, 1)).row(0, named=True)
     assert row_jan["close"] == pytest.approx(50_000.0)
     # 분할 이후 → factor 없음 → 원본 유지
     row_jun = out.filter(pl.col("date") == date(2018, 6, 1)).row(0, named=True)
     assert row_jun["close"] == pytest.approx(51_000.0)
+
+
+def test_adjustPrice_applies_only_later_splits_to_each_ticker() -> None:
+    """비정렬 시세와 복수 종목, 연속 분할, 조회 기준일을 함께 검증한다."""
+    before, first, second = (date(2024, month, 1) for month in (1, 2, 3))
+    raw = pl.DataFrame(
+        {
+            "symbol": ["B", "A", "A", "B", "A"],
+            "date": [second, second, before, before, first],
+            "close": [40.0, 10.0, 60.0, 80.0, 30.0],
+        }
+    )
+    events = [
+        CorporateActionEvent("A", second, "split", 3.0),
+        CorporateActionEvent("B", second, "split", 2.0),
+        CorporateActionEvent("A", first, "split", 2.0),
+    ]
+    result = adjustPrice(raw, events, tickerCol="symbol")
+    assert result["symbol"].to_list() == ["A", "A", "A", "B", "B"]
+    assert result["close"].to_list() == pytest.approx([10.0, 10.0, 10.0, 40.0, 40.0])
+    early = adjustPrice(raw.filter(pl.col("date") <= first), events, asof=first, tickerCol="symbol")
+    assert early["close"].to_list() == pytest.approx([30.0, 30.0, 80.0])
 
 
 def test_adjustPrice_empty_df() -> None:

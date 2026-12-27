@@ -223,6 +223,20 @@ def testSweepPboOnNoiseIsHalf():
     assert d["dsr"] < 0.95  # 노이즈는 발간 승격 불가
 
 
+def testSweepDoesNotEstimateSlopeFromConstantInputs():
+    for value in (0.0, 1.0):
+        result = sweep.cscvPbo(np.full((2, 8), value), sBlocks=4)
+        assert np.isnan(result["oosDegradeSlope"])
+
+
+@pytest.mark.filterwarnings("error::RuntimeWarning")
+def testDeflatedSharpeIgnoresUnobservedConfigurations():
+    observed = np.array([[0.01, 0.02, 0.0], [-0.01, 0.01, 0.02]])
+    combined = np.vstack((observed, np.full(3, np.nan)))
+    assert sweep.deflatedSharpe(combined) == sweep.deflatedSharpe(observed)
+    assert np.isnan(sweep.deflatedSharpe(combined[-1:])["dsr"])
+
+
 def testSweepRobustSelectionPrefersConsistent():
     # 한 종목만 모든 가정에서 최상위 → 강건 선정에 포함, 나머지 노이즈는 배제
     rng = np.random.default_rng(3)

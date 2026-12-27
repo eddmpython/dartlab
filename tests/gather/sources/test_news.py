@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import importlib
 import types
+from datetime import date
 
 import polars as pl
 import pytest
@@ -55,6 +56,25 @@ def test_toDataFrame_preserves_provider_and_fetch_time() -> None:
     assert df.row(0, named=True)["source"] == "publisher"
     assert df.row(0, named=True)["provider"] == "google_news"
     assert df.row(0, named=True)["fetchedAt"]
+
+
+def testRssLiveAndArchiveRequireValidPublicationDates(monkeypatch: pytest.MonkeyPatch) -> None:
+    from dartlab.gather.sources import news
+    from dartlab.gather.types import NewsItem
+
+    items = [NewsItem(date="2024-02-29", title="t", source="s", url="https://example.test/one")]
+
+    async def fetch(*args, **kwargs):
+        return items
+
+    monkeypatch.setattr(news, "_fetchAsync", fetch)
+    assert news.toDataFrame(items)["date"].to_list() == [date(2024, 2, 29)]
+    assert news.fetchHeadlinesForArchive(["sample"])["date"].to_list() == [date(2024, 2, 29)]
+    items[0] = NewsItem(date="2023-02-29", title="t", source="s", url="https://example.test/one")
+    with pytest.raises(pl.exceptions.InvalidOperationError):
+        news.toDataFrame(items)
+    with pytest.raises(pl.exceptions.InvalidOperationError):
+        news.fetchHeadlinesForArchive(["sample"])
 
 
 def test_google_news_failure_and_invalid_input_are_not_empty_results(monkeypatch: pytest.MonkeyPatch) -> None:

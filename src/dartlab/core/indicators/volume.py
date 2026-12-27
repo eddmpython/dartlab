@@ -110,8 +110,7 @@ def vvwap(
     tp = (high + low + close) / 3
     cumTPV = np.cumsum(tp * volume)
     cumV = np.cumsum(volume)
-    result = np.where(cumV > 0, cumTPV / cumV, np.nan)
-    return result.astype(np.float64)
+    return np.divide(cumTPV, cumV, out=np.full(cumV.shape, np.nan), where=cumV > 0)
 
 
 def vadl(

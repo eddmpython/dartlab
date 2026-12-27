@@ -694,13 +694,15 @@ def _quarterEvidence(
     *,
     fiscalThrough: str,
 ) -> dict[str, FactEvidence]:
+    startDate = pl.col("__start").str.to_date("%Y%m%d", strict=True, exact=True)
+    endDate = pl.col("__end").str.to_date("%Y%m%d", strict=True, exact=True)
     tagged = pit.filter(
         pl.col("tag").is_in(list(tags))
-        & pl.col("start").is_not_null()
-        & pl.col("end").is_not_null()
+        & pl.col("__start").is_not_null()
+        & pl.col("__end").is_not_null()
         & (pl.col("__end") <= fiscalThrough)
         & (pl.col("unit") == "USD")
-    ).with_columns((pl.col("end").cast(pl.Date) - pl.col("start").cast(pl.Date)).dt.total_days().alias("__days"))
+    ).with_columns((endDate - startDate).dt.total_days().alias("__days"))
     flowRowsByEnd: dict[str, list[dict]] = {}
     annualRowsByEnd: dict[str, list[dict]] = {}
     yearToDateRowsByStart: dict[str, list[dict]] = {}

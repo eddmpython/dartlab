@@ -329,6 +329,8 @@ def testQuarterEvidenceUsesOneIndexedPolarsFilterPass(monkeypatch: pytest.Monkey
     ("column", "value"),
     (
         ("filed", "2025-01-30-extra"),
+        ("start", "20240101-extra"),
+        ("start", "20240231"),
         ("end", "2024-02-31"),
     ),
 )
