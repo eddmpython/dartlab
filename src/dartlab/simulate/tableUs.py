@@ -197,7 +197,9 @@ def fundWeekly(weekEnd: pl.DataFrame, mktcap: pl.DataFrame, baseDir: Path | None
     snap = (
         weekEnd.join(mktcap, on="date", how="inner")
         .sort(["code", "date"])
-        .join_asof(fund, left_on="date", right_on="rceptDate", by="code", strategy="backward")
+        .join_asof(  # polars-streaming-unsupported: asof
+            fund, left_on="date", right_on="rceptDate", by="code", strategy="backward"
+        )
         .drop_nulls("rceptDate")
     )
     return snap.with_columns(ep=pl.col("netIncome") / pl.col("mktcap"), bm=pl.col("equity") / pl.col("mktcap")).select(

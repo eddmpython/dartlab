@@ -43,9 +43,9 @@ def fundDailyStep(grid: pl.DataFrame, tradingDates: pl.DataFrame, account: str =
     dates = tradingDates.select("date").unique().sort("date")
     codes = g.select("code").unique()
     grid2 = codes.join(dates, how="cross").sort(["code", "date"])
-    out = grid2.join_asof(g, left_on="date", right_on="rceptDate", by="code", strategy="backward").drop_nulls(
-        "rceptDate"
-    )
+    out = grid2.join_asof(  # polars-streaming-unsupported: asof
+        g, left_on="date", right_on="rceptDate", by="code", strategy="backward"
+    ).drop_nulls("rceptDate")
     return out.with_columns(
         tau=(pl.col("date").str.to_date("%Y%m%d") - pl.col("rceptDate").str.to_date("%Y%m%d")).dt.total_days()
     ).select("code", "date", "amount", "rceptDate", "tau")

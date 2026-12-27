@@ -10,6 +10,7 @@ baseline (`_baselines/rawCrossScan.json`) 외 위반만 fail.
 
 from __future__ import annotations
 
+import ast
 import json
 import re
 from pathlib import Path
@@ -95,12 +96,7 @@ def test_no_raw_cross_company_scan() -> None:
 
 
 def test_streaming_unsupported_annotated() -> None:
-    """M3: pivot/window/asof 27 호출부에 ``polars-streaming-unsupported`` 마커 부착 확인.
-
-    M2 의 streaming engine 일괄 도입 시 이 호출부는 eager 유지 — 마커가
-    auditor 에게 그 의도를 명시. 카테고리별 최소 횟수만 검증 (정확한 line 위치는
-    refactor 로 이동 가능하므로 fragile 회피).
-    """
+    """시점 결합과 시세 변환 윈도 연산은 실제 호출이 있는 파일에서 즉시 실행 경계를 확인한다."""
     counts = {"pivot": 0, "over": 0, "asof": 0}
     for root in _SCAN_ROOTS:
         for p in (_REPO / root).rglob("*.py"):
@@ -110,6 +106,18 @@ def test_streaming_unsupported_annotated() -> None:
                 text = p.read_text(encoding="utf-8")
             except (UnicodeDecodeError, OSError):
                 continue
+            operations = {"join_asof": "asof"}
+            if p.is_relative_to(_REPO / "src/dartlab/gather/transforms"):
+                operations["over"] = "over"
+            if any(f".{op}" in text for op in operations):
+                tree = ast.parse(text)
+                for op, label in operations.items():
+                    calls = sum(
+                        isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == op
+                        for node in ast.walk(tree)
+                    )
+                    marked = text.count(f"polars-streaming-unsupported: {label}")
+                    assert marked >= calls, f"{p.relative_to(_REPO)}: {op} 표시 부족 {marked}/{calls}"
             for line in text.splitlines():
                 if "polars-streaming-unsupported" not in line:
                     continue
@@ -119,8 +127,7 @@ def test_streaming_unsupported_annotated() -> None:
                     counts["over"] += 1
                 elif ": asof" in line:
                     counts["asof"] += 1
-    # docs 농장 은퇴와 EDGAR scanAccount pivot 제거로 pivot 임계가 줄었고,
-    # 정규화 window 단순화로 over 호출부도 현재 5곳이 SSOT다.
+    # 파일별 검증 외에도 기존 전체 검사 하한을 유지한다.
     assert counts["pivot"] >= 8, f"pivot 마커 부족: {counts['pivot']}/8"
     assert counts["over"] >= 5, f"over 마커 부족: {counts['over']}/5"
     assert counts["asof"] >= 4, f"asof 마커 부족: {counts['asof']}/4"

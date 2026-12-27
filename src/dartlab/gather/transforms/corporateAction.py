@@ -134,7 +134,7 @@ def buildAdjustmentSeries(
 
     df = pl.DataFrame(rows).sort(["ticker", "effective_date"])
     df = df.with_columns(
-        pl.col("factor").cum_prod().over("ticker").alias("cumulative_factor"),
+        pl.col("factor").cum_prod().over("ticker").alias("cumulative_factor"),  # polars-streaming-unsupported: over
     )
     return df
 
