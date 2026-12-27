@@ -20,9 +20,9 @@ import argparse
 import re
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageEnhance, ImageFont
+from mediaCanvas import CaptionFont, Raster
 
-ROOT = Path(r"c:/Users/MSI/OneDrive/Desktop/sideProject/dartlab")
+ROOT = Path(__file__).resolve().parents[2]
 BLOG = ROOT / "blog"
 THUMBS = ROOT / "landing/static/thumbnails"
 AVATAR = ROOT / "landing/static/avatar.webp"
@@ -70,49 +70,41 @@ def parseFrontmatter(text: str) -> dict:
     return out
 
 
-def circleAvatar(d: int) -> Image.Image:
+def circleAvatar(d: int) -> Raster:
     """avatar.webp 를 d×d 원형으로 마스크."""
-    av = Image.open(AVATAR).convert("RGBA").resize((d, d), Image.LANCZOS)
-    mask = Image.new("L", (d, d), 0)
-    ImageDraw.Draw(mask).ellipse([0, 0, d, d], fill=255)
-    out = Image.new("RGBA", (d, d), (0, 0, 0, 0))
-    out.paste(av, (0, 0), mask)
-    return out
+    av = Raster.open(AVATAR).resize((d, d))
+    return Raster((d, d)).paste(av, circle=True)
 
 
-def grayscaleCover(bg_path: Path) -> Image.Image:
+def grayscaleCover(bg_path: Path) -> Raster:
     """배경 사진을 1200×630 cover-crop 후 흑백 editorial 톤(CardSlide CSS와 동일)으로."""
-    im = Image.open(bg_path).convert("RGB")
+    im = Raster.open(bg_path)
     w, h = im.size
     scale = max(W / w, H / h)
-    im = im.resize((round(w * scale), round(h * scale)), Image.LANCZOS)
+    im = im.resize((round(w * scale), round(h * scale)))
     x = (im.width - W) // 2
     y = (im.height - H) // 2
     im = im.crop((x, y, x + W, y + H))
-    gray = im.convert("L").convert("RGB")
-    im = Image.blend(im, gray, GRAY_BLEND)
-    im = ImageEnhance.Contrast(im).enhance(CONTRAST)
-    im = ImageEnhance.Brightness(im).enhance(BRIGHTNESS)
-    return im
+    return im.toned(GRAY_BLEND, CONTRAST, BRIGHTNESS)
 
 
-def flatNavy() -> Image.Image:
+def flatNavy() -> Raster:
     """이미지 없는 글 폴백. navy 세로 그라데이션 + 좌하단 옅은 accent 글로우."""
-    img = Image.new("RGB", (W, H), BG)
-    d = ImageDraw.Draw(img)
+    img = Raster((W, H), BG)
+    d = img
     for y in range(H):
         t = y / H
         d.line([(0, y), (W, y)], fill=tuple(int(BG[i] + (BG2[i] - BG[i]) * t) for i in range(3)))
-    glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    ImageDraw.Draw(glow).ellipse([-260, H - 360, 320, H + 200], fill=(255, 63, 111, 26))
-    return Image.alpha_composite(img.convert("RGBA"), glow).convert("RGB")
+    glow = Raster((W, H), (0, 0, 0, 0))
+    glow.ellipse([-260, H - 360, 320, H + 200], fill=(255, 63, 111, 26))
+    return img.paste(glow)
 
 
-def applyScrim(img: Image.Image, text_top: int) -> Image.Image:
+def applyScrim(img: Raster, text_top: int) -> Raster:
     """text_top 위로 부드럽게, 아래로 진하게. 사진 위에서도 글씨가 읽히는 navy 스크림."""
     fade_start = max(0, text_top - 230)
-    scrim = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    sd = ImageDraw.Draw(scrim)
+    scrim = Raster((W, H), (0, 0, 0, 0))
+    sd = scrim
     for y in range(H):
         if y <= fade_start:
             a = 26  # 상단: 사진 거의 그대로(살짝만 가라앉힘)
@@ -123,13 +115,13 @@ def applyScrim(img: Image.Image, text_top: int) -> Image.Image:
             t1 = (y - fade_start) / (text_top - fade_start)
             a = int(26 + (165 - 26) * (t1**1.7))
         sd.line([(0, y), (W, y)], fill=(BG[0], BG[1], BG[2], a))
-    return Image.alpha_composite(img.convert("RGBA"), scrim).convert("RGB")
+    return img.paste(scrim)
 
 
-def wrapAccent(d: ImageDraw.ImageDraw, title: str, max_w: int) -> tuple[list[list[tuple]], ImageFont.FreeTypeFont]:
+def wrapAccent(d: Raster, title: str, max_w: int) -> tuple[list[list[tuple]], CaptionFont]:
     """제목을 폭에 맞춰 ≤3줄로 자른다. 각 줄은 [(텍스트, accent여부)] 세그먼트. 안 맞으면 폰트 축소."""
     for size in (58, 52, 46, 42):
-        font = ImageFont.truetype(FB, size)
+        font = CaptionFont(FB, size)
         words = title.split(" ")
         lines: list[str] = []
         cur = ""
@@ -145,7 +137,7 @@ def wrapAccent(d: ImageDraw.ImageDraw, title: str, max_w: int) -> tuple[list[lis
             lines.append(cur)
         if len(lines) <= 3:
             return [[(seg, bool(NUM.fullmatch(seg))) for seg in NUM.split(ln) if seg] for ln in lines], font
-    font = ImageFont.truetype(FB, 42)
+    font = CaptionFont(FB, 42)
     return [[(seg, bool(NUM.fullmatch(seg))) for seg in NUM.split(ln) if seg] for ln in lines[:3]], font
 
 
@@ -154,12 +146,12 @@ def render(fm: dict, bg_path: Path | None, out_path: Path) -> None:
     base = grayscaleCover(bg_path) if (bg_path and bg_path.exists()) else flatNavy()
 
     # 텍스트 레이아웃을 먼저 측정(하단 정렬, 좌하단 서명 위)
-    measure = ImageDraw.Draw(base)
+    measure = base
     title = fm.get("title", "")
     seg_lines, ftitle = wrapAccent(measure, title, W - PAD - 80)
     line_h = ftitle.size + 14
-    fkick = ImageFont.truetype(FB, 24)
-    fsub = ImageFont.truetype(FR, 23)
+    fkick = CaptionFont(FB, 24)
+    fsub = CaptionFont(FR, 23)
 
     avatar_d = 34
     avatar_top = H - 44 - avatar_d
@@ -170,7 +162,7 @@ def render(fm: dict, bg_path: Path | None, out_path: Path) -> None:
 
     # 스크림은 텍스트 시작점(kicker) 기준: 사진이면 강하게, 폴백 navy 면 거의 영향 없음
     img = applyScrim(base, kicker_top)
-    d = ImageDraw.Draw(img)
+    d = img
 
     # kicker: ● + 카테고리(accent)
     prefix = PREFIX.get(fm.get("category", ""), "DartLab")
@@ -198,11 +190,11 @@ def render(fm: dict, bg_path: Path | None, out_path: Path) -> None:
         d.text((PAD, sub_top), desc, fill=DIM, font=fsub)
 
     # 서명: 좌하단 avatar(원형) + dartlab
-    img.paste(circleAvatar(avatar_d), (PAD, avatar_top), circleAvatar(avatar_d))
-    d.text((PAD + avatar_d + 12, avatar_top + 6), "dartlab", fill=INK, font=ImageFont.truetype(FB, 23))
+    img.paste(circleAvatar(avatar_d), (PAD, avatar_top))
+    d.text((PAD + avatar_d + 12, avatar_top + 6), "dartlab", fill=INK, font=CaptionFont(FB, 23))
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    img.convert("RGB").save(out_path, "WEBP", quality=90)
+    img.save(out_path, "WEBP", quality=90)
     tag = "img" if (bg_path and bg_path.exists()) else "navy"
     print(f"OK   {out_path.name} [{tag}] ← {title[:34]}")
 
@@ -211,7 +203,7 @@ def renderCard(bg_path: Path | None, out_path: Path) -> None:
     """리스트 카드용: 텍스트 없는 깨끗한 흑백 이미지(제목은 카드가 따로 보여줌, 중복·crop 방지)."""
     img = grayscaleCover(bg_path) if (bg_path and bg_path.exists()) else flatNavy()
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    img.convert("RGB").save(out_path, "WEBP", quality=88)
+    img.save(out_path, "WEBP", quality=88)
 
 
 def findBg(post_dir: Path, fm: dict | None = None) -> Path | None:

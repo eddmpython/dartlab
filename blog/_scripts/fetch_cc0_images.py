@@ -39,7 +39,6 @@ jobs JSON = 리스트, 각 항목:
 from __future__ import annotations
 
 import argparse
-import io
 import json
 import os
 import sys
@@ -47,7 +46,7 @@ import time
 from pathlib import Path
 
 import requests
-from PIL import Image
+from mediaCanvas import Raster
 
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS_ROOT = ROOT / "sns" / "assets"
@@ -123,29 +122,28 @@ def _relevant(item: dict, keywords: list[str]) -> bool:
     return any(k.lower() in hay for k in keywords)
 
 
-def _download(url: str) -> Image.Image | None:
+def _download(url: str) -> Raster | None:
     """URL 이미지 다운로드 — 200·최소크기(짧은 변 ≥600) 통과 시 RGB Image, 아니면 None."""
     try:
         resp = requests.get(url, headers=UA, timeout=30)
         if resp.status_code != 200 or len(resp.content) < 12000:
             return None
-        im = Image.open(io.BytesIO(resp.content))
-        im.load()
+        im = Raster.open(resp.content)
         if min(im.size) < 600:
             return None
-        return im.convert("RGB")
+        return im
     except Exception:
         return None
 
 
-def _save_webp(im: Image.Image, dest: Path) -> int:
+def _save_webp(im: Raster, dest: Path) -> int:
     """긴 변 LONG_EDGE 로 다운스케일 후 webp q82 저장 — 바이트 크기 반환."""
     w, h = im.size
     scale = min(1.0, LONG_EDGE / max(w, h))
     if scale < 1.0:
-        im = im.resize((round(w * scale), round(h * scale)), Image.LANCZOS)
+        im = im.resize((round(w * scale), round(h * scale)))
     dest.parent.mkdir(parents=True, exist_ok=True)
-    im.save(dest, "WEBP", quality=82, method=6)
+    im.save(dest, "WEBP", quality=82)
     return dest.stat().st_size
 
 

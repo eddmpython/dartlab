@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import mmap
 import os
 import time
 import uuid
+from contextlib import ExitStack, contextmanager
 from functools import lru_cache
 from pathlib import Path
 from typing import Iterator
@@ -49,8 +51,9 @@ def _modelDir(name: str) -> Path:
 
 def _requireModels() -> None:
     try:
-        import fastembed  # noqa: F401
         import model2vec  # noqa: F401
+        import onnxruntime  # noqa: F401
+        import tokenizers  # noqa: F401
     except ImportError as exc:
         raise RuntimeError(
             "의미 검색 준비: pip install 'dartlab[semantic]' 후 dartlab search --build-semantic"
@@ -110,25 +113,52 @@ def _reranker():
     return _models.getOrCreate("reranker", _loadReranker)
 
 
-def _loadReranker():
-    """재정렬 모델을 공통 메모리 압력 정책 아래에서 준비한다."""
+class _PassageRanker:
+    """단일 문단을 E5 토큰의 마스크 평균으로 계산한 후 정규화한다."""
+
+    def __init__(self, tokenizer, session):
+        self._tokenizer = tokenizer
+        self._session = session
+        self._inputs = tuple(param.name for param in session.get_inputs())
+
+    def embed(self, texts: list[str]) -> Iterator[np.ndarray]:
+        """질문과 문단에 같은 풀링과 단위 길이 정규화를 적용한다."""
+        for text in texts:
+            encoded = self._tokenizer.encode(text)
+            inputs = {
+                "input_ids": encoded.ids,
+                "attention_mask": encoded.attention_mask,
+                "token_type_ids": encoded.type_ids,
+            }
+            feed = {name: np.asarray([inputs[name]], dtype=np.int64) for name in self._inputs}
+            states = self._session.run(None, feed)[0][0]
+            mask = np.asarray(encoded.attention_mask, dtype=bool)
+            if states.shape != (len(mask), 384) or not mask.any():
+                raise ValueError("재정렬 모델의 토큰 출력과 마스크를 확인하세요.")
+            vector = states[mask].mean(axis=0, dtype=np.float32)
+            norm = np.linalg.norm(vector)
+            if not np.isfinite(norm) or not norm:
+                raise ValueError("재정렬 벡터의 길이가 유효하지 않습니다.")
+            yield vector / norm
+
+
+def _loadReranker() -> _PassageRanker:
+    """고정한 E5 체크포인트를 로컬 CPU에서만 실행한다."""
     _requireModels()
-    from fastembed import TextEmbedding
-    from fastembed.common.model_description import ModelSource, PoolingType
+    import onnxruntime as ort
+    from tokenizers import Tokenizer
 
     path = _modelDir(_RERANK_MODEL)
-    if not (path / "onnx/model_qint8_avx512_vnni.onnx").is_file():
+    model = path / "onnx/model_qint8_avx512_vnni.onnx"
+    if not model.is_file():
         raise RuntimeError("의미 검색 재정렬 모델이 없습니다. dartlab search --build-semantic 으로 준비하세요.")
-    if _RERANK_MODEL not in {row["model"] for row in TextEmbedding.list_supported_models()}:
-        TextEmbedding.add_custom_model(
-            _RERANK_MODEL,
-            PoolingType.MEAN,
-            True,
-            ModelSource(hf=_RERANK_MODEL),
-            384,
-            model_file="onnx/model_qint8_avx512_vnni.onnx",
-        )
-    return TextEmbedding(_RERANK_MODEL, specific_model_path=str(path), threads=4)
+    tokenizer = Tokenizer.from_file(str(path / "tokenizer.json"))
+    tokenizer.enable_truncation(max_length=512)
+    tokenizer.no_padding()
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = 4
+    session = ort.InferenceSession(str(model), sess_options=options, providers=["CPUExecutionProvider"])
+    return _PassageRanker(tokenizer, session)
 
 
 def _digest(text: str) -> str:
@@ -340,21 +370,32 @@ def _retireShards(target: Path, shards: list[dict]) -> None:
         pass  # 읽는 동안 publication은 허용하고 오래된 shard 회수만 다음 빌드로 미룬다.
 
 
+@contextmanager
+def _readVectors(path: Path, rows: int) -> Iterator[np.ndarray]:
+    """파일과 메모리 매핑을 함께 관리하고 저장 행 수와 실제 파일 크기를 대조한다."""
+    with path.open("rb") as handle:
+        if os.fstat(handle.fileno()).st_size != rows * _DIM * np.dtype(np.float32).itemsize:
+            raise ValueError("의미 벡터 파일 크기가 색인과 일치하지 않습니다.")
+        with mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as mapped:
+            yield np.ndarray((rows, _DIM), dtype=np.float32, buffer=mapped)
+
+
 def _buildShard(target: Path, path: Path, source: str, old: dict | None) -> tuple[dict, list[Path], int, int]:
     import pyarrow.parquet as pq
 
     name = uuid.uuid4().hex
     metaPath, vectorPath = target / f"{name}.parquet", target / f"{name}.f32"
     oldHashes, oldVectors = {}, None
-    if old and old["rows"]:
-        hashes = pl.read_parquet(target / old["meta"], columns=["textHash"])["textHash"]
-        oldHashes = {value: i for i, value in enumerate(hashes)}
-        oldVectors = np.memmap(target / old["vectors"], dtype=np.float32, mode="r", shape=(old["rows"], _DIM))
     writer = None
     count = encoded = reused = 0
     batch = []
     try:
-        with vectorPath.open("wb") as output:
+        with ExitStack() as stack:
+            if old and old["rows"]:
+                hashes = pl.read_parquet(target / old["meta"], columns=["textHash"])["textHash"]
+                oldHashes = {value: i for i, value in enumerate(hashes)}
+                oldVectors = stack.enter_context(_readVectors(target / old["vectors"], old["rows"]))
+            output = stack.enter_context(vectorPath.open("wb"))
 
             def _flush():
                 nonlocal writer, count, encoded, reused
@@ -362,7 +403,7 @@ def _buildShard(target: Path, path: Path, source: str, old: dict | None) -> tupl
                 missing = []
                 for i, row in enumerate(batch):
                     previous = oldHashes.get(row["textHash"])
-                    if previous is None:
+                    if previous is None or oldVectors is None:
                         missing.append(i)
                     else:
                         values[i] = oldVectors[previous]
@@ -397,9 +438,6 @@ def _buildShard(target: Path, path: Path, source: str, old: dict | None) -> tupl
         metaPath.unlink(missing_ok=True)
         vectorPath.unlink(missing_ok=True)
         raise
-    finally:
-        if oldVectors is not None:
-            oldVectors._mmap.close()
     return {"meta": metaPath.name, "vectors": vectorPath.name, "rows": count}, [metaPath, vectorPath], encoded, reused
 
 
@@ -586,17 +624,14 @@ def _vectorCandidates(target: Path, shards: list[dict], vector: np.ndarray, pred
         ids = lazy.filter(predicate).select("vectorRow").collect()["vectorRow"].to_numpy()
         if not len(ids):
             continue
-        matrix = np.memmap(target / shard["vectors"], mode="r", dtype=np.float32, shape=(shard["rows"], _DIM))
         best = []
-        try:
+        with _readVectors(target / shard["vectors"], shard["rows"]) as matrix:
             for offset in range(0, len(ids), 8192):
                 subset = ids[offset : offset + 8192]
                 scores = matrix[subset] @ vector
                 order = np.argsort(scores)[-poolSize:]
                 best.extend((float(scores[i]), int(subset[i])) for i in order)
                 best = sorted(best, reverse=True)[:poolSize]
-        finally:
-            matrix._mmap.close()
         scoresByRow = {i: score for score, i in best}
         selected = lazy.filter(pl.col("vectorRow").is_in(list(scoresByRow))).collect()
         candidates.extend(

@@ -25,7 +25,7 @@ import re
 from pathlib import Path
 
 import yaml
-from PIL import Image
+from mediaCanvas import Raster
 
 ROOT = Path(__file__).resolve().parents[2]
 BLOG = ROOT / "blog" / "05-company-reports"
@@ -76,8 +76,8 @@ def resolveImage(code: str, image: str) -> Path | None:
 def colorComplexity(f: Path) -> int:
     """200×200·5bit/채널 양자화 후 고유색 수. 평면 벡터≈수십, 실사≈수천. 실패 시 -1."""
     try:
-        im = Image.open(f).convert("RGB").resize((200, 200))
-        return len({(r >> 3, g >> 3, b >> 3) for r, g, b in im.get_flattened_data()})
+        im = Raster.open(f).resize((200, 200))
+        return len({(r >> 3, g >> 3, b >> 3) for r, g, b in im.rgb().reshape(-1, 3)})
     except Exception:
         return -1
 

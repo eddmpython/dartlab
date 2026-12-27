@@ -13,9 +13,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from mediaCanvas import CaptionFont, Raster
 
-ROOT = Path(r"c:/Users/MSI/OneDrive/Desktop/sideProject/dartlab")
+ROOT = Path(__file__).resolve().parents[2]
 NEWS_DIR = ROOT / "blog/02-dartlab-news"
 THUMBS = ROOT / "landing/static/thumbnails"
 MASCOT = ROOT / "landing/static/avatar-chart.png"
@@ -104,50 +104,50 @@ def make_thumb(nn: str, slug: str, prefix: str, title_lines: list[str], subtitle
         print(f"MISS {nn}-{slug}: {src.relative_to(ROOT)} not found")
         return
 
-    bg = Image.open(src).convert("RGB")
+    bg = Raster.open(src)
     bw, bh = bg.size
     ratio = max(W / bw, H / bh)
     nw, nh = int(bw * ratio), int(bh * ratio)
-    bg = bg.resize((nw, nh), Image.LANCZOS)
+    bg = bg.resize((nw, nh))
     left = (nw - W) // 2
     top = (nh - H) // 2
     bg = bg.crop((left, top, left + W, top + H))
 
     # 좌측 어두운 그라데이션 + 전체 어두운 필터 (MNST 스펙 그대로)
-    ovl = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    od = ImageDraw.Draw(ovl)
+    ovl = Raster((W, H), (0, 0, 0, 0))
+    od = ovl
     for x in range(W):
         alpha = max(0, int(200 * (1 - x / 900)))
         od.rectangle([(x, 0), (x + 1, H)], fill=(10, 14, 26, alpha))
-    dim = Image.new("RGBA", (W, H), (10, 14, 26, 70))
-    bg = Image.alpha_composite(bg.convert("RGBA"), dim)
-    bg = Image.alpha_composite(bg, ovl)
+    dim = Raster((W, H), (10, 14, 26, 70))
+    bg = bg.paste(dim)
+    bg = bg.paste(ovl)
 
-    d = ImageDraw.Draw(bg)
-    f_prefix = ImageFont.truetype(FONT_REG, 24)
+    d = bg
+    f_prefix = CaptionFont(FONT_REG, 24)
     d.text((50, 40), prefix, fill=(148, 163, 184, 255), font=f_prefix)
 
-    f_logo = ImageFont.truetype(FONT_BOLD, 22)
+    f_logo = CaptionFont(FONT_BOLD, 22)
     logo_w = d.textlength("dartlab", font=f_logo)
     d.text((W - 50 - logo_w, 44), "dartlab", fill=(241, 245, 249, 255), font=f_logo)
 
-    f_title = ImageFont.truetype(FONT_BOLD, 58)
+    f_title = CaptionFont(FONT_BOLD, 58)
     y = 190
     for line in title_lines:
         d.text((50, y), line, fill=(255, 255, 255, 255), font=f_title)
         y += 80
 
-    f_sub = ImageFont.truetype(FONT_REG, 22)
+    f_sub = CaptionFont(FONT_REG, 22)
     d.text((50, y + 30), subtitle, fill=(148, 163, 184, 255), font=f_sub)
 
-    mascot = Image.open(MASCOT).convert("RGBA")
+    mascot = Raster.open(MASCOT)
     ms = 160
-    mascot = mascot.resize((ms, ms), Image.LANCZOS)
-    bg.paste(mascot, (W - ms - 30, H - ms - 30), mascot)
+    mascot = mascot.resize((ms, ms))
+    bg.paste(mascot, (W - ms - 30, H - ms - 30))
 
     THUMBS.mkdir(parents=True, exist_ok=True)
     out = THUMBS / f"news-{slug}.webp"
-    bg.convert("RGB").save(out, "WEBP", quality=90)
+    bg.save(out, "WEBP", quality=90)
     print(f"OK news-{slug} -> {out.stat().st_size // 1024}KB")
 
 

@@ -38,7 +38,6 @@ from pathlib import Path
 from xml.sax.saxutils import escape as xml_escape
 
 import yaml
-from PIL import Image
 
 from dartlab.core.dataConfig import HF_MEDIA_BASE_URL, HF_MEDIA_REPO
 
@@ -49,6 +48,7 @@ BLOG_SCRIPTS = ROOT / "blog" / "_scripts"
 sys.path.insert(0, str(BLOG_SCRIPTS))
 
 from blogMedia import loadMediaCatalog, mediaPath, registerMediaFile, saveMediaCatalog  # noqa: E402
+from mediaCanvas import Raster  # noqa: E402
 
 EPISODES_DIR = PODCAST_DIR / "episodes"
 CHANNEL_YAML = PODCAST_DIR / "channel.yaml"
@@ -204,17 +204,17 @@ def camel_upload_slug(raw: str) -> str:
 
 def normalize_cover(src: Path, out_jpg: Path, size: int = 3000, max_bytes: int = 500_000) -> None:
     """커버를 정사각 RGB JPEG(<max_bytes) 로 정규화."""
-    im = Image.open(src).convert("RGB")
+    im = Raster.open(src)
     w, h = im.size
     s = min(w, h)
     left, top = (w - s) // 2, (h - s) // 2
     im = im.crop((left, top, left + s, top + s))
     target = min(size, max(s, 1400))
     while target >= 1400:
-        resized = im.resize((target, target), Image.LANCZOS)
+        resized = im.resize((target, target))
         q = 90
         while q >= 35:
-            resized.save(out_jpg, "JPEG", quality=q, optimize=True)
+            resized.save(out_jpg, "JPEG", quality=q)
             if out_jpg.stat().st_size <= max_bytes:
                 return
             q -= 5
@@ -228,7 +228,7 @@ def normalize_thumbnail(
     src: Path, out_jpg: Path, width: int = 1280, height: int = 720, max_bytes: int = 500_000
 ) -> None:
     """썸네일을 16:9 RGB JPEG(<max_bytes) 로 정규화."""
-    im = Image.open(src).convert("RGB")
+    im = Raster.open(src)
     w, h = im.size
     target_ratio = width / height
     current_ratio = w / h
@@ -240,10 +240,10 @@ def normalize_thumbnail(
         new_h = int(w / target_ratio)
         top = (h - new_h) // 2
         im = im.crop((0, top, w, top + new_h))
-    resized = im.resize((width, height), Image.LANCZOS)
+    resized = im.resize((width, height))
     q = 90
     while q >= 35:
-        resized.save(out_jpg, "JPEG", quality=q, optimize=True)
+        resized.save(out_jpg, "JPEG", quality=q)
         if out_jpg.stat().st_size <= max_bytes:
             return
         q -= 5

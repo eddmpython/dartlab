@@ -11,15 +11,14 @@
 
 from __future__ import annotations
 
-import io
 import re
 from pathlib import Path
 
 import requests
 from gen_blog_thumbnails import renderCard
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from mediaCanvas import CaptionFont, Raster
 
-ROOT = Path(r"c:/Users/MSI/OneDrive/Desktop/sideProject/dartlab")
+ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT / "blog/06-data-reports"
 THUMBS = ROOT / "landing/static/thumbnails"
 MASCOT = ROOT / "landing/static/avatar-chart.png"
@@ -223,16 +222,15 @@ def _relevant(item: dict, keywords: list[str]) -> bool:
     return any(k.lower() in hay for k in keywords)
 
 
-def _download(url: str) -> Image.Image | None:
+def _download(url: str) -> Raster | None:
     try:
         r = requests.get(url, headers=UA, timeout=30)
         if r.status_code != 200 or len(r.content) < 20000:
             return None
-        im = Image.open(io.BytesIO(r.content))
-        im.load()
+        im = Raster.open(r.content)
         if min(im.size) < 600:
             return None
-        return im.convert("RGB")
+        return im
     except Exception:
         return None
 
@@ -252,9 +250,9 @@ def fetch_bg(nn: str, slug: str, queries: list[str], keywords: list[str]) -> tup
             w, h = im.size
             scale = min(1.0, 1600 / max(w, h))
             if scale < 1.0:
-                im = im.resize((round(w * scale), round(h * scale)), Image.LANCZOS)
+                im = im.resize((round(w * scale), round(h * scale)))
             dest.parent.mkdir(parents=True, exist_ok=True)
-            im.save(dest, "WEBP", quality=86, method=6)
+            im.save(dest, "WEBP", quality=86)
             print(f"OK   bg {nn}-{slug} ({dest.stat().st_size // 1024}KB) ← [{q}] {item['license']}")
             # CREDITS
             cred = dest.parent.parent / "CREDITS.md"
@@ -269,42 +267,42 @@ def fetch_bg(nn: str, slug: str, queries: list[str], keywords: list[str]) -> tup
 
 def composite(nn: str, slug: str, prefix: str, title_lines: list[str], subtitle: str, bg_path: Path) -> None:
     W, H = 1200, 630
-    bg = Image.open(bg_path).convert("RGB")
+    bg = Raster.open(bg_path)
     bw, bh = bg.size
     ratio = max(W / bw, H / bh)
     nw, nh = int(bw * ratio), int(bh * ratio)
-    bg = bg.resize((nw, nh), Image.LANCZOS)
+    bg = bg.resize((nw, nh))
     left = (nw - W) // 2
     top = (nh - H) // 2
     bg = bg.crop((left, top, left + W, top + H))
 
-    ovl = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    od = ImageDraw.Draw(ovl)
+    ovl = Raster((W, H), (0, 0, 0, 0))
+    od = ovl
     for x in range(W):
         alpha = max(0, int(210 * (1 - x / 900)))
         od.rectangle([(x, 0), (x + 1, H)], fill=(10, 14, 26, alpha))
-    dim = Image.new("RGBA", (W, H), (10, 14, 26, 90))
-    bg = Image.alpha_composite(bg.convert("RGBA"), dim)
-    bg = Image.alpha_composite(bg, ovl)
+    dim = Raster((W, H), (10, 14, 26, 90))
+    bg = bg.paste(dim)
+    bg = bg.paste(ovl)
 
-    d = ImageDraw.Draw(bg)
-    d.text((50, 40), prefix, fill=(148, 163, 184, 255), font=ImageFont.truetype(FONT_REG, 24))
-    f_logo = ImageFont.truetype(FONT_BOLD, 22)
+    d = bg
+    d.text((50, 40), prefix, fill=(148, 163, 184, 255), font=CaptionFont(FONT_REG, 24))
+    f_logo = CaptionFont(FONT_BOLD, 22)
     d.text((W - 50 - d.textlength("dartlab", font=f_logo), 44), "dartlab", fill=(241, 245, 249, 255), font=f_logo)
 
-    f_title = ImageFont.truetype(FONT_BOLD, 58)
+    f_title = CaptionFont(FONT_BOLD, 58)
     y = 190
     for line in title_lines:
         d.text((50, y), line, fill=(255, 255, 255, 255), font=f_title)
         y += 80
-    d.text((50, y + 30), subtitle, fill=(148, 163, 184, 255), font=ImageFont.truetype(FONT_REG, 22))
+    d.text((50, y + 30), subtitle, fill=(148, 163, 184, 255), font=CaptionFont(FONT_REG, 22))
 
-    mascot = Image.open(MASCOT).convert("RGBA").resize((150, 150), Image.LANCZOS)
-    bg.paste(mascot, (W - 150 - 30, H - 150 - 30), mascot)
+    mascot = Raster.open(MASCOT).resize((150, 150))
+    bg.paste(mascot, (W - 150 - 30, H - 150 - 30))
 
     THUMBS.mkdir(parents=True, exist_ok=True)
     out = THUMBS / f"data-{slug}.webp"
-    bg.convert("RGB").save(out, "WEBP", quality=90)
+    bg.save(out, "WEBP", quality=90)
     print(f"OK   thumb data-{slug} -> {out.stat().st_size // 1024}KB")
 
 
@@ -313,14 +311,14 @@ def _navy_fallback(nn: str, slug: str) -> Path:
     dest = DATA_DIR / f"{nn}-{slug}" / "assets" / f"{nn}-thumbnail-bg.webp"
     dest.parent.mkdir(parents=True, exist_ok=True)
     w, h = 1600, 840
-    im = Image.new("RGB", (w, h), (5, 8, 17))
-    d = ImageDraw.Draw(im)
+    im = Raster((w, h), (5, 8, 17))
+    d = im
     for y in range(h):
         t = y / h
         d.line([(0, y), (w, y)], fill=(int(5 + 12 * t), int(8 + 16 * t), int(17 + 30 * t)))
     d.ellipse([w - 620, h - 620, w + 180, h + 180], fill=(180, 83, 9))
-    im = im.filter(ImageFilter.GaussianBlur(160))
-    im.save(dest, "WEBP", quality=86, method=6)
+    im = im.blur(160)
+    im.save(dest, "WEBP", quality=86)
     print(f"OK   bg {nn}-{slug} (navy 폴백)")
     return dest
 

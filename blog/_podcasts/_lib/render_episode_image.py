@@ -13,6 +13,7 @@ bottom-left signature of the round dartlab avatar plus the "dartlab" wordmark.
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 
 import yaml
@@ -26,7 +27,9 @@ from card_style import (
     INK_RGB,
     accent_parts,
 )
-from PIL import Image, ImageDraw, ImageEnhance, ImageFont
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "_scripts"))
+from mediaCanvas import CaptionFont, Raster  # noqa: E402
 
 LIB_DIR = Path(__file__).resolve().parent
 PODCAST_DIR = LIB_DIR.parent
@@ -53,29 +56,25 @@ def resolve_episode_path(ep_dir: Path, raw: str) -> Path:
     return ep_dir / path
 
 
-def cover_crop(im: Image.Image, width: int, height: int) -> Image.Image:
+def cover_crop(im: Raster, width: int, height: int) -> Raster:
     w, h = im.size
     scale = max(width / w, height / h)
-    im = im.resize((round(w * scale), round(h * scale)), Image.LANCZOS)
+    im = im.resize((round(w * scale), round(h * scale)))
     x = (im.width - width) // 2
     y = (im.height - height) // 2
     return im.crop((x, y, x + width, y + height))
 
 
-def editorial_background(src: Path, width: int, height: int) -> Image.Image:
-    im = Image.open(src).convert("RGB")
+def editorial_background(src: Path, width: int, height: int) -> Raster:
+    im = Raster.open(src)
     im = cover_crop(im, width, height)
-    gray = im.convert("L").convert("RGB")
-    im = Image.blend(im, gray, GRAYSCALE)
-    im = ImageEnhance.Contrast(im).enhance(CONTRAST)
-    im = ImageEnhance.Brightness(im).enhance(BRIGHTNESS)
-    return im
+    return im.toned(GRAYSCALE, CONTRAST, BRIGHTNESS)
 
 
-def add_scrim(im: Image.Image, left_strength: int, bottom_strength: int) -> Image.Image:
+def add_scrim(im: Raster, left_strength: int, bottom_strength: int) -> Raster:
     width, height = im.size
-    overlay = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    d = ImageDraw.Draw(overlay)
+    overlay = Raster((width, height), (0, 0, 0, 0))
+    d = overlay
     for x in range(width):
         t = 1.0 - min(1.0, x / (width * 0.72))
         a = int(left_strength * (t**1.8))
@@ -86,16 +85,14 @@ def add_scrim(im: Image.Image, left_strength: int, bottom_strength: int) -> Imag
         a = int(bottom_strength * (t**1.35))
         if a:
             d.line([(0, y), (width, y)], fill=(BG_RGB[0], BG_RGB[1], BG_RGB[2], a))
-    return Image.alpha_composite(im.convert("RGBA"), overlay).convert("RGB")
+    return im.paste(overlay)
 
 
-def font(path: str, size: int) -> ImageFont.FreeTypeFont:
-    return ImageFont.truetype(path, size)
+def font(path: str, size: int) -> CaptionFont:
+    return CaptionFont(path, size)
 
 
-def fit_font(
-    d: ImageDraw.ImageDraw, text: str, path: str, size: int, max_width: int, min_size: int
-) -> ImageFont.FreeTypeFont:
+def fit_font(d: Raster, text: str, path: str, size: int, max_width: int, min_size: int) -> CaptionFont:
     while size > min_size:
         f = font(path, size)
         if d.textlength(text, font=f) <= max_width:
@@ -104,7 +101,7 @@ def fit_font(
     return font(path, min_size)
 
 
-def truncate(d: ImageDraw.ImageDraw, text: str, f: ImageFont.FreeTypeFont, max_width: int) -> str:
+def truncate(d: Raster, text: str, f: CaptionFont, max_width: int) -> str:
     if d.textlength(text, font=f) <= max_width:
         return text
     ell = "..."
@@ -113,9 +110,7 @@ def truncate(d: ImageDraw.ImageDraw, text: str, f: ImageFont.FreeTypeFont, max_w
     return text.rstrip() + ell
 
 
-def draw_accent_line(
-    d: ImageDraw.ImageDraw, x: int, y: int, line: str, f: ImageFont.FreeTypeFont, ink: tuple, accent: tuple
-) -> None:
+def draw_accent_line(d: Raster, x: int, y: int, line: str, f: CaptionFont, ink: tuple, accent: tuple) -> None:
     """한 줄을 그린다. `[[구절]]` 은 accent 색, 나머지는 ink (카드 강조 규약)."""
     cx = x
     for text, is_accent in accent_parts(line):
@@ -137,22 +132,20 @@ def visual_spec(meta: dict) -> dict:
     }
 
 
-def paste_avatar(img: Image.Image, x: int, y: int, s: int) -> None:
+def paste_avatar(img: Raster, x: int, y: int, s: int) -> None:
     """dartlab 아바타를 원형으로 좌측하단 서명 자리에 붙인다 (카드 아바타 규약)."""
-    circle = Image.new("RGBA", (s, s), (BG_RGB[0], BG_RGB[1], BG_RGB[2], 255))
+    circle = Raster((s, s), (BG_RGB[0], BG_RGB[1], BG_RGB[2], 255))
     if AVATAR.exists():
-        av = Image.open(AVATAR).convert("RGBA").resize((s, s), Image.LANCZOS)
-        circle.alpha_composite(av)
-    mask = Image.new("L", (s, s), 0)
-    ImageDraw.Draw(mask).ellipse((0, 0, s - 1, s - 1), fill=255)
-    img.paste(circle.convert("RGB"), (x, y), mask)
+        av = Raster.open(AVATAR).resize((s, s))
+        circle.paste(av)
+    img.paste(circle, (x, y), circle=True)
 
 
 def draw_frame(meta: dict, src: Path, out: Path, width: int, height: int, cfg: dict) -> None:
     """카드 시각언어 스틸 한 장. 하단좌측 = 아바타+dartlab, 그 위 kicker/굵은 헤드라인/작은 sub."""
     spec = visual_spec(meta)
     img = add_scrim(editorial_background(src, width, height), cfg["scrimL"], cfg["scrimB"])
-    d = ImageDraw.Draw(img)
+    d = img
 
     x = cfg["x"]
     max_w = width - 2 * x
@@ -196,7 +189,7 @@ def draw_frame(meta: dict, src: Path, out: Path, width: int, height: int, cfg: d
     d.text((x + dot + int(k * 0.5), ky), spec["kicker"].upper(), font=font(FONT_BOLD, k), fill=ACCENT_RGB)
 
     out.parent.mkdir(parents=True, exist_ok=True)
-    img.save(out, "JPEG", quality=cfg["q"], optimize=True)
+    img.save(out, "JPEG", quality=cfg["q"])
     print(f"[render] {out.name} {out.stat().st_size:,} B")
 
 

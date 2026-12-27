@@ -59,6 +59,7 @@ dependencies = [
     "lxml; sys_platform == 'emscripten'",
     "polars>=1.0.0,<2; sys_platform != 'emscripten'",
     "polars; sys_platform == 'emscripten'",
+    "pyodide-py; sys_platform == 'emscripten'",
     # Windows는 시스템 IANA timezone DB를 제공하지 않는다. Polars가 UTC datetime을
     # Python 값으로 내보낼 때 clean wheel 환경에서도 ZoneInfo("UTC")가 동작해야 한다.
     "tzdata>=2025.2; sys_platform == 'win32'",
@@ -78,7 +79,7 @@ dependencies = [
     # network
     "httpx>=0.28.1,<1; sys_platform != 'emscripten'",
     "httpx; sys_platform == 'emscripten'",
-    "huggingface-hub>=0.20.0,<3; sys_platform != 'emscripten'",
+    "huggingface-hub>=0.27,<3; sys_platform != 'emscripten'",
     "rich>=14.3.3,<16; sys_platform != 'emscripten'",
     "rich; sys_platform == 'emscripten'",
     # ai providers (pyodide 불필요)
@@ -103,7 +104,26 @@ dartlab = "dartlab.cli.main:main"
 [project.optional-dependencies]
 semantic = [
     "model2vec>=0.9,<1; sys_platform != 'emscripten'",
-    "fastembed>=0.8,<1; sys_platform != 'emscripten'",
+    "onnxruntime>=1.22,<2; sys_platform != 'emscripten'",
+    "tokenizers>=0.22,<1; sys_platform != 'emscripten'",
+]
+claude = ["anthropic>=0.40,<1; sys_platform != 'emscripten'"]
+gemini = ["google-genai>=1,<3; sys_platform != 'emscripten'"]
+websearch = ["tavily-python>=0.7,<1; sys_platform != 'emscripten'"]
+notebook = [
+    "ipython>=8,<11; sys_platform != 'emscripten'",
+    "great-tables>=0.17,<1; sys_platform != 'emscripten'",
+    "itables>=2,<4; sys_platform != 'emscripten'",
+]
+narrative = [
+    "transformers>=5.25,<6; sys_platform != 'emscripten'",
+    "bertopic>=0.17,<1; sys_platform != 'emscripten'",
+    "sentence-transformers>=4,<7; sys_platform != 'emscripten'",
+]
+snapshot = ["playwright>=1.50,<2; sys_platform != 'emscripten'"]
+terminal = ["plotext>=5.3,<6; sys_platform != 'emscripten'"]
+validation = [
+    "pandera[polars]>=0.29.0,!=0.32.0,<0.33; sys_platform != 'emscripten'",
 ]
 
 [project.entry-points."dartlab.plugins"]
@@ -390,6 +410,8 @@ exclude_dirs = ["experiments", "tests"]
 skips = ["B101"]
 
 [tool.deptry]
+# Emscripten의 Pyodide 런타임이 제공하는 Python API와 JavaScript 브리지.
+package_module_name_map = { "pyodide-py" = ["pyodide", "js"], "google-genai" = ["google"], "tavily-python" = ["tavily"] }
 # 옵셔널 통합 의존성 - 사용자가 별도 설치할 때만 동작 (런타임 ImportError 가드 있음)
 extend_exclude = [
     "src/dartlab/.*/_reference/.*",  # 학습/실험 코드, 런타임 미사용
@@ -400,15 +422,12 @@ DEP001 = [
     "discord", "slack_bolt", "telegram",
     # ── CLI 인터랙티브 옵셔널 ──
     "prompt_toolkit",
-    # ── display 옵셔널 ──
-    "great_tables", "itables", "IPython",
     # ── gather 옵셔널 ──
-    "FinanceDataReader", "tavily",
+    "FinanceDataReader",
     # ── _reference 학습/실험 ──
     "agents", "owlready2", "rapidfuzz", "edgar",
     # ── transitive deps (다른 패키지가 끌어옴) ──
     "dotenv",      # python-dotenv
-    "google",      # google-genai
     "yaml",        # pyyaml
     "bs4",         # beautifulsoup4
     "starlette",   # fastapi가 끌어옴
@@ -425,8 +444,9 @@ dev = [
     "hypothesis>=6.100.0",
     "import-linter>=2.0",  # tests/audit/cycleScan.py + pyproject [tool.importlinter] - 레이어 단방향 강제 (P0 가드)
     "libcst>=1.8.6",
-    "networkx[default]>=3.0",  # scripts/build/buildIndustryMap.py - Kamada-Kawai+PageRank (default extra: scipy 포함)
-    "pillow>=12.3.0",
+    "networkx>=3.0",
+    "scipy>=1.11",  # 산업지도 Kamada-Kawai 배치와 PageRank 계산
+    "skia-python>=144.0,<145",  # 블로그·팟캐스트 이미지 처리
     "pre-commit>=4.0.0",
     "pyright>=1.1.0",
     "pytest>=9.0.2",
