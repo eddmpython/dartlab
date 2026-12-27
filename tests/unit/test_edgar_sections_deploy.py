@@ -12,8 +12,6 @@ workflow 파일 (``.github/workflows/edgarSync.yml``) 변경은 정적 grep 으�
 
 from __future__ import annotations
 
-import inspect
-import re
 from pathlib import Path
 
 from dartlab.core.dataConfig import DATA_RELEASES
@@ -32,28 +30,31 @@ def test_data_releases_edgar_sections_nested() -> None:
     assert entry.get("nested") is True
 
 
-def test_deploy_default_includes_sections() -> None:
-    """deployEdgarToHF 의 default ``cats`` 에 sections 포함."""
-    src = inspect.getsource(deployEdgarToHF)
-    assert "sections" in src
-    # 기본 cats 리터럴 안에 sections.
-    assert re.search(r"cats\s*=\s*categories\s*or\s*\[[^\]]*sections", src)
+def test_deploy_default_includes_sections(tmp_path, monkeypatch) -> None:
+    """기본 배포는 세 범주를 포함하고 종목별 하위 폴더의 기간 파일을 모두 집계한다."""
+    import polars as pl
+
+    monkeypatch.setattr("dartlab.core.dataLoader._getDataRoot", lambda: tmp_path)
+    monkeypatch.delenv("DARTLAB_EDGAR_DOCS_DEPRECATED", raising=False)
+    sections = tmp_path / DATA_RELEASES["edgarSections"]["dir"] / "AAPL"
+    sections.mkdir(parents=True)
+    for period in ("2024", "2025"):
+        pl.DataFrame({"period": [period]}).write_parquet(sections / f"{period}.parquet")
+
+    assert deployEdgarToHF(dryRun=True) == {"scan": 0, "docs": 0, "sections": 2}
+    monkeypatch.setenv("DARTLAB_EDGAR_DOCS_DEPRECATED", "1")
+    assert deployEdgarToHF(dryRun=True) == {"scan": 0, "sections": 2}
 
 
-def test_deploy_dryrun_handles_missing_sections_dir() -> None:
-    """sections 디렉터리 부재 시 dryRun 이 0 반환 (예외 없음)."""
-    result = deployEdgarToHF(categories=["sections"], dryRun=True)
-    # localDir 없으면 result[cat] = 0 + 다음 카테고리로 계속.
-    assert isinstance(result, dict)
-    # sections 부재 시 0 또는 미등재.
-    assert result.get("sections", 0) >= 0
+def test_deploy_dryrun_handles_missing_sections_dir(tmp_path, monkeypatch) -> None:
+    """sections 디렉터리가 없는 경우 대상 범주를 유지하고 파일 수 0을 반환한다."""
+    monkeypatch.setattr("dartlab.core.dataLoader._getDataRoot", lambda: tmp_path)
+    assert deployEdgarToHF(categories=["sections"], dryRun=True) == {"sections": 0}
 
 
 def test_workflow_yaml_has_sections_cache_and_deploy() -> None:
     """``.github/workflows/edgarSync.yml`` 에 sections cache + deploy step."""
-    wf = Path("c:/Users/MSI/OneDrive/Desktop/sideProject/dartlab/.github/workflows/edgarSync.yml")
-    if not wf.exists():
-        wf = Path(".github/workflows/edgarSync.yml")
+    wf = Path(__file__).resolve().parents[2] / ".github/workflows/edgarSync.yml"
     assert wf.exists(), f"workflow 파일 부재: {wf}"
     text = wf.read_text(encoding="utf-8")
     # cache restore + save 둘 다 sections path.
