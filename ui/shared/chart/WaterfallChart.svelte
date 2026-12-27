@@ -1,5 +1,4 @@
-<script>
-  // @ts-nocheck
+<script lang="ts">
   /**
    * waterfall ChartSpec → 반응형 인터랙티브 SVG 워터폴 차트.
    * 현금흐름 브릿지 등에 사용. ResizeObserver 반응형 + 호버 하이라이트.
@@ -7,19 +6,36 @@
   import { scaleLinear, scaleBand } from 'd3-scale';
   import { COLORS } from './colors.js';
 
-  let { spec } = $props();
+  type WaterfallSpec = {
+    chartType: 'waterfall';
+    title?: string;
+    categories: string[];
+    series: { data: (number | null)[]; name: string }[];
+    options?: { unit?: string };
+  };
+  type Bar = { start: number; end: number; value: number; isTotal: boolean };
+
+  let { spec }: { spec: WaterfallSpec } = $props();
 
   // ── 반응형 ──
-  let containerEl = $state(null);
+  let containerEl = $state<HTMLDivElement | null>(null);
   let containerWidth = $state(480);
 
   $effect(() => {
     if (!containerEl) return;
+    // SVG 크기 변경이 같은 관찰 주기에서 다시 레이아웃을 유발하지 않도록 한다.
+    let frame = 0;
     const ro = new ResizeObserver(([entry]) => {
-      containerWidth = entry.contentRect.width;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        containerWidth = entry.contentRect.width;
+      });
     });
     ro.observe(containerEl);
-    return () => ro.disconnect();
+    return () => {
+      ro.disconnect();
+      cancelAnimationFrame(frame);
+    };
   });
 
   const HEIGHT = 280;
@@ -33,7 +49,7 @@
 
   // 누적값 계산
   let bars = $derived.by(() => {
-    const result = [];
+    const result: Bar[] = [];
     let running = 0;
     for (let i = 0; i < data.length; i++) {
       const v = data[i] ?? 0;
@@ -54,15 +70,19 @@
   let yMax = $derived(Math.max(0, ...allEnds));
   let yPad = $derived((yMax - yMin) * 0.1 || 1);
 
-  let xScale = $derived(scaleBand().domain(categories).range([0, plotW]).padding(0.25));
+  let xScale = $derived(scaleBand<string>().domain(categories).range([0, plotW]).padding(0.25));
   let yScale = $derived(scaleLinear().domain([yMin - yPad, yMax + yPad]).range([plotH, 0]).nice());
 
-  function barColor(bar) {
+  function bandX(category: string) {
+    return xScale(category) ?? 0;
+  }
+
+  function barColor(bar: Bar) {
     if (bar.isTotal) return '#6b7280';
     return bar.value >= 0 ? COLORS[2] : COLORS[0];
   }
 
-  function formatNum(v) {
+  function formatNum(v: number | null) {
     if (v == null) return '';
     if (Math.abs(v) >= 1e8) return `${(v / 1e8).toFixed(1)}억`;
     if (Math.abs(v) >= 1e4) return `${(v / 1e4).toFixed(0)}만`;
@@ -77,14 +97,14 @@
   // ── 호버 ──
   let hoverIndex = $state(-1);
 
-  function onMouseMove(e) {
+  function onMouseMove(e: MouseEvent & { currentTarget: SVGSVGElement }) {
     const svg = e.currentTarget;
     const rect = svg.getBoundingClientRect();
     const mouseX = e.clientX - rect.left - MARGIN.left;
     let minDist = Infinity;
     let closestIdx = -1;
     for (let i = 0; i < categories.length; i++) {
-      const cx = xScale(categories[i]) + xScale.bandwidth() / 2;
+      const cx = bandX(categories[i]) + xScale.bandwidth() / 2;
       const dist = Math.abs(mouseX - cx);
       if (dist < minDist) { minDist = dist; closestIdx = i; }
     }
@@ -99,6 +119,7 @@
     <h4 class="text-sm font-medium text-zinc-300 mb-2">{spec.title}</h4>
   {/if}
   <svg
+    role="img" aria-label={spec?.title || '워터폴 차트'}
     viewBox="0 0 {containerWidth} {HEIGHT}"
     class="w-full h-auto"
     onmousemove={onMouseMove}
@@ -118,15 +139,15 @@
 
       <!-- 크로스헤어 -->
       {#if hoverIndex >= 0}
-        {@const cx = xScale(categories[hoverIndex]) + xScale.bandwidth() / 2}
+        {const cx = $derived(bandX(categories[hoverIndex]) + xScale.bandwidth() / 2)}
         <line x1={cx} y1={0} x2={cx} y2={plotH} stroke="#6b7280" stroke-width="1" stroke-dasharray="3,3" opacity="0.5" />
       {/if}
 
       <!-- Bars + connectors -->
       {#each bars as bar, i}
-        {@const x = xScale(categories[i])}
-        {@const top = Math.min(yScale(bar.start), yScale(bar.end))}
-        {@const h = Math.abs(yScale(bar.start) - yScale(bar.end))}
+        {const x = $derived(bandX(categories[i]))}
+        {const top = $derived(Math.min(yScale(bar.start), yScale(bar.end)))}
+        {const h = $derived(Math.abs(yScale(bar.start) - yScale(bar.end)))}
         <rect
           {x}
           y={top}
@@ -160,7 +181,7 @@
       <!-- X axis labels -->
       {#each categories as cat, i}
         <text
-          x={xScale(cat) + xScale.bandwidth() / 2}
+          x={bandX(cat) + xScale.bandwidth() / 2}
           y={plotH + 16}
           text-anchor="middle"
           fill={hoverIndex === i ? '#e5e7eb' : '#9ca3af'}
@@ -174,7 +195,7 @@
   </svg>
 
   <!-- 호버 툴팁 -->
-  {#if hoverIndex >= 0}
+  {#if hoverIndex >= 0 && bars[hoverIndex]}
     <div class="relative">
       <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 bg-dl-bg-card/95 border border-dl-border/60 rounded-lg px-3 py-2 shadow-xl text-[11px] whitespace-nowrap z-10 animate-fadeIn pointer-events-none backdrop-blur-sm">
         <div class="font-medium text-dl-text mb-1">{categories[hoverIndex]}</div>

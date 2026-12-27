@@ -1,41 +1,40 @@
-<script>
-  // @ts-nocheck
-  /**
-   * ChartSpec(chartType="peer-matrix") 렌더러.
-   *
-   * spec.categories = peer corp names (rows)
-   * spec.series = [{name: metric, data: [values per peer]}]
-   * spec.options.metrics = column labels (== series names 와 동일)
-   * spec.options.highlightStockCode = 본 회사 (행 강조)
-   * spec.options.rowMeta = [{stockCode, corpName}]
-   *
-   * 셀 클릭시 onPointClick({stockCode, metric, value, ...}) — peer 회사 페이지
-   * 또는 EvidencePanel 진입점.
-   *
-   * @type {{ spec: object, onPointClick?: (ref: object) => void }}
-   */
-  let { spec, onPointClick } = $props();
+<script lang="ts">
+  import type { FinancialSeries, FinancialSpec, Observation } from './financialMatrix';
+
+  type Peer = { stockCode: string | null; corpName: string | null };
+  type PeerOptions = {
+    metrics?: string[];
+    highlightStockCode?: string;
+    rowMeta?: Peer[];
+  };
+  type PeerPoint = Peer & { metric: string; value: Observation | undefined; valueRef: string };
+  type Props = {
+    spec: FinancialSpec<FinancialSeries, PeerOptions>;
+    onPointClick?: (point: PeerPoint) => void;
+  };
+
+  let { spec, onPointClick }: Props = $props();
 
   function metricList() {
     return spec?.options?.metrics ?? (spec?.series ?? []).map((s) => s.name);
   }
 
-  function rowMeta(i) {
+  function rowMeta(i: number): Peer {
     return spec?.options?.rowMeta?.[i] ?? { stockCode: '', corpName: spec?.categories?.[i] ?? '' };
   }
 
-  function cellValue(seriesIdx, rowIdx) {
+  function cellValue(seriesIdx: number, rowIdx: number): Observation | undefined {
     const data = spec?.series?.[seriesIdx]?.data;
     return Array.isArray(data) ? data[rowIdx] : null;
   }
 
-  function isHighlight(rowIdx) {
+  function isHighlight(rowIdx: number) {
     const code = spec?.options?.highlightStockCode;
     if (!code) return false;
     return rowMeta(rowIdx).stockCode === code;
   }
 
-  function handleClick(rowIdx, metric, value) {
+  function handleClick(rowIdx: number, metric: string, value: Observation | undefined) {
     if (typeof onPointClick !== 'function') return;
     const row = rowMeta(rowIdx);
     onPointClick({
@@ -47,7 +46,7 @@
     });
   }
 
-  function fmt(v) {
+  function fmt(v: Observation | undefined) {
     if (v == null || !Number.isFinite(v)) return '—';
     if (Math.abs(v) >= 100) return v.toFixed(0);
     if (Math.abs(v) >= 10) return v.toFixed(1);
@@ -72,17 +71,18 @@
         </thead>
         <tbody>
           {#each spec.categories as label, rowIdx}
-            <tr class:highlight={isHighlight(rowIdx)}>
+            <tr class={{ highlight: isHighlight(rowIdx) }}>
               <td class="sticky name">{label}</td>
               {#each metricList() as metric, metricIdx}
-                {@const v = cellValue(metricIdx, rowIdx)}
-                <td
-                  class:clickable={typeof onPointClick === 'function'}
-                  onclick={() => handleClick(rowIdx, metric, v)}
-                  onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && handleClick(rowIdx, metric, v)}
-                  role={typeof onPointClick === 'function' ? 'button' : undefined}
-                  tabindex={typeof onPointClick === 'function' ? 0 : undefined}
-                >{fmt(v)}</td>
+                {const v = $derived(cellValue(metricIdx, rowIdx))}
+                <td class={{ clickable: typeof onPointClick === 'function' }}>
+                  {#if typeof onPointClick === 'function'}
+                    <button type="button" aria-label={`${label} ${metric} ${fmt(v)}`}
+                      onclick={() => handleClick(rowIdx, metric, v)}>{fmt(v)}</button>
+                  {:else}
+                    {fmt(v)}
+                  {/if}
+                </td>
               {/each}
             </tr>
           {/each}
@@ -94,6 +94,7 @@
 
 <style>
   .peer-matrix {
+    box-sizing: border-box;
     width: 100%;
     border: 1px solid #1e2433;
     border-radius: 7px;
@@ -146,7 +147,17 @@
     color: #fb923c;
     font-weight: 700;
   }
-  td.clickable {
+  td.clickable { padding: 0; }
+  td button {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 8px 10px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: right;
+    outline-offset: -2px;
     cursor: pointer;
   }
   td.clickable:hover {

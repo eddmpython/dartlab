@@ -1,12 +1,18 @@
-<script>
-  // @ts-nocheck
+<script lang="ts">
   /**
    * pie ChartSpec → SVG 도넛/파이 차트.
    * series[0].data = 값 배열, categories = 라벨.
    */
   import { COLORS } from './colors.js';
 
-  let { spec } = $props();
+  interface PieSpec {
+    title?: string;
+    categories?: string[];
+    series?: { data: (number | null)[]; colors?: string[] }[];
+    options?: { unit?: string };
+  }
+
+  let { spec }: { spec: PieSpec } = $props();
 
   const SIZE = 240;
   const CX = SIZE / 2;
@@ -22,7 +28,8 @@
     const result = [];
     let startAngle = -Math.PI / 2;
     for (let i = 0; i < values.length; i++) {
-      const ratio = values[i] / total;
+      const value = values[i] ?? 0;
+      const ratio = value / total;
       const angle = ratio * Math.PI * 2;
       const endAngle = startAngle + angle;
       const midAngle = startAngle + angle / 2;
@@ -51,7 +58,7 @@
         path,
         color,
         label: labels[i] || `#${i + 1}`,
-        value: values[i],
+        value,
         pct: (ratio * 100).toFixed(1),
         midAngle,
       });
@@ -63,7 +70,7 @@
 
   let hoverIndex = $state(-1);
 
-  function formatNum(v) {
+  function formatNum(v: number | null): string {
     if (v == null) return '';
     if (Math.abs(v) >= 1e8) return `${(v / 1e8).toFixed(1)}억`;
     if (Math.abs(v) >= 1e4) return `${(v / 1e4).toFixed(0)}만`;
@@ -78,10 +85,10 @@
 
   <div class="flex items-start gap-4 flex-wrap justify-center">
     <!-- Pie SVG -->
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
     <svg width={SIZE} height={SIZE} viewBox="0 0 {SIZE} {SIZE}" class="flex-shrink-0">
       {#each slices as slice, i}
         <path
+          role="img" aria-label="{slice.label}: {formatNum(slice.value)} ({slice.pct}%)"
           d={slice.path}
           fill={slice.color}
           opacity={hoverIndex === -1 || hoverIndex === i ? 0.85 : 0.35}
@@ -94,7 +101,7 @@
       {/each}
 
       <!-- Center text (hover) -->
-      {#if hoverIndex >= 0}
+      {#if slices[hoverIndex]}
         <text x={CX} y={CY - 6} text-anchor="middle" fill="#e5e7eb" font-size="11" font-weight="500">
           {slices[hoverIndex].label}
         </text>
@@ -107,17 +114,18 @@
     <!-- Legend -->
     <div class="flex flex-col gap-1 py-2">
       {#each slices as slice, i}
-        <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div
-          class="flex items-center gap-2 text-[11px] cursor-pointer"
+        <button
+          type="button"
+          onfocus={() => (hoverIndex = i)} onblur={() => (hoverIndex = -1)}
+          onclick={() => (hoverIndex = i)}
+          class={['flex items-center gap-2 text-[11px] cursor-pointer', { 'opacity-40': hoverIndex !== -1 && hoverIndex !== i }]}
           onmouseenter={() => (hoverIndex = i)}
           onmouseleave={() => (hoverIndex = -1)}
-          class:opacity-40={hoverIndex !== -1 && hoverIndex !== i}
         >
           <span class="w-2.5 h-2.5 rounded-sm flex-shrink-0" style="background: {slice.color}"></span>
           <span class="text-zinc-300 truncate max-w-[120px]">{slice.label}</span>
           <span class="text-zinc-500 font-mono ml-auto">{slice.pct}%</span>
-        </div>
+        </button>
       {/each}
     </div>
   </div>

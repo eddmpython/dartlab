@@ -1,18 +1,28 @@
-<script>
-  // @ts-nocheck
-  /**
-   * ChartSpec(chartType="balance-structure-trend") 렌더러.
-   *
-   * spec.series = [{name: "자산::유동자산"|"조달::부채"|...,
-   *                  data: [...], shares: [...], color, stack, tone, unit, missing}]
-   * spec.categories = periods
-   * spec.options.totalAssetsSeries = [...] (top metric)
-   * spec.options.debtRatio = number
-   * spec.options.assetDeltaParts = [...]
-   *
-   * @type {{ spec: object, onPointClick?: (ref: object) => void }}
-   */
-  let { spec, onPointClick } = $props();
+<script lang="ts">
+  import type { FinancialMetric, FinancialPoint, FinancialSeries, FinancialSpec, Observation } from './financialMatrix';
+
+  type BalanceSeries = FinancialSeries & {
+    shares?: Observation[];
+    stack?: string;
+    tone?: string;
+    missing?: boolean;
+  };
+  type BalanceOptions = {
+    totalAssetsSeries?: Observation[];
+    totalFundingSeries?: Observation[];
+    debtRatio?: Observation;
+    assetDeltaParts?: FinancialMetric[];
+  };
+  type BalancePoint = Omit<FinancialPoint, 'value'> & {
+    value: Observation | undefined;
+    share: Observation | undefined;
+  };
+  type Props = {
+    spec: FinancialSpec<BalanceSeries, BalanceOptions>;
+    onPointClick?: (point: BalancePoint) => void;
+  };
+
+  let { spec, onPointClick }: Props = $props();
 
   function periods() { return spec?.categories ?? []; }
   function series() { return spec?.series ?? []; }
@@ -21,16 +31,16 @@
   function debtRatio() { return spec?.options?.debtRatio; }
   function deltaParts() { return spec?.options?.assetDeltaParts ?? []; }
 
-  function group(g) {
+  function group(g: string) {
     return series().filter((s) => (s.name || '').startsWith(`${g}::`));
   }
 
-  function shareOf(s, i) {
+  function shareOf(s: BalanceSeries, i: number) {
     const v = s.shares?.[i];
-    return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 0;
+    return v != null && Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 0;
   }
 
-  function handleClick(s, i) {
+  function handleClick(s: BalanceSeries, i: number) {
     if (typeof onPointClick !== 'function') return;
     onPointClick({
       period: periods()[i],
@@ -41,7 +51,7 @@
     });
   }
 
-  function fmt(v) {
+  function fmt(v: Observation | undefined) {
     if (v == null || !Number.isFinite(v)) return '—';
     return v.toFixed(1);
   }
@@ -58,7 +68,7 @@
     {/if}
     <div class="bands">
       {#each ['자산', '조달', '자본'] as gname}
-        {@const gs = group(gname)}
+        {const gs = $derived(group(gname))}
         {#if gs.length}
           <section>
             <h4>{gname}</h4>
@@ -67,15 +77,14 @@
                 <div class="period">
                   <div class="stack">
                     {#each gs as s}
-                      <i
-                        style={`flex: 0 0 ${shareOf(s, i)}%; background: ${s.color || '#475569'};`}
-                        class:missing={s.missing}
-                        onclick={() => handleClick(s, i)}
-                        onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && handleClick(s, i)}
-                        role={typeof onPointClick === 'function' ? 'button' : undefined}
-                        tabindex={typeof onPointClick === 'function' ? 0 : undefined}
-                        title={`${s.name} ${fmt(s.data?.[i])}${s.unit || ''}`}
-                      ></i>
+                      {const style = $derived(`flex: 0 0 ${shareOf(s, i)}%; background: ${s.color || '#475569'};`)}
+                      {const title = $derived(`${s.name} ${fmt(s.data?.[i])}${s.unit || ''}`)}
+                      {#if typeof onPointClick === 'function' && shareOf(s, i) > 0}
+                        <button type="button" {style} {title} class={{ missing: s.missing }}
+                          aria-label={`${p} ${title}`} onclick={() => handleClick(s, i)}></button>
+                      {:else}
+                        <i {style} {title} class={{ missing: s.missing }}></i>
+                      {/if}
                     {/each}
                   </div>
                   <small>{p}</small>
@@ -170,12 +179,15 @@
     overflow: hidden;
     background: #060b13;
   }
-  .stack i {
-    display: block;
+  .stack button {
+    padding: 0;
+    border: 0;
+    min-width: 0;
     cursor: pointer;
   }
-  .stack i:hover { filter: brightness(1.2); }
-  .stack i.missing { background: repeating-linear-gradient(45deg, #475569 0 4px, transparent 4px 8px) !important; }
+  .stack button:hover { filter: brightness(1.2); }
+  .stack button:focus-visible { outline: 2px solid #f8fafc; outline-offset: -2px; }
+  .stack .missing { background: repeating-linear-gradient(45deg, #475569 0 4px, transparent 4px 8px) !important; }
   .period small {
     text-align: center;
     color: #64748b;

@@ -1,22 +1,22 @@
-<script>
-  // @ts-nocheck
-  /**
-   * ChartSpec(chartType="evidence-coverage") 렌더러.
-   *
-   * spec.series[0].items = [{label, status, source, url, ...}]
-   * status: 'ready' | 'lazy' | 'fallback' | 'missing' | 'waiting'
-   *
-   * 칩 클릭시 onPointClick({label, status, source, url}).
-   *
-   * @type {{ spec: object, onPointClick?: (ref: object) => void }}
-   */
-  let { spec, onPointClick } = $props();
+<script lang="ts">
+  type EvidenceItem = {
+    label: string;
+    status?: 'ready' | 'lazy' | 'fallback' | 'missing' | 'waiting' | null;
+    source?: string | null;
+    url?: string | null;
+  };
+  type Props = {
+    spec: { title?: string; series?: { items: EvidenceItem[] }[] };
+    onPointClick?: (item: EvidenceItem) => void;
+  };
+
+  let { spec, onPointClick }: Props = $props();
 
   function items() {
     return spec?.series?.[0]?.items ?? [];
   }
 
-  function statusLabel(s) {
+  function statusLabel(s: EvidenceItem['status']) {
     switch (s) {
       case 'ready': return '준비됨';
       case 'lazy': return '필요 시 로드';
@@ -26,11 +26,14 @@
       default: return s ?? '';
     }
   }
-
-  function handleClick(item) {
-    if (typeof onPointClick === 'function') onPointClick(item);
-  }
 </script>
+
+{#snippet details(item: EvidenceItem)}
+  <span class="dot" aria-hidden="true"></span>
+  <span class="label">{item.label}</span>
+  <span class="status">{statusLabel(item.status)}</span>
+  {#if item.source}<span class="source">{item.source}</span>{/if}
+{/snippet}
 
 {#if items().length}
   <section class="evidence-coverage" aria-label={spec.title}>
@@ -39,18 +42,12 @@
     {/if}
     <ul>
       {#each items() as item}
-        <li
-          class="status-{item.status || 'unknown'}"
-          class:clickable={typeof onPointClick === 'function'}
-          onclick={() => handleClick(item)}
-          onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && handleClick(item)}
-          role={typeof onPointClick === 'function' ? 'button' : undefined}
-          tabindex={typeof onPointClick === 'function' ? 0 : undefined}
-        >
-          <span class="dot" aria-hidden="true"></span>
-          <span class="label">{item.label}</span>
-          <span class="status">{statusLabel(item.status)}</span>
-          {#if item.source}<span class="source">{item.source}</span>{/if}
+        <li class={`status-${item.status || 'unknown'}`}>
+          {#if typeof onPointClick === 'function'}
+            <button type="button" class="item" onclick={() => onPointClick?.(item)}>{@render details(item)}</button>
+          {:else}
+            <div class="item">{@render details(item)}</div>
+          {/if}
         </li>
       {/each}
     </ul>
@@ -59,6 +56,7 @@
 
 <style>
   .evidence-coverage {
+    box-sizing: border-box;
     width: 100%;
     border: 1px solid #1e2433;
     border-radius: 7px;
@@ -79,8 +77,12 @@
     grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
     gap: 6px;
   }
-  li {
+  .item {
     display: flex;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    font-family: inherit;
     align-items: center;
     gap: 8px;
     padding: 7px 9px;
@@ -91,8 +93,8 @@
     font-size: 11px;
     text-align: left;
   }
-  li.clickable { cursor: pointer; }
-  li.clickable:hover { border-color: #fb923c; }
+  button.item { cursor: pointer; }
+  button.item:hover { border-color: #fb923c; }
   .dot {
     width: 7px;
     height: 7px;

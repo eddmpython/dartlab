@@ -1,27 +1,43 @@
-<script>
-  // @ts-nocheck
-  /**
-   * ChartSpec JSON → 적절한 차트 컴포넌트로 dispatch.
-   * dartlab.viz 의 단일 시각화 SSOT 진입점 — landing · notebook
-   * 모두 같은 컴포넌트로 렌더한다.
-   *
-   * onPointClick 이 주어지면 series.data[i] 의 pointRefs[i] 를 인자로 받는다.
-   * landing 의 EvidencePanel drill-back 회로의 진입점.
-   *
-   * @type {{ spec: object, class?: string, onPointClick?: (ref: object) => void }}
-   */
-  let { spec, class: className = '', onPointClick } = $props();
+<script lang="ts">
+  import type { ComponentProps } from 'svelte';
+
+  // 차트별 입력은 각 컴포넌트가 소유한다. 종류와 자료 형태가 다른 조합을 차단한다.
+  type Chart<K extends string, P extends { spec: object }> = P['spec'] & { chartType: K; vizType?: 'chart' };
+  type Spec =
+    | { vizType: 'diagram'; diagramType: 'mermaid'; chartType?: never; title?: string; source: string }
+    | Chart<'combo' | 'bar' | 'line', ComponentProps<typeof import('./TrendChart.svelte').default>>
+    | Chart<'radar' | 'six-act-radar', ComponentProps<typeof import('./RadarChart.svelte').default>>
+    | Chart<'waterfall', ComponentProps<typeof import('./WaterfallChart.svelte').default>>
+    | Chart<'heatmap', ComponentProps<typeof import('./HeatmapChart.svelte').default>>
+    | Chart<'sparkline' | 'hover-spark', ComponentProps<typeof import('./SparklineChart.svelte').default>>
+    | Chart<'pie', ComponentProps<typeof import('./PieChart.svelte').default>>
+    | Chart<'kpi-ribbon', ComponentProps<typeof import('./KpiRibbonChart.svelte').default>>
+    | Chart<'peer-matrix', ComponentProps<typeof import('./PeerMatrixTable.svelte').default>>
+    | Chart<'evidence-coverage', ComponentProps<typeof import('./EvidenceCoverage.svelte').default>>
+    | Chart<'income-trend-matrix', ComponentProps<typeof import('./IncomeTrendMatrixChart.svelte').default>>
+    | Chart<'balance-structure-trend', ComponentProps<typeof import('./BalanceStructureTrendChart.svelte').default>>
+    | Chart<'cashflow-signed-matrix', ComponentProps<typeof import('./CashflowSignedMatrixChart.svelte').default>>
+    | Chart<'price-chart', ComponentProps<typeof import('./PriceChart.svelte').default>>;
+
+  interface Props {
+    spec: Spec | null;
+    class?: string;
+    onPointClick?: (ref: object) => void;
+  }
+  let { spec, class: className = '', onPointClick }: Props = $props();
+  const kind = $derived(spec?.chartType ?? spec?.vizType ?? 'unknown');
 </script>
 
 {#if spec}
-  <div class="dl-chart-container chart-{spec.chartType ?? spec.vizType ?? 'unknown'} {className}">
+  <div class="dl-chart-container chart-{kind} {className}">
     {#if spec.vizType === 'diagram' && spec.diagramType === 'mermaid'}
+      {const source = $derived(spec.source)}
       <div class="mermaid-block">
         {#if spec.title}
           <div class="mermaid-title">{spec.title}</div>
         {/if}
-        <pre class="mermaid-source">{spec.source}</pre>
-        <button class="mermaid-copy" onclick={() => navigator.clipboard.writeText(spec.source)} title="복사">
+        <pre class="mermaid-source">{source}</pre>
+        <button class="mermaid-copy" onclick={() => navigator.clipboard.writeText(source)} title="복사">
           <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="5" width="8" height="8" rx="1.5"/><path d="M3 11V3h8"/></svg>
         </button>
       </div>
@@ -37,7 +53,7 @@
       {#await import('./RadarChart.svelte')}
         <p class="chart-loading">차트 준비 중</p>
       {:then { default: RadarChart }}
-        <RadarChart {spec} {onPointClick} />
+        <RadarChart {spec} />
       {:catch}
         <p class="chart-unsupported">차트를 표시할 수 없습니다.</p>
       {/await}
@@ -61,7 +77,7 @@
       {#await import('./SparklineChart.svelte')}
         <p class="chart-loading">차트 준비 중</p>
       {:then { default: SparklineChart }}
-        <SparklineChart {spec} {onPointClick} />
+        <SparklineChart {spec} />
       {:catch}
         <p class="chart-unsupported">차트를 표시할 수 없습니다.</p>
       {/await}
@@ -130,7 +146,7 @@
         <p class="chart-unsupported">차트를 표시할 수 없습니다.</p>
       {/await}
     {:else}
-      <p class="chart-unsupported">지원하지 않는 차트 타입: {spec.chartType ?? spec.vizType}</p>
+      <p class="chart-unsupported">지원하지 않는 차트 타입: {kind}</p>
     {/if}
   </div>
 {/if}

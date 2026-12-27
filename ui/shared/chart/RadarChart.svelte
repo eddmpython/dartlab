@@ -1,12 +1,18 @@
-<script>
-  // @ts-nocheck
+<script lang="ts">
   /**
    * radar ChartSpec → SVG 7축 레이더 차트.
    * d3-scale 없이 순수 삼각함수로 극좌표 계산.
    */
   import { COLORS } from './colors.js';
 
-  let { spec } = $props();
+  interface RadarSpec {
+    title?: string;
+    categories?: string[];
+    series?: { name?: string; data: (number | null)[]; color?: string }[];
+    options?: { maxValue?: number };
+  }
+
+  let { spec }: { spec: RadarSpec } = $props();
 
   const SIZE = 300;
   const CX = SIZE / 2;
@@ -19,21 +25,21 @@
   let maxVal = $derived(spec?.options?.maxValue || 5);
   let n = $derived(categories.length || 1);
 
-  function angle(i) {
+  function angle(i: number): number {
     return (Math.PI * 2 * i) / n - Math.PI / 2;
   }
 
-  function pt(i, val) {
+  function pt(i: number, val: number): [number, number] {
     const a = angle(i);
     const r = (val / maxVal) * R;
     return [CX + r * Math.cos(a), CY + r * Math.sin(a)];
   }
 
-  function polygonPoints(data) {
+  function polygonPoints(data: (number | null)[]): string {
     return data.map((v, i) => pt(i, v ?? 0).join(',')).join(' ');
   }
 
-  function levelPoints(level) {
+  function levelPoints(level: number): string {
     const r = (level / LEVELS) * R;
     return Array.from({ length: n }, (_, i) => {
       const a = angle(i);
@@ -41,7 +47,7 @@
     }).join(' ');
   }
 
-  function labelPos(i) {
+  function labelPos(i: number): [number, number] {
     const a = angle(i);
     const pad = 18;
     return [CX + (R + pad) * Math.cos(a), CY + (R + pad) * Math.sin(a)];
@@ -68,12 +74,12 @@
 
     <!-- Data polygons -->
     {#each series as s, si}
-      <polygon points={polygonPoints(s.data)} fill={s.color || COLORS[si]} fill-opacity="0.2"
+      <polygon pointer-events="none" points={polygonPoints(s.data)} fill={s.color || COLORS[si]} fill-opacity="0.2"
         stroke={s.color || COLORS[si]} stroke-width="2" />
       {#each s.data as v, i}
-        {@const p = pt(i, v ?? 0)}
-        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        {const p = $derived(pt(i, v ?? 0))}
         <circle
+          role="img" aria-label="{s.name || ''} {categories[i]} {v ?? '-'}"
           cx={p[0]} cy={p[1]}
           r={hoverAxis === i ? 6 : 3.5}
           fill={s.color || COLORS[si]}
@@ -88,12 +94,12 @@
 
     <!-- Hover axis highlight -->
     {#if hoverAxis >= 0}
-      <line x1={CX} y1={CY} x2={pt(hoverAxis, maxVal)[0]} y2={pt(hoverAxis, maxVal)[1]} stroke="#6b7280" stroke-width="1.5" opacity="0.4" />
+      <line pointer-events="none" x1={CX} y1={CY} x2={pt(hoverAxis, maxVal)[0]} y2={pt(hoverAxis, maxVal)[1]} stroke="#6b7280" stroke-width="1.5" opacity="0.4" />
     {/if}
 
     <!-- Labels -->
     {#each categories as cat, i}
-      {@const lp = labelPos(i)}
+      {const lp = $derived(labelPos(i))}
       <text
         x={lp[0]} y={lp[1]}
         text-anchor="middle"

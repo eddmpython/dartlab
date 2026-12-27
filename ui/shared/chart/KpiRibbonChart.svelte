@@ -1,5 +1,4 @@
-<script>
-  // @ts-nocheck
+<script lang="ts">
   /**
    * ChartSpec(chartType="kpi-ribbon") 렌더러.
    *
@@ -7,13 +6,34 @@
    * spec.series[i].data = sparkline 막대 값 배열.
    *
    * 카드 클릭시 onPointClick({valueRef, label, ...kpi}) 호출 — EvidencePanel 진입점.
-   *
-   * @type {{ spec: object, onPointClick?: (ref: object) => void }}
    */
-  let { spec, onPointClick } = $props();
+  interface Kpi {
+    id?: string | null;
+    label?: string | null;
+    value?: string | number | null;
+    unit?: string | null;
+    period?: string | null;
+    delta?: string | number | null;
+    deltaTone?: string | null;
+    tone?: string | null;
+    note?: string | null;
+    valueRef?: string | null;
+  }
+  type Values = (number | null)[];
+  interface KpiSeries {
+    name?: string;
+    data: Values;
+    kpi?: Kpi;
+  }
+  interface Props {
+    spec: { title?: string; series?: KpiSeries[] };
+    onPointClick?: (point: Pick<Kpi, 'valueRef' | 'label' | 'period'> & { kpi: Kpi }) => void;
+  }
 
-  function barStyle(values, value) {
-    const nums = (values || []).filter((v) => v != null && Number.isFinite(v));
+  let { spec, onPointClick }: Props = $props();
+
+  function barStyle(values: Values, value: number | null): string {
+    const nums = (values || []).filter((v): v is number => v != null && Number.isFinite(v));
     if (!nums.length || value == null || !Number.isFinite(value)) {
       return 'height: 2px; opacity: 0.18; background: #64748b;';
     }
@@ -25,9 +45,9 @@
     return `height: ${height.toFixed(1)}px; background: ${color};`;
   }
 
-  function handleClick(serie) {
+  function handleClick(serie: KpiSeries) {
     const kpi = serie.kpi || {};
-    if (typeof onPointClick === 'function') {
+    if (typeof onPointClick === 'function' && kpi.valueRef) {
       onPointClick({
         valueRef: kpi.valueRef,
         label: kpi.label,
@@ -41,32 +61,32 @@
 {#if spec?.series?.length}
   <section class="kpi-ribbon" aria-label={spec.title || '핵심 지표'}>
     {#each spec.series as serie}
-      {@const kpi = serie.kpi || {}}
-      <article
-        class="kpi {kpi.tone || ''}"
-        class:clickable={typeof onPointClick === 'function' && kpi.valueRef}
-        role={typeof onPointClick === 'function' && kpi.valueRef ? 'button' : undefined}
-        tabindex={typeof onPointClick === 'function' && kpi.valueRef ? 0 : undefined}
-        onclick={() => handleClick(serie)}
-        onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && handleClick(serie)}
-      >
-        <div class="top">
+      {const kpi = $derived(serie.kpi || {})}
+      {#snippet card()}
+        <span class="top">
           <span>{kpi.label || ''}</span>
           {#if kpi.note}<em>{kpi.note}</em>{/if}
-        </div>
+        </span>
         <strong>{kpi.value ?? '—'}</strong>
-        <div class="bottom">
+        <span class="bottom">
           <small class={kpi.deltaTone || ''}>{kpi.delta || kpi.period || '비교 대기'}</small>
           {#if kpi.unit}<small class="unit">{kpi.unit}</small>{/if}
-        </div>
+        </span>
         {#if (serie.data || []).length}
-          <div class="spark" aria-hidden="true">
+          <span class="spark" aria-hidden="true">
             {#each serie.data as value}
-              <i class:negative={(value ?? 0) < 0} style={barStyle(serie.data, value)}></i>
+              <i class={{ negative: (value ?? 0) < 0 }} style={barStyle(serie.data, value)}></i>
             {/each}
-          </div>
+          </span>
         {/if}
-      </article>
+      {/snippet}
+      {#if onPointClick && kpi.valueRef}
+        <button type="button" class="kpi clickable {kpi.tone || ''}" onclick={() => handleClick(serie)}>
+          {@render card()}
+        </button>
+      {:else}
+        <article class="kpi {kpi.tone || ''}">{@render card()}</article>
+      {/if}
     {/each}
   </section>
 {/if}
@@ -80,7 +100,8 @@
   }
   .kpi {
     min-width: 0;
-    height: 132px;
+    box-sizing: border-box;
+    min-height: 132px;
     border: 1px solid #1e2433;
     border-radius: 7px;
     background: linear-gradient(180deg, #08101c 0%, #060b13 100%);
@@ -91,6 +112,7 @@
     flex-direction: column;
   }
   .kpi.clickable {
+    font: inherit;
     cursor: pointer;
     transition: border-color 0.15s ease, transform 0.15s ease;
   }
@@ -104,7 +126,7 @@
     gap: 8px;
     align-items: center;
   }
-  span, small, em {
+  .top > span, small, em {
     color: #94a3b8;
     font-size: 11px;
     font-style: normal;
@@ -155,9 +177,10 @@
     }
     .kpi {
       flex: 0 0 142px;
-      height: 112px;
+      min-height: 112px;
       padding: 9px;
       scroll-snap-align: start;
     }
+    strong { min-height: 24px; margin-top: 6px; }
   }
 </style>

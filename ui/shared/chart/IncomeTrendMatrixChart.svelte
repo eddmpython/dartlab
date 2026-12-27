@@ -1,18 +1,14 @@
-<script>
-  // @ts-nocheck
-  /**
-   * ChartSpec(chartType="income-trend-matrix") 렌더러.
-   *
-   * spec.series = [{name: "매출액"|"영업이익"|"당기순이익"|"영업이익률"|"순이익률",
-   *                  data: [...], color, type, axis: "amount"|"margin", unit}]
-   * spec.categories = periods
-   * spec.options.secondaryY = ["영업이익률", "순이익률"] (% axis)
-   *
-   * 데이터포인트 클릭시 onPointClick({period, value, name, ...}).
-   *
-   * @type {{ spec: object, onPointClick?: (ref: object) => void }}
-   */
-  let { spec, onPointClick } = $props();
+<script lang="ts">
+  import type { Snippet } from 'svelte';
+  import type { Extent, FinancialPoint, FinancialSeries, FinancialSpec, Observation } from './financialMatrix';
+
+  type IncomeSeries = FinancialSeries & { type?: 'bar' | 'line'; axis?: 'amount' | 'margin' };
+  type Props = {
+    spec: FinancialSpec<IncomeSeries, { secondaryY?: string[] }>;
+    onPointClick?: (point: FinancialPoint) => void;
+  };
+
+  let { spec, onPointClick }: Props = $props();
 
   const W = 760;
   const H = 280;
@@ -20,18 +16,18 @@
   const plotW = W - M.left - M.right;
   const plotH = H - M.top - M.bottom;
 
-  function isFinite(v) {
+  function isFinite(v: unknown): v is number {
     return typeof v === 'number' && Number.isFinite(v);
   }
 
   function categories() { return spec?.categories ?? []; }
   function series() { return spec?.series ?? []; }
-  function isMargin(s) { return s.axis === 'margin'; }
+  function isMargin(s: IncomeSeries) { return s.axis === 'margin'; }
 
   function amountSeries() { return series().filter((s) => !isMargin(s)); }
   function marginSeries() { return series().filter(isMargin); }
 
-  function extentOf(slist) {
+  function extentOf(slist: IncomeSeries[]): Extent {
     const vals = slist.flatMap((s) => (s.data ?? []).filter(isFinite));
     if (!vals.length) return [0, 1];
     const min = Math.min(0, ...vals);
@@ -40,15 +36,15 @@
     return [min - pad, max + pad];
   }
 
-  function x(i, n) {
+  function x(i: number, n: number) {
     if (n <= 1) return M.left + plotW / 2;
     return M.left + (i / (n - 1)) * plotW;
   }
-  function y(v, [min, max]) {
+  function y(v: number, [min, max]: Extent) {
     return M.top + plotH - ((v - min) / (max - min || 1)) * plotH;
   }
 
-  function path(s, ext) {
+  function path(s: IncomeSeries, ext: Extent) {
     const cats = categories();
     return (s.data ?? [])
       .map((v, i) => {
@@ -60,7 +56,7 @@
       .join(' ');
   }
 
-  function barAttrs(s, ext, i, n) {
+  function barAttrs(s: IncomeSeries, ext: Extent, i: number, n: number) {
     const v = s.data?.[i];
     if (!isFinite(v)) return null;
     const cx = x(i, n);
@@ -70,7 +66,12 @@
     return { x: cx - w / 2, y: yTop, w, h: Math.max(1, yBot - yTop) };
   }
 
-  function handlePoint(s, i, v) {
+  function handlePoint(s: IncomeSeries, i: number, v: Observation, event?: KeyboardEvent) {
+    if (event) {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      if (event.repeat) return;
+    }
     if (typeof onPointClick !== 'function' || !isFinite(v)) return;
     onPointClick({
       period: categories()[i],
@@ -81,32 +82,43 @@
   }
 </script>
 
+{#snippet point(s: IncomeSeries, i: number, v: number, mark: Snippet)}
+  {#if typeof onPointClick === 'function'}
+    <g role="button" tabindex="0" aria-label={`${categories()[i]} ${s.name} ${v}${s.unit || ''}`}
+      onclick={() => handlePoint(s, i, v)} onkeydown={(e) => handlePoint(s, i, v, e)}>
+      {@render mark()}
+    </g>
+  {:else}
+    {@render mark()}
+  {/if}
+{/snippet}
+
 {#if series().length && categories().length}
-  {@const amtExt = extentOf(amountSeries())}
-  {@const mrgExt = extentOf(marginSeries())}
+  {const amtExt = $derived(extentOf(amountSeries()))}
+  {const mrgExt = $derived(extentOf(marginSeries()))}
   <figure class="income-trend">
     {#if spec.title}<figcaption>{spec.title}</figcaption>{/if}
-    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={spec.title}>
+    <svg viewBox={`0 0 ${W} ${H}`} role={onPointClick ? 'group' : 'img'} aria-label={spec.title}
+      style:--period-size={`${plotW / categories().length / 4}px`}>
       {#each amountSeries() as s}
         {#if s.type === 'bar'}
           {#each (s.data ?? []) as v, i}
-            {@const a = barAttrs(s, amtExt, i, categories().length)}
-            {#if a}
-              <rect
-                x={a.x} y={a.y} width={a.w} height={a.h}
-                fill={s.color || '#60a5fa'} fill-opacity="0.85"
-                onclick={() => handlePoint(s, i, v)}
-              />
+            {const a = $derived(barAttrs(s, amtExt, i, categories().length))}
+            {#if a && isFinite(v)}
+              {#snippet bar()}
+                <rect x={a.x} y={a.y} width={a.w} height={a.h} fill={s.color || '#60a5fa'} fill-opacity="0.85" />
+              {/snippet}
+              {@render point(s, i, v, bar)}
             {/if}
           {/each}
         {:else}
           <path d={path(s, amtExt)} stroke={s.color || '#60a5fa'} stroke-width="2" fill="none" />
           {#each (s.data ?? []) as v, i}
             {#if isFinite(v)}
-              <circle cx={x(i, categories().length)} cy={y(v, amtExt)} r="3"
-                fill={s.color || '#60a5fa'}
-                onclick={() => handlePoint(s, i, v)}
-              />
+              {#snippet dot()}
+                <circle cx={x(i, categories().length)} cy={y(v, amtExt)} r="3" fill={s.color || '#60a5fa'} />
+              {/snippet}
+              {@render point(s, i, v, dot)}
             {/if}
           {/each}
         {/if}
@@ -116,15 +128,15 @@
           stroke-dasharray="3 3" fill="none" />
         {#each (s.data ?? []) as v, i}
           {#if isFinite(v)}
-            <circle cx={x(i, categories().length)} cy={y(v, mrgExt)} r="2.5"
-              fill={s.color || '#fb923c'}
-              onclick={() => handlePoint(s, i, v)}
-            />
+            {#snippet dot()}
+              <circle cx={x(i, categories().length)} cy={y(v, mrgExt)} r="2.5" fill={s.color || '#fb923c'} />
+            {/snippet}
+            {@render point(s, i, v, dot)}
           {/if}
         {/each}
       {/each}
       {#each categories() as cat, i}
-        <text x={x(i, categories().length)} y={H - 8} fill="#64748b" font-size="10"
+        <text x={x(i, categories().length)} y={H - 8} fill="#94a3b8" font-size="11"
           text-anchor="middle">{cat}</text>
       {/each}
     </svg>
@@ -141,6 +153,7 @@
 
 <style>
   .income-trend {
+    container-type: inline-size;
     margin: 0;
     border: 1px solid #1e2433;
     border-radius: 7px;
@@ -154,6 +167,9 @@
     margin-bottom: 6px;
   }
   svg { width: 100%; height: auto; }
+  @container (max-width: 520px) {
+    text { font-size: clamp(10px, var(--period-size), 22px); }
+  }
   .legend {
     list-style: none;
     margin: 6px 0 0;
@@ -167,6 +183,6 @@
   .legend li { display: flex; align-items: center; gap: 5px; }
   .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; }
   .legend small { color: #64748b; font-size: 10px; }
-  rect, circle { cursor: pointer; }
+  g[role="button"] { cursor: pointer; }
   rect:hover, circle:hover { fill-opacity: 1; r: 4; }
 </style>

@@ -1,15 +1,13 @@
-<script>
-  // @ts-nocheck
-  /**
-   * ChartSpec(chartType="cashflow-signed-matrix") 렌더러.
-   *
-   * spec.series = [{name, data: [...], color, signed, tone, unit}]
-   * spec.categories = periods
-   * spec.options.latest = [{id, label, value, unit, tone}, ...]
-   *
-   * @type {{ spec: object, onPointClick?: (ref: object) => void }}
-   */
-  let { spec, onPointClick } = $props();
+<script lang="ts">
+  import type { Extent, FinancialMetric, FinancialPoint, FinancialSeries, FinancialSpec, Observation } from './financialMatrix';
+
+  type CashflowSeries = FinancialSeries & { type?: 'bar'; signed?: boolean; tone?: string };
+  type Props = {
+    spec: FinancialSpec<CashflowSeries, { latest?: FinancialMetric[] }>;
+    onPointClick?: (point: FinancialPoint) => void;
+  };
+
+  let { spec, onPointClick }: Props = $props();
 
   const W = 720;
   const H = 240;
@@ -17,12 +15,12 @@
   const plotW = W - M.left - M.right;
   const plotH = H - M.top - M.bottom;
 
-  function isFinite(v) { return typeof v === 'number' && Number.isFinite(v); }
+  function isFinite(v: unknown): v is number { return typeof v === 'number' && Number.isFinite(v); }
   function periods() { return spec?.categories ?? []; }
   function series() { return spec?.series ?? []; }
   function latest() { return spec?.options?.latest ?? []; }
 
-  function extent() {
+  function extent(): Extent {
     const vals = series().flatMap((s) => (s.data ?? []).filter(isFinite));
     if (!vals.length) return [-1, 1];
     const min = Math.min(0, ...vals);
@@ -31,15 +29,11 @@
     return [min - pad, max + pad];
   }
 
-  function x(i, n) {
-    if (n <= 1) return M.left + plotW / 2;
-    return M.left + (i / (n - 1)) * plotW;
-  }
-  function y(v, [min, max]) {
+  function y(v: number, [min, max]: Extent) {
     return M.top + plotH - ((v - min) / (max - min || 1)) * plotH;
   }
 
-  function barAttrs(s, sIdx, sCount, i, ext) {
+  function barAttrs(s: CashflowSeries, sIdx: number, sCount: number, i: number, ext: Extent) {
     const v = s.data?.[i];
     if (!isFinite(v)) return null;
     const n = periods().length;
@@ -52,7 +46,7 @@
     return { x: cx, y: yTop, w: barW * 0.92, h: Math.max(1, yBot - yTop) };
   }
 
-  function handleClick(s, i) {
+  function handleClick(s: CashflowSeries, i: number) {
     if (typeof onPointClick !== 'function') return;
     const v = s.data?.[i];
     if (!isFinite(v)) return;
@@ -64,35 +58,48 @@
     });
   }
 
-  function fmt(v) {
+  function handleKey(event: KeyboardEvent, s: CashflowSeries, i: number) {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    if (!event.repeat) handleClick(s, i);
+  }
+
+  function fmt(v: Observation | undefined) {
     if (v == null || !Number.isFinite(v)) return '—';
     return v.toFixed(1);
   }
 </script>
 
 {#if series().length && periods().length}
-  {@const ext = extent()}
-  {@const zeroY = y(0, ext)}
+  {const ext = $derived(extent())}
+  {const zeroY = $derived(y(0, ext))}
   <figure class="cashflow-signed">
     {#if spec.title}<figcaption>{spec.title}</figcaption>{/if}
-    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={spec.title}>
+    <svg viewBox={`0 0 ${W} ${H}`} role={onPointClick ? 'group' : 'img'} aria-label={spec.title}
+      style:--period-size={`${plotW / periods().length / 4}px`}>
       <line x1={M.left} y1={zeroY} x2={M.left + plotW} y2={zeroY} stroke="#475569" stroke-width="1" />
       {#each series() as s, sIdx}
         {#each (s.data ?? []) as v, i}
-          {@const a = barAttrs(s, sIdx, series().length, i, ext)}
-          {#if a}
-            <rect
-              x={a.x} y={a.y} width={a.w} height={a.h}
-              fill={v >= 0 ? (s.color || '#34d399') : '#ef4444'}
-              fill-opacity="0.85"
-              onclick={() => handleClick(s, i)}
-            />
+          {const a = $derived(barAttrs(s, sIdx, series().length, i, ext))}
+          {#if a && isFinite(v)}
+            {#snippet bar()}
+              <rect x={a.x} y={a.y} width={a.w} height={a.h}
+                fill={v >= 0 ? (s.color || '#34d399') : '#ef4444'} fill-opacity="0.85" />
+            {/snippet}
+            {#if typeof onPointClick === 'function'}
+              <g role="button" tabindex="0" aria-label={`${periods()[i]} ${s.name} ${v}${s.unit || ''}`}
+                onclick={() => handleClick(s, i)} onkeydown={(e) => handleKey(e, s, i)}>
+                {@render bar()}
+              </g>
+            {:else}
+              {@render bar()}
+            {/if}
           {/if}
         {/each}
       {/each}
       {#each periods() as p, i}
         <text x={M.left + (i + 0.5) * (plotW / Math.max(periods().length, 1))} y={H - 8}
-          fill="#64748b" font-size="10" text-anchor="middle">{p}</text>
+          fill="#94a3b8" font-size="11" text-anchor="middle">{p}</text>
       {/each}
     </svg>
     <ul class="legend">
@@ -118,6 +125,7 @@
 
 <style>
   .cashflow-signed {
+    container-type: inline-size;
     margin: 0;
     border: 1px solid #1e2433;
     border-radius: 7px;
@@ -132,8 +140,11 @@
     margin-bottom: 6px;
   }
   svg { width: 100%; height: auto; }
-  rect { cursor: pointer; }
-  rect:hover { fill-opacity: 1; }
+  @container (max-width: 520px) {
+    text { font-size: clamp(10px, var(--period-size), 22px); }
+  }
+  g[role="button"] { cursor: pointer; }
+  g:hover rect, g:focus-visible rect { fill-opacity: 1; }
   .legend, .latest {
     list-style: none;
     margin: 6px 0 0;

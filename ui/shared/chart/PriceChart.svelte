@@ -1,5 +1,4 @@
-<script>
-  // @ts-nocheck
+<script lang="ts">
   /**
    * ChartSpec(chartType="price-chart") 렌더러.
    *
@@ -10,21 +9,72 @@
   import { scaleBand, scaleLinear } from 'd3-scale';
   import { COLORS } from './colors.js';
 
-  let { spec, onPointClick } = $props();
+  type Range = '3M' | '6M' | '1Y' | 'ALL';
+  type Overlay = `ma${number}`;
+  type Numeric = number | string | null;
+  type PriceInput = {
+    date?: string | number;
+    BAS_DD?: string | number;
+    open?: Numeric;
+    high?: Numeric;
+    low?: Numeric;
+    close?: Numeric;
+    volume?: Numeric;
+    [key: Overlay]: Numeric | undefined;
+  };
+  type PriceRow = {
+    date: string;
+    close: number;
+    open: number | null;
+    high: number | null;
+    low: number | null;
+    volume: number | null;
+    [key: Overlay]: number | null | undefined;
+  };
+  type Benchmark = { date: string | number; value: Numeric };
+  type PriceSpec = {
+    chartType: 'price-chart';
+    title?: string;
+    data: PriceInput[];
+    options?: {
+      unit?: string;
+      overlays?: Overlay[];
+      benchmarkName?: string;
+      benchmarkSeries?: Benchmark[];
+      events?: { date: string | number; label?: string; tone?: string }[];
+    };
+    meta?: { stockCode?: string };
+  };
+  type PricePoint = {
+    period: string;
+    name: 'close';
+    value: number;
+    pointRef: { period: string; valueRef: string };
+  };
 
-  let containerEl = $state(null);
+  let { spec, onPointClick }: { spec: PriceSpec; onPointClick?: (point: PricePoint) => void } = $props();
+
+  let containerEl = $state<HTMLElement | null>(null);
   let containerWidth = $state(640);
   let hoverIndex = $state(-1);
-  let range = $state('1Y');
-  let mode = $state('candlestick');
+  let range = $state<Range>('1Y');
+  let mode = $state<'candlestick' | 'line'>('candlestick');
 
   $effect(() => {
     if (!containerEl) return;
+    // SVG 크기 변경이 같은 관찰 주기에서 다시 레이아웃을 유발하지 않도록 한다.
+    let frame = 0;
     const ro = new ResizeObserver(([entry]) => {
-      containerWidth = Math.max(320, entry.contentRect.width);
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        containerWidth = Math.max(320, entry.contentRect.width);
+      });
     });
     ro.observe(containerEl);
-    return () => ro.disconnect();
+    return () => {
+      ro.disconnect();
+      cancelAnimationFrame(frame);
+    };
   });
 
   const HEIGHT = 360;
@@ -34,29 +84,29 @@
   const MARGIN = { top: 34, right: 48, bottom: 34, left: 58 };
 
   let plotW = $derived(Math.max(120, containerWidth - MARGIN.left - MARGIN.right));
-  let rows = $derived.by(() => normalizeRows(spec?.data || []));
+  let overlays = $derived(spec?.options?.overlays || []);
+  let rows = $derived.by(() => normalizeRows(spec?.data || [], overlays));
   let visibleRows = $derived.by(() => sliceRange(rows, range));
   let dates = $derived(visibleRows.map((row) => row.date));
-  let overlays = $derived(spec?.options?.overlays || []);
   let benchmarkRows = $derived.by(() => normalizeBenchmark(spec?.options?.benchmarkSeries || [], dates));
   let events = $derived(spec?.options?.events || []);
 
   let priceValues = $derived.by(() => {
-    const vals = [];
+    const vals: number[] = [];
     for (const row of visibleRows) {
-      for (const key of ['open', 'high', 'low', 'close', ...overlays]) {
-        if (Number.isFinite(row[key])) vals.push(row[key]);
+      for (const value of [row.open, row.high, row.low, row.close, ...overlays.map(key => row[key])]) {
+        if (isFiniteNumber(value)) vals.push(value);
       }
     }
     return vals;
   });
-  let volumeValues = $derived(visibleRows.map((row) => row.volume).filter((value) => Number.isFinite(value)));
-  let benchValues = $derived(benchmarkRows.map((row) => row.value).filter((value) => Number.isFinite(value)));
+  let volumeValues = $derived(visibleRows.map((row) => row.volume).filter(isFiniteNumber));
+  let benchValues = $derived(benchmarkRows.map((row) => row.value).filter(isFiniteNumber));
 
   let priceMin = $derived(Math.min(...priceValues));
   let priceMax = $derived(Math.max(...priceValues));
   let pricePad = $derived((priceMax - priceMin) * 0.08 || priceMax * 0.02 || 1);
-  let xScale = $derived(scaleBand().domain(dates).range([0, plotW]).padding(0.22));
+  let xScale = $derived(scaleBand<string>().domain(dates).range([0, plotW]).padding(0.22));
   let yPrice = $derived(scaleLinear().domain([priceMin - pricePad, priceMax + pricePad]).range([PRICE_H, 0]).nice());
   let yVolume = $derived(scaleLinear().domain([0, Math.max(...volumeValues, 1)]).range([VOL_H, 0]).nice());
   let yBench = $derived.by(() => {
@@ -67,7 +117,7 @@
   });
 
   let yTicks = $derived(yPrice.ticks(5));
-  let rangeOptions = [
+  const rangeOptions: [Range, string][] = [
     ['3M', '3M'],
     ['6M', '6M'],
     ['1Y', '1Y'],
@@ -79,35 +129,40 @@
   let first = $derived(visibleRows[0]);
   let returnPct = $derived(first?.close ? ((latest?.close - first.close) / first.close) * 100 : null);
 
-  function normalizeRows(items) {
-    return (items || [])
-      .map((row) => ({
-        ...row,
-        date: String(row.date ?? row.BAS_DD ?? ''),
-        open: toNumber(row.open),
-        high: toNumber(row.high),
-        low: toNumber(row.low),
-        close: toNumber(row.close),
-        volume: toNumber(row.volume),
-        ma20: toNumber(row.ma20),
-        ma60: toNumber(row.ma60),
-        ma120: toNumber(row.ma120)
-      }))
-      .filter((row) => row.date && Number.isFinite(row.close))
-      .sort((a, b) => a.date.localeCompare(b.date));
+  function normalizeRows(items: PriceInput[], windows: Overlay[]): PriceRow[] {
+    const result: PriceRow[] = [];
+    for (const input of items) {
+      const date = String(input.date ?? input.BAS_DD ?? '');
+      const close = toNumber(input.close);
+      if (!date || close == null) continue;
+      const row: PriceRow = {
+        date, close,
+        open: toNumber(input.open),
+        high: toNumber(input.high),
+        low: toNumber(input.low),
+        volume: toNumber(input.volume)
+      };
+      for (const key of windows) row[key] = toNumber(input[key]);
+      result.push(row);
+    }
+    return result.sort((a, b) => a.date.localeCompare(b.date));
   }
 
-  function normalizeBenchmark(items, visibleDates) {
-    const byDate = new Map((items || []).map((row) => [String(row.date), toNumber(row.value)]));
+  function normalizeBenchmark(items: Benchmark[], visibleDates: string[]) {
+    const byDate = new Map(items.map((row) => [String(row.date), toNumber(row.value)]));
     return visibleDates.map((date) => ({ date, value: byDate.get(date) }));
   }
 
-  function sliceRange(items, selected) {
+  function sliceRange(items: PriceRow[], selected: Range) {
     const limit = selected === '3M' ? 66 : selected === '6M' ? 132 : selected === '1Y' ? 252 : items.length;
     return items.slice(Math.max(0, items.length - limit));
   }
 
-  function toNumber(value) {
+  function isFiniteNumber(value: number | null | undefined): value is number {
+    return typeof value === 'number' && Number.isFinite(value);
+  }
+
+  function toNumber(value: Numeric | undefined): number | null {
     if (typeof value === 'number') return Number.isFinite(value) ? value : null;
     if (typeof value !== 'string') return null;
     const normalized = value.replace(/,/g, '').trim();
@@ -116,45 +171,44 @@
     return Number.isFinite(parsed) ? parsed : null;
   }
 
-  function formatNum(value) {
-    if (!Number.isFinite(value)) return '-';
+  function formatVolume(value: number | null) {
+    if (!isFiniteNumber(value)) return '-';
     if (Math.abs(value) >= 1e12) return `${(value / 1e12).toFixed(1)}조`;
     if (Math.abs(value) >= 1e8) return `${(value / 1e8).toFixed(1)}억`;
     if (Math.abs(value) >= 1e4) return `${(value / 1e4).toFixed(0)}만`;
-    if (Math.abs(value) >= 1000) return value.toLocaleString(undefined, { maximumFractionDigits: 0 });
-    return value.toLocaleString(undefined, { maximumFractionDigits: 2 });
+    return value.toLocaleString();
   }
 
-  function xMid(date) {
+  function formatPrice(value: number | null | undefined) {
+    return isFiniteNumber(value) ? value.toLocaleString(undefined, { maximumFractionDigits: 2 }) : '-';
+  }
+
+  function xMid(date: string) {
     return (xScale(date) ?? 0) + xScale.bandwidth() / 2;
   }
 
-  function linePath(key, yScale = yPrice) {
-    return visibleRows
-      .map((row, i) => {
-        const value = row[key];
-        if (!Number.isFinite(value)) return null;
-        return `${i === 0 ? 'M' : 'L'}${xMid(row.date)},${yScale(value)}`;
-      })
-      .filter(Boolean)
-      .join(' ');
+  function linePath(key: 'close' | Overlay) {
+    return pathFor(visibleRows.map(row => ({ date: row.date, value: row[key] })), yPrice);
   }
 
-  function benchmarkPath() {
-    return benchmarkRows
-      .map((row, i) => {
-        if (!Number.isFinite(row.value)) return null;
-        return `${i === 0 ? 'M' : 'L'}${xMid(row.date)},${yBench(row.value)}`;
-      })
-      .filter(Boolean)
-      .join(' ');
+  function pathFor(points: { date: string; value: number | null | undefined }[], scale: (value: number) => number) {
+    const path: string[] = [];
+    for (const {date, value} of points) {
+      if (!isFiniteNumber(value)) continue;
+      path.push(`${path.length === 0 ? 'M' : 'L'}${xMid(date)},${scale(value)}`);
+    }
+    return path.join(' ');
   }
 
-  function labelEvery(i) {
-    return i === 0 || i === dates.length - 1 || i % Math.max(1, Math.ceil(dates.length / 6)) === 0;
-  }
+  // 양 끝 날짜를 고정하고 중간 눈금을 폭에 맞춰 등간격으로 배치한다.
+  let dateTicks = $derived.by(() => {
+    const last = dates.length - 1;
+    if (last < 1) return [];
+    const intervals = Math.max(1, Math.min(last, 6, Math.floor(plotW / 72)));
+    return Array.from({ length: intervals + 1 }, (_, i) => dates[Math.round(i * last / intervals)]);
+  });
 
-  function onMove(e) {
+  function onMove(e: PointerEvent & { currentTarget: SVGSVGElement }) {
     const rect = e.currentTarget.getBoundingClientRect();
     const x = e.clientX - rect.left - MARGIN.left;
     let best = -1;
@@ -173,7 +227,7 @@
     hoverIndex = -1;
   }
 
-  function handleClick(row) {
+  function handleClick(row: PriceRow) {
     if (typeof onPointClick !== 'function') return;
     onPointClick({
       period: row.date,
@@ -186,13 +240,13 @@
     });
   }
 
-  function handleKey(e, row) {
+  function handleKey(e: KeyboardEvent, row: PriceRow) {
     if (e.key !== 'Enter' && e.key !== ' ') return;
     e.preventDefault();
     handleClick(row);
   }
 
-  function eventForDate(date) {
+  function eventForDate(date: string) {
     return events.find((item) => String(item.date) === date);
   }
 </script>
@@ -202,22 +256,22 @@
     {#if spec?.title}<figcaption>{spec.title}</figcaption>{/if}
     <header class="chart-head">
       <div>
-        <p>{latest?.date} · {formatNum(latest?.close)}{spec?.options?.unit ? ` ${spec.options.unit}` : ''}</p>
+        <p>{latest?.date} · {formatPrice(latest?.close)}{spec?.options?.unit ? ` ${spec.options.unit}` : ''}</p>
       </div>
       <div class="head-metrics">
-        <span class:good={returnPct > 0} class:bad={returnPct < 0}>{returnPct == null ? '-' : `${returnPct.toFixed(1)}%`}</span>
+        <span class={{ good: returnPct != null && returnPct > 0, bad: returnPct != null && returnPct < 0 }}>{returnPct == null ? '-' : `${returnPct.toFixed(1)}%`}</span>
       </div>
     </header>
 
     <div class="controls" aria-label="주가차트 옵션">
       <div class="seg">
         {#each rangeOptions as option}
-          <button type="button" class:active={range === option[0]} onclick={() => (range = option[0])}>{option[1]}</button>
+          <button type="button" class={{ active: range === option[0] }} onclick={() => (range = option[0])}>{option[1]}</button>
         {/each}
       </div>
       <div class="seg">
-        <button type="button" class:active={activeMode === 'candlestick'} disabled={!hasCandles} onclick={() => (mode = 'candlestick')}>Candle</button>
-        <button type="button" class:active={activeMode === 'line'} onclick={() => (mode = 'line')}>Line</button>
+        <button type="button" class={{ active: activeMode === 'candlestick' }} disabled={!hasCandles} onclick={() => (mode = 'candlestick')}>Candle</button>
+        <button type="button" class={{ active: activeMode === 'line' }} onclick={() => (mode = 'line')}>Line</button>
       </div>
     </div>
 
@@ -226,40 +280,43 @@
       class="chart-svg"
       onpointermove={onMove}
       onpointerleave={onLeave}
-      role="img"
+      role={typeof onPointClick === 'function' ? 'group' : 'img'}
       aria-label={spec?.title || '주가차트'}
     >
       <g transform="translate({MARGIN.left},{MARGIN.top})">
         {#each yTicks as tick}
           <line x1="0" y1={yPrice(tick)} x2={plotW} y2={yPrice(tick)} class="grid" />
-          <text x="-8" y={yPrice(tick)} dy="0.35em" text-anchor="end" class="axis-label">{formatNum(tick)}</text>
+          <text x="-8" y={yPrice(tick)} dy="0.35em" text-anchor="end" class="axis-label">{formatPrice(tick)}</text>
         {/each}
 
         {#if benchmarkRows.some((row) => Number.isFinite(row.value))}
-          <path d={benchmarkPath()} class="benchmark-line" />
-          <text x={plotW + 8} y={12} class="bench-label">{spec?.options?.benchmarkName || 'BM'} 100</text>
+          <path d={pathFor(benchmarkRows, yBench)} class="benchmark-line" />
+          <text x={plotW + MARGIN.right - 2} y={12} text-anchor="end" class="bench-label">{spec?.options?.benchmarkName || 'BM'} 100</text>
         {/if}
 
         {#if activeMode === 'line'}
           <path d={linePath('close')} class="close-line" />
         {:else}
           {#each visibleRows as row}
-            {@const up = row.close >= row.open}
-            {@const bodyY = yPrice(Math.max(row.open ?? row.close, row.close))}
-            {@const bodyH = Math.max(1, Math.abs(yPrice(row.open ?? row.close) - yPrice(row.close)))}
-            <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-            <g
-              class:up
-              class:down={!up}
-              class="candle"
-              onclick={() => handleClick(row)}
-              onkeydown={(e) => handleKey(e, row)}
-              role={typeof onPointClick === 'function' ? 'button' : undefined}
-              tabindex={typeof onPointClick === 'function' ? 0 : undefined}
-            >
+            {const up = $derived(row.close >= (row.open ?? row.close))}
+            {const bodyY = $derived(yPrice(Math.max(row.open ?? row.close, row.close)))}
+            {const bodyH = $derived(Math.max(1, Math.abs(yPrice(row.open ?? row.close) - yPrice(row.close))))}
+            {#snippet candle()}
               <line x1={xMid(row.date)} x2={xMid(row.date)} y1={yPrice(row.high ?? row.close)} y2={yPrice(row.low ?? row.close)} />
               <rect x={(xScale(row.date) ?? 0)} y={bodyY} width={Math.max(2, xScale.bandwidth())} height={bodyH} rx="1.5" />
-            </g>
+            {/snippet}
+            {#if typeof onPointClick === 'function'}
+              <g
+                class={['candle', { up, down: !up }]}
+                onclick={() => handleClick(row)}
+                onkeydown={(e) => handleKey(e, row)}
+                role="button" tabindex="0" aria-label="{row.date} 종가 {formatPrice(row.close)}"
+              >
+                {@render candle()}
+              </g>
+            {:else}
+              <g class={['candle', { up, down: !up }]}>{@render candle()}</g>
+            {/if}
           {/each}
         {/if}
 
@@ -270,7 +327,7 @@
         {/each}
 
         {#each visibleRows as row, i}
-          {@const ev = eventForDate(row.date)}
+          {const ev = $derived(eventForDate(row.date))}
           {#if ev}
             <g transform="translate({xMid(row.date)},{-8})" class="event-marker">
               <path d="M0,0 L5,9 L-5,9 Z" />
@@ -279,42 +336,39 @@
           {/if}
         {/each}
 
-        {#if hoverIndex >= 0}
-          {@const row = visibleRows[hoverIndex]}
+        {#if hoverIndex >= 0 && visibleRows[hoverIndex]}
+          {const row = $derived(visibleRows[hoverIndex])}
           <line x1={xMid(row.date)} x2={xMid(row.date)} y1="0" y2={PRICE_H + GAP + VOL_H} class="crosshair" />
           <circle cx={xMid(row.date)} cy={yPrice(row.close)} r="4" class="hover-dot" />
         {/if}
 
         <g transform="translate(0,{PRICE_H + GAP})">
           {#each visibleRows as row}
-            {@const up = row.close >= row.open}
+            {const up = $derived(row.close >= (row.open ?? row.close))}
             <rect
               x={(xScale(row.date) ?? 0)}
               y={yVolume(row.volume || 0)}
               width={Math.max(1, xScale.bandwidth())}
               height={VOL_H - yVolume(row.volume || 0)}
-              class:vol-up={up}
-              class:vol-down={!up}
+              class={{ 'vol-up': up, 'vol-down': !up }}
               rx="1"
             />
           {/each}
           <line x1="0" y1={VOL_H} x2={plotW} y2={VOL_H} class="axis-line" />
         </g>
 
-        {#each dates as date, i}
-          {#if labelEvery(i)}
-            <text x={xMid(date)} y={PRICE_H + GAP + VOL_H + 22} text-anchor="middle" class="x-label">{date}</text>
-          {/if}
+        {#each dateTicks as date}
+          <text x={xMid(date)} y={PRICE_H + GAP + VOL_H + 22} text-anchor="middle" class="x-label">{date}</text>
         {/each}
       </g>
     </svg>
 
-    {#if hoverIndex >= 0}
-      {@const row = visibleRows[hoverIndex]}
+    {#if hoverIndex >= 0 && visibleRows[hoverIndex]}
+      {const row = $derived(visibleRows[hoverIndex])}
       <div class="tooltip">
         <b>{row.date}</b>
-        <span>O {formatNum(row.open)} · H {formatNum(row.high)} · L {formatNum(row.low)} · C {formatNum(row.close)}</span>
-        <span>거래량 {formatNum(row.volume)}</span>
+        <span>O {formatPrice(row.open)} · H {formatPrice(row.high)} · L {formatPrice(row.low)} · C {formatPrice(row.close)}</span>
+        <span>거래량 {formatVolume(row.volume)}</span>
       </div>
     {/if}
 

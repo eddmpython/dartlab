@@ -1,5 +1,4 @@
-<script>
-  // @ts-nocheck
+<script lang="ts">
   /**
    * combo/bar/line ChartSpec → 반응형 인터랙티브 SVG 차트.
    * d3-scale 기반 렌더링 + 호버 툴팁 + 크로스헤어 + ResizeObserver 반응형.
@@ -8,19 +7,42 @@
   import { scaleLinear, scaleBand, scalePoint } from 'd3-scale';
   import { COLORS } from './colors.js';
 
-  let { spec } = $props();
+  type TrendSeries = {
+    name: string;
+    data: (number | null)[];
+    color?: string;
+    type?: 'bar' | 'line';
+  };
+  type TrendSpec = {
+    chartType: 'combo' | 'bar' | 'line';
+    title?: string;
+    categories: string[];
+    series: TrendSeries[];
+    options?: { unit?: string };
+  };
+  type SvgPointer = PointerEvent & { currentTarget: SVGSVGElement };
+
+  let { spec }: { spec: TrendSpec } = $props();
 
   // ── 반응형: ResizeObserver로 컨테이너 크기 추적 ──
-  let containerEl = $state(null);
+  let containerEl = $state<HTMLDivElement | null>(null);
   let containerWidth = $state(480);
 
   $effect(() => {
     if (!containerEl) return;
+    // SVG 크기 변경이 같은 관찰 주기에서 다시 레이아웃을 유발하지 않도록 한다.
+    let frame = 0;
     const ro = new ResizeObserver(([entry]) => {
-      containerWidth = entry.contentRect.width;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        containerWidth = entry.contentRect.width;
+      });
     });
     ro.observe(containerEl);
-    return () => ro.disconnect();
+    return () => {
+      ro.disconnect();
+      cancelAnimationFrame(frame);
+    };
   });
 
   const HEIGHT = 280;
@@ -29,15 +51,15 @@
   let plotH = $derived(HEIGHT - MARGIN.top - MARGIN.bottom);
 
   // ── 줌/브러시 상태 ──
-  let zoomRange = $state(null); // { start, end } — category indices
-  let brushStart = $state(null); // px
-  let brushEnd = $state(null);   // px
+  let zoomRange = $state<{ start: number; end: number } | null>(null);
+  let brushStart = $state<number | null>(null);
+  let brushEnd = $state<number | null>(null);
   let isBrushing = $state(false);
 
   // ── 범례 토글 ──
-  let hiddenSeries = $state(new Set());
+  let hiddenSeries = $state(new Set<number>());
 
-  function toggleSeries(idx, e) {
+  function toggleSeries(idx: number, e: MouseEvent | KeyboardEvent) {
     const newSet = new Set(hiddenSeries);
     if (e.shiftKey) {
       // Shift+클릭: 솔로 (이것만 보기 / 전체 보기)
@@ -69,13 +91,13 @@
   let lineSeries = $derived(visibleSeries.filter((s) => s.type === 'line' || (s.type == null && spec?.chartType === 'line')));
 
   // 줌 범위에 맞는 데이터만
-  function sliceData(data) {
+  function sliceData(data: TrendSeries['data']) {
     if (!zoomRange) return data || [];
     return (data || []).slice(zoomRange.start, zoomRange.end + 1);
   }
 
   let allVals = $derived.by(() => {
-    const vals = [];
+    const vals: number[] = [];
     for (const s of visibleSeries) {
       for (const v of sliceData(s.data)) {
         if (v != null) vals.push(v);
@@ -88,8 +110,8 @@
   let yMax = $derived(Math.max(0, ...allVals));
   let yPad = $derived((yMax - yMin) * 0.1 || 1);
 
-  let xScale = $derived(scaleBand().domain(categories).range([0, plotW]).padding(0.3));
-  let xPoint = $derived(scalePoint().domain(categories).range([0, plotW]).padding(0.5));
+  let xScale = $derived(scaleBand<string>().domain(categories).range([0, plotW]).padding(0.3));
+  let xPoint = $derived(scalePoint<string>().domain(categories).range([0, plotW]).padding(0.5));
   let yScale = $derived(scaleLinear().domain([yMin - yPad, yMax + yPad]).range([plotH, 0]).nice());
 
   let barWidth = $derived.by(() => {
@@ -98,7 +120,11 @@
     return bw / n;
   });
 
-  function linePath(data) {
+  function bandX(category: string) {
+    return xScale(category) ?? 0;
+  }
+
+  function linePath(data: TrendSeries['data']) {
     const d = sliceData(data);
     return d
       .map((v, i) => {
@@ -109,7 +135,7 @@
       .join(' ');
   }
 
-  function formatNum(v) {
+  function formatNum(v: number | null | undefined) {
     if (v == null) return '';
     if (Math.abs(v) >= 1e8) return `${(v / 1e8).toFixed(1)}억`;
     if (Math.abs(v) >= 1e4) return `${(v / 1e4).toFixed(0)}만`;
@@ -124,17 +150,17 @@
   // ── 호버 인터랙션 ──
   let hoverIndex = $state(-1);
 
-  function getMouseX(e) {
+  function getMouseX(e: SvgPointer) {
     const svg = e.currentTarget;
     const rect = svg.getBoundingClientRect();
     return e.clientX - rect.left - MARGIN.left;
   }
 
-  function findClosestIndex(mouseX) {
+  function findClosestIndex(mouseX: number) {
     let minDist = Infinity;
     let closestIdx = -1;
     for (let i = 0; i < categories.length; i++) {
-      const cx = xScale(categories[i]) + xScale.bandwidth() / 2;
+      const cx = bandX(categories[i]) + xScale.bandwidth() / 2;
       const dist = Math.abs(mouseX - cx);
       if (dist < minDist) {
         minDist = dist;
@@ -144,7 +170,7 @@
     return closestIdx;
   }
 
-  function onMouseMove(e) {
+  function onMouseMove(e: SvgPointer) {
     if (isBrushing) {
       brushEnd = getMouseX(e);
       return;
@@ -157,8 +183,8 @@
   }
 
   // ── 브러시 줌 ──
-  function onPointerDown(e) {
-    if (e.button !== 0) return;
+  function onPointerDown(e: SvgPointer) {
+    if (e.button !== 0 || (e.target instanceof Element && e.target.closest('[role="button"]'))) return;
     const mouseX = getMouseX(e);
     brushStart = mouseX;
     brushEnd = mouseX;
@@ -166,7 +192,7 @@
     e.currentTarget.setPointerCapture(e.pointerId);
   }
 
-  function onPointerMove(e) {
+  function onPointerMove(e: SvgPointer) {
     if (!isBrushing) {
       onMouseMove(e);
       return;
@@ -174,8 +200,8 @@
     brushEnd = getMouseX(e);
   }
 
-  function onPointerUp(e) {
-    if (!isBrushing) return;
+  function onPointerUp(e: SvgPointer) {
+    if (!isBrushing || brushStart == null || brushEnd == null) return;
     isBrushing = false;
     e.currentTarget.releasePointerCapture(e.pointerId);
 
@@ -208,7 +234,7 @@
   }
 
   // ── 휠 줌 ──
-  function onWheel(e) {
+  function onWheel(e: WheelEvent) {
     e.preventDefault();
     const total = rawCategories.length;
     if (total <= 2) return;
@@ -242,8 +268,8 @@
       {/if}
     </div>
   {/if}
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
   <svg
+    role="group" aria-label={spec?.title || '추세 차트'}
     viewBox="0 0 {containerWidth} {HEIGHT}"
     class="w-full h-auto select-none"
     onpointermove={onPointerMove}
@@ -270,8 +296,8 @@
 
       <!-- 브러시 선택 영역 -->
       {#if isBrushing && brushStart != null && brushEnd != null}
-        {@const bLeft = Math.min(brushStart, brushEnd)}
-        {@const bWidth = Math.abs(brushEnd - brushStart)}
+        {const bLeft = $derived(Math.min(brushStart, brushEnd))}
+        {const bWidth = $derived(Math.abs(brushEnd - brushStart))}
         <rect
           x={bLeft}
           y={0}
@@ -285,10 +311,10 @@
 
       <!-- 크로스헤어 (호버 시) -->
       {#if hoverIndex >= 0 && !isBrushing}
-        {@const cx = xScale(categories[hoverIndex]) + xScale.bandwidth() / 2}
+        {const cx = $derived(bandX(categories[hoverIndex]) + xScale.bandwidth() / 2)}
         <line x1={cx} y1={0} x2={cx} y2={plotH} stroke="#6b7280" stroke-width="1" stroke-dasharray="3,3" opacity="0.5" />
         <rect
-          x={xScale(categories[hoverIndex]) - 2}
+          x={bandX(categories[hoverIndex]) - 2}
           y={0}
           width={xScale.bandwidth() + 4}
           height={plotH}
@@ -300,11 +326,11 @@
 
       <!-- Bars -->
       {#each barSeries as s, si}
-        {@const origIdx = allSeries.indexOf(s)}
+        {const origIdx = $derived(allSeries.indexOf(s))}
         {#each sliceData(s.data) as v, i}
-          {@const x = xScale(categories[i]) + si * barWidth}
-          {@const y = v >= 0 ? yScale(v) : yScale(0)}
-          {@const h = Math.abs(yScale(v) - yScale(0))}
+          {const x = $derived(bandX(categories[i]) + si * barWidth)}
+          {const y = $derived(yScale(Math.max(0, v ?? 0)))}
+          {const h = $derived(Math.abs(yScale(v ?? 0) - yScale(0)))}
           <rect
             {x}
             {y}
@@ -320,7 +346,7 @@
 
       <!-- Lines -->
       {#each lineSeries as s, si}
-        {@const origIdx = allSeries.indexOf(s)}
+        {const origIdx = $derived(allSeries.indexOf(s))}
         <path d={linePath(s.data)} fill="none" stroke={s.color || COLORS[origIdx]} stroke-width="2" />
         {#each sliceData(s.data) as v, i}
           <circle
@@ -338,7 +364,7 @@
       <!-- X axis labels -->
       {#each categories as cat, i}
         <text
-          x={xScale(cat) + xScale.bandwidth() / 2}
+          x={bandX(cat) + xScale.bandwidth() / 2}
           y={plotH + 20}
           text-anchor="middle"
           fill={hoverIndex === i ? '#e5e7eb' : '#9ca3af'}
@@ -354,10 +380,15 @@
     <!-- Legend (클릭 토글) -->
     <g transform="translate({MARGIN.left},{8})">
       {#each allSeries as s, i}
-        <!-- svelte-ignore a11y_click_events_have_key_events -->
         <g
           transform="translate({i * 100},0)"
           onclick={(e) => toggleSeries(i, e)}
+          onkeydown={(e) => {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            e.preventDefault();
+            if (!e.repeat) toggleSeries(i, e);
+          }}
+          aria-pressed={!hiddenSeries.has(i)}
           class="cursor-pointer"
           opacity={hiddenSeries.has(i) ? 0.3 : 1}
           role="button"
@@ -377,7 +408,7 @@
       <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 bg-dl-bg-card/95 border border-dl-border/60 rounded-lg px-3 py-2 shadow-xl text-[11px] whitespace-nowrap z-10 animate-fadeIn pointer-events-none backdrop-blur-sm">
         <div class="font-medium text-dl-text mb-1">{categories[hoverIndex]}</div>
         {#each visibleSeries as s}
-          {@const origIdx = allSeries.indexOf(s)}
+          {const origIdx = $derived(allSeries.indexOf(s))}
           <div class="flex items-center gap-2 text-dl-text-muted">
             <span class="inline-block w-2 h-2 rounded-sm" style="background: {s.color || COLORS[origIdx]}"></span>
             <span>{s.name}</span>

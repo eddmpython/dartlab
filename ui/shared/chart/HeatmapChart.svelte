@@ -1,48 +1,17 @@
-<script>
-  // @ts-nocheck
+<script lang="ts">
   /**
    * heatmap ChartSpec → SVG 히트맵 차트.
    * diff 밀도(1-row 객체배열) + 일반 matrix(숫자 2D) 양쪽 지원.
    */
   import { scaleBand, scaleLinear } from 'd3-scale';
 
-  let { spec } = $props();
+  import { heatmapData, type HeatmapSpec } from './series';
+
+  let { spec }: { spec: HeatmapSpec } = $props();
 
   const MARGIN = { top: 32, right: 16, bottom: 24, left: 120 };
 
-  // ── 데이터 정규화: 두 포맷 모두 지원 ──
-  // Format A (diff heatmap): series[0].data = [{topic, changeRate, intensity}, ...]
-  // Format B (matrix): series = [{name, data: [num, num, ...]}, ...]
-
-  let normalized = $derived.by(() => {
-    const raw = spec?.series || [];
-    if (!raw.length) return { rows: [], cols: [], matrix: [] };
-
-    const first = raw[0];
-    const firstData = first.data || [];
-
-    // Format A: 객체 배열 (diff heatmap)
-    if (firstData.length > 0 && typeof firstData[0] === 'object' && !Array.isArray(firstData[0]) && firstData[0] !== null) {
-      const items = firstData;
-      const cols = items.map((d) => d.topic || d.label || '');
-      const vals = items.map((d) => {
-        const v = d.changeRate ?? d.value ?? 0;
-        return typeof v === 'number' ? v : parseFloat(v) || 0;
-      });
-      return {
-        rows: [first.name || '변화율'],
-        cols,
-        matrix: [vals],
-        intensities: items.map((d) => d.intensity),
-      };
-    }
-
-    // Format B: 일반 matrix
-    const cols = spec?.categories || [];
-    const rows = raw.map((s) => s.name);
-    const matrix = raw.map((s) => (s.data || []).map((v) => (typeof v === 'number' ? v : parseFloat(v) || 0)));
-    return { rows, cols, matrix };
-  });
+  const normalized = $derived(heatmapData(spec));
 
   let { rows, cols, matrix } = $derived(normalized);
 
@@ -71,7 +40,7 @@
   let colorScale = $derived(scaleLinear().domain([0, maxVal]).range([0, 1]));
 
   // colorScale 설정 (spec.options.colorScale 지원)
-  function cellColor(v, intensity) {
+  function cellColor(v: number | null, intensity?: string): string {
     if (v == null) return '#1a1e2a';
     // intensity 기반 색상 (diff heatmap용)
     if (intensity) {
@@ -88,7 +57,7 @@
     return `rgb(${r},${g},${b})`;
   }
 
-  function formatVal(v) {
+  function formatVal(v: number | null): string {
     if (v == null) return '-';
     if (typeof v === 'number') {
       if (Math.abs(v) < 0.01) return '0';
@@ -108,12 +77,12 @@
       <!-- Column headers -->
       {#each cols as cat}
         <text
-          x={xScale(cat) + xScale.bandwidth() / 2}
+          x={(xScale(cat) ?? 0) + xScale.bandwidth() / 2}
           y="-6"
           text-anchor="middle"
           fill="#9ca3af"
           font-size="9"
-          transform="rotate(-30, {xScale(cat) + xScale.bandwidth() / 2}, -6)"
+          transform="rotate(-30, {(xScale(cat) ?? 0) + xScale.bandwidth() / 2}, -6)"
         >
           {cat.length > 10 ? cat.slice(0, 9) + '…' : cat}
         </text>
@@ -121,7 +90,7 @@
 
       <!-- Row labels -->
       {#each rows as label}
-        <text x="-8" y={yScale(label) + yScale.bandwidth() / 2} dy="0.35em" text-anchor="end" fill="#9ca3af" font-size="10">
+        <text x="-8" y={(yScale(label) ?? 0) + yScale.bandwidth() / 2} dy="0.35em" text-anchor="end" fill="#9ca3af" font-size="10">
           {label.length > 14 ? label.slice(0, 13) + '…' : label}
         </text>
       {/each}
@@ -130,7 +99,7 @@
       {#each matrix as row, ri}
         {#each row as v, ci}
           {#if ci < cols.length}
-            {@const intensity = normalized.intensities?.[ci]}
+            {const intensity = $derived(normalized.intensities?.[ci])}
             <rect
               x={xScale(cols[ci])}
               y={yScale(rows[ri])}
@@ -144,8 +113,8 @@
             </rect>
             {#if v != null && xScale.bandwidth() > 24}
               <text
-                x={xScale(cols[ci]) + xScale.bandwidth() / 2}
-                y={yScale(rows[ri]) + yScale.bandwidth() / 2}
+                x={(xScale(cols[ci]) ?? 0) + xScale.bandwidth() / 2}
+                y={(yScale(rows[ri]) ?? 0) + yScale.bandwidth() / 2}
                 dy="0.35em"
                 text-anchor="middle"
                 fill="#e5e7eb"

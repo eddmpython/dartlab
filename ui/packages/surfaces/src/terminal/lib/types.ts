@@ -9,8 +9,6 @@ import type {
 // 가짜 필드 없음 · cf.opening/closing 는 실데이터에서 null 이라 표면에 노출하지 않는다.
 
 export type Num = number | null;
-// ui/shared/chart 의 ChartSpec (loose · 차트 컴포넌트는 @ts-nocheck spec 객체 수신).
-export type ChartSpec = Record<string, unknown>;
 export type Lang = 'kr' | 'en';
 export type Tone = 'up' | 'down' | 'good' | 'warn' | 'neutral';
 export type Prov = 'real' | 'derived' | 'wire';
