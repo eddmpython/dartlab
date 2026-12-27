@@ -62,3 +62,46 @@ def test_historical_thesis_blocks_latest_ai_and_records_gap() -> None:
 
     assert any(gap.get("code") == "HISTORICAL_THESIS_UNSUPPORTED" for gap in story.lensGaps)
     assert "과거 시점에 고정된 AI 논제 검증 경로가 없어" in story.toMarkdown()
+
+
+def test_section_plan_forwards_period_and_combines_gaps_once(monkeypatch) -> None:
+    from dartlab.analysis.financial import lifeCycle, scorecard
+    from dartlab.story import lensProducts, registry
+    from dartlab.story.blocks import TextBlock
+
+    calls = []
+
+    class Blocks(dict):
+        buildFailures = [{"code": "BLOCK_FAILED"}]
+
+    def build(company, *, keys, basePeriod):
+        calls.append(("blocks", basePeriod, keys))
+        return Blocks(revenueGrowth=[TextBlock("매출 증가")])
+
+    def collect(company, *, engines, basePeriod):
+        calls.append(("lenses", basePeriod))
+        return {"products": {"checked": True}, "gaps": [{"code": "LENS_GAP"}]}
+
+    def growth(company, *, basePeriod):
+        calls.append(("phase", basePeriod))
+        return {"phase": "highGrowth"}
+
+    monkeypatch.setattr(registry, "TEMPLATES", {"성장": {"keys": ["revenueGrowth"], "title": "성장", "helper": "설명"}})
+    monkeypatch.setattr(registry, "isTerminal", lambda: False)
+    monkeypatch.setattr(registry, "buildBlocks", build)
+    monkeypatch.setattr(lensProducts, "collectLensProducts", collect)
+    monkeypatch.setattr(lifeCycle, "calcLifeCycle", growth)
+    monkeypatch.setattr(scorecard, "calcScorecard", lambda company, *, basePeriod: None)
+
+    story = registry.buildStory(object(), section="성장", helper=False, basePeriod="2024")
+    assert calls == [("phase", "2024"), ("blocks", "2024", {"revenueGrowth"}), ("lenses", "2024")]
+    assert [s.key for s in story.sections] == ["성장"]
+    assert story.sections[0].helper == ""
+    assert story.sections[0].blocks[0].emphasized
+    assert story.lensProducts == {"checked": True}
+    assert [gap["code"] for gap in story.lensGaps] == [
+        "LENS_GAP",
+        "BLOCK_FAILED",
+        "NARRATIVE_VALUE_PROVENANCE_UNAVAILABLE",
+        "HISTORICAL_ACT_TRANSITIONS_UNSUPPORTED",
+    ]

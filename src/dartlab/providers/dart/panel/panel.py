@@ -31,6 +31,8 @@ LLM Specifications:
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import polars as pl
 
 from . import read as _read
@@ -42,6 +44,13 @@ from .period import isPeriodColumn as _isPeriodColumn
 _NATIVE_KEYS: frozenset[str] = frozenset({"is", "bs", "cf", "cis", "sce"})
 # panel freq(입도) → finance freq (대문자 IS 경로). 소스 스위치 아님.
 _FINANCE_FREQ: dict[str, str] = {"year": "Y", "quarter": "Q", "ytd": "YTD"}
+
+
+def _financeOptions(freq: str | None, scope: str | None, period: str | None, asOf: str | None) -> dict[str, str]:
+    """입도만 재무 모델의 표기로 바꾸고 미지정 옵션은 위임 대상의 기본값에 맡긴다."""
+    mapped = _FINANCE_FREQ.get(freq, freq) if freq is not None else None
+    options = {"freq": mapped, "scope": scope, "period": period, "asOf": asOf}
+    return {name: value for name, value in options.items() if value is not None}
 
 
 class Panel(pl.DataFrame):
@@ -270,7 +279,7 @@ class Panel(pl.DataFrame):
             tag: None(기본) 면 인스턴스 tag 상속, 명시하면 그 tag 로 재read(override). raw 검색만 적용.
             periods: None(기본) 면 인스턴스 그대로, 명시하면 그 period 로 재read.
             freq: **입도** — "year"(연)/"quarter"(분기)/"ytd"(누적). native(소문자)·finance(대문자) 둘 다
-                받음. 소스 스위치 아님. native 기본 year, finance 는 _FINANCE_FREQ 매핑(Y/Q/YTD).
+                받음. 재무표·비율은 기본 quarter, 주석은 기본 year, finance 는 _FINANCE_FREQ 매핑(Y/Q/YTD).
 
         Returns:
             소문자 5표 → native 재무제표 wide(항목명×기간). 대문자 5표 → finance wide. key 없으면 전체
@@ -322,91 +331,70 @@ class Panel(pl.DataFrame):
             TargetMarkets:
                 - KR + US.
         """
-        code = getattr(self, "_code", None)
-        effTag = self._tag if tag is None else tag
-        # key 미전달(None): tag/periods override 면 전체 격자 재read, 아니면 self (이미 격자).
         if key is None:
-            if code is not None and ((tag is not None and effTag != self._tag) or periods is not None):
-                return _read.readWide(code, marketNs=self._marketNs, periods=periods or self._periods, tag=effTag)
-            return self
-        # 명시 빈 key("") → None (하위호환).
+            return self._readBoard(tag, periods)
         if not key:
             return None
-        # native 재무제표/비율 (소문자 논리 키 is/bs/cf/cis/sce/ratios).
-        # **DART(kr)**: panel.parquet 셀 read-time 분해(cell.readStatement, 논리키→물리
-        # STATEMENT_VARIANTS). **EDGAR(us)**: panel row payload read-time 분해(_nativeFn 주입).
-        # freq=입도(year/quarter/ytd), 기본 quarter. 소스 스위치 아님.
-        if self._marketNs == "kr":
-            if key in _NATIVE_KEYS and code is not None:
+
+        # 소문자 재무표는 native 결과가 비어도 다른 소스의 숫자로 대체하지 않는다.
+        code = getattr(self, "_code", None)
+        if key in _NATIVE_KEYS or key == "ratios":
+            nativeFreq = freq or "quarter"
+            nativePeriods = periods or self._periods
+            if self._marketNs == "kr" and code is not None:
                 from . import cell as _cell
 
+                if key == "ratios":
+                    return _cell.readRatios(code, freq=nativeFreq, marketNs=self._marketNs, periods=nativePeriods)
                 return _cell.readStatement(
-                    code,
-                    statement=key,
-                    freq=freq or "quarter",
-                    scope=scope,
-                    marketNs=self._marketNs,
-                    periods=periods or self._periods,
+                    code, statement=key, freq=nativeFreq, scope=scope, marketNs=self._marketNs, periods=nativePeriods
                 )
-            if key == "ratios" and code is not None:
-                from . import cell as _cell
-
-                return _cell.readRatios(
-                    code,
-                    freq=freq or "quarter",
-                    marketNs=self._marketNs,
-                    periods=periods or self._periods,
-                )
-            # 주석(NT_) — 단일축 lineitem 은 IS/BS 처럼 항목명×period 정규화(readNoteStatement, 5표 엔진 공유).
-            # 다축 matrix·순수 서술 주석은 None → 아래 raw 행 검색(원본 blob, honest gap).
-            if key.startswith("NT_") and code is not None:
-                from . import cell as _cell
-
-                noteOut = _cell.readNoteStatement(
-                    code, statement=key, freq=freq or "year", scope=scope, marketNs=self._marketNs
-                )
-                if noteOut is not None:
-                    return noteOut
-        else:  # us — 별도 native 셀 artifact 없음
             nativeFn = getattr(self, "_nativeFn", None)
-            if nativeFn is not None and (key in _NATIVE_KEYS or key == "ratios"):
-                return nativeFn(
-                    statement=key,
-                    freq=freq or "quarter",
-                    scope=scope or "consolidated",
-                    periods=periods or self._periods,
-                )
-        # 대문자 RATIOS → finance topic 으로 치환해 아래 strong 블록(파사드 _showFn) 위임. is/IS 와 대칭.
-        forceFinanceTopic = key == "RATIOS"
-        if forceFinanceTopic:
-            key = "ratios"
-        # 강한 소스(finance/report, 대문자 5표 IS/BS/CF/CIS/SCE 포함) 주입 — facade(Company.panel) _showFn.
-        # panel.py 는 finance 를 모름 — 주입된 callable 만 호출(layer 격리, cycle 0). freq 는 finance 입도로 전달.
-        if source != "raw":
-            showFn = getattr(self, "_showFn", None)
-            strongFn = getattr(self, "_strongFn", None)
-            if showFn is not None and (
-                source in ("finance", "report") or forceFinanceTopic or (strongFn is not None and strongFn(key))
-            ):
-                # finance/report 모듈(생존)로 직접 forwarding — scope/asOf/period/freq 전체 전달.
-                # panel 은 finance 를 모름; 주입된 callable(_showImpl) 이 dispatch (layer 격리).
-                kw: dict = {}
-                if freq is not None:
-                    kw["freq"] = _FINANCE_FREQ.get(freq, freq)
-                if scope is not None:
-                    kw["scope"] = scope
-                if period is not None:
-                    kw["period"] = period
-                if asOf is not None:
-                    kw["asOf"] = asOf
-                return showFn(key, **kw)
-        # tag/periods override + code 보유(fresh 인스턴스) 시 재read, 그 외 self 필터.
-        if code is not None and ((tag is not None and effTag != self._tag) or periods is not None):
-            board: pl.DataFrame | None = _read.readWide(
-                code, marketNs=self._marketNs, periods=periods or self._periods, tag=effTag
-            )
-        else:
-            board = self
+            if self._marketNs != "kr" and nativeFn is not None:
+                return nativeFn(statement=key, freq=nativeFreq, scope=scope or "consolidated", periods=nativePeriods)
+
+        if self._marketNs == "kr" and key.startswith("NT_"):
+            note = self._readNote(key, freq, scope)
+            if note is not None:
+                return note
+
+        topic = "ratios" if key == "RATIOS" else key
+        reader = self._topicReader(key, source)
+        if reader is not None:
+            return reader(topic, **_financeOptions(freq, scope, period, asOf))
+        return self._findSection(topic, self._readBoard(tag, periods), freq, scope)
+
+    def _topicReader(self, key: str, source: str) -> Callable[..., pl.DataFrame | None] | None:
+        """파사드가 제공한 재무·정형공시 조회 함수의 적용 여부만 결정한다."""
+        if source == "raw":
+            return None
+        showFn = getattr(self, "_showFn", None)
+        if showFn is None or source in ("finance", "report") or key == "RATIOS":
+            return showFn
+        strongFn = getattr(self, "_strongFn", None)
+        return showFn if strongFn is not None and strongFn(key) else None
+
+    def _readBoard(self, tag: bool | None, periods: list[str] | None) -> pl.DataFrame | None:
+        """전체 격자·섹션·본문 검색이 같은 스냅샷과 기간 선택 규칙을 사용한다."""
+        code = getattr(self, "_code", None)
+        effTag = self._tag if tag is None else tag
+        if code is None or (effTag == self._tag and periods is None):
+            return self
+        return _read.readWide(code, marketNs=self._marketNs, periods=periods or self._periods, tag=effTag)
+
+    def _readNote(self, key: str, freq: str | None, scope: str | None) -> pl.DataFrame | None:
+        """단일 축 주석은 재무표처럼 정규화하고 나머지 주석은 원문 검색으로 넘긴다."""
+        code = getattr(self, "_code", None)
+        if code is None:
+            return None
+        from . import cell as _cell
+
+        return _cell.readNoteStatement(code, statement=key, freq=freq or "year", scope=scope, marketNs=self._marketNs)
+
+    def _findSection(
+        self, key: str, board: pl.DataFrame | None, freq: str | None, scope: str | None
+    ) -> pl.DataFrame | None:
+        """키·섹션 이름으로 먼저 검색하고 결과가 없을 때만 주석 이름을 해석한다."""
         if board is None or board.is_empty():
             return None
         cols = [c for c in ("disclosureKey", "sectionLeaf", "blockLeaf") if c in board.columns]
@@ -419,23 +407,16 @@ class Panel(pl.DataFrame):
         out = board.filter(mask)
         if not out.is_empty():
             return out
-        # 카탈로그 폴백(additive): key 가 노트 conceptId/bareName/한글라벨이면 canonicalKey 로 재검색.
-        # 기존 경로가 비었을 때만 발동(사용자가 NT_ 코드를 몰라도 이름으로 노트 도달).
         from dartlab.core.extractionCatalog import resolveNoteKey
 
         resolved = resolveNoteKey(key)
-        if resolved is not None and resolved != key and "disclosureKey" in board.columns:
-            if code is not None:
-                from . import cell as _cell
-
-                noteOut = _cell.readNoteStatement(
-                    code, statement=resolved, freq=freq or "year", scope=scope, marketNs=self._marketNs
-                )
-                if noteOut is not None:
-                    return noteOut
-            byKey = board.filter(pl.col("disclosureKey") == resolved)
-            return byKey if not byKey.is_empty() else None
-        return None
+        if resolved is None or resolved == key or "disclosureKey" not in board.columns:
+            return None
+        note = self._readNote(resolved, freq, scope)
+        if note is not None:
+            return note
+        byKey = board.filter(pl.col("disclosureKey") == resolved)
+        return byKey if not byKey.is_empty() else None
 
     def search(
         self,
@@ -507,14 +488,7 @@ class Panel(pl.DataFrame):
         """
         if not term:
             return None
-        effTag = self._tag if tag is None else tag
-        code = getattr(self, "_code", None)
-        if code is not None and ((tag is not None and effTag != self._tag) or periods is not None):
-            board: pl.DataFrame | None = _read.readWide(
-                code, marketNs=self._marketNs, periods=periods or self._periods, tag=effTag
-            )
-        else:
-            board = self
+        board = self._readBoard(tag, periods)
         if board is None or board.is_empty():
             return None
         periodCols = [c for c in board.columns if _isPeriodColumn(c)]

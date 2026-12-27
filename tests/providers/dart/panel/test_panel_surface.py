@@ -136,3 +136,52 @@ def test_guide_usage_string() -> None:
     for token in ("c.panel", "native", "finance", "freq", "tag"):
         assert token in g, f"가이드에 {token} 누락"
     assert Panel("005930fake").guide() == g  # staticmethod — 인스턴스 호출도 동일
+
+
+def testInjectedMissingResultAndOptions(monkeypatch: pytest.MonkeyPatch) -> None:
+    """파사드 조회가 비어도 원문의 동명 행으로 대체하지 않고, 지정 옵션만 전달한다."""
+    from dartlab.providers.dart.panel import Panel, read
+
+    board = pl.DataFrame({"disclosureKey": ["IS"], "2025Q1": ["본문"]})
+    monkeypatch.setattr(read, "readWide", lambda *a, **kw: board)
+    panel = Panel("mock")
+    calls = []
+    panel._strongFn = lambda topic: topic == "IS"
+    panel._showFn = lambda topic, **kwargs: calls.append((topic, kwargs))
+
+    assert panel("IS", freq="ytd", scope="separate", period="2025Q1", asOf="2025-05-15") is None
+    assert panel("RATIOS") is None
+    assert panel("IS", source="raw").equals(board)
+    assert calls == [
+        ("IS", {"freq": "YTD", "scope": "separate", "period": "2025Q1", "asOf": "2025-05-15"}),
+        ("ratios", {}),
+    ]
+
+
+def testPanelSnapshotAndNoteResolution(monkeypatch: pytest.MonkeyPatch) -> None:
+    """격자·섹션·본문 검색은 같은 원본을 쓰고 명시한 기간·태그만 다시 읽는다."""
+    from dartlab.core import extractionCatalog
+    from dartlab.providers.dart.panel import Panel, cell, read
+
+    reads = []
+    notes = []
+
+    def _read(code, *, marketNs, periods, tag):
+        reads.append((periods, tag))
+        return pl.DataFrame(
+            {"disclosureKey": ["NT_A"], "blockLeaf": ["화물"], periods[0]: ["<X>본문</X>" if tag else "본문"]}
+        )
+
+    monkeypatch.setattr(read, "readWide", _read)
+    monkeypatch.setattr(extractionCatalog, "resolveNoteKey", lambda key: "NT_A")
+    monkeypatch.setattr(cell, "readNoteStatement", lambda code, **kw: notes.append(kw))
+    panel = Panel("mock", periods=["2024Q4"])
+    assert panel() is panel
+    assert panel("화물").equals(panel)
+    assert panel.search("본문").equals(panel)
+    assert notes == []
+    assert panel("별칭", scope="separate").equals(panel)
+    assert notes == [{"statement": "NT_A", "freq": "year", "scope": "separate", "marketNs": "kr"}]
+    assert panel("NT_A", tag=False)["2024Q4"][0] == "본문"
+    assert panel.search("본문", periods=["2025Q1"])["2025Q1"][0] == "<X>본문</X>"
+    assert reads == [(["2024Q4"], True), (["2024Q4"], False), (["2025Q1"], True)]

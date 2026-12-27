@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from dartlab.quant.strategy.backtest import vectorBacktest
+from dartlab.quant.strategy.backtest import _Bars, _Costs, _Entry, vectorBacktest
 from dartlab.quant.strategy.metrics import dsr, mdd, sharpe, sortino
 from dartlab.quant.strategy.rule import Rule
 
@@ -50,6 +50,37 @@ def _assertLedgerIdentity(result) -> None:
     returnFactor = float(np.prod(1.0 + result.returns))
     assert result.equity[-1] == pytest.approx(returnFactor)
     assert result.equity[-1] == pytest.approx(tradeFactor)
+
+
+def testBarsValidateBothPriceBoundsWithRoundingTolerance():
+    close = np.full(40, 100.0)
+    high = np.full(40, 100.0)
+    low = np.full(40, 99.0)
+    opening = np.full(40, 100.004)
+    bars = _Bars(close, opening, high, low, dates=None)
+    assert bars.validationError() is None
+    opening[2] = 100.1
+    assert bars.validationError() == "invalid OHLC: high below open/close"
+    opening[2] = 98.0
+    assert bars.validationError() == "invalid OHLC: low above open/close"
+
+
+@pytest.mark.parametrize("reason", ["signal", "stop", "force_close"])
+def testExitUsesExposureAfterPriceDriftForEveryReason(reason):
+    costs = _Costs(feeBps=15.0, slipBps=5.0, impactBpsPerPct=4.0, capitalPctOfAdv=2.0)
+    assert costs.validationError() is None
+    assert _Costs(-1.0, 0.0, 0.0, 0.0).validationError() == "invalid cost inputs: finite nonnegative values required"
+    entryCost = costs.oneSide(0.5)
+    assert entryCost == pytest.approx(24.0 / 20_000)
+    entry = _Entry(index=1, raw=100.0, price=100.12, size=0.5, cost=entryCost)
+
+    # 최초 투자액 0.5가 1로 증가하면 청산 직전 투자 비중은 1 / (1 + 0.5)다.
+    trade = entry.settle(4, 200.24, reason, costs, dates=None)
+    exitCost = (20.0 + 8.0 * (2.0 / 3.0)) / 20_000
+    assert trade["exit_reason"] == reason
+    assert trade["bars_held"] == 3
+    assert trade["cost_bps"] == pytest.approx((entryCost + exitCost) * 10_000)
+    assert trade["pnl"] == pytest.approx(0.5 * (2 * (1 - exitCost) - 1))
 
 
 def testHigherFeesLowerTheSharpe() -> None:

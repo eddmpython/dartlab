@@ -1,16 +1,12 @@
-"""quant/strategy/backtest.py 고급 백테스트 분리 — walkForward · multiAsset · cpcv.
+"""단일 체결 엔진을 이용한 워크포워드, 멀티자산 및 CPCV 백테스트.
 
-backtest.py 773 줄 분할. walkForward (206) + multiAssetBacktest (146) + cpcv (74)
-약 426 줄. backtest.py 의 facade (BacktestResult dataclass + vectorBacktest 단일
-백테스트 + _buildStopSeries) 책임 유지.
-
-BC: strategy.backtest 모듈에서 3 함수 모두 import 가능 (re-export).
-순환 import 회피: vectorBacktest · _buildStopSeries · BacktestResult 는 함수 내부 lazy import.
+strategy.backtest의 기존 공개 경로에서 각 함수를 제공한다.
+체결 엔진과 결과 타입은 순환 import 방지를 위해 호출 시점에 연결한다.
 """
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import date
 from itertools import combinations
 from math import comb
@@ -419,6 +415,134 @@ def walkForward(
     )
 
 
+def _portfolioUniverse(stockCodes: list[str], weighting: str, nTrials: int | None) -> tuple[list[str], str] | str:
+    """개별 종목을 조회하기 전에 대상을 정규화하고 시장 및 배분 정책을 검증한다."""
+    from dartlab.core.market import detectMarket
+
+    if isinstance(stockCodes, (str, bytes)):
+        return "stockCodes must be a sequence, not a string"
+    codes = [str(code).strip() for code in stockCodes]
+    if not codes or any(not code for code in codes):
+        return "empty stockCodes"
+    if len(set(codes)) != len(codes):
+        return "duplicate stockCodes are not allowed"
+    if weighting != "equal":
+        return f"unsupported weighting: {weighting}; causal allocator ledger required"
+    if nTrials is not None and (not isinstance(nTrials, int) or isinstance(nTrials, bool) or nTrials < 1):
+        return f"invalid nTrials: {nTrials}"
+    markets = {detectMarket(code) for code in codes}
+    if len(markets) != 1:
+        return "mixed-market portfolio is not supported"
+    return codes, next(iter(markets))
+
+
+@dataclass
+class _Stub:
+    stockCode: str
+    _strategy_start: str | None
+    _quant_arrays: dict
+
+
+def _runSleeve(
+    code: str, ruleBuilder, start: str | None, feeBps: float, slipBps: float
+) -> tuple[BacktestResult, list] | str:
+    """개별 종목의 날짜와 신호를 검증하고 단일 종목 체결 엔진을 사용한다."""
+    from dartlab.quant.screen.dataAccess import fetchOhlcv, ohlcvToArrays
+
+    ohlcv = fetchOhlcv(code, **({"start": start} if start else {}))
+    if isEmptyDf(ohlcv):
+        return "OHLCV unavailable"
+    arr = ohlcvToArrays(ohlcv)
+    dates = arr.get("date")
+    if "close" not in arr or len(arr["close"]) < 60 or dates is None:
+        return "dated OHLCV shorter than 60"
+    if len(dates) != len(arr["close"]) or len(set(dates)) != len(dates):
+        return "invalid or duplicate dates"
+    calendar = list(dates)
+    try:
+        rule = ruleBuilder(_Stub(stockCode=code, _strategy_start=start, _quant_arrays=arr))
+    except Exception as exc:  # noqa: BLE001
+        return f"ruleBuilder failed: {type(exc).__name__}"
+    if getattr(rule, "status", None) == "not_applicable":
+        return "rule not applicable"
+    if not isinstance(rule, Rule):
+        return "ruleBuilder did not return Rule"
+    if len(rule) != len(arr["close"]):
+        return "Rule length mismatch"
+    result = _vectorBacktest(
+        arr["close"],
+        rule,
+        open_=arr.get("open"),
+        high=arr.get("high"),
+        low=arr.get("low"),
+        volume=arr.get("volume"),
+        dates=dates,
+        feeBps=feeBps,
+        slipBps=slipBps,
+    )
+    if result.status != "ok":
+        return result.reason or "backtest failed"
+    return result, calendar
+
+
+def _portfolioBalances(
+    individual: dict[str, BacktestResult], calendars: dict[str, list], dayIndex: dict, weights: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, dict]:
+    """최초 배분 비중만 적용한다. 중간 결측일은 직전 순자산과 포지션을 유지한다."""
+    shape = (len(individual), len(dayIndex))
+    values = np.full(shape, np.nan, dtype=np.float64)
+    positions = np.full(shape, np.nan, dtype=np.float64)
+    gaps = {}
+    for i, (code, bt) in enumerate(individual.items()):
+        observed = [dayIndex[day] for day in calendars[code]]
+        values[i, observed] = bt.equity
+        positions[i, observed] = bt.positions
+        missing = np.isnan(values[i])
+        previous = np.maximum.accumulate(np.where(missing, 0, np.arange(len(dayIndex))))
+        values[i] = values[i, previous]
+        positions[i] = positions[i, previous]
+        dates = [day for day, idx in dayIndex.items() if missing[idx]]
+        gaps[code] = {"count": len(dates), "dates": [str(day) for day in dates[:20]]}
+    equity = weights @ values
+    realized = (weights[:, None] * values) / equity[None, :]
+    return equity, realized, (realized * positions).sum(axis=0), gaps
+
+
+def _portfolioLedger(
+    individual: dict[str, BacktestResult],
+    calendars: dict[str, list],
+    dayIndex: dict,
+    weights: np.ndarray,
+    equity: np.ndarray,
+) -> tuple[pl.DataFrame | None, float]:
+    """종목별 거래일 인덱스를 공통 달력에 대응시켜 거래 원장과 회전율에 함께 적용한다."""
+    ledgers = []
+    turnover = 0.0
+    for i, (code, bt) in enumerate(individual.items()):
+        if bt.trades is None or bt.trades.height == 0:
+            continue
+        dates = calendars[code]
+        weight = float(weights[i])
+        ledger = bt.trades.with_columns(
+            pl.lit(code).alias("stock_code"),
+            pl.lit(weight).alias("initial_sleeve_weight"),
+            pl.Series("portfolio_entry_idx", [dayIndex[dates[int(t)]] for t in bt.trades["entry_idx"]], dtype=pl.Int64),
+            pl.Series("portfolio_exit_idx", [dayIndex[dates[int(t)]] for t in bt.trades["exit_idx"]], dtype=pl.Int64),
+        )
+        ledgers.append(ledger)
+        for trade in ledger.iter_rows(named=True):
+            local = int(trade["entry_idx"])
+            entry = trade["portfolio_entry_idx"]
+            exitIndex = trade["portfolio_exit_idx"]
+            before = float(bt.equity[local - 1]) if local > 0 else 1.0
+            units = before * float(trade.get("size", 1.0)) / float(trade["entry_price"])
+            purchase = weight * units * float(trade.get("entry_raw", trade["entry_price"]))
+            sale = weight * units * float(trade.get("exit_raw", trade["exit_price"]))
+            turnover += purchase / (float(equity[entry - 1]) if entry > 0 else 1.0)
+            turnover += sale / (float(equity[exitIndex - 1]) if exitIndex > 0 else 1.0)
+    return (pl.concat(ledgers) if ledgers else None), turnover
+
+
 def multiAssetBacktest(
     stockCodes: list[str],
     ruleBuilder,
@@ -444,7 +568,7 @@ def multiAssetBacktest(
         ruleBuilder: ``callable(company) -> Rule`` (스타일 build 함수).
         weighting: 현재 ``"equal"``만 지원. inv_vol/risk_parity는 causal allocator 전까지 거절.
         start: 모든 종목 fetch와 built-in style Rule이 공유하는 시작일.
-        feeBps: 수수료 bps. 기본 5.
+        feeBps: 수수료 bps. 기본 15.
         slipBps: 슬리피지 bps. 기본 5.
         style: 메타 스타일명.
         nTrials: 실제 전략/파라미터 탐색 횟수. None이면 DSR 미산출.
@@ -474,237 +598,80 @@ def multiAssetBacktest(
     AIContext:
         "다종목 분산 시 성과" 답변 시 포트 sharpe + weights 인용.
     """
-    from dataclasses import dataclass
-
-    from dartlab.core.market import detectMarket
-    from dartlab.quant.screen.dataAccess import fetchOhlcv, ohlcvToArrays
-
-    if isinstance(stockCodes, (str, bytes)):
-        return _BacktestResult(status="error", reason="stockCodes must be a sequence, not a string", style=style)
-    normalized_codes = [str(code).strip() for code in stockCodes]
-    if not normalized_codes or any(not code for code in normalized_codes):
-        return _BacktestResult(status="error", reason="empty stockCodes", style=style)
-    if len(set(normalized_codes)) != len(normalized_codes):
-        return _BacktestResult(status="error", reason="duplicate stockCodes are not allowed", style=style)
-    if weighting != "equal":
-        return _BacktestResult(
-            status="error",
-            reason=f"unsupported weighting: {weighting}; causal allocator ledger required",
-            style=style,
-        )
-    if nTrials is not None and (not isinstance(nTrials, int) or isinstance(nTrials, bool) or nTrials < 1):
-        return _BacktestResult(status="error", reason=f"invalid nTrials: {nTrials}", style=style)
-    markets = {detectMarket(code) for code in normalized_codes}
-    if len(markets) != 1:
-        return _BacktestResult(status="error", reason="mixed-market portfolio is not supported", style=style)
-
-    @dataclass
-    class _Stub:
-        stockCode: str
-        _strategy_start: str | None
-        _quant_arrays: dict
-
-    # 1) 종목별 백테스트
+    universe = _portfolioUniverse(stockCodes, weighting, nTrials)
+    if isinstance(universe, str):
+        return _BacktestResult(status="error", reason=universe, style=style)
+    codes, market = universe
     individual: dict[str, BacktestResult] = {}
-    failed_assets: list[dict[str, str]] = []
-    calendars_by_code: dict[str, list] = {}
+    calendars: dict[str, list] = {}
+    failures: list[dict[str, str]] = []
+    for code in codes:
+        sleeve = _runSleeve(code, ruleBuilder, start, feeBps, slipBps)
+        if isinstance(sleeve, str):
+            failures.append({"stockCode": code, "reason": sleeve})
+        else:
+            individual[code], calendars[code] = sleeve
 
-    for code in normalized_codes:
-        ohlcv = fetchOhlcv(code, **({"start": start} if start else {}))
-        if isEmptyDf(ohlcv):
-            failed_assets.append({"stockCode": code, "reason": "OHLCV unavailable"})
-            continue
-        arr = ohlcvToArrays(ohlcv)
-        dates_for_asset = arr.get("date")
-        if "close" not in arr or len(arr["close"]) < 60 or dates_for_asset is None:
-            failed_assets.append({"stockCode": code, "reason": "dated OHLCV shorter than 60"})
-            continue
-        if len(dates_for_asset) != len(arr["close"]) or len(set(dates_for_asset)) != len(dates_for_asset):
-            failed_assets.append({"stockCode": code, "reason": "invalid or duplicate dates"})
-            continue
-        calendars_by_code[code] = list(dates_for_asset)
-        try:
-            rule = ruleBuilder(_Stub(stockCode=code, _strategy_start=start, _quant_arrays=arr))
-        except Exception as exc:  # noqa: BLE001
-            failed_assets.append({"stockCode": code, "reason": f"ruleBuilder failed: {type(exc).__name__}"})
-            continue
-        if hasattr(rule, "status") and rule.status == "not_applicable":
-            failed_assets.append({"stockCode": code, "reason": "rule not applicable"})
-            continue
-        if not isinstance(rule, Rule):
-            failed_assets.append({"stockCode": code, "reason": "ruleBuilder did not return Rule"})
-            continue
-        if len(rule) != len(arr["close"]):
-            failed_assets.append({"stockCode": code, "reason": "Rule length mismatch"})
-            continue
-        bt = _vectorBacktest(
-            arr["close"],
-            rule,
-            open_=arr.get("open"),
-            high=arr.get("high"),
-            low=arr.get("low"),
-            volume=arr.get("volume"),
-            dates=dates_for_asset,
-            feeBps=feeBps,
-            slipBps=slipBps,
-        )
-        if bt.status != "ok":
-            failed_assets.append({"stockCode": code, "reason": bt.reason or "backtest failed"})
-            continue
-        individual[code] = bt
-
-    if failed_assets or len(individual) != len(normalized_codes):
-        validation = {
-            "mode": "initial_equal_strategy_sleeves",
-            "requested_assets": normalized_codes,
-            "included_assets": list(individual),
-            "failed_assets": failed_assets,
-        }
-        return _BacktestResult(
-            status="error",
-            reason=f"{len(failed_assets)} requested assets failed validation",
-            style=style,
-            validation=validation,
-            cpcv=validation,
-        )
-
-    bounds = {(dates[0], dates[-1]) for dates in calendars_by_code.values()}
-    if len(bounds) != 1:
-        failed_assets = [
+    if failures:
+        reason = f"{len(failures)} requested assets failed validation"
+    elif len({(dates[0], dates[-1]) for dates in calendars.values()}) != 1:
+        reason = "trading calendar bounds mismatch"
+        failures = [
             {"stockCode": code, "reason": f"calendar bounds {dates[0]}..{dates[-1]}"}
-            for code, dates in calendars_by_code.items()
+            for code, dates in calendars.items()
         ]
+    else:
+        reason = None
+    if reason:
         validation = {
             "mode": "initial_equal_strategy_sleeves",
-            "requested_assets": normalized_codes,
+            "requested_assets": codes,
             "included_assets": list(individual),
-            "failed_assets": failed_assets,
+            "failed_assets": failures,
         }
-        return _BacktestResult(
-            status="error",
-            reason="trading calendar bounds mismatch",
-            style=style,
-            validation=validation,
-            cpcv=validation,
-        )
+        return _BacktestResult(status="error", reason=reason, style=style, validation=validation, cpcv=validation)
 
-    # 2) 초기 동일자본 sleeve. 일별 고정가중 수익률 합은 비용 없는 daily rebalance이므로
-    # 쓰지 않고, 독립 sleeve NAV를 최초 가중치로 합산한다. 같은 시작/종료일 사이의
-    # 내부 결측 거래일은 거래정지 가능한 stale NAV와 직전 position으로 보존한다.
-    codes_ordered = normalized_codes
-    n_assets = len(codes_ordered)
-    weights = np.full(n_assets, 1.0 / n_assets, dtype=np.float64)
-    calendar = sorted({day for dates in calendars_by_code.values() for day in dates})
-    calendar_index = {day: idx for idx, day in enumerate(calendar)}
-    sleeve_equity = np.full((n_assets, len(calendar)), np.nan, dtype=np.float64)
-    sleeve_positions = np.full((n_assets, len(calendar)), np.nan, dtype=np.float64)
-    calendar_gaps: dict[str, dict[str, object]] = {}
-    for asset_idx, code in enumerate(codes_ordered):
-        dates_for_asset = calendars_by_code[code]
-        observed = {calendar_index[day] for day in dates_for_asset}
-        for local_idx, day in enumerate(dates_for_asset):
-            master_idx = calendar_index[day]
-            sleeve_equity[asset_idx, master_idx] = individual[code].equity[local_idx]
-            sleeve_positions[asset_idx, master_idx] = individual[code].positions[local_idx]
-        missing = [calendar[idx] for idx in range(len(calendar)) if idx not in observed]
-        for master_idx in range(1, len(calendar)):
-            if np.isnan(sleeve_equity[asset_idx, master_idx]):
-                sleeve_equity[asset_idx, master_idx] = sleeve_equity[asset_idx, master_idx - 1]
-                sleeve_positions[asset_idx, master_idx] = sleeve_positions[asset_idx, master_idx - 1]
-        calendar_gaps[code] = {"count": len(missing), "dates": [str(day) for day in missing[:20]]}
-    equity = weights @ sleeve_equity
-    portfolio_ret = equity / np.r_[1.0, equity[:-1]] - 1.0
-    sleeve_capital = weights[:, None] * sleeve_equity
-    realized_sleeve_weights = sleeve_capital / equity[None, :]
-    portfolio_positions = (realized_sleeve_weights * sleeve_positions).sum(axis=0)
-
-    # 5) 메트릭
-    sh = sharpe(portfolio_ret)
-    so = sortino(portfolio_ret)
-    md = mdd(equity)
-    ds = None if nTrials is None else dsr(sh, portfolio_ret, nTrials=nTrials)
-
-    # 모든 trades는 직접 주식 portfolio 체결이 아니라 독립 strategy sleeve의 하위 원장이다.
-    all_trades_list = []
-    for asset_idx, code in enumerate(codes_ordered):
-        bt = individual[code]
-        if bt.trades is not None and bt.trades.height > 0:
-            dates_for_asset = calendars_by_code[code]
-            portfolio_entry_idx = [calendar_index[dates_for_asset[int(idx)]] for idx in bt.trades["entry_idx"]]
-            portfolio_exit_idx = [calendar_index[dates_for_asset[int(idx)]] for idx in bt.trades["exit_idx"]]
-            tdf = bt.trades.with_columns(
-                pl.lit(code).alias("stock_code"),
-                pl.lit(float(weights[asset_idx])).alias("initial_sleeve_weight"),
-                pl.Series("portfolio_entry_idx", portfolio_entry_idx, dtype=pl.Int64),
-                pl.Series("portfolio_exit_idx", portfolio_exit_idx, dtype=pl.Int64),
-            )
-            all_trades_list.append(tdf)
-    all_trades = pl.concat(all_trades_list) if all_trades_list else None
-
-    portfolio_turnover = 0.0
-    for asset_idx, code in enumerate(codes_ordered):
-        bt = individual[code]
-        if bt.trades is None:
-            continue
-        for trade in bt.trades.to_dicts():
-            local_entry_idx = int(trade["entry_idx"])
-            local_exit_idx = int(trade["exit_idx"])
-            dates_for_asset = calendars_by_code[code]
-            entry_idx = calendar_index[dates_for_asset[local_entry_idx]]
-            exit_idx = calendar_index[dates_for_asset[local_exit_idx]]
-            size = float(trade.get("size", 1.0))
-            sleeve_before = float(bt.equity[local_entry_idx - 1]) if local_entry_idx > 0 else 1.0
-            portfolio_before = float(equity[entry_idx - 1]) if entry_idx > 0 else 1.0
-            units = sleeve_before * size / float(trade["entry_price"])
-            entry_notional = float(weights[asset_idx]) * units * float(trade.get("entry_raw", trade["entry_price"]))
-            portfolio_turnover += entry_notional / portfolio_before
-            exit_notional = float(weights[asset_idx]) * units * float(trade.get("exit_raw", trade["exit_price"]))
-            portfolio_before_exit = float(equity[exit_idx - 1]) if exit_idx > 0 else 1.0
-            portfolio_turnover += exit_notional / portfolio_before_exit
+    nAssets = len(codes)
+    weights = np.full(nAssets, 1.0 / nAssets, dtype=np.float64)
+    calendar = sorted({day for dates in calendars.values() for day in dates})
+    dayIndex = {day: idx for idx, day in enumerate(calendar)}
+    equity, realized, positions, calendarGaps = _portfolioBalances(individual, calendars, dayIndex, weights)
+    trades, turnover = _portfolioLedger(individual, calendars, dayIndex, weights, equity)
+    returns = equity / np.r_[1.0, equity[:-1]] - 1.0
+    sh = sharpe(returns)
+    pnls = trades["pnl"].to_numpy() if trades is not None else np.array([], dtype=np.float64)
 
     validation = {
         "mode": "initial_equal_strategy_sleeves",
         "ledger_kind": "strategy_sleeve",
         "interpretation": "initial capital allocation without cross-sleeve rebalancing",
-        "requested_assets": normalized_codes,
-        "included_assets": codes_ordered,
+        "requested_assets": codes,
+        "included_assets": codes,
         "failed_assets": [],
-        "market": next(iter(markets)),
+        "market": market,
         "calendar_policy": "same_bounds_union_with_stale_internal_gaps",
-        "calendar_gaps": calendar_gaps,
+        "calendar_gaps": calendarGaps,
         "start": start,
         "n_trials": nTrials,
-        "initial_weights": {code: float(weights[idx]) for idx, code in enumerate(codes_ordered)},
-        "terminal_weights": {code: float(realized_sleeve_weights[idx, -1]) for idx, code in enumerate(codes_ordered)},
-        "individual_sharpes": {code: float(individual[code].sharpe) for code in codes_ordered},
+        "initial_weights": {code: float(weights[idx]) for idx, code in enumerate(codes)},
+        "terminal_weights": {code: float(realized[idx, -1]) for idx, code in enumerate(codes)},
+        "individual_sharpes": {code: float(individual[code].sharpe) for code in codes},
         "universe_point_in_time": False,
     }
-
     return _BacktestResult(
         equity=equity,
-        returns=portfolio_ret,
-        positions=portfolio_positions,
-        trades=all_trades,
+        returns=returns,
+        positions=positions,
+        trades=trades,
         sharpe=sh,
-        sortino=so,
-        mdd=md,
-        winrate=winrate(
-            np.array(
-                [
-                    t["pnl"]
-                    for code in individual
-                    for t in (individual[code].trades.to_dicts() if individual[code].trades is not None else [])
-                ],
-                dtype=np.float64,
-            )
-        )
-        if individual
-        else 0.0,
-        turnover=float(portfolio_turnover),
-        exposure=exposure(portfolio_positions),
-        averageExposure=float(np.mean(np.abs(portfolio_positions))) if len(portfolio_positions) else 0.0,
-        dsr=ds,
-        style=f"{style}_x{n_assets}" if style else f"multi_x{n_assets}",
+        sortino=sortino(returns),
+        mdd=mdd(equity),
+        winrate=winrate(pnls),
+        turnover=float(turnover),
+        exposure=exposure(positions),
+        averageExposure=float(np.mean(np.abs(positions))) if len(positions) else 0.0,
+        dsr=None if nTrials is None else dsr(sh, returns, nTrials=nTrials),
+        style=f"{style}_x{nAssets}" if style else f"multi_x{nAssets}",
         period=(calendar[0], calendar[-1]),
         oos=False,
         validation=validation,

@@ -141,6 +141,152 @@ def _dateValidationError(dates: list, expectedLength: int) -> str | None:
     return None
 
 
+@dataclass(frozen=True, slots=True)
+class _Bars:
+    close: np.ndarray
+    opening: np.ndarray | None
+    high: np.ndarray | None
+    low: np.ndarray | None
+    dates: list | None
+
+    def validationError(self) -> str | None:
+        """시가와 종가의 고가·저가 범위 및 달력 일관성을 검사한다."""
+        prices = (self.close,) if self.opening is None else (self.close, self.opening)
+        for high, limit in ((True, self.high), (False, self.low)):
+            if limit is None:
+                continue
+            for price in prices:
+                outside = limit < price if high else limit > price
+                if np.any(outside & ~np.isclose(limit, price, rtol=1e-4, atol=1e-8)):
+                    return "invalid OHLC: high below open/close" if high else "invalid OHLC: low above open/close"
+        if self.high is not None and self.low is not None and np.any(self.high < self.low):
+            return "invalid OHLC: high below low"
+        return _dateValidationError(self.dates, len(self.close)) if self.dates is not None else None
+
+
+def _normalizeBars(
+    close: np.ndarray, rule: Rule, nTrials: int | None, dates: list | None, **columns: np.ndarray | None
+) -> _Bars | str:
+    """입력 순서대로 검증해 최초 오류 또는 정규화된 체결 가격을 반환한다."""
+    try:
+        close = np.asarray(close, dtype=np.float64)
+    except (TypeError, ValueError):
+        return "invalid close: numeric series required"
+    if close.ndim != 1 or len(close) < 30 or not np.all(np.isfinite(close)) or np.any(close <= 0):
+        return "invalid close: finite positive 1D series required"
+    n = len(close)
+    validTrials = nTrials is None or (isinstance(nTrials, int) and not isinstance(nTrials, bool) and nTrials >= 1)
+    ruleLength = len(rule) if isinstance(rule, Rule) else None
+    if ruleLength != n or not validTrials:
+        return f"invalid backtest input: close={n}, rule={ruleLength}, nTrials={nTrials}"
+
+    for name, raw in columns.items():
+        if raw is None:
+            continue
+        try:
+            values = np.asarray(raw, dtype=np.float64)
+        except (TypeError, ValueError):
+            return f"invalid {name}: numeric series required"
+        valid = np.all(np.isfinite(values)) and (np.all(values >= 0) if name == "volume" else np.all(values > 0))
+        if values.ndim != 1 or len(values) != n or not valid:
+            return f"invalid {name}: expected {n} finite {'nonnegative' if name == 'volume' else 'positive'} values"
+        columns[name] = values
+    bars = _Bars(close, columns["open_"], columns["high"], columns["low"], dates)
+    return bars.validationError() or bars
+
+
+@dataclass(frozen=True, slots=True)
+class _Costs:
+    feeBps: float
+    slipBps: float
+    impactBpsPerPct: float
+    capitalPctOfAdv: float
+
+    def validationError(self) -> str | None:
+        """수수료, 슬리피지와 시장 충격 비용의 입력값이 유한한 비음수인지 검사한다."""
+        try:
+            values = np.asarray(
+                [self.feeBps, self.slipBps, self.impactBpsPerPct, self.capitalPctOfAdv], dtype=np.float64
+            )
+        except (TypeError, ValueError):
+            return "invalid cost inputs: numeric values required"
+        if not np.all(np.isfinite(values)) or np.any(values < 0):
+            return "invalid cost inputs: finite nonnegative values required"
+        return None
+
+    def oneSide(self, exposure: float) -> float:
+        """진입 규모 또는 청산 직전 노출 비중에 해당하는 거래비용을 계산한다."""
+        base = (self.feeBps + self.slipBps) / 1e4 / 2.0
+        impact = self.capitalPctOfAdv * exposure * self.impactBpsPerPct if self.capitalPctOfAdv > 0 else 0.0
+        return base + impact / 1e4 / 2.0
+
+
+@dataclass(frozen=True, slots=True)
+class _Entry:
+    index: int
+    raw: float
+    price: float
+    size: float
+    cost: float
+
+    def settle(self, index: int, raw: float, reason: str, costs: _Costs, dates: list | None) -> dict:
+        """신호·손절·만기 청산에 같은 비용 및 손익 원장을 적용한다."""
+        gross = self.size * float(raw) / self.price
+        before = (1.0 - self.size) + gross
+        cost = costs.oneSide(gross / before if before > 0 else self.size)
+        price = raw * (1 - cost)
+        pnl = (price - self.price) / self.price
+        return {
+            "entry_idx": self.index,
+            "exit_idx": index,
+            "entry_date": str(dates[self.index]) if dates is not None else None,
+            "exit_date": str(dates[index]) if dates is not None else None,
+            "entry_raw": self.raw,
+            "exit_raw": raw,
+            "entry_price": self.price,
+            "exit_price": price,
+            "size": self.size,
+            "asset_pnl": pnl,
+            "pnl": self.size * pnl,
+            "bars_held": index - self.index,
+            "exit_reason": reason,
+            "cost_bps": (self.cost + cost) * 1e4,
+        }
+
+
+def _executeTrades(bars: _Bars, rule: Rule, sizing: np.ndarray, costs: _Costs, mode: str) -> list[dict]:
+    """주문 시점과 가격을 결정한다. 청산 봉에서는 재진입하지 않는다."""
+    offset = 0 if mode == "close" else 1
+    prices = bars.opening if offset and bars.opening is not None else bars.close
+    stops = None
+    if rule.stop and bars.high is not None and bars.low is not None:
+        stops = _buildStopSeries(bars.close, bars.high, bars.low, rule.stop)
+    position: _Entry | None = None
+    trades = []
+    for t in range(len(bars.close) - 1):
+        index = t + offset
+        if position is None:
+            if rule.entry_expr[t] and sizing[t] > 0:
+                size = float(sizing[t])
+                cost = costs.oneSide(size)
+                position = _Entry(index, float(prices[index]), prices[index] * (1 + cost), size, cost)
+            continue
+        if stops is not None and not np.isnan(stops[t]) and bars.low is not None and bars.low[t] <= stops[t]:
+            # 시가가 손절가보다 낮으면 시가를 적용한다.
+            price = float(stops[t])
+            if bars.opening is not None:
+                price = min(price, float(bars.opening[t]))
+            trades.append(position.settle(t, price, "stop", costs, bars.dates))
+        elif rule.exit_expr[t]:
+            trades.append(position.settle(index, prices[index], "signal", costs, bars.dates))
+        else:
+            continue
+        position = None
+    if position is not None:
+        trades.append(position.settle(len(bars.close) - 1, float(bars.close[-1]), "force_close", costs, bars.dates))
+    return trades
+
+
 def vectorBacktest(
     close: np.ndarray,
     rule: Rule,
@@ -219,215 +365,27 @@ def vectorBacktest(
     AIContext:
         "이 룰 백테스트 결과" 답변 시 sharpe + mdd + trades 인용.
     """
-    try:
-        close = np.asarray(close, dtype=np.float64)
-    except (TypeError, ValueError):
-        return BacktestResult(status="error", reason="invalid close: numeric series required", style=style)
-    if close.ndim != 1 or len(close) < 30 or not np.all(np.isfinite(close)) or np.any(close <= 0):
-        return BacktestResult(status="error", reason="invalid close: finite positive 1D series required", style=style)
-
-    n = len(close)
-    valid_trials = nTrials is None or (isinstance(nTrials, int) and not isinstance(nTrials, bool) and nTrials >= 1)
-    rule_length = len(rule) if isinstance(rule, Rule) else None
-    if not isinstance(rule, Rule) or rule_length != n or not valid_trials:
-        return BacktestResult(
-            status="error",
-            reason=f"invalid backtest input: close={n}, rule={rule_length}, nTrials={nTrials}",
-            style=style,
-        )
-
-    normalized: dict[str, np.ndarray | None] = {}
-    for name, raw in (("open_", open_), ("high", high), ("low", low), ("volume", volume)):
-        if raw is None:
-            normalized[name] = None
-            continue
-        try:
-            values = np.asarray(raw, dtype=np.float64)
-        except (TypeError, ValueError):
-            return BacktestResult(status="error", reason=f"invalid {name}: numeric series required", style=style)
-        valid_values = np.all(np.isfinite(values)) and (np.all(values >= 0) if name == "volume" else np.all(values > 0))
-        if values.ndim != 1 or len(values) != n or not valid_values:
-            return BacktestResult(
-                status="error",
-                reason=f"invalid {name}: expected {n} finite {'nonnegative' if name == 'volume' else 'positive'} values",
-                style=style,
-            )
-        normalized[name] = values
-    open_ = normalized["open_"]
-    high = normalized["high"]
-    low = normalized["low"]
-    volume = normalized["volume"]
-
-    def _materiallyBelow(upper: np.ndarray, lower: np.ndarray) -> np.ndarray:
-        return (upper < lower) & ~np.isclose(upper, lower, rtol=1e-4, atol=1e-8)
-
-    def _materiallyAbove(lower: np.ndarray, upper: np.ndarray) -> np.ndarray:
-        return (lower > upper) & ~np.isclose(lower, upper, rtol=1e-4, atol=1e-8)
-
-    if high is not None and (
-        np.any(_materiallyBelow(high, close)) or (open_ is not None and np.any(_materiallyBelow(high, open_)))
-    ):
-        return BacktestResult(status="error", reason="invalid OHLC: high below open/close", style=style)
-    if low is not None and (
-        np.any(_materiallyAbove(low, close)) or (open_ is not None and np.any(_materiallyAbove(low, open_)))
-    ):
-        return BacktestResult(status="error", reason="invalid OHLC: low above open/close", style=style)
-    if high is not None and low is not None and np.any(high < low):
-        return BacktestResult(status="error", reason="invalid OHLC: high below low", style=style)
-    if dates is not None and (dateError := _dateValidationError(dates, n)) is not None:
-        return BacktestResult(status="error", reason=dateError, style=style)
-    try:
-        costs = np.asarray([feeBps, slipBps, impactBpsPerPct, capitalPctOfAdv], dtype=np.float64)
-    except (TypeError, ValueError):
-        return BacktestResult(status="error", reason="invalid cost inputs: numeric values required", style=style)
-    if not np.all(np.isfinite(costs)) or np.any(costs < 0):
-        return BacktestResult(
-            status="error", reason="invalid cost inputs: finite nonnegative values required", style=style
-        )
+    bars = _normalizeBars(close, rule, nTrials, dates, open_=open_, high=high, low=low, volume=volume)
+    if isinstance(bars, str):
+        return BacktestResult(status="error", reason=bars, style=style)
+    costs = _Costs(feeBps, slipBps, impactBpsPerPct, capitalPctOfAdv)
+    if reason := costs.validationError():
+        return BacktestResult(status="error", reason=reason, style=style)
     if execMode not in {"next_open", "close"}:
         return BacktestResult(status="error", reason=f"invalid execMode: {execMode}", style=style)
-    if rule.stop and (high is None or low is None):
+    if rule.stop and (bars.high is None or bars.low is None):
         return BacktestResult(status="error", reason="stop contract requires high and low series", style=style)
-
-    sizing_series, sizing_error = _buildSizingSeries(close, rule.sizing)
-    if sizing_error is not None:
-        return BacktestResult(status="error", reason=sizing_error, style=style)
-    max_one_side_cost = (
-        (feeBps + slipBps + capitalPctOfAdv * float(np.max(sizing_series)) * impactBpsPerPct) / 1e4 / 2.0
-    )
-    if max_one_side_cost >= 1.0:
+    sizing, reason = _buildSizingSeries(bars.close, rule.sizing)
+    if reason is not None:
+        return BacktestResult(status="error", reason=reason, style=style)
+    maxCost = (feeBps + slipBps + capitalPctOfAdv * float(np.max(sizing)) * impactBpsPerPct) / 1e4 / 2.0
+    if maxCost >= 1.0:
         return BacktestResult(
             status="error", reason="invalid cost inputs: one-side cost must stay below 100%", style=style
         )
 
-    # 체결 가격 선택
-    if execMode == "close":
-        exec_price = close
-    else:
-        exec_price = open_ if open_ is not None else close
-
-    base_cost = (feeBps + slipBps) / 1e4 / 2.0  # 한쪽
-
-    # ADV impact (거래량 비례)
-    def _impactCost(exposure: float) -> float:
-        """명시한 ADV 대비 전액 주문 비율을 실제 position size로 축소한다."""
-        if capitalPctOfAdv <= 0:
-            return 0.0
-        return (capitalPctOfAdv * exposure * impactBpsPerPct) / 1e4 / 2.0
-
-    def _exitExposure(rawPrice: float) -> float:
-        """진입 후 가격 drift를 반영한 청산 직전 gross exposure."""
-        gross_asset = entry_size * rawPrice / entry_price
-        equity_before_exit = (1.0 - entry_size) + gross_asset
-        return gross_asset / equity_before_exit if equity_before_exit > 0 else entry_size
-
-    in_pos = False
-    entry_idx = -1
-    entry_raw_price = 0.0
-    entry_price = 0.0
-    entry_cost = 0.0
-    entry_size = 0.0
-    trades: list[dict] = []
-
-    # stop 시계열 (옵션)
-    stop_series: np.ndarray | None = None
-    if rule.stop and high is not None and low is not None:
-        stop_series = _buildStopSeries(close, high, low, rule.stop)
-
-    for t in range(n - 1):
-        # 청산 조건 체크 (홀딩 중일 때만)
-        if in_pos:
-            should_exit = bool(rule.exit_expr[t])
-            stop_hit_intrabar = False
-            stop_price_used = None
-
-            # intrabar stop: 당일 low 가 stop 을 뚫었으면 stop 가격으로 체결
-            if (
-                stop_series is not None
-                and not np.isnan(stop_series[t])
-                and low is not None
-                and low[t] <= stop_series[t]
-            ):
-                stop_hit_intrabar = True
-                stop_price_used = float(stop_series[t])
-                should_exit = True
-
-            if should_exit:
-                if stop_hit_intrabar and stop_price_used is not None:
-                    # 시가가 stop 을 관통한 long 포지션은 stop 보다 유리하게 팔 수 없다.
-                    exit_raw = min(stop_price_used, float(open_[t])) if open_ is not None else stop_price_used
-                    exit_t = t
-                else:
-                    # next-bar 시가 체결 (또는 close 모드)
-                    exit_raw = exec_price[t + 1] if execMode != "close" else close[t]
-                    exit_t = t + 1 if execMode != "close" else t
-                exit_cost = base_cost + _impactCost(_exitExposure(float(exit_raw)))
-                exit_price = exit_raw * (1 - exit_cost)
-                asset_pnl = (exit_price - entry_price) / entry_price
-                pnl = entry_size * asset_pnl
-                trades.append(
-                    {
-                        "entry_idx": entry_idx,
-                        "exit_idx": exit_t,
-                        "entry_date": str(dates[entry_idx]) if dates is not None else None,
-                        "exit_date": str(dates[exit_t]) if dates is not None else None,
-                        "entry_raw": entry_raw_price,
-                        "exit_raw": exit_raw,
-                        "entry_price": entry_price,
-                        "exit_price": exit_price,
-                        "size": entry_size,
-                        "asset_pnl": asset_pnl,
-                        "pnl": pnl,
-                        "bars_held": exit_t - entry_idx,
-                        "exit_reason": "stop" if stop_hit_intrabar else "signal",
-                        "cost_bps": (entry_cost + exit_cost) * 1e4,
-                    }
-                )
-                in_pos = False
-                continue
-
-        # 진입 조건 체크 (현금 상태에서만)
-        if not in_pos and bool(rule.entry_expr[t]):
-            signal_size = float(sizing_series[t])
-            if signal_size <= 0:
-                continue
-            entry_raw = exec_price[t + 1] if execMode != "close" else close[t]
-            entry_cost = base_cost + _impactCost(signal_size)
-            entry_raw_price = float(entry_raw)
-            entry_price = entry_raw * (1 + entry_cost)
-            entry_idx = t + 1 if execMode != "close" else t
-            entry_size = signal_size
-            in_pos = True
-
-    # 마지막 봉 청산 (열린 포지션 강제 마감)
-    if in_pos:
-        exit_raw = float(close[-1])
-        exit_cost = base_cost + _impactCost(_exitExposure(exit_raw))
-        exit_price = exit_raw * (1 - exit_cost)
-        asset_pnl = (exit_price - entry_price) / entry_price
-        pnl = entry_size * asset_pnl
-        trades.append(
-            {
-                "entry_idx": entry_idx,
-                "exit_idx": n - 1,
-                "entry_date": str(dates[entry_idx]) if dates is not None else None,
-                "exit_date": str(dates[n - 1]) if dates is not None else None,
-                "entry_raw": entry_raw_price,
-                "exit_raw": exit_raw,
-                "entry_price": entry_price,
-                "exit_price": exit_price,
-                "size": entry_size,
-                "asset_pnl": asset_pnl,
-                "pnl": pnl,
-                "bars_held": n - 1 - entry_idx,
-                "exit_reason": "force_close",
-                "cost_bps": (entry_cost + exit_cost) * 1e4,
-            }
-        )
-
-    # 거래별 유효 체결가를 단일 원장으로 삼아 EOD wealth 를 재생한다. 비용을 종가
-    # 수익률에서 다시 추정하지 않아 trade pnl, returns, equity 가 같은 복리 항등식을 쓴다.
-    daily_ret, equity, pos, to = _replayTrades(close, trades)
+    trades = _executeTrades(bars, rule, sizing, costs, execMode)
+    daily_ret, equity, pos, to = _replayTrades(bars.close, trades)
     if not np.all(np.isfinite(equity)) or np.any(equity <= 0):
         return BacktestResult(status="error", reason="portfolio equity depleted under sizing leverage", style=style)
 

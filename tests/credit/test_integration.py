@@ -193,6 +193,52 @@ def test_sparse_track_a_is_blocked_without_grade(monkeypatch):
     assert result["investmentGrade"] is None
 
 
+@pytest.mark.parametrize("period", [None, "2023"])
+def testNoCreditGradeWithoutObservedWeight(mock_company, monkeypatch, period):
+    """관측 지표가 충분해도 유효 가중치가 없으면 점수와 등급을 발행하지 않는다."""
+    from dartlab.credit import engine
+
+    mock_company._cache.clear()
+    for profile in engine._WEIGHTS:
+        monkeypatch.setitem(engine._WEIGHTS, profile, [0.0] * 7)
+
+    result = engine.evaluateCompany(mock_company, detail=True, basePeriod=period, overrides={"debtRatio": 250.0})
+    assert result is not None and result["assessmentStatus"] == "blocked"
+    assert result["coverage"]["observedCoreAxes"] == 4
+    assert result["coverage"]["observedCoreMetrics"] >= 8
+    assert result["coverage"]["gradeEligible"] is False
+    assert "가중치" in result["blockedReason"]
+    for key in (
+        "grade",
+        "currentScore",
+        "score",
+        "healthScore",
+        "pdEstimate",
+        "eCR",
+        "chsAdjustment",
+        "notchAdjustment",
+    ):
+        assert result[key] is None
+    assert "diagnosticFinancialScore" not in result
+    assert "metricsHistory" in result and "narratives" not in result
+    assert result["appliedOverrides"] == {"debtRatio": 250.0}
+
+
+def testPastCreditKeepsDiagnosticWithoutCurrentGrade(mock_company):
+    """과거 평가에는 당시 지표와 재무점수만 제공하고 현재 시장 조정을 적용하지 않는다."""
+    from dartlab.credit.engine import evaluateCompany
+
+    mock_company._cache.clear()
+    result = evaluateCompany(mock_company, detail=True, basePeriod="2023", overrides={"currentRatio": 120.0})
+    assert result is not None and result["assessmentStatus"] == "diagnostic_only"
+    assert result["basePeriod"] == "2023" and result["pointInTime"] is False
+    assert result["coverage"]["gradeEligible"] is True
+    assert isinstance(result["diagnosticFinancialScore"], float)
+    assert result["appliedOverrides"] == {"currentRatio": 120.0}
+    assert result["grade"] is None and result["currentScore"] is None and result["pdEstimate"] is None
+    assert "metricsHistory" in result and "narratives" not in result
+
+
 # ── 등급 유효성 ──
 
 

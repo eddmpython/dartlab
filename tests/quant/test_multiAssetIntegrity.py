@@ -138,6 +138,27 @@ def test_internal_same_market_calendar_gaps_keep_stale_sleeve_nav_instead_of_tai
     assert result.validation["calendar_gaps"]["000660"]["count"] == 3
 
 
+def testPortfolioTurnoverUsesActualExecutionDaysAcrossCalendarGaps(monkeypatch):
+    # 첫 종목이 2일 차에 두 배로 상승하면 두 번째 종목의 진입 시점 자산은 1.5다.
+    full = _bars(np.r_[100.0, 100.0, np.full(78, 200.0)])
+    halted = _bars(np.full(80, 100.0)).filter(~pl.col("date").is_in(full["date"][1:3].to_list()))
+    _patchFetch(monkeypatch, {"005930": full, "000660": halted})
+
+    def builder(stub):
+        day = np.arange(len(stub._quant_arrays["close"]))
+        return Rule(day == 0, day == 2)
+
+    result = multiAssetBacktest(["005930", "000660"], builder, feeBps=0.0, slipBps=0.0)
+
+    assert result.status == "ok"
+    assert result.trades.select("stock_code", "portfolio_entry_idx", "portfolio_exit_idx").rows() == [
+        ("005930", 1, 3),
+        ("000660", 3, 5),
+    ]
+    assert result.equity[2] == pytest.approx(1.5)
+    assert result.turnover == pytest.approx(0.5 + 1.0 / 1.5 + 0.5 / 1.5 + 0.5 / 1.5)
+
+
 @pytest.mark.parametrize("weighting", ["inv_vol", "risk_parity", "mystery"])
 def test_unimplemented_or_unknown_weighting_fails_before_fetch(monkeypatch, weighting):
     calls: list[tuple[str, dict]] = []

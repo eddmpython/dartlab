@@ -10,15 +10,17 @@ import pytest
 pytestmark = pytest.mark.unit
 
 
-def test_review_buildreview_validates_section():
-    """R31-1: buildStory 에 section 검증 코드가 있는지 source check."""
-    import inspect
+def test_review_buildreview_validates_section(monkeypatch):
+    """잘못된 섹션은 대량 블록을 만들기 전에 사용 가능한 섹션과 함께 거절한다."""
+    from dartlab.analysis.financial import lifeCycle
+    from dartlab.story import registry
 
-    from dartlab.story.registry import buildStory
-
-    src = inspect.getsource(buildStory)
-    assert "section not in TEMPLATES" in src
-    assert "ValueError" in src
+    monkeypatch.setattr(lifeCycle, "calcLifeCycle", lambda *args, **kwargs: None)
+    monkeypatch.setattr(registry, "isTerminal", lambda: False)
+    monkeypatch.setattr(registry, "buildBlocks", lambda *args, **kwargs: pytest.fail("잘못된 섹션 빌드"))
+    with pytest.raises(ValueError, match="없는섹션") as exc:
+        registry.buildStory(object(), section="없는섹션")
+    assert all(key in str(exc.value) for key in registry.TEMPLATES)
 
 
 def test_review_templates_registry_has_keys():

@@ -6,6 +6,8 @@ Layer 1 (metrics.py) → Layer 2 (scorecard) → Layer 3 (등급 결정)
 
 from __future__ import annotations
 
+from typing import NamedTuple
+
 from dartlab.credit._engineConfig import _CONFIG, _WEIGHTS
 from dartlab.credit._engineFinancial import _evaluateFinancial
 from dartlab.credit._engineNotch import _NOTCH_RULES
@@ -331,297 +333,223 @@ def evaluateCompany(
 
     _CORE_METRIC_KEYS = ("ebitda", "ocf", "netIncome", "interestExpense")
     history = metrics["history"]
-    latest = history[0]
-    if all(latest.get(k) is None for k in _CORE_METRIC_KEYS) and len(history) > 1:
-        for row in history[1:]:
-            if any(row.get(k) is not None for k in _CORE_METRIC_KEYS):
-                latest = row
-                break
-    latest = dict(latest)
-    appliedOverrides, ignoredOverrides, scenarioAdjustments = _applyCreditOverrides(latest, requestedOverrides)
-    holding = _isHolding(company)
-    captive = _isCaptiveFinance(latest.get("totalBorrowing") or 0, latest.get("ebitda"), isFinancialCo)
-    if not captive and not isFinancialCo:
-        captive = _isCaptiveByOFS(company, latest.get("totalBorrowing") or 0)
-    cyclical = _isCyclical(sector)
+    # 최신 행에 시점 잔액만 있으면 손익 또는 현금흐름이 관측된 최근 행으로 평가한다.
+    observed = (row for row in history if any(row.get(k) is not None for k in _CORE_METRIC_KEYS))
+    latest = dict(next(observed, history[0]))
+    applied, ignored, adjustments = _applyCreditOverrides(latest, requestedOverrides)
+    card = _scoreCompany(company, latest, metrics, sector, industryGroup)
+    result = _assessCredit(company, latest, metrics, card, basePeriod)
+    if requestedOverrides:
+        result.update(
+            appliedOverrides=applied,
+            ignoredOverrides=ignored,
+            scenarioMetrics=latest,
+            scenarioAdjustments=adjustments,
+        )
+    if detail:
+        _attachCreditDetail(result, metrics, card)
+    return result
 
+
+class _Scorecard(NamedTuple):
+    """비금융사 채점과 조정·보고 단계가 공유하는 동일한 평가 기준."""
+
+    axes: list[dict]
+    thresholds: dict
+    sectorLabel: str
+    captive: bool
+    holding: bool
+    separate: dict | None
+
+
+def _creditThresholds(sector, industryGroup, captive: bool, holding: bool) -> tuple[dict, str]:
+    """캡티브 금융을 우선하고 지주사·일반기업에 해당 기준표를 적용한다."""
     if captive:
         from dartlab.credit.features.sectorThresholds import _airlineThresholds
 
-        thresholds = _airlineThresholds()
-        sectorLabel = f"{getSectorLabel(sector)} (캡티브금융조정)"
-    elif holding:
+        return _airlineThresholds(), f"{getSectorLabel(sector)} (캡티브금융조정)"
+    if holding:
         from dartlab.credit.features.sectorThresholds import _holdingThresholds
 
-        thresholds = _holdingThresholds()
-        sectorLabel = f"{getSectorLabel(sector)} (지주사조정)"
+        return _holdingThresholds(), f"{getSectorLabel(sector)} (지주사조정)"
+    return getThresholds(sector, industryGroup), getSectorLabel(sector)
+
+
+def _scoreEntry(name: str, value: float | None, threshold: dict) -> dict:
+    return {"name": name, "value": value, "score": scoreMetric(value, threshold)}
+
+
+def _axisMetrics(latest: dict, metrics: dict, thresholds: dict) -> list[tuple[str, list]]:
+    """관측된 지표와 원래 순서를 보존해 일곱 축을 구성한다."""
+    focf = latest.get("focfToDebt")
+    if (latest.get("fcf") or 0) < 0:
+        focfEntry = {"name": "FOCF/Debt", "value": focf, "score": None}
     else:
-        thresholds = getThresholds(sector, industryGroup)
-        sectorLabel = getSectorLabel(sector)
+        focfEntry = _scoreEntry("FOCF/Debt", focf, thresholds["focf_to_debt"])
 
-    def _entry(name: str, value, threshold: dict) -> dict:
-        return {
-            "name": name,
-            "value": value,
-            "score": scoreMetric(value, threshold),
-        }
-
-    _focfVal = latest.get("focfToDebt")
-    if latest.get("fcf") is not None and (latest.get("fcf") or 0) < 0:
-        _focfEntry = {"name": "FOCF/Debt", "value": _focfVal, "score": None}
-    else:
-        _focfEntry = _entry("FOCF/Debt", _focfVal, thresholds["focf_to_debt"])
-
-    axis1_scores = [
-        _entry("FFO/총차입금", latest.get("ffoToDebt"), thresholds["ffo_to_debt"]),
-        _entry("Debt/EBITDA", latest.get("debtToEbitda"), thresholds["debt_to_ebitda"]),
-        _focfEntry,
-        _entry("EBITDA/이자비용", latest.get("ebitdaInterestCoverage"), thresholds["ebitda_interest_coverage"]),
+    repayment = [
+        _scoreEntry("FFO/총차입금", latest.get("ffoToDebt"), thresholds["ffo_to_debt"]),
+        _scoreEntry("Debt/EBITDA", latest.get("debtToEbitda"), thresholds["debt_to_ebitda"]),
+        focfEntry,
+        _scoreEntry("EBITDA/이자비용", latest.get("ebitdaInterestCoverage"), thresholds["ebitda_interest_coverage"]),
     ]
-    axis1 = axisScore(axis1_scores)
-
-    axis2_scores = [
-        _entry("부채비율", latest.get("debtRatio"), thresholds["debt_ratio"]),
-        _entry("차입금의존도", latest.get("borrowingDependency"), thresholds["borrowing_dependency"]),
-        _entry("순차입금/EBITDA", latest.get("netDebtToEbitda"), thresholds["net_debt_to_ebitda"]),
+    leverage = [
+        _scoreEntry("부채비율", latest.get("debtRatio"), thresholds["debt_ratio"]),
+        _scoreEntry("차입금의존도", latest.get("borrowingDependency"), thresholds["borrowing_dependency"]),
+        _scoreEntry("순차입금/EBITDA", latest.get("netDebtToEbitda"), thresholds["net_debt_to_ebitda"]),
     ]
-    axis2 = axisScore(axis2_scores)
+    liquidity = [
+        _scoreEntry("유동비율", latest.get("currentRatio"), thresholds["current_ratio"]),
+        _scoreEntry("현금비율", latest.get("cashRatio"), thresholds["cash_ratio"]),
+        _scoreEntry("단기차입금비중", latest.get("shortTermDebtRatio"), thresholds["short_term_debt_ratio"]),
+    ]
+    return [
+        ("채무상환능력", repayment),
+        ("자본구조", leverage),
+        ("유동성", liquidity),
+        ("현금흐름", _scoreCashFlow(latest, metrics)),
+        ("사업안정성", _scoreBusinessStability(metrics.get("businessStability", {}))),
+        ("재무신뢰성", _scoreReliability(metrics.get("reliability", {}), metrics.get("auditOpinion"))),
+        ("공시리스크", _scoreDisclosureRisk(metrics.get("disclosureRisk"))),
+    ]
 
-    _needsOFS = holding or captive
-    sepMetrics = None
-    if _needsOFS and axis1 is not None:
+
+def _blendSeparateScores(scores: list[float | None], separate: dict, thresholds: dict) -> None:
+    """지주사와 캡티브 금융의 세 축에만 별도재무제표를 반영한다."""
+    repayment = [_scoreEntry("별도D/EBITDA", separate.get("separateDebtToEbitda"), thresholds["debt_to_ebitda"])]
+    leverage = [
+        _scoreEntry("별도부채비율", separate.get("separateDebtRatio"), thresholds["debt_ratio"]),
+        _scoreEntry("별도차입금의존도", separate.get("separateBorrowingDep"), thresholds["borrowing_dependency"]),
+    ]
+    scores[0] = _blendOFS(scores[0], axisScore(repayment))
+    scores[1] = _blendOFS(scores[1], axisScore(leverage))
+    cashFlow = scores[3]
+    if cashFlow is None:
+        return
+    separateCash = [
+        scoreMetric(
+            separate.get("separateOcfToSales"), thresholds.get("ocf_to_sales", thresholds.get("cash_ratio", {}))
+        ),
+        scoreMetric(separate.get("separateOcfToDebt"), thresholds.get("focf_to_debt", {})),
+    ]
+    observed = [score for score in separateCash if score is not None]
+    if observed:
+        scores[3] = round(cashFlow * 0.5 + (sum(observed) / len(observed)) * 0.5, 2)
+
+
+def _scoreCompany(company, latest: dict, metrics: dict, sector, industryGroup) -> _Scorecard:
+    """기업 유형에 따라 기준표, 별도 조정과 가중치를 확정한다."""
+    holding = _isHolding(company)
+    borrowing = latest.get("totalBorrowing") or 0
+    captive = _isCaptiveFinance(borrowing, latest.get("ebitda"), False) or _isCaptiveByOFS(company, borrowing)
+    cyclical = _isCyclical(sector)
+    thresholds, label = _creditThresholds(sector, industryGroup, captive, holding)
+    groups = _axisMetrics(latest, metrics, thresholds)
+    scores = [axisScore(items) for _, items in groups]
+
+    separate = None
+    if (holding or captive) and scores[0] is not None:
         from dartlab.credit.scoring.metrics import calcSeparateMetrics
 
-        sepMetrics = calcSeparateMetrics(company)
-        if sepMetrics is not None:
-            sep_axis1_scores = [
-                _entry("별도D/EBITDA", sepMetrics.get("separateDebtToEbitda"), thresholds["debt_to_ebitda"]),
-            ]
-            sep1 = axisScore(sep_axis1_scores)
-            axis1 = _blendOFS(axis1, sep1)
+        separate = calcSeparateMetrics(company)
+        if separate is not None:
+            _blendSeparateScores(scores, separate, thresholds)
 
-            sep_axis2_scores = [
-                _entry("별도부채비율", sepMetrics.get("separateDebtRatio"), thresholds["debt_ratio"]),
-                _entry("별도차입금의존도", sepMetrics.get("separateBorrowingDep"), thresholds["borrowing_dependency"]),
-            ]
-            sep2 = axisScore(sep_axis2_scores)
-            axis2 = _blendOFS(axis2, sep2)
+    threshold = _CONFIG["axis1_compress_threshold"]
+    repayment = scores[0]
+    if (captive or holding or cyclical) and repayment is not None and repayment > threshold:
+        scores[0] = round(threshold + (repayment - threshold) * _CONFIG["axis1_compress_ratio"], 2)
 
-    compThresh = _CONFIG["axis1_compress_threshold"]
-    compRatio = _CONFIG["axis1_compress_ratio"]
-    if (captive or holding or cyclical) and axis1 is not None and axis1 > compThresh:
-        excess = axis1 - compThresh
-        axis1 = round(compThresh + excess * compRatio, 2)
-
-    axis3_scores = [
-        _entry("유동비율", latest.get("currentRatio"), thresholds["current_ratio"]),
-        _entry("현금비율", latest.get("cashRatio"), thresholds["cash_ratio"]),
-        _entry("단기차입금비중", latest.get("shortTermDebtRatio"), thresholds["short_term_debt_ratio"]),
-    ]
-    axis3 = axisScore(axis3_scores)
-
-    axis4_scores = _scoreCashFlow(latest, metrics)
-    axis4 = axisScore(axis4_scores)
-
-    if _needsOFS and sepMetrics is not None and axis4 is not None:
-        sepOcfScore = scoreMetric(
-            sepMetrics.get("separateOcfToSales"), thresholds.get("ocf_to_sales", thresholds.get("cash_ratio", {}))
-        )
-        sepOcfDebt = scoreMetric(sepMetrics.get("separateOcfToDebt"), thresholds.get("focf_to_debt", {}))
-        sepCfScores = [(s, 1) for s in [sepOcfScore, sepOcfDebt] if s is not None]
-        if sepCfScores:
-            sepAxis4 = sum(s for s, _ in sepCfScores) / len(sepCfScores)
-            axis4 = round(axis4 * 0.5 + sepAxis4 * 0.5, 2)
-
-    biz = metrics.get("businessStability", {})
-    axis5_scores = _scoreBusinessStability(biz)
-    axis5 = axisScore(axis5_scores)
-
-    rel = metrics.get("reliability", {})
-    audit = metrics.get("auditOpinion")
-    axis6_scores = _scoreReliability(rel, audit)
-    axis6 = axisScore(axis6_scores)
-
-    dr = metrics.get("disclosureRisk")
-    axis7_scores = _scoreDisclosureRisk(dr)
-    axis7 = axisScore(axis7_scores)
-
-    if captive or cyclical:
-        w = _WEIGHTS["captive"]
-    elif holding:
-        w = _WEIGHTS["holding"]
-    else:
-        w = _WEIGHTS["default"]
-
+    weights = _WEIGHTS["captive" if captive or cyclical else "holding" if holding else "default"]
     axes = [
-        {"name": "채무상환능력", "score": axis1, "weight": w[0], "metrics": axis1_scores},
-        {"name": "자본구조", "score": axis2, "weight": w[1], "metrics": axis2_scores},
-        {"name": "유동성", "score": axis3, "weight": w[2], "metrics": axis3_scores},
-        {"name": "현금흐름", "score": axis4, "weight": w[3], "metrics": axis4_scores},
-        {"name": "사업안정성", "score": axis5, "weight": w[4], "metrics": axis5_scores},
-        {"name": "재무신뢰성", "score": axis6, "weight": w[5], "metrics": axis6_scores},
-        {"name": "공시리스크", "score": axis7, "weight": w[6], "metrics": axis7_scores},
+        {
+            "name": name,
+            "score": score,
+            "weight": weight,
+            "metrics": items,
+            "contribution": round(score * weight, 2) if score is not None else None,
+        }
+        for (name, items), score, weight in zip(groups, scores, weights, strict=True)
     ]
+    return _Scorecard(axes, thresholds, label, captive, holding, separate)
 
-    for a in axes:
-        score = a.get("score")
-        weight = a.get("weight", 0)
-        a["contribution"] = round(score * weight, 2) if score is not None else None
 
-    observed_axes = [a for a in axes if a["score"] is not None]
-    core_axes = axes[:4]
-    observed_core_axes = [a for a in core_axes if a["score"] is not None]
-    observed_core_metrics = sum(
+def _creditCoverage(axes: list[dict]) -> dict:
+    """네 핵심 축과 최소 여덟 지표가 실제 관측됐는지 검사한다."""
+    observed = [axis for axis in axes if axis["score"] is not None]
+    core = axes[:4]
+    observedCore = sum(axis["score"] is not None for axis in core)
+    observedMetrics = sum(
         1
-        for axis in core_axes
+        for axis in core
         for metric in axis["metrics"]
         if (metric.get("score") if isinstance(metric, dict) else metric[1]) is not None
     )
-    expected_core_metrics = sum(len(axis["metrics"]) for axis in core_axes)
-    observed_weight = sum(a["weight"] for a in observed_axes)
-    grade_eligible = len(observed_core_axes) == 4 and observed_core_metrics >= 8
-    coverage = {
-        "observedAxes": len(observed_axes),
+    return {
+        "observedAxes": len(observed),
         "totalAxes": len(axes),
-        "observedCoreAxes": len(observed_core_axes),
+        "observedCoreAxes": observedCore,
         "requiredCoreAxes": 4,
-        "observedCoreMetrics": observed_core_metrics,
+        "observedCoreMetrics": observedMetrics,
         "minimumCoreMetrics": 8,
-        "expectedCoreMetrics": expected_core_metrics,
-        "observedWeightPct": round(observed_weight * 100, 1),
-        "gradeEligible": grade_eligible,
+        "expectedCoreMetrics": sum(len(axis["metrics"]) for axis in core),
+        "observedWeightPct": round(sum(axis["weight"] for axis in observed) * 100, 1),
+        "gradeEligible": observedCore == 4 and observedMetrics >= 8,
     }
 
-    normalized_axes = [
-        {
-            "name": a["name"],
-            "score": a["score"],
-            "weight": round(a["weight"] * 100),
-            "contribution": a.get("contribution"),
-            "metrics": _normalizeMetricsForOutput(a["metrics"]),
-        }
-        for a in axes
-    ]
 
-    if not grade_eligible:
-        blocked_reason = (
+def _withheldGrade(coverage: dict, score: float | None, basePeriod: str | None) -> dict:
+    """비교 기준이 부족하거나 과거 평가일인 경우 등급과 부도확률의 발행을 보류한다."""
+    if not coverage["gradeEligible"]:
+        reason = (
             "일반기업 dCR 발행에 필요한 핵심 4축과 최소 8개 핵심 지표가 "
-            f"충족되지 않았습니다 (핵심축 {len(observed_core_axes)}/4, "
-            f"핵심지표 {observed_core_metrics}/{expected_core_metrics})."
+            f"충족되지 않았습니다 (핵심축 {coverage['observedCoreAxes']}/4, "
+            f"핵심지표 {coverage['observedCoreMetrics']}/{coverage['expectedCoreMetrics']})."
         )
-        result = {
-            "assessmentStatus": "blocked",
-            "blockedReason": blocked_reason,
-            "coverage": coverage,
-            "grade": None,
-            "gradeRaw": None,
-            "gradeDescription": "자료부족",
-            "gradeCategory": None,
-            "investmentGrade": None,
-            "score": None,
-            "healthScore": None,
-            "currentScore": None,
-            "pdEstimate": None,
-            "eCR": None,
-            "outlook": "N/A",
-            "sector": sectorLabel,
-            "captiveFinance": captive,
-            "holding": holding,
-            "latestPeriod": latest.get("period"),
-            "chsAdjustment": None,
-            "notchAdjustment": None,
-            "divergenceExplanation": None,
-            "methodologyVersion": "v4.0",
-            "_scoreMeaning": _CREDIT_SCORE_LEGEND,
-            "axes": normalized_axes,
-        }
-        if requestedOverrides:
-            result["appliedOverrides"] = appliedOverrides
-            result["ignoredOverrides"] = ignoredOverrides
-            result["scenarioMetrics"] = latest
-            result["scenarioAdjustments"] = scenarioAdjustments
-        if detail:
-            result["metricsHistory"] = metrics["history"]
-            result["businessStability"] = metrics.get("businessStability")
-            result["reliability"] = metrics.get("reliability")
-            result["disclosureRisk"] = metrics.get("disclosureRisk")
-            result["auditOpinion"] = metrics.get("auditOpinion")
-            result["auditOpinionEvidence"] = metrics.get("auditOpinionEvidence")
-        return result
-
-    currentScore = weightedScore([{"score": a["score"], "weight": a["weight"]} for a in axes])
-
-    if basePeriod is not None:
-        blocked_reason = (
+    elif score is None:
+        reason = "관측된 축의 유효 가중치가 없어 신용점수를 산출할 수 없습니다."
+        coverage["gradeEligible"] = False
+    else:
+        reason = (
             "과거 재무기간에 대응하는 공시 가용일·시장가격·변동성·규모 notch의 "
             "point-in-time 입력이 고정되지 않아 dCR 등급과 PD를 발행할 수 없습니다."
         )
-        result = {
-            "assessmentStatus": "diagnostic_only",
-            "blockedReason": blocked_reason,
-            "basePeriod": basePeriod,
-            "pointInTime": False,
-            "coverage": coverage,
-            "grade": None,
-            "gradeRaw": None,
-            "gradeDescription": "과거등급 미산출",
-            "gradeCategory": None,
-            "investmentGrade": None,
-            "score": None,
-            "healthScore": None,
-            "currentScore": None,
-            "diagnosticFinancialScore": currentScore,
-            "pdEstimate": None,
-            "eCR": None,
-            "outlook": "N/A",
-            "sector": sectorLabel,
-            "captiveFinance": captive,
-            "holding": holding,
-            "latestPeriod": latest.get("period"),
-            "chsAdjustment": None,
-            "notchAdjustment": None,
-            "divergenceExplanation": None,
-            "methodologyVersion": "v4.0",
-            "_scoreMeaning": _CREDIT_SCORE_LEGEND,
-            "axes": normalized_axes,
-        }
-        if requestedOverrides:
-            result["appliedOverrides"] = appliedOverrides
-            result["ignoredOverrides"] = ignoredOverrides
-            result["scenarioMetrics"] = latest
-            result["scenarioAdjustments"] = scenarioAdjustments
-        if detail:
-            result["metricsHistory"] = metrics["history"]
-            result["businessStability"] = metrics.get("businessStability")
-            result["reliability"] = metrics.get("reliability")
-            result["disclosureRisk"] = metrics.get("disclosureRisk")
-            result["auditOpinion"] = metrics.get("auditOpinion")
-            result["auditOpinionEvidence"] = metrics.get("auditOpinionEvidence")
-        return result
-
-    historicalScores = _calcHistoricalScores(metrics, thresholds)
-    overall = _applyTimeSeriesSmoothing(currentScore, historicalScores)
-
-    grade, gradeDesc, pdEstimate, overall, chsResult, notchAdj, divExpl = _applyPostAdjustments(
-        company, overall, latest, metrics, axes, captive, holding, sepMetrics
-    )
-
-    eCR = cashFlowGrade(
-        latest.get("ocfToSales"),
-        latest.get("fcf") is not None and (latest.get("fcf") or 0) > 0,
-        latest.get("ocfToDebt"),
-        all(h.get("ocf") is not None and (h.get("ocf") or 0) > 0 for h in metrics["history"][:3])
-        if len(metrics["history"]) >= 3
-        else None,
-    )
-
-    allScores = [currentScore] + historicalScores
-    outlook = creditOutlook(allScores)
-
+    diagnostic = score is not None and basePeriod is not None
     result = {
+        "assessmentStatus": "diagnostic_only" if diagnostic else "blocked",
+        "blockedReason": reason,
+        "grade": None,
+        "gradeRaw": None,
+        "gradeDescription": "과거등급 미산출" if diagnostic else "자료부족",
+        "gradeCategory": None,
+        "investmentGrade": None,
+        "score": None,
+        "healthScore": None,
+        "currentScore": None,
+        "pdEstimate": None,
+        "eCR": None,
+        "outlook": "N/A",
+        "chsAdjustment": None,
+        "notchAdjustment": None,
+        "divergenceExplanation": None,
+    }
+    if diagnostic:
+        result.update(basePeriod=basePeriod, pointInTime=False, diagnosticFinancialScore=score)
+    return result
+
+
+def _issueGrade(company, latest: dict, metrics: dict, card: _Scorecard, currentScore: float) -> dict:
+    """발행 가능한 현재 점수에만 시계열, CHS와 notch 조정을 적용한다."""
+    historicalScores = _calcHistoricalScores(metrics, card.thresholds)
+    overall = _applyTimeSeriesSmoothing(currentScore, historicalScores)
+    grade, gradeDesc, pdEstimate, overall, chsResult, notchAdj, divExpl = _applyPostAdjustments(
+        company, overall, latest, metrics, card.axes, card.captive, card.holding, card.separate
+    )
+    history = metrics["history"]
+    cashTrend = all(row.get("ocf") is not None and row["ocf"] > 0 for row in history[:3]) if len(history) >= 3 else None
+    return {
         "assessmentStatus": "usable",
         "blockedReason": None,
-        "coverage": coverage,
         "grade": f"dCR-{grade}",
         "gradeRaw": grade,
         "gradeDescription": gradeDesc,
@@ -631,82 +559,80 @@ def evaluateCompany(
         "healthScore": round(100 - overall, 2),
         "currentScore": currentScore,
         "pdEstimate": pdEstimate,
-        "eCR": eCR,
-        "outlook": outlook,
-        "sector": sectorLabel,
-        "captiveFinance": captive,
-        "holding": holding,
-        "latestPeriod": latest.get("period"),
+        "eCR": cashFlowGrade(
+            latest.get("ocfToSales"), (latest.get("fcf") or 0) > 0, latest.get("ocfToDebt"), cashTrend
+        ),
+        "outlook": creditOutlook([currentScore, *historicalScores]),
         "chsAdjustment": chsResult,
         "notchAdjustment": notchAdj if notchAdj["totalNotch"] != 0 else None,
         "divergenceExplanation": divExpl,
-        "methodologyVersion": "v4.0",
-        "_scoreMeaning": _CREDIT_SCORE_LEGEND,
-        "axes": normalized_axes,
     }
 
-    if requestedOverrides:
-        result["appliedOverrides"] = appliedOverrides
-        result["ignoredOverrides"] = ignoredOverrides
-        result["scenarioMetrics"] = latest
-        result["scenarioAdjustments"] = scenarioAdjustments
 
-    if detail:
-        result["metricsHistory"] = metrics["history"]
-        result["businessStability"] = metrics.get("businessStability")
-        result["reliability"] = metrics.get("reliability")
-        result["disclosureRisk"] = metrics.get("disclosureRisk")
-        result["auditOpinion"] = metrics.get("auditOpinion")
-        result["auditOpinionEvidence"] = metrics.get("auditOpinionEvidence")
-        result["borrowingsDetail"] = metrics.get("borrowingsDetail")
-        result["provisionsDetail"] = metrics.get("provisionsDetail")
-
-        result["profile"] = metrics.get("profile")
-        result["segmentComposition"] = metrics.get("segmentComposition")
-        result["rank"] = metrics.get("rank")
-        result["separateMetrics"] = sepMetrics
-
-        from dartlab.credit.features.narrative import (
-            buildNarratives,
-            buildOverallNarrative,
-            narrateBorrowings,
-            narrateCausalChain,
-            narrateProfile,
-            narrateTrend,
-        )
-
-        narratives = buildNarratives(result, captive=captive, holding=holding, separateMetrics=sepMetrics)
-
-        profileNarrative = narrateProfile(
-            metrics.get("profile"), metrics.get("segmentComposition"), metrics.get("rank")
-        )
-        trendNarrative = narrateTrend(metrics["history"])
-        borrowingsNarrative = narrateBorrowings(
-            metrics.get("borrowingsDetail"), metrics["history"][0] if metrics["history"] else None
-        )
-
-        causalChain = narrateCausalChain(metrics["history"][0] if metrics["history"] else {}, result)
-
-        result["narratives"] = {
-            "overall": buildOverallNarrative(
-                result, narratives, captive=captive, holding=holding, separateMetrics=sepMetrics
-            ),
-            "causalChain": causalChain,
-            "profile": profileNarrative,
-            "trend": trendNarrative,
-            "borrowings": borrowingsNarrative,
-            "axes": [
-                {
-                    "axis": n.axisName,
-                    "summary": n.summary,
-                    "details": n.details,
-                    "severity": n.severity,
-                }
-                for n in narratives
-            ],
-        }
-
+def _assessCredit(company, latest: dict, metrics: dict, card: _Scorecard, basePeriod: str | None) -> dict:
+    """관측 범위와 점수의 유효성을 확인하고 세 가지 판정에 공통 근거를 포함한다."""
+    coverage = _creditCoverage(card.axes)
+    currentScore = weightedScore(card.axes) if coverage["gradeEligible"] else None
+    if currentScore is None or basePeriod is not None:
+        result = _withheldGrade(coverage, currentScore, basePeriod)
+    else:
+        result = _issueGrade(company, latest, metrics, card, currentScore)
+    result.update(
+        coverage=coverage,
+        sector=card.sectorLabel,
+        captiveFinance=card.captive,
+        holding=card.holding,
+        latestPeriod=latest.get("period"),
+        methodologyVersion="v4.0",
+        _scoreMeaning=_CREDIT_SCORE_LEGEND,
+        axes=[
+            {
+                "name": axis["name"],
+                "score": axis["score"],
+                "weight": round(axis["weight"] * 100),
+                "contribution": axis["contribution"],
+                "metrics": _normalizeMetricsForOutput(axis["metrics"]),
+            }
+            for axis in card.axes
+        ],
+    )
     return result
+
+
+def _attachCreditDetail(result: dict, metrics: dict, card: _Scorecard) -> None:
+    """모든 진단에 관측 자료를 제공하고 발행한 등급에만 해설을 추가한다."""
+    result["metricsHistory"] = metrics["history"]
+    for key in ("businessStability", "reliability", "disclosureRisk", "auditOpinion", "auditOpinionEvidence"):
+        result[key] = metrics.get(key)
+    if result["assessmentStatus"] != "usable":
+        return
+    for key in ("borrowingsDetail", "provisionsDetail", "profile", "segmentComposition", "rank"):
+        result[key] = metrics.get(key)
+    result["separateMetrics"] = card.separate
+
+    from dartlab.credit.features.narrative import (
+        buildNarratives,
+        buildOverallNarrative,
+        narrateBorrowings,
+        narrateCausalChain,
+        narrateProfile,
+        narrateTrend,
+    )
+
+    history = metrics["history"]
+    narratives = buildNarratives(result, captive=card.captive, holding=card.holding, separateMetrics=card.separate)
+    result["narratives"] = {
+        "overall": buildOverallNarrative(
+            result, narratives, captive=card.captive, holding=card.holding, separateMetrics=card.separate
+        ),
+        "causalChain": narrateCausalChain(history[0], result),
+        "profile": narrateProfile(metrics.get("profile"), metrics.get("segmentComposition"), metrics.get("rank")),
+        "trend": narrateTrend(history),
+        "borrowings": narrateBorrowings(metrics.get("borrowingsDetail"), history[0]),
+        "axes": [
+            {"axis": n.axisName, "summary": n.summary, "details": n.details, "severity": n.severity} for n in narratives
+        ],
+    }
 
 
 def _applyCreditOverrides(

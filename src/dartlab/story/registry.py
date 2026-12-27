@@ -1656,6 +1656,229 @@ def buildBlocks(
     return BlockMap(b, buildFailures=buildFailures)
 
 
+_LIFECYCLE_EMPHASIZE: dict[str, set[str]] = {
+    "earlyGrowth": {"revenueGrowth", "segmentComposition", "cashFlowOverview", "lifeCycleStage"},
+    "highGrowth": {"revenueGrowth", "marginTrend", "capitalAllocation", "lifeCycleStage"},
+    "matureGrowth": {"returnTrend", "capitalAllocation", "cashQuality", "lifeCycleStage"},
+    "matureStable": {"dividendPolicy", "cashFlowOverview", "capitalAllocation", "lifeCycleStage"},
+    "decline": {"leverageTrend", "distressSignals", "cashFlowOverview", "lifeCycleStage"},
+    "turnaround": {"marginTrend", "cashFlowOverview", "leverageTrend", "lifeCycleStage"},
+}
+
+
+def _storyEmphasis(
+    company, reportType, template: str | None, basePeriod: str | None
+) -> tuple[str | None, list[str], set[str]]:
+    """보고서 유형에 생애주기와 기업 유형의 강조 항목을 더한다."""
+    try:
+        from dartlab.analysis.financial.lifeCycle import calcLifeCycle as _calcLC
+
+        lifeCycle = _calcLC(company, basePeriod=basePeriod)
+        phase = lifeCycle.get("phase") if lifeCycle else None
+    except (ImportError, AttributeError, TypeError, ValueError):
+        _LOG.debug("생애주기 기반 강조 생략", exc_info=True)
+        phase = None
+
+    # ── 스토리 템플릿 판별 (기업유형, ReportType과 독립) ──
+    detectedTemplate: str | None = None
+    detectedTemplates: list[str] = []
+    emphasizedKeys: set[str] = set(reportType.emphasize)
+    # lifeCycle 기반 강조 합산
+    if phase and phase in _LIFECYCLE_EMPHASIZE:
+        emphasizedKeys |= _LIFECYCLE_EMPHASIZE[phase]
+    if template is not None:
+        from dartlab.story.templates import STORY_TEMPLATES
+        from dartlab.story.templates import detectTemplate as _detect
+
+        if template == "auto":
+            detectedTemplate = _detect(company)
+            from dartlab.story.templates import detectTemplates as _detectMulti
+
+            try:
+                detectedTemplates = _detectMulti(company)
+            except (AttributeError, ValueError, TypeError):
+                _LOG.debug("복수 템플릿 탐지 생략", exc_info=True)
+        elif template in STORY_TEMPLATES:
+            detectedTemplate = template
+            detectedTemplates = [template]
+
+        if detectedTemplate and detectedTemplate in STORY_TEMPLATES:
+            for tmplName in detectedTemplates:
+                if tmplName in STORY_TEMPLATES:
+                    emphasizedKeys |= STORY_TEMPLATES[tmplName].get("emphasize", set())
+    # 복수 탐지 실패 시 단일 결과는 표시하되, 미검증 강조 키를 더하지 않는다.
+    if not detectedTemplates:
+        detectedTemplates = [detectedTemplate] if detectedTemplate else []
+    return detectedTemplate, detectedTemplates, emphasizedKeys
+
+
+def _thesisSection(company, hypothesis: str | None, basePeriod: str | None, failures: list[dict]) -> Section:
+    """과거 시점에 최신 AI 답변이 섞이지 않도록 논제 보고서를 별도로 구성한다."""
+    if basePeriod is not None:
+        from dartlab.story.blocks import FlagBlock, HeadingBlock, TextBlock
+
+        blocks: list[Block] = [HeadingBlock("논제 검증", level=2)]
+        if hypothesis:
+            blocks.append(TextBlock(f"가설: {hypothesis}"))
+        blocks.append(
+            FlagBlock(
+                flags=["과거 시점에 고정된 AI 논제 검증 경로가 없어 서사 판정을 차단했습니다."],
+                kind="warning",
+            )
+        )
+        failures.append(
+            {
+                "code": "HISTORICAL_THESIS_UNSUPPORTED",
+                "status": "unsupported",
+                "reason": f"{basePeriod} 시점에 고정된 AI 근거 계약이 없습니다.",
+            }
+        )
+    else:
+        from dartlab.story.builders import thesisReportBlocks
+
+        blocks = thesisReportBlocks(company, hypothesis)
+    return Section(key="thesisReport", partId="T", title="논제 검증", blocks=blocks)
+
+
+def _sectionPlan(section: str | None, layout: StoryLayout) -> tuple[list[str], set[str] | None]:
+    """섹션 순서와 빌드할 블록을 함께 결정한다. 전체 빌드의 키는 None이다."""
+    # 템플릿 순서 결정 (블록 빌드 전에 필요한 keys 산출).
+    # section 이 빈 문자열 / None 이면 전체 보고서 (AI dispatch 가 default 로 ""
+    # 보내는 경우 ValueError 대신 무인자 호출과 동등 처리).
+    if section:
+        if section not in TEMPLATES:
+            available = ", ".join(sorted(TEMPLATES.keys()))
+            raise ValueError(
+                f"'{section}' 섹션을 찾을 수 없습니다.\n"
+                f"  사용 가능한 섹션: {available}\n"
+                f"  사용법: c.story('수익구조') 또는 c.story() 로 전체 보고서"
+            )
+        templateKeys = [section]
+    elif layout.sectionOrder is not None:
+        templateKeys = [k for k in layout.sectionOrder if k in TEMPLATES]
+    else:
+        templateKeys = list(TEMPLATE_ORDER)
+
+    if not templateKeys or set(templateKeys) == set(TEMPLATE_ORDER):
+        return templateKeys, None
+    return templateKeys, {key for name in templateKeys for key in TEMPLATES[name]["keys"]}
+
+
+def _assembleSection(name: str, blocks, emphasizedKeys: set[str], showHelper: bool) -> Section | None:
+    """빈 섹션은 생략하고 생성된 블록의 원래 순서를 유지한다."""
+    tmpl = TEMPLATES[name]
+    sectionBlocks: list[Block] = []
+    for key in tmpl["keys"]:
+        blockList = blocks.get(key)
+        if not blockList:
+            continue
+        if key in emphasizedKeys:
+            for block in blockList:
+                if hasattr(block, "emphasized"):
+                    block.emphasized = True
+        sectionBlocks.extend(blockList)
+    if not sectionBlocks:
+        return None
+    return Section(
+        key=name,
+        partId=tmpl.get("partId", ""),
+        title=tmpl["title"],
+        blocks=sectionBlocks,
+        helper=tmpl.get("helper", "") if showHelper else "",
+        aiGuide=tmpl.get("aiGuide", ""),
+    )
+
+
+def _attachNarrative(
+    story, company, blocks, sections: set[str] | None, basePeriod: str | None, failures: list[dict]
+) -> None:
+    """같은 기준 기간에서 순환 서사, 막 전환과 요약을 만들고 근거 결손을 기록한다."""
+    from dartlab.story.narrative import buildCirculationSummary, detectThreads
+
+    threads = detectThreads(company, blocks, sections=sections, basePeriod=basePeriod)
+    if not getattr(blocks, "verifiedNarrativeInputs", None):
+        failures.append(
+            {
+                "code": "NARRATIVE_VALUE_PROVENANCE_UNAVAILABLE",
+                "status": "unsupported",
+                "reason": "값 단위 ref를 가진 하위 엔진 Narrative Product가 없어 인과 서사를 차단했습니다.",
+            }
+        )
+    for thread in threads:
+        for sec in story.sections:
+            if sec.key in thread.involvedSections:
+                sec.threads.append(thread)
+    story.circulationSummary = buildCirculationSummary(threads) if threads else ""
+
+    # ── 6막 전환 인과 문장 ──
+    from dartlab.story.narrative import buildActTransitions
+
+    story.actTransitions = buildActTransitions(company, basePeriod=basePeriod)
+    if basePeriod is not None:
+        failures.append(
+            {
+                "code": "HISTORICAL_ACT_TRANSITIONS_UNSUPPORTED",
+                "status": "unsupported",
+                "reason": "과거 시점 ratio 계약이 없어 최신 비율 기반 막 전환 문장을 차단했습니다.",
+            }
+        )
+
+    # ── 요약 카드 생성 ──
+    from dartlab.story.summary import buildSectionSummary, buildSummaryCard
+
+    scorecardData = None
+    try:
+        from dartlab.analysis.financial.scorecard import calcScorecard
+
+        scorecardData = calcScorecard(company, basePeriod=basePeriod)
+    except (ImportError, KeyError, ValueError, TypeError, AttributeError):
+        _LOG.debug("요약용 점수표 생략", exc_info=True)
+
+    story.summaryCard = buildSummaryCard(threads, scorecardData, story.sections)
+
+    # ── 섹션별 요약 생성 ──
+    for sec in story.sections:
+        sec.summary = buildSectionSummary(sec)
+
+
+def _attachLensProducts(story, company, reportKey: str, basePeriod: str | None, failures: list[dict]):
+    from dartlab.story.lensProducts import collectLensProducts, enginesForReportType
+
+    bundle = collectLensProducts(
+        company,
+        engines=enginesForReportType(reportKey),
+        basePeriod=basePeriod,
+    )
+    story.reportType = reportKey
+    story.lensProducts = bundle["products"]
+    # 블록 빌더가 터진 것도 결손이다. 렌즈 결손과 같은 자리에 실어야 보고서가
+    # 완전한 얼굴로 나가지 않는다.
+    story.lensGaps = list(bundle["gaps"]) + failures
+    story._lensBundle = bundle
+    return story
+
+
+def _storyProgress():
+    if not isTerminal():
+        from contextlib import nullcontext
+
+        return nullcontext()
+
+    from rich.live import Live
+    from rich.spinner import Spinner
+
+    from dartlab.core.logger import getErrConsole
+
+    return Live(Spinner("dots", text="분석 준비 중..."), console=getErrConsole(), transient=True)
+
+
+def _showProgress(live, text: str) -> None:
+    if live is not None:
+        from rich.spinner import Spinner
+
+        live.update(Spinner("dots", text=text))
+
+
 def buildStory(
     company,
     section: str | None = None,
@@ -1671,7 +1894,7 @@ def buildStory(
     preset: str | None = None,
     perspective: str | None = None,
 ):
-    """Company에서 Review를 생성.
+    """Company에서 Story를 생성.
 
     Parameters
     ----------
@@ -1708,115 +1931,18 @@ def buildStory(
 
     # ── ReportType 해석 ──
     reportType = resolveReportType(type)
-
-    blockBuildFailures: list[dict] = []
-
-    def _attachLensProducts(story):
-        from dartlab.story.lensProducts import collectLensProducts, enginesForReportType
-
-        bundle = collectLensProducts(
-            company,
-            engines=enginesForReportType(reportType.key),
-            basePeriod=basePeriod,
-        )
-        story.reportType = reportType.key
-        story.lensProducts = bundle["products"]
-        # 블록 빌더가 터진 것도 결손이다. 렌즈 결손과 같은 자리에 실어야 보고서가
-        # 완전한 얼굴로 나가지 않는다.
-        story.lensGaps = list(bundle["gaps"]) + blockBuildFailures
-        story._lensBundle = bundle
-        return story
-
-    # ── thesis 타입: 서사 주도 특수 경로 (블록화 예외) ──
+    failures: list[dict] = []
     if reportType.key == "thesis":
         corpName = getattr(company, "corpName", "")
         stockCode = getattr(company, "stockCode", "")
         story = Story(stockCode=stockCode, corpName=corpName, layout=ly)
-        if basePeriod is not None:
-            from dartlab.story.blocks import FlagBlock, HeadingBlock, TextBlock
+        story.sections = [_thesisSection(company, hypothesis, basePeriod, failures)]
+        return _attachLensProducts(story, company, reportType.key, basePeriod, failures)
 
-            thesis_blocks: list[Block] = [HeadingBlock("논제 검증", level=2)]
-            if hypothesis:
-                thesis_blocks.append(TextBlock(f"가설: {hypothesis}"))
-            thesis_blocks.append(
-                FlagBlock(
-                    flags=["과거 시점에 고정된 AI 논제 검증 경로가 없어 서사 판정을 차단했습니다."],
-                    kind="warning",
-                )
-            )
-            blockBuildFailures.append(
-                {
-                    "code": "HISTORICAL_THESIS_UNSUPPORTED",
-                    "status": "unsupported",
-                    "reason": f"{basePeriod} 시점에 고정된 AI 근거 계약이 없습니다.",
-                }
-            )
-        else:
-            from dartlab.story.builders import thesisReportBlocks
-
-            thesis_blocks = thesisReportBlocks(company, hypothesis)
-        story.sections = [Section(key="thesisReport", partId="T", title="논제 검증", blocks=thesis_blocks)]
-        return _attachLensProducts(story)
-
-    # ── lifeCycle 기반 강조 블록 자동 설정 ──
-    # lifeCycle phase 에 따라 어떤 분석 관점이 중요한지 자동 결정
-    _LIFECYCLE_EMPHASIZE: dict[str, set[str]] = {
-        "earlyGrowth": {"revenueGrowth", "segmentComposition", "cashFlowOverview", "lifeCycleStage"},
-        "highGrowth": {"revenueGrowth", "marginTrend", "capitalAllocation", "lifeCycleStage"},
-        "matureGrowth": {"returnTrend", "capitalAllocation", "cashQuality", "lifeCycleStage"},
-        "matureStable": {"dividendPolicy", "cashFlowOverview", "capitalAllocation", "lifeCycleStage"},
-        "decline": {"leverageTrend", "distressSignals", "cashFlowOverview", "lifeCycleStage"},
-        "turnaround": {"marginTrend", "cashFlowOverview", "leverageTrend", "lifeCycleStage"},
-    }
-    try:
-        from dartlab.analysis.financial.lifeCycle import calcLifeCycle as _calcLC
-
-        _lcResult = _calcLC(company, basePeriod=basePeriod)
-        _lcPhase = _lcResult.get("phase") if _lcResult else None
-    except (ImportError, AttributeError, TypeError, ValueError):
-        _lcPhase = None
-
-    # ── 스토리 템플릿 판별 (기업유형, ReportType과 독립) ──
-    detectedTemplate: str | None = None
-    detectedTemplates: list[str] = []
-    emphasizedKeys: set[str] = set(reportType.emphasize)
-    # lifeCycle 기반 강조 합산
-    if _lcPhase and _lcPhase in _LIFECYCLE_EMPHASIZE:
-        emphasizedKeys |= _LIFECYCLE_EMPHASIZE[_lcPhase]
-    if template is not None:
-        from dartlab.story.templates import STORY_TEMPLATES
-        from dartlab.story.templates import detectTemplate as _detect
-
-        if template == "auto":
-            detectedTemplate = _detect(company)
-            from dartlab.story.templates import detectTemplates as _detectMulti
-
-            try:
-                detectedTemplates = _detectMulti(company)
-            except (AttributeError, ValueError, TypeError):
-                detectedTemplates = []
-        elif template in STORY_TEMPLATES:
-            detectedTemplate = template
-            detectedTemplates = [template]
-        else:
-            detectedTemplates = []
-
-        if detectedTemplate and detectedTemplate in STORY_TEMPLATES:
-            for tmplName in detectedTemplates:
-                if tmplName in STORY_TEMPLATES:
-                    emphasizedKeys |= STORY_TEMPLATES[tmplName].get("emphasize", set())
-
-    # ── ReportType의 섹션 순서 적용 ──
-    # (section 단일 지정이 아니고, layout.sectionOrder가 명시되지 않은 경우만)
+    detectedTemplate, detectedTemplates, emphasizedKeys = _storyEmphasis(company, reportType, template, basePeriod)
     if section is None and ly.sectionOrder is None and type is not None:
         ly.sectionOrder = list(reportType.sectionOrder)
-    if detail is None:
-        ly.detail = reportType.detail
-
-    # detail 명시 오버라이드
-    if detail is not None:
-        ly.detail = detail
-
+    ly.detail = reportType.detail if detail is None else detail
     showHelper = helper if helper is not None else ly.helper
 
     corpName = getattr(company, "corpName", "")
@@ -1824,143 +1950,22 @@ def buildStory(
 
     story = Story(stockCode=stockCode, corpName=corpName, layout=ly)
     story.template = detectedTemplate
-    story.templates = detectedTemplates if detectedTemplates else ([detectedTemplate] if detectedTemplate else [])
+    story.templates = detectedTemplates
 
-    useSpinner = isTerminal()
-    if useSpinner:
-        from rich.live import Live
-        from rich.spinner import Spinner
+    with _storyProgress() as live:
+        _showProgress(live, "블록 사전 생성 중...")
+        templateKeys, neededKeys = _sectionPlan(section, ly)
+        blocks = buildBlocks(company, keys=neededKeys, basePeriod=basePeriod)
+        failures.extend(getattr(blocks, "buildFailures", []))
 
-        from dartlab.core.logger import getErrConsole
+        for name in templateKeys:
+            _showProgress(live, f"{name} 조립 중...")
+            built = _assembleSection(name, blocks, emphasizedKeys, showHelper)
+            if built is not None:
+                story.sections.append(built)
 
-        console = getErrConsole()
-        spinner = Spinner("dots", text="분석 준비 중...")
-        ctx = Live(spinner, console=console, transient=True)
-    else:
-        from contextlib import nullcontext
+        _showProgress(live, "순환 서사 감지 중...")
+        sections = set(templateKeys) if section is not None else None
+        _attachNarrative(story, company, blocks, sections, basePeriod, failures)
 
-        ctx = nullcontext()
-
-    with ctx as live:
-        if live is not None:
-            from rich.spinner import Spinner
-
-            live.update(Spinner("dots", text="블록 사전 생성 중..."))
-
-        # 템플릿 순서 결정 (블록 빌드 전에 필요한 keys 산출).
-        # section 이 빈 문자열 / None 이면 전체 보고서 (AI dispatch 가 default 로 ""
-        # 보내는 경우 ValueError 대신 무인자 호출과 동등 처리).
-        if section:
-            if section not in TEMPLATES:
-                available = ", ".join(sorted(TEMPLATES.keys()))
-                raise ValueError(
-                    f"'{section}' 섹션을 찾을 수 없습니다.\n"
-                    f"  사용 가능한 섹션: {available}\n"
-                    f"  사용법: c.story('수익구조') 또는 c.story() 로 전체 보고서"
-                )
-            templateKeys = [section]
-        elif ly.sectionOrder is not None:
-            templateKeys = [k for k in ly.sectionOrder if k in TEMPLATES]
-        else:
-            templateKeys = list(TEMPLATE_ORDER)
-
-        # 필요한 블록 keys만 산출 → 선택적 빌드
-        if templateKeys and set(templateKeys) != set(TEMPLATE_ORDER):
-            neededKeys: set[str] | None = set()
-            for tk in templateKeys:
-                neededKeys.update(TEMPLATES[tk]["keys"])
-        else:
-            neededKeys = None  # 전체 빌드
-
-        b = buildBlocks(company, keys=neededKeys, basePeriod=basePeriod)
-        blockBuildFailures.extend(getattr(b, "buildFailures", []))
-
-        for tmplKey in templateKeys:
-            tmpl = TEMPLATES[tmplKey]
-            if live is not None:
-                from rich.spinner import Spinner
-
-                live.update(Spinner("dots", text=f"{tmplKey} 조립 중..."))
-
-            sectionBlocks: list[Block] = []
-            for blockKey in tmpl["keys"]:
-                blockList = b.get(blockKey)
-                if blockList:
-                    if blockKey in emphasizedKeys:
-                        for blk in blockList:
-                            if hasattr(blk, "emphasized"):
-                                blk.emphasized = True
-                    sectionBlocks.extend(blockList)
-
-            if sectionBlocks:
-                story.sections.append(
-                    Section(
-                        key=tmplKey,
-                        partId=tmpl.get("partId", ""),
-                        title=tmpl["title"],
-                        blocks=sectionBlocks,
-                        helper=tmpl.get("helper", "") if showHelper else "",
-                        aiGuide=tmpl.get("aiGuide", ""),
-                    )
-                )
-
-        # ── 순환 서사 감지 + 주입 ──
-        if live is not None:
-            from rich.spinner import Spinner
-
-            live.update(Spinner("dots", text="순환 서사 감지 중..."))
-
-        from dartlab.story.narrative import buildCirculationSummary, detectThreads
-
-        _sectionSet = set(templateKeys) if section is not None else None
-        threads = detectThreads(company, b, sections=_sectionSet, basePeriod=basePeriod)
-        if not getattr(b, "verifiedNarrativeInputs", None):
-            blockBuildFailures.append(
-                {
-                    "code": "NARRATIVE_VALUE_PROVENANCE_UNAVAILABLE",
-                    "status": "unsupported",
-                    "reason": "값 단위 ref를 가진 하위 엔진 Narrative Product가 없어 인과 서사를 차단했습니다.",
-                }
-            )
-        for thread in threads:
-            for sec in story.sections:
-                if sec.key in thread.involvedSections:
-                    sec.threads.append(thread)
-        story.circulationSummary = buildCirculationSummary(threads) if threads else ""
-
-        # ── 6막 전환 인과 문장 ──
-        from dartlab.story.narrative import buildActTransitions
-
-        story.actTransitions = buildActTransitions(company, basePeriod=basePeriod)
-        if basePeriod is not None:
-            blockBuildFailures.append(
-                {
-                    "code": "HISTORICAL_ACT_TRANSITIONS_UNSUPPORTED",
-                    "status": "unsupported",
-                    "reason": "과거 시점 ratio 계약이 없어 최신 비율 기반 막 전환 문장을 차단했습니다.",
-                }
-            )
-
-        # ── 요약 카드 생성 ──
-        from dartlab.story.summary import buildSectionSummary, buildSummaryCard
-
-        scorecardData = None
-        try:
-            from dartlab.analysis.financial.scorecard import calcScorecard
-
-            scorecardData = calcScorecard(company, basePeriod=basePeriod)
-        except (ImportError, KeyError, ValueError, TypeError, AttributeError):
-            pass
-
-        story.summaryCard = buildSummaryCard(threads, scorecardData, story.sections)
-
-        # ── 섹션별 요약 생성 ──
-        for sec in story.sections:
-            sec.summary = buildSectionSummary(sec)
-
-    # 보고서 종류(type=) 안내는 회사 이야기 본문에 넣지 않는다. 읽는 사람에게는 코드 사용법이라
-    # 이야기와 상관이 없고, 안내는 story() docstring 이 갖는다.
-    return _attachLensProducts(story)
-
-
-# [Phase 3 워밍업 함수는 제거됨 - 위 buildBlocks 주석 참조]
+    return _attachLensProducts(story, company, reportType.key, basePeriod, failures)
