@@ -85,7 +85,7 @@ def walkForward(
 
     Args:
         close: 가격 시계열.
-        rule: 정적 Rule. ruleFactory 가 우선.
+        rule: 정적 Rule. rule과 ruleFactory 중 하나만 지정한다.
         train: in-sample window. 기본 ``252``.
         test: out-of-sample window. 기본 ``63``.
         step: 다음 fold 시작 간격. 기본 ``63``.
@@ -222,26 +222,24 @@ def walkForward(
                     },
                 )
             refit_count += 1
-            is_rule = Rule(
-                entry_expr=fold_rule.entry_expr[:train],
-                exit_expr=fold_rule.exit_expr[:train],
-                sizing=fold_rule.sizing,
-                stop=fold_rule.stop,
-                meta=fold_rule.meta,
-            )
-            fold_oos_entry = fold_rule.entry_expr[train:]
-            fold_oos_exit = fold_rule.exit_expr[train:]
+            fitSlice = slice(None, train)
+            signalSlice = slice(train, None)
         else:
-            is_rule = Rule(
-                entry_expr=rule.entry_expr[start:is_end],
-                exit_expr=rule.exit_expr[start:is_end],
-                sizing=rule.sizing,
-                stop=rule.stop,
-                meta=rule.meta,
-            )
-            fold_oos_entry = rule.entry_expr[is_end - 1 : oos_end - 1]
-            fold_oos_exit = rule.exit_expr[is_end - 1 : oos_end - 1]
+            # 진입 시 두 입력 중 하나만 허용했다. 고정 규칙은 체결 전일의 신호를 적용한다.
+            assert rule is not None
             fold_rule = rule
+            fitSlice = slice(start, is_end)
+            signalSlice = slice(is_end - 1, oos_end - 1)
+
+        is_rule = Rule(
+            entry_expr=fold_rule.entry_expr[fitSlice],
+            exit_expr=fold_rule.exit_expr[fitSlice],
+            sizing=fold_rule.sizing,
+            stop=fold_rule.stop,
+            meta=fold_rule.meta,
+        )
+        fold_oos_entry = fold_rule.entry_expr[signalSlice]
+        fold_oos_exit = fold_rule.exit_expr[signalSlice]
 
         if fold_number == 0:
             path_sizing = fold_rule.sizing
