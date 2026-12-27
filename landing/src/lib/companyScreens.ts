@@ -41,6 +41,10 @@ function query(params: Record<string, string[]>): string {
 	return parts.length ? `?${parts.join('&')}` : '';
 }
 
+export function comparisonHref(base: string, codes: string[], period: string): string {
+	return `${base}/compare${query({ codes, period: [period] })}`;
+}
+
 export function companyHrefs(base: string, code: string, condition: CompanyCondition): Record<ScreenKey, string> {
 	const period = [condition.period];
 	const vs = condition.vs.filter((other) => other !== code);
@@ -51,7 +55,7 @@ export function companyHrefs(base: string, code: string, condition: CompanyCondi
 		terminal: `${base}/terminal${query({ sym: [code], period, vs })}`,
 		report: `${base}/report${query({ sym: [code], period, vs })}`,
 		map: `${base}/map${query({ focus: [code], period, vs })}`,
-		compare: `${base}/compare${query({ codes: [code, ...vs], period })}`
+		compare: comparisonHref(base, [code, ...vs], condition.period)
 	};
 }
 

@@ -7,6 +7,7 @@ export { default as IndustryAtlas } from './components/IndustryAtlas.svelte';
 export { default as IndustryDrilldown } from './components/IndustryDrilldown.svelte';
 export { default as CompanyCard } from './components/CompanyCard.svelte';
 export { supplyConcentration } from './supplyConcentration';
+export { compareMetric, industryStanding } from './metricComparison';
 export { default as FloatingCard } from './components/FloatingCard.svelte';
 export { default as TreemapView } from './components/TreemapView.svelte';
 export { default as RadarChart } from './components/RadarChart.svelte';

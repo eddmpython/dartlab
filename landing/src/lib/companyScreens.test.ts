@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { companyHrefs, companyScreens, readCondition } from './companyScreens';
+import { companyHrefs, companyScreens, comparisonHref, readCondition } from './companyScreens';
 
 const read = (href: string) => readCondition(new URL(href, 'https://example.com').searchParams);
 
@@ -10,6 +10,14 @@ describe('회사 화면 주소', () => {
 		for (const href of Object.values(companyHrefs('/dartlab', '021240', condition))) {
 			expect(read(href)).toEqual(condition);
 		}
+	});
+
+	it('지도 비교 트레이에서 선택한 순서와 기간을 기업 비교와 지도에 다시 전달한다', () => {
+		const map = read('/dartlab/map?focus=005930&period=2026Q1&vs=000660');
+		const compare = comparisonHref('/dartlab', ['005930', '000660'], map.period);
+		expect(compare).toBe('/dartlab/compare?codes=005930,000660&period=2026Q1');
+		expect(companyHrefs('/dartlab', '005930', read(compare)).map).toBe('/dartlab/map?focus=005930&period=2026Q1&vs=000660');
+		expect(comparisonHref('', ['000660', '005930'], '')).toBe('/compare?codes=000660,005930');
 	});
 
 	it('비교 화면의 첫 회사는 기준 회사이고 비교 회사에서 제외한다', () => {

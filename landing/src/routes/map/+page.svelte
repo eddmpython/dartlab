@@ -17,7 +17,7 @@
 	import type { PageData } from './$types';
 	import { base } from '$app/paths';
 	import { replaceParams, useCompanyCondition } from '$lib/companyCondition.svelte';
-	import { companyScreens } from '$lib/companyScreens';
+	import { companyScreens, comparisonHref } from '$lib/companyScreens';
 	import { loadJson } from '@dartlab/ui-runtime/data/dartlabData';
 
 	let { data }: { data: PageData } = $props();
@@ -442,8 +442,8 @@
 	}
 
 	function openCompareFull() {
-		const codes = compareSet.map((x: any) => x.node?.id).filter(Boolean).join(',');
-		if (codes) window.location.href = `${base}/compare?codes=${codes}`;
+		const codes = compareSet.map((item) => item.node.id);
+		if (codes.length >= 2) window.location.href = comparisonHref(base, codes, condition.current.period);
 	}
 
 	// ── 플로팅 카드 (띄우기 윈도우) ──

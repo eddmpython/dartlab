@@ -5,6 +5,7 @@
 	import FreshnessBadge from './FreshnessBadge.svelte';
 	import CompanyCardDeep from './CompanyCardDeep.svelte';
 	import { supplyConcentration, supplyIndustryCounts } from '../supplyConcentration';
+	import { industryStanding, lowerIsBetter } from '../metricComparison';
 
 	interface Props {
 		// ecosystem.json 노드 (기본 정보 + scan 지표 4종)
@@ -145,52 +146,8 @@
 		return 'var(--cc-bad)';
 	}
 
-	// ── 업종 정규화 ──
-	// industryStat.distribution[metric] = {n, p10, p25, median, p75, p90, mean, std}
-	// 반환: 백분위(0~100), z-score, 색상 · 표본 작으면 null
-	function normalize(
-		value: number | null | undefined,
-		metric: 'roe' | 'opMargin' | 'debtRatio' | 'revCagr'
-	): { percentile: number; zScore: number; color: string; n: number } | null {
-		if (value === null || value === undefined || isNaN(value)) return null;
-		const dist = industryStat?.distribution?.[metric];
-		if (!dist || dist.n < 3) return null;
-
-		// 선형 보간 백분위 계산
-		const quantiles = [
-			{ q: 10, v: dist.p10 },
-			{ q: 25, v: dist.p25 },
-			{ q: 50, v: dist.median },
-			{ q: 75, v: dist.p75 },
-			{ q: 90, v: dist.p90 }
-		];
-		let percentile: number;
-		if (value <= quantiles[0].v) percentile = 10 * (value / (quantiles[0].v || 1));
-		else if (value >= quantiles[4].v) percentile = 90 + 10 * Math.min(1, (value - quantiles[4].v) / Math.abs(quantiles[4].v - quantiles[2].v || 1));
-		else {
-			percentile = 90;
-			for (let i = 0; i < quantiles.length - 1; i++) {
-				if (value >= quantiles[i].v && value <= quantiles[i + 1].v) {
-					const span = quantiles[i + 1].v - quantiles[i].v || 1;
-					percentile = quantiles[i].q + (value - quantiles[i].v) / span * (quantiles[i + 1].q - quantiles[i].q);
-					break;
-				}
-			}
-		}
-		percentile = Math.max(0, Math.min(100, percentile));
-
-		const zScore = dist.std > 0 ? (value - dist.mean) / dist.std : 0;
-
-		// 역방향(debtRatio) 고려 · 낮을수록 좋음
-		const invert = metric === 'debtRatio';
-		const goodness = invert ? 100 - percentile : percentile;
-		let color: string;
-		if (goodness >= 80) color = 'var(--cc-good)';
-		else if (goodness >= 50) color = 'var(--cc-fair)';
-		else if (goodness >= 20) color = 'var(--cc-warn)';
-		else color = 'var(--cc-bad)';
-
-		return { percentile, zScore, color, n: dist.n };
+	function standing(value: number | null | undefined, metric: string) {
+		return industryStanding(metric, value, industryStat?.distribution?.[metric]);
 	}
 
 	// 거래금액이 확인되지 않으면 null · 낮은 집중도(분산)와 구분한다
@@ -266,9 +223,9 @@
 				{aiInsight.strengths[0]}
 			</div>
 		{:else}
-			{@const normRoe = normalize(node.roe, 'roe')}
+			{@const normRoe = standing(node.roe, 'roe')}
 			<div class="t1-verdict auto">
-				{#if node.roe !== null && node.roe !== undefined}ROE {pct(node.roe)}{#if normRoe} (상위 {(100 - normRoe.percentile).toFixed(0)}%){/if}{/if}{#if node.revenueYoyPct !== null && node.revenueYoyPct !== undefined} · 매출 YoY {node.revenueYoyPct > 0 ? '+' : ''}{node.revenueYoyPct.toFixed(1)}%{/if}{#if node.debtGrade} · {node.debtGrade}{/if}
+				{#if node.roe !== null && node.roe !== undefined}ROE {pct(node.roe)}{#if normRoe} (상위 {(100 - normRoe.score).toFixed(0)}%){/if}{/if}{#if node.revenueYoyPct !== null && node.revenueYoyPct !== undefined} · 매출 YoY {node.revenueYoyPct > 0 ? '+' : ''}{node.revenueYoyPct.toFixed(1)}%{/if}{#if node.debtGrade} · {node.debtGrade}{/if}
 			</div>
 		{/if}
 		<div class="t1-grid">
@@ -434,47 +391,47 @@
 			</h3>
 			<div class="scan-grid">
 				{#each [
-					{ key: 'roe', metric: 'roe', label: 'ROE', val: node.roe, grade: node.profGrade, delta: node.roeDelta, deltaUnit: '%p', invertDelta: false, fmt: (v: number) => pct(v) },
-					{ key: 'op', metric: 'opMargin', label: '영업이익률', val: node.opMargin, grade: '', delta: node.opMarginDelta, deltaUnit: '%p', invertDelta: false, fmt: (v: number) => pct(v) },
-					{ key: 'debt', metric: 'debtRatio', label: '부채비율', val: node.debtRatio, grade: node.debtGrade, delta: node.debtRatioDelta, deltaUnit: '%p', invertDelta: true, fmt: (v: number) => pct(v, 0) },
-					{ key: 'cagr', metric: 'revCagr', label: '매출 CAGR', val: node.revCagr, grade: node.growthGrade, delta: null, deltaUnit: '', invertDelta: false, fmt: (v: number) => pct(v) }
+					{ key: 'roe', metric: 'roe', label: 'ROE', val: node.roe, grade: node.profGrade, delta: node.roeDelta, deltaUnit: '%p', fmt: (v: number) => pct(v) },
+					{ key: 'op', metric: 'opMargin', label: '영업이익률', val: node.opMargin, grade: '', delta: node.opMarginDelta, deltaUnit: '%p', fmt: (v: number) => pct(v) },
+					{ key: 'debt', metric: 'debtRatio', label: '부채비율', val: node.debtRatio, grade: node.debtGrade, delta: node.debtRatioDelta, deltaUnit: '%p', fmt: (v: number) => pct(v, 0) },
+					{ key: 'cagr', metric: 'revCagr', label: '매출 CAGR', val: node.revCagr, grade: node.growthGrade, delta: null, deltaUnit: '', fmt: (v: number) => pct(v) }
 				] as row (row.key)}
 					{#if row.val !== null && row.val !== undefined}
-						{@const norm = normalize(row.val, row.metric as any)}
+						{@const norm = standing(row.val, row.metric)}
 						{@const dExtreme = row.delta !== null && row.delta !== undefined && Math.abs(row.delta) > 50}
-						{@const dGood = row.delta !== null && row.delta !== undefined && (row.invertDelta ? row.delta < 0 : row.delta > 0)}
+						{@const dGood = row.delta !== null && row.delta !== undefined && (lowerIsBetter(row.metric) ? row.delta < 0 : row.delta > 0)}
 						<div class="scan-row">
 							<div class="scan-line1">
 								<span class="scan-k">{row.label}</span>
 								<span
 									class="scan-v"
-									style:color={norm?.color || colorByMetric(row.val, row.key as any)}
+									style:color={norm ? `var(--cc-${norm.level})` : colorByMetric(row.val, row.key as any)}
 								>
 									{row.fmt(row.val)}
 								</span>
 								{#if row.delta !== null && row.delta !== undefined}
 									<span
-										class="scan-delta {dExtreme ? 'extreme' : dGood ? 'good' : 'bad'}"
+										class="scan-delta {dExtreme ? 'extreme' : row.delta === 0 ? '' : dGood ? 'good' : 'bad'}"
 										title={dExtreme
 											? `전년 대비 ${row.delta > 0 ? '+' : ''}${row.delta}${row.deltaUnit} · 극단적 변화, 1회성/재분류 가능성 확인`
 											: `전년 대비 ${row.delta > 0 ? '+' : ''}${row.delta}${row.deltaUnit}`}
 									>
-										{dExtreme ? '⚠ ' : dGood ? '▲ ' : '▼ '}{row.delta > 0 ? '+' : ''}{row.delta}{row.deltaUnit}
+										{dExtreme ? '⚠ ' : row.delta === 0 ? '' : dGood ? '▲ ' : '▼ '}{row.delta > 0 ? '+' : ''}{row.delta}{row.deltaUnit}
 									</span>
 								{/if}
 								{#if row.grade}<span class="scan-grade">{row.grade}</span>{/if}
 								{#if norm}
 									<span class="scan-pct" title={`업종 n=${norm.n} · z=${norm.zScore.toFixed(2)}σ`}>
-										상위 {(100 - norm.percentile).toFixed(0)}%
+										상위 {(100 - norm.score).toFixed(0)}%
 									</span>
 								{/if}
 							</div>
 							{#if norm}
-								<div class="scan-gauge" title={`업종 percentile ${norm.percentile.toFixed(0)}`}>
+								<div class="scan-gauge" title={`업종 내 평가 백분위 ${norm.score.toFixed(0)}`}>
 									<div
 										class="scan-gauge-fill"
-										style:width="{row.metric === 'debtRatio' ? 100 - norm.percentile : norm.percentile}%"
-										style:background={norm.color}
+										style:width="{norm.score}%"
+										style:background="var(--cc-{norm.level})"
 									></div>
 								</div>
 							{/if}
@@ -1074,12 +1031,12 @@
 		cursor: help;
 	}
 	.scan-delta.good {
-		background: rgba(var(--cc-good-rgb), 0.12);
-		color: var(--cc-good);
+		background: color-mix(in srgb, var(--dl-up) 12%, transparent);
+		color: var(--dl-up);
 	}
 	.scan-delta.bad {
-		background: rgba(var(--cc-bad-rgb), 0.12);
-		color: var(--cc-bad);
+		background: color-mix(in srgb, var(--dl-down) 12%, transparent);
+		color: var(--dl-down);
 	}
 	.scan-delta.extreme {
 		background: rgba(var(--cc-warn-rgb), 0.15);

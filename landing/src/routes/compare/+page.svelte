@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { companyHref, companyPageCodes, loadCompanyPageCodes } from '$lib/companyLink';
 	import { replaceParams } from '$lib/companyCondition.svelte';
-	import { companyHrefs, readCondition, splitCodes } from '$lib/companyScreens';
+	import { companyHrefs, comparisonHref, readCondition, splitCodes } from '$lib/companyScreens';
 	import CompanyBar from '$lib/components/company/CompanyBar.svelte';
 	import Header from '$lib/components/sections/Header.svelte';
 	import Footer from '$lib/components/sections/Footer.svelte';
@@ -9,7 +9,7 @@
 	import { Plus, X } from 'lucide-svelte';
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
-	import { FreshnessBadge, supplyConcentration } from '@dartlab/ui-surfaces/map';
+	import { compareMetric, FreshnessBadge, industryStanding, supplyConcentration } from '@dartlab/ui-surfaces/map';
 	import { loadJson } from '@dartlab/ui-runtime/data/dartlabData';
 	import type { PageData } from './$types';
 
@@ -25,6 +25,8 @@
 		return first ? [first, ...normalizeCompareTargets(first, rest).vs] : [];
 	});
 	const codesKey = $derived(codes.join(','));
+	const period = $derived(readCondition(page.url.searchParams).period);
+	const shareHref = $derived(comparisonHref(base, codes, period));
 
 	function industryPeers(code: string): string[] {
 		const self = nodes.find((n) => n.id === code);
@@ -75,7 +77,7 @@
 	}
 
 	function hrefsOf(code: string) {
-		return companyHrefs(base, code, { period: readCondition(page.url.searchParams).period, vs: codes });
+		return companyHrefs(base, code, { period, vs: codes });
 	}
 
 	// ── 지표 행 정의 ──
@@ -86,7 +88,6 @@
 		valueOf: (c: any) => number | null | undefined;
 		fmt: (v: any) => string;
 		metric?: 'roe' | 'opMargin' | 'debtRatio' | 'revCagr';
-		invertGoodness?: boolean;
 	}
 
 	function pct(v: number | null | undefined, digits = 1): string {
@@ -105,69 +106,30 @@
 	const ROWS: Row[] = [
 		{ section: '규모', key: 'revenue', label: '매출', valueOf: (c) => c.node?.revenue, fmt: fmtKor },
 		{ section: '규모', key: 'marketShare', label: '상장사매출비중', valueOf: (c) => c.node?.marketShare, fmt: (v) => pct(v, 1) },
-		{ section: '규모', key: 'industryRank', label: '산업 순위', valueOf: (c) => c.node?.industryRank, fmt: (v) => v ? `${v}위` : '-', invertGoodness: true },
+		{ section: '규모', key: 'industryRank', label: '산업 순위', valueOf: (c) => c.node?.industryRank, fmt: (v) => v ? `${v}위` : '-' },
 		{ section: '수익성', key: 'roe', label: 'ROE', valueOf: (c) => c.node?.roe, fmt: pct, metric: 'roe' },
 		{ section: '수익성', key: 'opMargin', label: '영업이익률', valueOf: (c) => c.node?.opMargin, fmt: pct, metric: 'opMargin' },
 		{ section: '수익성', key: 'roeDelta', label: 'ROE YoY', valueOf: (c) => c.node?.roeDelta, fmt: (v) => v != null ? `${v > 0 ? '+' : ''}${v}%p` : '-' },
 		{ section: '성장', key: 'revenueYoyPct', label: '매출 YoY', valueOf: (c) => c.node?.revenueYoyPct, fmt: (v) => v != null ? `${v > 0 ? '+' : ''}${v}%` : '-' },
 		{ section: '성장', key: 'revCagr', label: '매출 CAGR 3Y', valueOf: (c) => c.node?.revCagr, fmt: pct, metric: 'revCagr' },
-		{ section: '건전성', key: 'debtRatio', label: '부채비율', valueOf: (c) => c.node?.debtRatio, fmt: (v) => pct(v, 0), metric: 'debtRatio', invertGoodness: true },
+		{ section: '건전성', key: 'debtRatio', label: '부채비율', valueOf: (c) => c.node?.debtRatio, fmt: (v) => pct(v, 0), metric: 'debtRatio' },
 		{ section: '건전성', key: 'debtRatioDelta', label: '부채 YoY', valueOf: (c) => c.node?.debtRatioDelta, fmt: (v) => v != null ? `${v > 0 ? '+' : ''}${v}%p` : '-' },
 		{ section: '공급망', key: 'supplierCount', label: '공급사 수', valueOf: (c) => c.detail?.supplyInsights?.supplierCount, fmt: (v) => v != null ? `${v}` : '-' },
 		{ section: '공급망', key: 'customerCount', label: '고객사 수', valueOf: (c) => c.detail?.supplyInsights?.customerCount, fmt: (v) => v != null ? `${v}` : '-' },
 		{ section: '공급망', key: 'preciseEdgeCount', label: '금액 관측', valueOf: (c) => c.detail?.supplyInsights?.preciseEdgeCount, fmt: (v) => v != null ? `${v}건` : '-' },
-		{ section: '공급망', key: 'hhi', label: '공급 HHI', valueOf: (c) => c.concentration?.hhi, fmt: (v) => v != null ? `${Math.round(v)}` : '거래금액 자료 부족', invertGoodness: true },
-		{ section: '공급망', key: 'top1Ratio', label: 'Top1 의존', valueOf: (c) => c.concentration?.top1Ratio, fmt: pct, invertGoodness: true },
-		{ section: '공급망', key: 'top3Ratio', label: 'Top3 의존', valueOf: (c) => c.concentration?.top3Ratio, fmt: pct, invertGoodness: true }
+		{ section: '공급망', key: 'hhi', label: '공급 HHI', valueOf: (c) => c.concentration?.hhi, fmt: (v) => v != null ? `${Math.round(v)}` : '거래금액 자료 부족' },
+		{ section: '공급망', key: 'top1Ratio', label: 'Top1 의존', valueOf: (c) => c.concentration?.top1Ratio, fmt: pct },
+		{ section: '공급망', key: 'top3Ratio', label: 'Top3 의존', valueOf: (c) => c.concentration?.top3Ratio, fmt: pct }
 	];
-
-	// 각 행에서 min/max/CV 계산해서 자동 하이라이트
-	function rowStats(row: Row): { max: number | null; min: number | null; cv: number } {
-		const vals = companies
-			.map((c) => row.valueOf(c))
-			.filter((v): v is number => typeof v === 'number' && !isNaN(v));
-		if (vals.length < 2 || row.key === 'preciseEdgeCount') return { max: null, min: null, cv: 0 };
-		const max = Math.max(...vals);
-		const min = Math.min(...vals);
-		if (max === min) return { max: null, min: null, cv: 0 };
-		const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
-		const variance = vals.reduce((s, v) => s + (v - mean) ** 2, 0) / vals.length;
-		const std = Math.sqrt(variance);
-		const cv = Math.abs(mean) > 0.01 ? std / Math.abs(mean) : 0;
-		return { max, min, cv };
-	}
-
-	// 행 분류: 공통 (CV < 0.2) / 차별 (CV > 0.6)
-	function rowClass(stats: ReturnType<typeof rowStats>): string {
-		if (stats.cv > 0.6) return 'differentiator';
-		if (stats.cv < 0.2 && stats.max !== null) return 'common';
-		return '';
-	}
-
-	// 특정 회사의 업종 정규화 percentile (색상용)
-	function percentileFor(company: any, metric: string | undefined): number | null {
-		if (!metric || !company.node) return null;
-		const indStat = (data as any).industryStats?.[company.node.industry];
-		if (!indStat?.distribution?.[metric]) return null;
-		const dist = indStat.distribution[metric];
-		const val = company.node[metric];
-		if (val == null) return null;
-		if (val <= dist.p10) return 10;
-		if (val >= dist.p90) return 90;
-		if (val <= dist.p25) return 10 + ((val - dist.p10) / (dist.p25 - dist.p10 || 1)) * 15;
-		if (val >= dist.p75) return 75 + ((val - dist.p75) / (dist.p90 - dist.p75 || 1)) * 15;
-		if (val <= dist.median) return 25 + ((val - dist.p25) / (dist.median - dist.p25 || 1)) * 25;
-		return 50 + ((val - dist.median) / (dist.p75 - dist.median || 1)) * 25;
-	}
 
 	function cellColor(row: Row, company: any): string {
 		if (!row.metric) return 'transparent';
-		const p = percentileFor(company, row.metric);
-		if (p === null) return 'transparent';
-		const good = row.invertGoodness ? 100 - p : p;
-		if (good >= 80) return 'color-mix(in srgb, var(--dl-accent) 16%, transparent)';
-		if (good >= 50) return 'color-mix(in srgb, var(--dl-accent) 7%, transparent)';
-		if (good >= 20) return 'color-mix(in srgb, var(--dl-warn) 12%, transparent)';
+		const dist = data.industryStats?.[company.node.industry]?.distribution?.[row.metric];
+		const standing = industryStanding(row.metric, row.valueOf(company), dist);
+		if (!standing) return 'transparent';
+		if (standing.level === 'good') return 'color-mix(in srgb, var(--dl-accent) 16%, transparent)';
+		if (standing.level === 'fair') return 'color-mix(in srgb, var(--dl-accent) 7%, transparent)';
+		if (standing.level === 'warn') return 'color-mix(in srgb, var(--dl-warn) 12%, transparent)';
 		return 'color-mix(in srgb, var(--dl-bad) 12%, transparent)';
 	}
 
@@ -210,7 +172,7 @@
 			const cells = companies.map((c) => row.fmt(row.valueOf(c)));
 			rows.push(`| ${row.label} | ${cells.join(' | ')} |`);
 		}
-		const footer = `\n> 출처: dartlab ${base}/compare?codes=${codes.join(',')} · ${new Date().toISOString().slice(0, 10)}`;
+		const footer = `\n> 출처: dartlab ${shareHref} · ${new Date().toISOString().slice(0, 10)}`;
 		const text = header + sep + rows.join('\n') + footer;
 		navigator.clipboard.writeText(text);
 	}
@@ -326,7 +288,7 @@
 		</div>
 
 		<div class="table-wrap">
-			<table>
+			<table class:pair={companies.length === 2}>
 				<thead>
 					<tr>
 						<th>지표</th>
@@ -346,22 +308,15 @@
 							</td>
 						</tr>
 						{#each group.rows as row (row.key)}
-							{@const stats = rowStats(row)}
-							{@const cls = rowClass(stats)}
-							<tr class={cls}>
+							{@const stats = compareMetric(row.key, companies.map(row.valueOf))}
+							<tr class={stats.spread}>
 								<td class="label">{row.label}</td>
 								{#each companies as c (c.node?.id)}
 									{@const v = row.valueOf(c)}
-									{@const isMax = stats.max !== null && v === stats.max && companies.length > 1}
-									{@const isMin = stats.min !== null && v === stats.min && companies.length > 1}
 									<td class="val" style:background={cellColor(row, c)}>
 										<span class="val-text">{row.fmt(v)}</span>
-										{#if typeof v === 'number' && !isNaN(v)}
-											{#if isMax && !row.invertGoodness}<span class="mark good">▲</span>{/if}
-											{#if isMin && !row.invertGoodness}<span class="mark bad">▼</span>{/if}
-											{#if isMax && row.invertGoodness}<span class="mark bad">▼</span>{/if}
-											{#if isMin && row.invertGoodness}<span class="mark good">▲</span>{/if}
-										{/if}
+										{#if stats.best !== null && v === stats.best}<span class="mark good">▲</span>{/if}
+										{#if stats.worst !== null && v === stats.worst}<span class="mark bad">▼</span>{/if}
 									</td>
 								{/each}
 							</tr>
@@ -405,7 +360,7 @@
 		<!-- 공유 URL -->
 		<div class="share">
 			<span>이 비교 공유:</span>
-			<code>{page.url.pathname}?codes={codes.join(',')}</code>
+			<code>{shareHref}</code>
 		</div>
 
 		<div class="disclaimer">
@@ -777,6 +732,17 @@
 		}
 		.remove {
 			grid-area: 1 / 2;
+		}
+		table.pair {
+			min-width: 0;
+		}
+		table.pair th,
+		table.pair td {
+			padding-inline: 6px;
+		}
+		table.pair td.label,
+		table.pair td.val {
+			white-space: nowrap;
 		}
 		thead th:first-child,
 		tbody td.label {
