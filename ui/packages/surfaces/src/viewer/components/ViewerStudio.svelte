@@ -29,6 +29,7 @@
 	let {
 		code,
 		vs = [],
+		period = $bindable(''),
 		embedded = false,
 		basePath = '',
 		repoUrl = '',
@@ -41,6 +42,7 @@
 	}: {
 		code: string;
 		vs?: string[];
+		period?: string;
 		embedded?: boolean; // 터미널 오버레이 모드 · Header·title·전체보기 숨김, 높이 100%
 		basePath?: string; // 공개 라우트가 base($app/paths) 주입 · surface 는 SvelteKit 무결합(에셋 경로용).
 		repoUrl?: string; // 이슈 링크 repo URL(옛 brand.repo) · 셸 주입.
@@ -79,7 +81,6 @@
 	let swapping = $state(false); // 회사 전환 중 · 옛 화면 유지 + 미세 인디케이터(soft swap, 전체화면 스피너 회피)
 	let activeSectionKey = $state<string | undefined>(undefined);
 	let activeBlock = $state<string | null>(null); // 활성 주석(blockLeaf) · null 이면 섹션 전체
-	let windowEnd = $state(0); // periods 시작 인덱스 (0 = 최신, 좌측)
 	let cols = $state(3);
 	let isFullscreen = $state(false);
 	let discussOpen = $state(false);
@@ -104,7 +105,6 @@
 	let vsBundles = $state<PanelBundle[]>([]); // 비교 추가 회사 bundle (reference=bundle, 나머지=여기)
 	let vsLoading = $state(false);
 	let vsFailed = $state(0);
-	let lockedPeriod = $state(''); // 비교 모드 = 한 시점 lock
 	let addOpen = $state(false); // 회사 추가 팝오버
 	let cmpHintDismissed = $state(false); // 비교 모드 안내 띠 · 한 번 닫으면 localStorage 로 다시 안 뜸
 	let pendingAdd = $state(false); // 회사 추가 로딩 · 검색창에 스피너
@@ -141,7 +141,6 @@
 			.then((b) => {
 				if (cancelled) return; // 빠른 연속 전환 · 옛 응답이 새 회사를 덮어쓰지 않게
 				bundle = b; // 새 회사 화면으로 교체(리셋도 이 시점에만 → 전환 중 옛 화면 안정)
-				windowEnd = 0;
 				activeBlock = null;
 				activeSectionKey = b.toc.chapters[0]?.sections[0]?.sectionKey;
 				if (!b.periods.length) {
@@ -283,6 +282,9 @@
 		return b ? periods.filter((p) => b.periodKind[p] === 'annual') : [];
 	});
 	const visiblePeriods = $derived(annualOnly && annualPeriods.length ? annualPeriods : periods);
+	const windowEnd = $derived(Math.max(0, visiblePeriods.indexOf(period)));
+	const sharedPeriods = $derived(compareMode && allBundles.length >= 2 ? commonPeriods(allBundles) : []);
+	const lockedPeriod = $derived(sharedPeriods.includes(period) ? period : (sharedPeriods[0] ?? ''));
 	// 비교 모드 = 한 시점만 강조(타임라인은 시점 선택기). 단일 모드 = 기존 윈도.
 	const windowPeriods = $derived(
 		compareMode ? (lockedPeriod ? [lockedPeriod] : []) : visiblePeriods.slice(windowEnd, windowEnd + cols)
@@ -356,12 +358,6 @@
 	const compareMeta = $derived(
 		compareBoard ? `항목 ${compareBoard.diagnostics.rowCount}` : vsLoading ? '비교 회사 로드 중' : '비교 대기'
 	);
-	// 비교 시점 기본 = 최신 공통 기간. 유효하지 않으면 보정.
-	$effect(() => {
-		if (!compareMode || allBundles.length < 2) return;
-		const cp = commonPeriods(allBundles);
-		if (!lockedPeriod || !cp.includes(lockedPeriod)) lockedPeriod = cp[0] ?? '';
-	});
 
 	// ── 비교 회사 추가/제거 · vs 목록 변경을 호스트에 위임(라우트=?vs= URL, 터미널=state) ──
 	function addCompany(c: string) {
@@ -386,7 +382,7 @@
 	});
 
 	// 섹션/주석 이동은 보고 있던 기간 윈도우를 보존 · 기간축은 섹션 무관 글로벌이라 리셋할 이유 없음(같은 시점의
-	// 다른 TOC 를 보려는 흐름). 리셋은 축 변경(연간토글)·회사 변경 때만.
+	// 다른 TOC 를 보려는 흐름).
 	function pickSection(sectionKey: string) {
 		activeSectionKey = sectionKey;
 		activeBlock = null; // 섹션 헤더 클릭 = 전체
@@ -395,33 +391,19 @@
 		activeSectionKey = sectionKey;
 		activeBlock = blockLeaf; // 개별 주석 선택 = 그 주석만
 	}
+	const selectedIdx = $derived(compareMode ? visiblePeriods.indexOf(lockedPeriod) : windowEnd);
 	function pickPeriod(p: string) {
-		if (compareMode) {
-			lockedPeriod = p; // 비교 = 시점 lock (N사 동시 그 시점)
-			return;
-		}
 		const idx = visiblePeriods.indexOf(p);
-		if (idx >= 0) windowEnd = idx;
+		if (idx >= 0) period = p === periods[0] ? '' : p;
 	}
 	function moveNewer() {
-		if (compareMode) {
-			const i = visiblePeriods.indexOf(lockedPeriod);
-			if (i > 0) lockedPeriod = visiblePeriods[i - 1];
-			return;
-		}
-		windowEnd = Math.max(0, windowEnd - 1);
+		if (canNewer) pickPeriod(visiblePeriods[selectedIdx - 1]);
 	}
 	function moveOlder() {
-		if (compareMode) {
-			const i = visiblePeriods.indexOf(lockedPeriod);
-			if (i >= 0 && i + 1 < visiblePeriods.length) lockedPeriod = visiblePeriods[i + 1];
-			return;
-		}
-		windowEnd = Math.min(visiblePeriods.length - 1, windowEnd + 1);
+		if (canOlder) pickPeriod(visiblePeriods[selectedIdx + 1]);
 	}
 	function toggleAnnual() {
 		annualOnly = !annualOnly;
-		windowEnd = 0; // 축이 바뀌므로 최신으로 리셋
 	}
 
 	// 액션 버스 호스트 · 기존 mutator + 라이브 검증 게터를 ViewerApi 로 묶어 executeAction 에 주입.
@@ -456,9 +438,8 @@
 	const onAction = (a: ViewerAction) => {
 		executeAction(a, viewerApi);
 	};
-	const lockedIdx = $derived(visiblePeriods.indexOf(lockedPeriod));
-	const canNewer = $derived(compareMode ? lockedIdx > 0 : windowEnd > 0);
-	const canOlder = $derived(compareMode ? lockedIdx >= 0 && lockedIdx + 1 < visiblePeriods.length : windowEnd + 1 < visiblePeriods.length);
+	const canNewer = $derived(selectedIdx > 0);
+	const canOlder = $derived(selectedIdx >= 0 && selectedIdx + 1 < visiblePeriods.length);
 </script>
 
 <svelte:head>{#if !embedded}<title>{corpName || code} 공시뷰어 · dartlab</title>{/if}</svelte:head>
@@ -482,7 +463,11 @@
 						</span>
 					{/each}
 				</div>
-				{#if sectionLabel}<span class="ph-section">{sectionLabel}</span>{/if}
+				{#if nav}
+					{@render nav()}
+				{:else if sectionLabel}
+					<span class="ph-section">{sectionLabel}</span>
+				{/if}
 			{:else}
 				<h1 class="ph-corp">{corpName || code}</h1>
 				<span class="ph-code">{code}</span>
@@ -823,6 +808,11 @@
 			align-items: center;
 			gap: 18px;
 		}
+		:global(:root[data-theme='light']) .chips {
+			flex-wrap: nowrap;
+			overflow-x: auto;
+			scrollbar-width: none;
+		}
 		:global(:root[data-theme='light']) .ph-corp {
 			font-size: 18px;
 			color: var(--dl-ink);
@@ -897,6 +887,7 @@
 		min-width: 0;
 	}
 	.chip {
+		flex: none;
 		display: inline-flex;
 		align-items: center;
 		gap: 4px;

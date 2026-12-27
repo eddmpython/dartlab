@@ -46,17 +46,15 @@
 		 *  surface 는 콜백만 받는다(viewer 포트와 동형 호스트 주입). */
 		onOpenCards?: (code: string) => void;
 		initial?: string;
-		/** 위 줄 「기업 페이지」 주소 · 셸이 기업 페이지가 있는 회사만 주소를 준다(null 이면 링크 숨김). */
-		companyHref?: (code: string) => string | null;
+		/** 위 줄에서 같은 회사로 여는 다른 화면 · 셸이 이름과 주소를 준다. 미주입이면 공시뷰어와 보고서만 보인다. */
+		companyScreens?: (code: string) => { key: string; label: string; en: string; href: string }[];
 		/** 터미널에서 선택한 회사를 현재 화면 주소에 반영한다. */
 		onCompanyChange?: (code: string) => void;
-		/** 위 줄 「산업지도」 주소 · 미주입이면 링크 숨김. */
-		mapHref?: string;
 		/** 지금 화면 밝기 · onToggleTheme 과 함께 주면 위 줄 오른쪽 끝에 밝은/어두운 화면 선택이 보인다(로컬 앱은 미주입). */
 		theme?: 'light' | 'dark';
 		onToggleTheme?: () => void;
 	}
-	let { eng, runtime, hosts, links, cardsCodes, onOpenCards, initial = '005930', companyHref, onCompanyChange, mapHref, theme, onToggleTheme }: Props = $props();
+	let { eng, runtime, hosts, links, cardsCodes, onOpenCards, initial = '005930', companyScreens, onCompanyChange, theme, onToggleTheme }: Props = $props();
 	// 하위 패널 전체가 useDartLabRuntime() 컨텍스트로 같은 인스턴스를 본다 (컴포넌트 init 시 1회).
 	setDartLabRuntime(runtime);
 	// base path · $app/paths 대신 runtime 환경 계약 (ui/web 셸에서도 동작)
@@ -135,7 +133,7 @@
 	}
 	// 위 줄 「더보기」 메뉴 · 바깥을 누르면 닫는다. 데이터 다운로드 창은 메뉴 밖에 두고 열림만 연결한다.
 	let moreOpen = $state(false);
-	// 휴대폰 폭(767px 이하) · 세 칸을 한 칸씩 보여 준다. 차트·재무(가운데), 분석(오른쪽), 시장·공시(왼쪽). 넓은 화면은 이 값을 쓰지 않는다.
+	// 휴대폰과 태블릿 세로 폭(1023px 이하) · 세 칸을 한 칸씩 보여 준다. 차트·재무(가운데), 분석(오른쪽), 시장·공시(왼쪽). 넓은 화면은 이 값을 쓰지 않는다.
 	let phoneTab = $state<'chart' | 'analysis' | 'market'>('chart');
 	let dataOpen = $state(false);
 	$effect(() => {
@@ -167,8 +165,14 @@
 	});
 
 	const co = $derived(eng.buildCompany(sym));
-	// 상단과 동종업종 패널에서 동일한 회사 카드를 연다. 지도에 없는 회사는 전체 지도로 이동한다.
-	const companyMapHref = $derived(mapHref && co?.eco.id ? `${mapHref}?focus=${encodeURIComponent(co.code)}` : mapHref);
+	const screens = $derived.by(() => {
+		if (!co) return [];
+		if (companyScreens) return companyScreens(co.code).filter((screen) => screen.key !== 'terminal');
+		return [
+			{ key: 'viewer', label: '공시뷰어', en: 'Viewer', href: `${base}/viewer/company/${co.code}` },
+			{ key: 'report', label: '보고서', en: 'Report', href: `${base}/report?sym=${co.code}` }
+		];
+	});
 	let lensBundle = $state<LensProductBundle | null>(null);
 	let lensState = $state<'loading' | 'ready' | 'empty'>('loading');
 	$effect(() => {
@@ -326,14 +330,9 @@
 				<b>{lang === 'en' && co.name.en ? co.name.en : co.name.kr}</b><span class="mono">{co.code}</span><span class="coMkt">{co.marketLabel}</span>
 			</span>
 			<nav class="topRight" aria-label={lang === 'en' ? 'Other views' : '다른 화면'}>
-				{#if companyHref?.(co.code)}
-					<a class="navLink" href={companyHref(co.code)} title={lang === 'en' ? 'Company page · story and key numbers' : '기업 페이지 · 회사 이야기와 핵심 숫자'}>{lang === 'en' ? 'Company' : '기업 페이지'}</a>
-				{/if}
-				<a class="navLink" href="{base}/viewer/company/{co.code}" target="_blank" rel="noopener" title={lang === 'en' ? 'Disclosure viewer · full filing text with financial reading' : '공시뷰어 · 공시 원문·재무 읽기 전용 뷰'}>{lang === 'en' ? 'Viewer' : '공시뷰어'}</a>
-				<a class="navLink" href="{base}/report?sym={co.code}" target="_blank" rel="noopener" title={lang === 'en' ? 'Corporate analysis report · printable (PDF)' : '기업분석보고서 · 인쇄 가능 (PDF)'}>{lang === 'en' ? 'Report' : '보고서'}</a>
-				{#if companyMapHref}
-					<a class="navLink" href={companyMapHref} title={lang === 'en' ? 'Industry map · supply chain and peers' : '산업지도 · 공급망과 같은 업종 회사'}>{lang === 'en' ? 'Map' : '산업지도'}</a>
-				{/if}
+				{#each screens as screen (screen.key)}
+					<a class="navLink" href={screen.href}>{lang === 'en' ? screen.en : screen.label}</a>
+				{/each}
 				<div class="moreWrap">
 					<button class={'moreBtn' + (moreOpen ? ' on' : '')} onclick={() => (moreOpen = !moreOpen)} aria-haspopup="menu" aria-expanded={moreOpen} title={lang === 'en' ? 'More' : '더보기'} aria-label={lang === 'en' ? 'More' : '더보기'}>
 						<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="5" cy="12" r="1.8" fill="currentColor" /><circle cx="12" cy="12" r="1.8" fill="currentColor" /><circle cx="19" cy="12" r="1.8" fill="currentColor" /></svg>
@@ -385,7 +384,7 @@
 				{/if}
 			</div>
 			<div class="col colC"><CenterStack {co} {lang} DcfDialog={hosts.dcfDialog} ctl={chartCtl} kpis={macroKpis} suggest={(q, n) => eng.suggest(q, n)} onPick={pick} {cardsCodes} {onOpenCards} /></div>
-			<div class="col colR"><RightStack {co} {lang} {hosts} {companyMapHref} repoUrl={links.repo} onPick={pick} lookupListed={eng.lookupListed} percentileIn={eng.percentileIn} {lensBundle} {lensState} /></div>
+			<div class="col colR"><RightStack {co} {lang} {hosts} {screens} repoUrl={links.repo} onPick={pick} lookupListed={eng.lookupListed} percentileIn={eng.percentileIn} {lensBundle} {lensState} /></div>
 		</main>
 
 		<!-- 휴대폰 아래 탭 · 넓은 화면에서는 CSS 로 숨긴다 -->

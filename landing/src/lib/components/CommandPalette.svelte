@@ -1,10 +1,12 @@
 <script lang="ts">
 	// 머리글 검색 창(Ctrl K). 회사를 먼저 찾고 글·스킬·바로가기를 함께 보인다.
 	// 회사는 기업 페이지가 있으면 그 페이지로, 없으면 터미널로 간다.
-	// 회사 줄의 '+ 비교'가 { compareWith, compareName } 을 실어 열면 한국 회사만 찾고, 고른 회사와 비교 화면으로 간다.
+	// 회사 줄의 '+ 비교'가 { compareWith, compareName } 을 실어 열면 한국 회사만 찾고, 지금 비교하는 회사에 고른 회사를 추가해 비교 화면으로 간다.
 	// 보고서처럼 회사만 바꿔 같은 화면에 머무는 곳은 { switchTo: '/report?sym={code}' } 를 실어 열고, 고른 회사의 같은 화면으로 간다.
 	import { base } from '$app/paths';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { companyHrefs, readCondition } from '$lib/companyScreens';
 	import { Search, FileText, ArrowRight, Wrench, Building2 } from 'lucide-svelte';
 	import { loadJson, setStaticBase } from '@dartlab/ui-runtime/data/dartlabData';
 	import type { IndexRow } from '@dartlab/ui-contracts';
@@ -13,7 +15,7 @@
 	let query = $state('');
 	let selectedIndex = $state(0);
 	let inputEl = $state<HTMLInputElement | null>(null);
-	let compare = $state<{ code: string; name: string } | null>(null);
+	let compare = $state<{ codes: string[]; name: string } | null>(null);
 	let switchTo = $state<string | null>(null);
 
 	type Category = '회사' | '글' | '스킬' | '바로가기';
@@ -110,7 +112,7 @@
 		const contains: CompanyRow[] = [];
 		for (const row of companies) {
 			// 비교 화면은 산업지도 자료로 그리므로 한국 회사만 고른다. 기준 회사는 다시 보이지 않는다.
-			if (compare && (row.market !== '한국' || row.stockCode === compare.code)) continue;
+			if (compare && (row.market !== '한국' || compare.codes.includes(row.stockCode))) continue;
 			// 회사를 바꾸는 화면(보고서)은 한국 공시 자료로 그리므로 한국 회사만 고른다.
 			if (switchTo && row.market !== '한국') continue;
 			const name = row.corpName?.toLowerCase() ?? '';
@@ -122,7 +124,7 @@
 		return [...starts, ...contains].slice(0, 6).map((row) => ({
 			title: row.corpName,
 			href: compare
-				? `${base}/compare?codes=${encodeURIComponent(compare.code)},${encodeURIComponent(row.stockCode)}`
+				? companyHrefs(base, compare.codes[0], { period: readCondition(page.url.searchParams).period, vs: [...compare.codes.slice(1), row.stockCode] }).compare
 				: switchTo
 					? switchTo.replace('{code}', encodeURIComponent(row.stockCode))
 					: companyHref(row.stockCode),
@@ -147,7 +149,7 @@
 		}
 	});
 
-	function handleOpen(target: { code: string; name: string } | null = null, switchPath: string | null = null) {
+	function handleOpen(target: { codes: string[]; name: string } | null = null, switchPath: string | null = null) {
 		void loadItems();
 		compare = target;
 		switchTo = target ? null : switchPath;
@@ -194,9 +196,9 @@
 
 	$effect(() => {
 		const handler = (e: Event) => {
-			const detail = (e as CustomEvent<{ compareWith?: string; compareName?: string; switchTo?: string } | null>).detail;
+			const detail = (e as CustomEvent<{ compareWith?: string[]; compareName?: string; switchTo?: string } | null>).detail;
 			handleOpen(
-				detail?.compareWith ? { code: detail.compareWith, name: detail.compareName || detail.compareWith } : null,
+				detail?.compareWith?.length ? { codes: detail.compareWith, name: detail.compareName || detail.compareWith[0] } : null,
 				detail?.switchTo ?? null
 			);
 		};

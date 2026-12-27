@@ -1,18 +1,14 @@
 <script lang="ts">
-	// 회사 줄 · 머리글 바로 아래에 붙어 회사 이름과 그 회사를 연 채로 가는 화면(개요·공시뷰어·터미널·보고서·산업지도)을 탭으로 보인다.
-	// 오른쪽 '+ 비교'는 검색 창을 비교 모드로 열고, 바꾸기 단추는 다른 회사를 찾는 검색 창을 연다.
-	// switchTo('{code}' 자리표시가 든 주소)를 주면 바꾸기 단추가 고른 회사의 같은 화면으로 간다(보고서는 보고서로).
-	// hasOverview=false 면 기업 페이지가 없는 회사라 개요 탭을 숨긴다.
 	import { base } from '$app/paths';
 	import { ArrowLeftRight, Plus } from 'lucide-svelte';
-
-	type Tab = '개요' | '공시뷰어' | '터미널' | '보고서' | '산업지도';
+	import { useCompanyCondition } from '$lib/companyCondition.svelte';
+	import { companyScreens, type ScreenKey } from '$lib/companyScreens';
 
 	let {
 		code,
 		name,
 		market = null,
-		active = '개요',
+		active = 'overview',
 		hasMap = true,
 		hasOverview = true,
 		switchTo = null
@@ -20,26 +16,18 @@
 		code: string;
 		name: string;
 		market?: string | null;
-		active?: Tab;
+		active?: ScreenKey;
 		hasMap?: boolean;
 		hasOverview?: boolean;
 		switchTo?: string | null;
 	} = $props();
 
-	const sym = $derived(encodeURIComponent(code));
-	const kr = $derived(/^\d{6}$/.test(code));
-	const tabs = $derived(
-		[
-			hasOverview ? { label: '개요' as const, href: `${base}/company/${sym}` } : null,
-			{ label: '공시뷰어' as const, href: `${base}/viewer/company/${sym}` },
-			{ label: '터미널' as const, href: `${base}/terminal?sym=${sym}` },
-			{ label: '보고서' as const, href: `${base}/report?sym=${sym}` },
-			hasMap && kr ? { label: '산업지도' as const, href: `${base}/map?focus=${sym}` } : null
-		].filter((tab): tab is { label: Tab; href: string } => !!tab)
-	);
+	const condition = useCompanyCondition();
+	const tabs = $derived(companyScreens(base, code, condition.current, { overview: hasOverview, map: hasMap }));
+	const comparable = $derived(tabs.some((tab) => tab.key === 'compare'));
 
 	function openCompare() {
-		window.dispatchEvent(new CustomEvent('open-command-palette', { detail: { compareWith: code, compareName: name } }));
+		window.dispatchEvent(new CustomEvent('open-command-palette', { detail: { compareWith: [code, ...condition.current.vs], compareName: name } }));
 	}
 
 	function openSearch() {
@@ -52,12 +40,12 @@
 		<b class="name">{name}</b>
 		<span class="code">{code}{market ? ` · ${market}` : ''}</span>
 		<nav class="tabs" aria-label="{name} 화면">
-			{#each tabs as tab (tab.label)}
-				<a href={tab.href} class:on={tab.label === active} aria-current={tab.label === active ? 'page' : undefined}>{tab.label}</a>
+			{#each tabs as tab (tab.key)}
+				<a href={tab.href} class:on={tab.key === active} aria-current={tab.key === active ? 'page' : undefined}>{tab.label}</a>
 			{/each}
 		</nav>
 		<span class="right">
-			{#if kr}
+			{#if comparable}
 				<button type="button" class="compare" onclick={openCompare}><Plus size={15} /> 비교</button>
 			{/if}
 			<button type="button" class="iconBtn" onclick={openSearch} title="다른 회사" aria-label="다른 회사">
@@ -105,6 +93,12 @@
 		margin-left: 14px;
 		font-size: 15px;
 		font-weight: 600;
+		min-width: 0;
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+	.tabs::-webkit-scrollbar {
+		display: none;
 	}
 	.tabs a {
 		display: flex;
@@ -196,12 +190,7 @@
 			grid-column: 1 / 3;
 			margin: 6px 0 0;
 			height: 42px;
-			gap: 20px;
-			overflow-x: auto;
-			scrollbar-width: none;
-		}
-		.tabs::-webkit-scrollbar {
-			display: none;
+			gap: 16px;
 		}
 	}
 </style>

@@ -44,7 +44,7 @@
 		co: Company;
 		lang: Lang;
 		hosts: TerminalHosts;
-		companyMapHref?: string;
+		screens: { key: string; href: string }[];
 		repoUrl: string; // 셸 brand repo URL · 공시뷰어 오버레이(임베드 이슈링크)로 관통.
 		onPick: (code: string) => void;
 		lookupListed: ListedLookup; // 피출자사명→상장 종목 해소(출자 다이얼로그 시가 환산·클릭 이동)
@@ -52,9 +52,11 @@
 		lensBundle: LensProductBundle | null;
 		lensState: 'loading' | 'ready' | 'empty';
 	}
-	let { co, lang, hosts, companyMapHref, repoUrl, onPick, lookupListed, percentileIn, lensBundle, lensState }: Props = $props();
+	let { co, lang, hosts, screens, repoUrl, onPick, lookupListed, percentileIn, lensBundle, lensState }: Props = $props();
 	const rt = useDartLabRuntime();
 	const base = rt.env.basePath;
+	const hrefOf = (key: string) => screens.find((screen) => screen.key === key)?.href;
+	const compareHref = $derived(hrefOf('compare'));
 
 	// 기대치 성적표 · 봉인된 기대 "내용물"을 보여준다 (장부 카운트가 아니라).
 	// ①이 회사의 봉인 기대(매출 구간·주가 방향확률) ②시장 기대(물가·금리·환율 최신 발행 구간)
@@ -904,7 +906,10 @@
 <div class="secHead" id="rs-market">{lang === 'en' ? 'Market' : '시장평가'}</div>
 <!-- PEERS -->
 <Panel {lang} className="eIndustry" prov="real" title={{ kr: '동종업종', en: 'INDUSTRY PEERS' }} flush>
-	{#snippet right()}<a class="lensScan" href={companyMapHref ?? `${base}/map?focus=${co.code}`} target="_blank" rel="noopener" title={lang === 'en' ? 'industry map · full ecosystem view' : '산업지도 · 업종 생태계 전체 보기'}>{lang === 'en' ? 'map ↗' : '맵 ↗'}</a>{/snippet}
+	{#snippet right()}
+		{#if compareHref}<a class="lensScan" href={compareHref} title={lang === 'en' ? 'compare with industry peers' : '기업 비교 · 같은 업종 회사와 숫자 비교'}>{lang === 'en' ? 'compare' : '비교'}</a>{/if}
+		<a class="lensScan" href={hrefOf('map') ?? `${base}/map?focus=${co.code}`} title={lang === 'en' ? 'industry map · full ecosystem view' : '산업지도 · 업종 생태계 전체 보기'}>{lang === 'en' ? 'map' : '맵'}</a>
+	{/snippet}
 	<div class="peerList">
 		{#each peers as p (p.code)}
 			<div class={'peerRow' + (p.self ? ' self' : '')} role="button" tabindex="0" onclick={() => onPick(p.code)} onkeydown={(ev) => ev.key === 'Enter' && onPick(p.code)}>

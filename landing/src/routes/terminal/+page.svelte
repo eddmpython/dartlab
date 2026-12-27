@@ -1,6 +1,5 @@
 <script lang="ts">
 	import type { PageData } from './$types';
-	import { replaceState } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
@@ -13,6 +12,8 @@
 	import type { MediaIndex, CarouselContract } from '$lib/cards/model';
 	import PostModal from '$lib/cards/PostModal.svelte';
 	import { termThemePref, toggleTermTheme } from '$lib/theme';
+	import { replaceParams, useCompanyCondition } from '$lib/companyCondition.svelte';
+	import { companyScreens } from '$lib/companyScreens';
 
 	// DuckDB-WASM 프리워밍 · JSON 데이터 로드와 병렬로 미리 인스턴스화 (주가 차트 체감속도↑)
 	void loadDartDb();
@@ -25,7 +26,7 @@
 	const ready = $derived(!!data.raw.finance.years.length && Object.keys(data.raw.prices.data).length > 0);
 
 	// 휴대폰 폭은 보고서로 보내지 않고 터미널이 세 칸을 아래 탭으로 한 칸씩 보인다(TerminalSurface phoneTab).
-	// 위 줄 「기업 페이지」 · 기업 페이지가 만들어진 회사만 링크를 보인다(스캔 화면과 같은 목록).
+	// 위 줄 「개요」 · 기업 페이지가 만들어진 회사만 링크를 보인다(스캔 화면과 같은 목록).
 	let companyPages = $state<Set<string>>(new Set());
 	onMount(() => {
 		fetch(`${base}/company/codes.json`)
@@ -33,13 +34,14 @@
 			.then((codes: string[]) => (companyPages = new Set(codes)))
 			.catch(() => {});
 	});
-	const companyHref = (code: string) => (companyPages.has(code) ? `${base}/company/${code}` : null);
+	const condition = useCompanyCondition();
+	const screensOf = (code: string) => companyScreens(base, code, condition.current, { overview: companyPages.has(code) });
 
 	// 산업지도에서 복귀하거나 새로고침할 때 현재 회사를 복원한다. 검색마다 방문 기록을 추가하지 않는다.
 	function onCompanyChange(code: string) {
-		const url = new URL(page.url);
-		url.searchParams.set('sym', code);
-		replaceState(url, page.state);
+		const before = page.url.searchParams.get('sym') ?? '';
+		const vs = condition.current.vs.map((other) => (other === code ? before : other)).filter(Boolean).join(',');
+		replaceParams({ sym: code, vs });
 	}
 
 	// 카드뉴스(편집 캐러셀) · 발간된 글 목록(회사당 N편) + 미디어(hero·표시명). 회사 네비「카드뉴스」노출 판단·다이얼로그 데이터.
@@ -71,7 +73,7 @@
 
 {#if ready}
 	<TerminalSurface {eng} {runtime} hosts={terminalHosts} links={terminalLinks} initial="005930" {cardsCodes} onOpenCards={openCards}
-		{companyHref} {onCompanyChange} mapHref="{base}/map" theme={$termThemePref} onToggleTheme={toggleTermTheme} />
+		companyScreens={screensOf} {onCompanyChange} theme={$termThemePref} onToggleTheme={toggleTermTheme} />
 {:else}
 	<div class="loading">HuggingFace · dartlab-data 연결 중 …</div>
 {/if}

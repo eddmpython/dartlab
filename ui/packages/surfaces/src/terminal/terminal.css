@@ -312,7 +312,7 @@
 .dlTerm .topRight { display: flex; align-items: center; gap: 4px; margin-left: auto; }
 /* 모바일 · topBar 3단(brand·검색·SNS)이 한 줄에 안 들어가 가로 overflow 로 깨지던 것: 줄바꿈 허용 + 검색(cmdBar)을
    전용 줄(full-width)로 내려 윗줄엔 brand+SNS 만. cards·report·terminal 공용(.dlTerm SSOT). 데스크톱(>640) 무변경. */
-@media (max-width: 640px) {
+@media (max-width: 767px) {
 	.dlTerm .topBar { flex-wrap: wrap; height: auto; flex: 0 0 auto; row-gap: 8px; column-gap: 8px; padding: 8px 10px; }
 	.dlTerm .cmdBar { order: 3; flex: 1 1 100%; }
 	.dlTerm .cmdInput { font-size: 16px; } /* iOS 입력 포커스 줌 방지(16px 미만이면 확대) */
@@ -418,7 +418,7 @@
 .dlTerm .lensTab { flex: 1; background: transparent; color: var(--dim); font-family: var(--cond); font-weight: 700; font-size: 10.5px; letter-spacing: 0.5px; border: none; border-radius: 2px; padding: 4px 4px; cursor: pointer; }
 .dlTerm .lensTab.on { background: var(--amber); color: var(--onAccent); }
 .dlTerm .lensTab:hover:not(.on) { color: var(--txt); }
-.dlTerm .lensScan { font-family: var(--mono); font-size: 8.5px; color: var(--dimmer); text-decoration: none; padding: 0 5px; white-space: nowrap; }
+.dlTerm .lensScan { font-family: var(--dl-font-ui); font-size: 12px; color: var(--dl-ink-mute); text-decoration: none; padding: 0 5px; white-space: nowrap; }
 .dlTerm .lensScan:hover { color: var(--amber); }
 .dlTerm .segGroup.mini .seg { font-size: 9px; padding: 1px 5px; }
 /* 통합 스크리너 metric picker (주가 quartet | 재무 quartet) */
@@ -1200,7 +1200,7 @@
 .dlTerm .peerName .pc { flex: 0 0 auto; font-family: var(--mono); font-size: 8.5px; color: var(--dimmer); }
 .dlTerm .peerBar { display: grid; grid-template-columns: 64px 50px; align-items: center; gap: 6px; }
 .dlTerm .peerBarTrack { height: 7px; background: var(--dl-bg-overlay); border-radius: 2px; overflow: hidden; }
-.dlTerm .peerBarFill { height: 100%; background: linear-gradient(90deg, var(--industry), var(--tl-violet, #c4b5fd)); }
+.dlTerm .peerBarFill { display: block; height: 100%; background: linear-gradient(90deg, var(--industry), var(--tl-violet, #c4b5fd)); }
 .dlTerm .peerRev { font-family: var(--mono); font-size: 9px; text-align: right; color: var(--dim); }
 
 /* GOVERNANCE */
@@ -1530,10 +1530,10 @@
 .dlTerm .mrScenTabs { margin: 0 0 8px; }
 .dlTerm .mrScenBadge { font-family: var(--cond); font-size: 9px; font-weight: 700; letter-spacing: 0.4px; color: var(--tl-warn, #f0a93b); border: 1px solid rgba(var(--tl-warn-rgb, 240, 169, 59), 0.4); border-radius: 3px; padding: 1px 6px; white-space: nowrap; }
 
-/* 휴대폰 폭 · 세 칸을 한 줄로 두고 아래 탭으로 한 칸씩 보인다(TerminalSurface phoneTab).
+/* 휴대폰과 태블릿 세로 폭 · 세 칸을 한 줄로 두고 아래 탭으로 한 칸씩 보인다(TerminalSurface phoneTab).
    차트·재무=가운데 칸, 분석=오른쪽 칸, 시장·공시=왼쪽 칸. 넓은 화면에서는 탭 줄을 숨긴다. */
 .dlTerm .phoneTabs { display: none; }
-@media (max-width: 767px) {
+@media (max-width: 1023px) {
 	.dlTerm { height: 100dvh; }
 	.dlTerm main.board { grid-template-columns: minmax(0, 1fr); padding: 0; gap: 0; }
 	.dlTerm main.board > .col { display: none; padding-right: 0; }
@@ -1550,6 +1550,8 @@
 	/* 나란히 두던 두 칸은 위아래로 둔다 */
 	.dlTerm .rowSplit { grid-template-columns: minmax(0, 1fr); }
 	.dlTerm .coChip { display: none; }
+	.dlTerm .topRight { gap: 2px; }
+	.dlTerm .navLink { padding: 5px 6px; }
 	/* 차트 도구 버튼 · 글자가 세로로 쪼개지지 않게 한 단어씩 두고 넘치면 다음 줄로 */
 	.dlTerm .chartTools { flex-wrap: wrap; margin-left: 0; }
 	.dlTerm .chartTools button, .dlTerm .chartTools a { white-space: nowrap; }
@@ -1580,7 +1582,7 @@
 	padding: 10px 4px 2px; font-family: var(--dl-font-ui); font-size: 12px; font-weight: 700; color: var(--amber);
 	scroll-margin-top: 44px;
 }
-@media (max-width: 767px) {
+@media (max-width: 1023px) {
 	.dlTerm .secNav button { height: 32px; font-size: 13px; }
 	.dlTerm .secHead { font-size: 13px; padding: 12px 10px 4px; }
 }

@@ -17,8 +17,6 @@
 		industries?: { id: string; name: string }[];
 		// meta.json.dataAsOf · 신선도 표시
 		dataAsOf?: Record<string, string | null | undefined> | null;
-		// 비교에 추가 콜백
-		onAddCompare?: (stockCode: string) => void;
 		// 닫기
 		onClose?: () => void;
 		// "띄우기" · 플로팅 윈도우로 detach
@@ -32,8 +30,8 @@
 		moverSignal?: string | null;
 		// 셸 base 경로(블로그 링크 등 에셋) · $app/paths 무결합(포터블 surface). 셸이 주입.
 		basePath?: string;
-		// 셸이 아는 기업 페이지 보유 여부 · true 면 머리에 "기업 페이지" 버튼(없는 회사는 404 라 숨김)
-		hasCompanyPage?: boolean;
+		// 이 회사를 연 채로 이동하는 화면 · 셸이 이름과 주소를 준다(미주입이면 줄을 숨긴다)
+		screens?: { key: string; label: string; href: string }[];
 	}
 
 	let {
@@ -43,7 +41,6 @@
 		industryStat = null,
 		industries = [],
 		dataAsOf = null,
-		onAddCompare,
 		onClose,
 		onDetach,
 		compareDisabled = false,
@@ -51,7 +48,7 @@
 		onShock,
 		moverSignal = null,
 		basePath = '',
-		hasCompanyPage = false
+		screens = []
 	}: Props = $props();
 
 	let aiExpanded = $state(false);
@@ -239,8 +236,12 @@
 		</div>
 	{/if}
 
-	{#if hasCompanyPage}
-		<a class="company-page-link" href="{basePath}/company/{node.id}">기업 페이지 →</a>
+	{#if screens.length}
+		<nav class="screens" aria-label="{node.label} 화면">
+			{#each screens as screen (screen.key)}
+				<a href={screen.href}>{screen.label}</a>
+			{/each}
+		</nav>
 	{/if}
 
 	{#if loading}
@@ -666,7 +667,7 @@
 			<h3>비슷한 회사</h3>
 			<div class="peers-list">
 				{#each detail.peers.slice(0, 3) as p (p.stockCode)}
-					<button class="peer-chip" onclick={() => onDetach?.(p.stockCode) || onAddCompare?.(p.stockCode)}>
+					<button class="peer-chip" onclick={() => onDetach?.(p.stockCode)}>
 						<span class="peer-name">{p.corpName}</span>
 						{#if p.revenue}<span class="peer-rev">{fmtKor(p.revenue * 1e8, '')}</span>{/if}
 					</button>
@@ -770,20 +771,35 @@
 		flex-wrap: wrap;
 		margin-bottom: 8px;
 	}
-	.company-page-link {
-		display: block;
-		margin: 2px 0 10px;
-		padding: 9px 12px;
+	.screens {
+		display: flex;
+		gap: 6px;
+		margin: 2px 0 12px;
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+	.screens::-webkit-scrollbar {
+		display: none;
+	}
+	.screens a {
+		flex: 1 0 auto;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		height: 34px;
+		padding: 0 12px;
+		border: 1px solid var(--dl-mkt-border);
 		border-radius: 8px;
-		background: var(--dl-red-deep);
-		color: #fff;
+		background: var(--dl-mkt-card);
+		color: var(--dl-ink);
 		font-size: 13px;
 		font-weight: 700;
-		text-align: center;
 		text-decoration: none;
+		white-space: nowrap;
 	}
-	.company-page-link:hover {
-		filter: brightness(1.15);
+	.screens a:hover {
+		border-color: var(--dl-accent);
+		color: var(--dl-accent);
 	}
 	.badge {
 		font-size: 11px;

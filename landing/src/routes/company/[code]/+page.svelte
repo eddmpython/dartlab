@@ -9,6 +9,8 @@
 	import Header from '$lib/components/sections/Header.svelte';
 	import Footer from '$lib/components/sections/Footer.svelte';
 	import CompanyBar from '$lib/components/company/CompanyBar.svelte';
+	import { useCompanyCondition } from '$lib/companyCondition.svelte';
+	import { companyHrefs } from '$lib/companyScreens';
 	import YearBars from '$lib/components/company/YearBars.svelte';
 	import SupplierMap from '$lib/components/company/SupplierMap.svelte';
 	import PostCard from '$lib/components/home/PostCard.svelte';
@@ -49,6 +51,8 @@
 	);
 
 	const sym = $derived(encodeURIComponent(data.code));
+	const condition = useCompanyCondition();
+	const hrefs = $derived(companyHrefs(base, data.code, condition.current));
 
 	// 맨 위 오른쪽은 가장 최근 카드뉴스 표지 한 장, 나머지 카드뉴스는 아래 콘텐츠 칸에 둔다. 인스타그램에 게시한
 	// 새 카드뉴스(다 그린 장 그림)가 있으면 그 편이 맨 위에 오고 지난 카드뉴스는 모두 콘텐츠 칸으로 간다.
@@ -135,9 +139,9 @@
 	const deepLinks = $derived(
 		[
 			// 공시뷰어는 한국(DART)과 미국(EDGAR) 원문을 모두 연다.
-			{ href: `${base}/viewer/company/${sym}`, icon: FileText, name: '공시뷰어', desc: data.kr ? '사업보고서 원문을 장별로 읽기' : '미국 공시 원문을 장별로 읽기' },
-			{ href: `${base}/terminal?sym=${sym}`, icon: Terminal, name: '터미널', desc: '재무, 주가, 공시를 한 화면에서 보기' },
-			{ href: `${base}/report?sym=${sym}`, icon: LayoutGrid, name: '보고서', desc: '수익성, 재무안정성, 주주환원을 관점별로 보기' },
+			{ href: hrefs.viewer, icon: FileText, name: '공시뷰어', desc: data.kr ? '사업보고서 원문을 장별로 읽기' : '미국 공시 원문을 장별로 읽기' },
+			{ href: hrefs.terminal, icon: Terminal, name: '터미널', desc: '재무, 주가, 공시를 한 화면에서 보기' },
+			{ href: hrefs.report, icon: LayoutGrid, name: '보고서', desc: '수익성, 재무안정성, 주주환원을 관점별로 보기' },
 			data.place && { href: `${base}/industry/${data.place.id}`, icon: Factory, name: data.place.name, desc: '같은 업종 회사와 숫자 비교' }
 		].filter((link): link is { href: string; icon: typeof FileText; name: string; desc: string } => !!link)
 	);
@@ -223,7 +227,7 @@
 					<div class="panel">
 						<div class="panelHead">
 							<h2>5년 숫자</h2>
-							<a class="more" href="{base}/terminal?sym={sym}">터미널에서 보기 <ChevronRight size={15} /></a>
+							<a class="more" href={hrefs.terminal}>터미널에서 보기 <ChevronRight size={15} /></a>
 						</div>
 						<YearBars data={data.chart.slice(-5)} unit={data.amountUnit} />
 					</div>
@@ -232,7 +236,7 @@
 					{#if data.quarter}
 						<div class="panelHead">
 							<h2>최근 분기 요약</h2>
-							<a class="more" href="{base}/report?sym={sym}">보고서 <ChevronRight size={15} /></a>
+							<a class="more" href={hrefs.report}>보고서 <ChevronRight size={15} /></a>
 						</div>
 						<p class="lead">
 							{quarterLine}
@@ -253,11 +257,11 @@
 								{/each}
 							</tbody>
 						</table>
-						<a class="sub" href="{base}/viewer/company/{sym}">공시뷰어에서 원문 보기 <ChevronRight size={14} /></a>
+						<a class="sub" href={hrefs.viewer}>공시뷰어에서 원문 보기 <ChevronRight size={14} /></a>
 					{:else}
 						<div class="panelHead">
 							<h2>짧은 보고서</h2>
-							<a class="more" href="{base}/report?sym={sym}">보고서 <ChevronRight size={15} /></a>
+							<a class="more" href={hrefs.report}>보고서 <ChevronRight size={15} /></a>
 						</div>
 						{#if reportState === 'ready' && report}
 							<p class="lead">{firstSentence(clean(report.conclusion))}</p>
@@ -273,7 +277,7 @@
 						{:else}
 							<p class="wait">이 회사는 아직 보고서를 만들 재무 자료가 없습니다.</p>
 						{/if}
-						<a class="sub" href="{base}/viewer/company/{sym}">공시뷰어에서 원문 보기 <ChevronRight size={14} /></a>
+						<a class="sub" href={hrefs.viewer}>공시뷰어에서 원문 보기 <ChevronRight size={14} /></a>
 					{/if}
 				</div>
 			</section>
@@ -299,7 +303,7 @@
 							한 곳입니다.
 						{/if}
 					</p>
-					<a class="btn primary" href="{base}/map?focus={sym}">산업지도에서 보기</a>
+					<a class="btn primary" href={hrefs.map}>산업지도에서 보기</a>
 				</div>
 			</section>
 		{/if}

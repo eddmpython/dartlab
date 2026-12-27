@@ -9,6 +9,7 @@
   import Header from '$lib/components/sections/Header.svelte';
   import Footer from '$lib/components/sections/Footer.svelte';
   import CompanyBar from '$lib/components/company/CompanyBar.svelte';
+  import { useCompanyCondition } from '$lib/companyCondition.svelte';
   import { buildReport, buildOverview } from '$lib/report/build';
   import { isSkipped, type ReportModel, type OverviewModel } from '$lib/report/model';
   import { PERSPECTIVES, findPerspective } from '$lib/report/perspectives';
@@ -105,7 +106,8 @@
   const model = $derived(models.find((m) => m.perspectiveKey === perspectiveKey) ?? models[0] ?? null);
   const corpName = $derived(model?.corpName ?? universe.find((r) => r.stockCode === data.sym)?.corpName ?? data.sym);
   // 회사 줄 바꾸기 단추 · 고른 회사의 보고서를 지금 관점 그대로 연다.
-  const switchTo = $derived(`${base}/report?sym={code}&view=${perspectiveKey}`);
+  const condition = useCompanyCondition();
+  const switchTo = $derived(`${base}/report?sym={code}&view=${perspectiveKey}${condition.current.period ? `&period=${condition.current.period}` : ''}`);
 
   // 화면 = 활성 관점 1개만 렌더(빌드된 models 에서 선택). 인쇄/PDF 기능은 제거(헤디드 Chrome 빈 페이지 문제로 폐기).
   const renderModels = $derived(model ? [model] : []);
@@ -147,7 +149,7 @@
 </svelte:head>
 
 <Header />
-<CompanyBar code={data.sym} name={corpName} active="보고서" hasOverview={companyPages.has(data.sym)} {switchTo} />
+<CompanyBar code={data.sym} name={corpName} active="report" hasOverview={companyPages.has(data.sym)} {switchTo} />
 
 <div class="rptRoot" class:dark={theme === 'dark'}>
   <!-- ── 관점 칩 · 같은 회사를 5개 관점으로. 흰 칩, 선택한 칩만 보라. 오른쪽은 용지 화이트/다크 전환. ── -->

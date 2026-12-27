@@ -1,8 +1,12 @@
 <script lang="ts">
 	import { companyHref, companyPageCodes, loadCompanyPageCodes } from '$lib/companyLink';
+	import { replaceParams } from '$lib/companyCondition.svelte';
+	import { companyHrefs, readCondition, splitCodes } from '$lib/companyScreens';
+	import CompanyBar from '$lib/components/company/CompanyBar.svelte';
 	import Header from '$lib/components/sections/Header.svelte';
 	import Footer from '$lib/components/sections/Footer.svelte';
-	import { onMount } from 'svelte';
+	import { MAX_COMPARE_TARGETS, normalizeCompareTargets } from '@dartlab/ui-surfaces/viewer';
+	import { Plus, X } from 'lucide-svelte';
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
 	import { FreshnessBadge, supplyConcentration } from '@dartlab/ui-surfaces/map';
@@ -11,46 +15,68 @@
 
 	let { data }: { data: PageData } = $props();
 
-	// URL ?codes=A,B,C,D (최대 4) | legacy ?a=&b=
-	let codes = $derived.by(() => {
+	const PEER_COUNT = 3;
+	const nodes: any[] = $derived((data as any).ecosystem?.nodes || []);
+
+	// URL ?codes=A,B,C (공시뷰어 비교와 같은 최대 수) | legacy ?a=&b=
+	const codes = $derived.by(() => {
 		const q = page.url.searchParams;
-		const cs = q.get('codes');
-		if (cs) return cs.split(',').filter(Boolean).slice(0, 4);
-		const a = q.get('a');
-		const b = q.get('b');
-		return [a, b].filter(Boolean) as string[];
+		const [first, ...rest] = q.get('codes') ? splitCodes(q.get('codes')) : [q.get('a'), q.get('b')].filter((c) => !!c) as string[];
+		return first ? [first, ...normalizeCompareTargets(first, rest).vs] : [];
 	});
+	const codesKey = $derived(codes.join(','));
 
-	let companies: any[] = $state([]); // [{node, detail}]
-	let loading = $state(false);
-
-	async function load() {
-		if (codes.length === 0) return;
-		loading = true;
-		const nodeById = new Map(
-			((data as any).ecosystem?.nodes || []).map((n: any) => [n.id, n])
-		);
-		const results: any[] = [];
-		for (const c of codes) {
-			const node = nodeById.get(c);
-			if (!node) continue;
-			const detail = await loadJson<any>(`map/companies/${c}.json`, { fetchFn: fetch });
-			results.push({ node, detail, concentration: supplyConcentration(detail?.supplyInsights) });
-		}
-		companies = results;
-		loading = false;
+	function industryPeers(code: string): string[] {
+		const self = nodes.find((n) => n.id === code);
+		if (!self) return [];
+		return nodes
+			.filter((n) => n.industry === self.industry && n.id !== code && n.revenue)
+			.sort((a, b) => b.revenue - a.revenue)
+			.slice(0, PEER_COUNT)
+			.map((n) => n.id);
 	}
 
-	onMount(() => {
-		load();
-	});
+	let companies: any[] = $state([]); // [{node, detail}]
+	let loading = $state(true);
 
 	$effect(() => {
-		// URL 변경 시 재로드
-		if (codes.length && companies.length !== codes.length) {
-			load();
+		const wanted = codesKey ? codesKey.split(',') : [];
+		const peers = wanted.length === 1 ? industryPeers(wanted[0]) : [];
+		if (peers.length) {
+			replaceParams({ codes: [...wanted, ...peers].join(',') });
+			return;
 		}
+		let stale = false;
+		void Promise.all(
+			wanted.map(async (code) => {
+				const node = nodes.find((n) => n.id === code);
+				if (!node) return null;
+				const detail = await loadJson<any>(`map/companies/${code}.json`, { fetchFn: fetch });
+				return { node, detail, concentration: supplyConcentration(detail?.supplyInsights) };
+			})
+		).then((loaded) => {
+			if (stale) return;
+			companies = loaded.filter((c) => c !== null);
+			loading = false;
+		});
+		return () => {
+			stale = true;
+		};
 	});
+
+	const reference = $derived(nodes.find((n) => n.id === codes[0]));
+
+	function removeCompany(code: string) {
+		replaceParams({ codes: codes.filter((c) => c !== code).join(',') });
+	}
+
+	function addCompany() {
+		window.dispatchEvent(new CustomEvent('open-command-palette', { detail: { compareWith: codes, compareName: reference?.label } }));
+	}
+
+	function hrefsOf(code: string) {
+		return companyHrefs(base, code, { period: readCondition(page.url.searchParams).period, vs: codes });
+	}
 
 	// ── 지표 행 정의 ──
 	interface Row {
@@ -79,7 +105,7 @@
 	const ROWS: Row[] = [
 		{ section: '규모', key: 'revenue', label: '매출', valueOf: (c) => c.node?.revenue, fmt: fmtKor },
 		{ section: '규모', key: 'marketShare', label: '상장사매출비중', valueOf: (c) => c.node?.marketShare, fmt: (v) => pct(v, 1) },
-		{ section: '규모', key: 'industryRank', label: '산업 순위', valueOf: (c) => c.node?.industryRank, fmt: (v) => v ? `${v}위` : '-' },
+		{ section: '규모', key: 'industryRank', label: '산업 순위', valueOf: (c) => c.node?.industryRank, fmt: (v) => v ? `${v}위` : '-', invertGoodness: true },
 		{ section: '수익성', key: 'roe', label: 'ROE', valueOf: (c) => c.node?.roe, fmt: pct, metric: 'roe' },
 		{ section: '수익성', key: 'opMargin', label: '영업이익률', valueOf: (c) => c.node?.opMargin, fmt: pct, metric: 'opMargin' },
 		{ section: '수익성', key: 'roeDelta', label: 'ROE YoY', valueOf: (c) => c.node?.roeDelta, fmt: (v) => v != null ? `${v > 0 ? '+' : ''}${v}%p` : '-' },
@@ -203,10 +229,10 @@
 
 <svelte:head>
 	<title>기업 비교 | dartlab 전자공시</title>
-	<meta name="description" content="한국 상장사 최대 4사 비교 · 재무/공급망/AI 분석 나란히." />
+	<meta name="description" content="한국 상장사 최대 6사 비교 · 재무/공급망/AI 분석 나란히." />
 	<meta property="og:type" content="website" />
 	<meta property="og:title" content="기업 비교 · dartlab" />
-	<meta property="og:description" content="4사 재무·공급망·AI 나란히. 공통 공급사 교집합 자동." />
+	<meta property="og:description" content="최대 6사 재무·공급망·AI 나란히. 공통 공급사 교집합 자동." />
 	<meta property="og:image" content="https://eddmpython.github.io/dartlab/og-image.png" />
 	<meta property="og:image:width" content="1200" />
 	<meta property="og:image:height" content="630" />
@@ -214,13 +240,22 @@
 </svelte:head>
 
 <Header />
-<!-- 머리글은 화면 위에 고정되어 그 높이만큼 비운다 -->
-<div style="height: 56px" aria-hidden="true"></div>
+{#if reference}
+	<CompanyBar
+		code={reference.id}
+		name={reference.label}
+		active="compare"
+		hasOverview={$companyPageCodes.has(reference.id)}
+		switchTo="{base}/compare?codes={'{code}'}"
+	/>
+{:else}
+	<!-- 머리글은 화면 위에 고정되어 그 높이만큼 비운다 -->
+	<div style="height: 56px" aria-hidden="true"></div>
+{/if}
 
 <div class="page">
 	<header class="head">
 		<div class="head-left">
-			<a class="back" href="{base}/map">← 산업지도</a>
 			<h1>기업 비교</h1>
 			{#if companies.length > 0}
 				<p class="lead">
@@ -233,7 +268,7 @@
 		{/if}
 	</header>
 
-	{#if loading}
+	{#if codes.length && loading}
 		<div class="loading">데이터 로드 중…</div>
 	{:else if codes.length === 0}
 		<div class="empty">
@@ -248,14 +283,18 @@
 		</div>
 	{:else}
 		<!-- Hero 카드 나열 -->
-		<div class="hero" style:grid-template-columns="repeat({companies.length}, minmax(0, 1fr))">
+		<div class="hero">
 			{#each companies as c (c.node?.id)}
+				{@const hrefs = hrefsOf(c.node.id)}
 				<div class="hero-card">
 					<div class="hero-head">
 						<h2>
-							<a href={companyHref(c.node?.id, $companyPageCodes)}>{c.node?.label}</a>
+							<a href={$companyPageCodes.has(c.node.id) ? hrefs.overview : hrefs.viewer}>{c.node?.label}</a>
 						</h2>
 						<span class="code">{c.node?.id}</span>
+						{#if companies.length > 2}
+							<button type="button" class="remove" onclick={() => removeCompany(c.node.id)} aria-label="{c.node?.label} 비교에서 제거"><X size={14} /></button>
+						{/if}
 					</div>
 					<div class="badges">
 						<span class="badge industry" style:background="{c.node?.color}20" style:color={c.node?.color}>
@@ -265,6 +304,7 @@
 							<span class="badge stage">{c.node.stageName}</span>
 						{/if}
 					</div>
+					<a class="source" href={hrefs.viewer}>공시 원문</a>
 					{#if c.detail?.aiInsight?.verdict}
 						<div class="verdict">{c.detail.aiInsight.verdict}</div>
 					{/if}
@@ -279,7 +319,10 @@
 				<span class="legend-item"><span class="sw differentiator"></span>차별 (편차 큼)</span>
 				<span class="legend-item">셀 색상: 업종 대비 분위</span>
 			</div>
-			<button class="copy-md" onclick={copyMarkdown}>Markdown 복사</button>
+			<div class="tools">
+				<button class="copy-md" onclick={addCompany} disabled={codes.length >= MAX_COMPARE_TARGETS}><Plus size={14} /> 회사 추가</button>
+				<button class="copy-md" onclick={copyMarkdown}>Markdown 복사</button>
+			</div>
 		</div>
 
 		<div class="table-wrap">
@@ -375,7 +418,7 @@
 
 <style>
 	.page {
-		max-width: 1400px;
+		max-width: 1248px;
 		margin: 0 auto;
 		padding: 32px 24px 80px;
 		color: var(--dl-tool-ink-print);
@@ -386,16 +429,6 @@
 		align-items: flex-start;
 		gap: 24px;
 		margin-bottom: 24px;
-	}
-	.back {
-		font-size: 12px;
-		color: var(--dl-accent);
-		text-decoration: none;
-		display: inline-block;
-		margin-bottom: 8px;
-	}
-	.back:hover {
-		text-decoration: underline;
 	}
 	.head h1 {
 		margin: 0 0 6px;
@@ -434,6 +467,7 @@
 
 	.hero {
 		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
 		gap: 12px;
 		margin-bottom: 24px;
 	}
@@ -452,6 +486,41 @@
 	.hero-card h2 {
 		margin: 0;
 		font-size: 16px;
+	}
+	.hero-head .code {
+		margin-right: auto;
+	}
+	.remove {
+		align-self: center;
+		display: inline-grid;
+		place-items: center;
+		width: 28px;
+		height: 28px;
+		margin: -4px -6px -4px 0;
+		border: 0;
+		border-radius: 8px;
+		background: none;
+		color: var(--dl-ink-mute);
+		cursor: pointer;
+	}
+	.remove:hover {
+		background: var(--dl-mkt-card-2);
+		color: var(--dl-ink);
+	}
+	.source {
+		display: inline-block;
+		margin-top: 10px;
+		font-size: 13px;
+		font-weight: 600;
+		color: var(--dl-accent);
+		text-decoration: none;
+	}
+	.source:hover {
+		text-decoration: underline;
+	}
+	.tools {
+		display: flex;
+		gap: 8px;
 	}
 	.hero-card h2 a {
 		color: var(--dl-tool-ink-print);
@@ -524,6 +593,9 @@
 		background: color-mix(in srgb, var(--dl-warn) 25%, transparent);
 	}
 	.copy-md {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
 		padding: 6px 12px;
 		background: var(--dl-tool-line);
 		border: 1px solid var(--dl-tool-line-3);
@@ -532,7 +604,11 @@
 		font-size: 12px;
 		cursor: pointer;
 	}
-	.copy-md:hover {
+	.copy-md:disabled {
+		opacity: 0.4;
+		cursor: not-allowed;
+	}
+	.copy-md:hover:not(:disabled) {
 		background: var(--dl-tool-line-strong);
 		color: var(--dl-tool-ink-print);
 	}
@@ -684,6 +760,31 @@
 	}
 
 	@media (max-width: 768px) {
+		.page {
+			padding: 24px 16px 64px;
+		}
+		.head {
+			flex-direction: column;
+			gap: 8px;
+		}
+		.hero-head {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) auto;
+			gap: 2px 8px;
+		}
+		.hero-head .code {
+			grid-row: 2;
+		}
+		.remove {
+			grid-area: 1 / 2;
+		}
+		thead th:first-child,
+		tbody td.label {
+			position: sticky;
+			left: 0;
+			z-index: 1;
+			background: var(--dl-bg-raised);
+		}
 		.commons {
 			grid-template-columns: 1fr;
 		}

@@ -16,6 +16,8 @@
 	import { page } from '$app/state';
 	import type { PageData } from './$types';
 	import { base } from '$app/paths';
+	import { replaceParams, useCompanyCondition } from '$lib/companyCondition.svelte';
+	import { companyScreens } from '$lib/companyScreens';
 	import { loadJson } from '@dartlab/ui-runtime/data/dartlabData';
 
 	let { data }: { data: PageData } = $props();
@@ -72,7 +74,7 @@
 		}
 	});
 
-	// 기업 페이지가 있는 회사 목록 · 카드의 "기업 페이지" 버튼은 페이지가 있는 회사에만 보인다(없으면 404).
+	// 기업 페이지가 있는 회사 목록 · 카드의 「개요」는 페이지가 있는 회사에만 보인다(없으면 404).
 	let companyPages = $state<Set<string>>(new Set());
 	onMount(() => {
 		fetch(`${base}/company/codes.json`)
@@ -80,6 +82,10 @@
 			.then((codes) => (companyPages = new Set(codes)))
 			.catch(() => { /* 목록을 못 받으면 버튼만 숨긴다 */ });
 	});
+
+	const condition = useCompanyCondition();
+	const screensOf = (code: string) =>
+		companyScreens(base, code, condition.current, { overview: companyPages.has(code) }).filter((screen) => screen.key !== 'map');
 
 	// movers stockCode → signal type 매핑
 	let moversSignalMap = $derived.by(() => {
@@ -755,6 +761,19 @@
 		}
 	}
 
+	function openCompany(stockCode: string) {
+		const node = nodeFinderById(stockCode);
+		if (node) handleNodeClick(node);
+	}
+
+	const focusCode = $derived.by(() => {
+		if (isMobile) return selectedNode && !selectedNode.isIndustry ? selectedNode.id : '';
+		return floatingCards.reduce<FloatCard | null>((top, card) => (top && top.z > card.z ? top : card), null)?.id ?? '';
+	});
+	$effect(() => {
+		if (urlHandled) replaceParams({ focus: focusCode });
+	});
+
 	// ── URL 쿼리 처리 (외부 진입: /map?focus=005930, /map?highlight=001830,005930) ──
 	let urlHandled = $state(false);
 	/** /screener → /map 양방향 링크 · 결과 회사 stockCode set */
@@ -767,12 +786,13 @@
 		if (highlight) {
 			highlightCompanies = new Set(highlight.split(',').filter(Boolean));
 		}
+		const opening: Promise<void>[] = [];
 		if (focus) {
 			if (isMobile) {
 				const n = nodeFinderById(focus);
 				if (n) { selectedNode = n; loadCompanyDetail(focus); }
 			} else {
-				detachCard(focus);
+				opening.push(detachCard(focus));
 			}
 		}
 		if (cmp) {
@@ -782,15 +802,15 @@
 					const na = nodeFinderById(a);
 					if (na) { selectedNode = na; loadCompanyDetail(a); }
 				} else {
-					detachCard(a);
+					opening.push(detachCard(a));
 				}
 			}
 			if (b) {
 				if (isMobile) { addToCompare(b); }
-				else { detachCard(b); }
+				else { opening.push(detachCard(b)); }
 			}
 		}
-		urlHandled = true;
+		void Promise.allSettled(opening).then(() => (urlHandled = true));
 
 		// 첫 방문 튜토리얼 자동 시작
 		try {
@@ -1431,15 +1451,14 @@
 				<CompanyCard
 					basePath={base}
 					node={selectedNode}
-					hasCompanyPage={companyPages.has(selectedNode.id)}
+					screens={screensOf(selectedNode.id)}
 					detail={selectedDetail}
 					loading={selectedDetailLoading}
 					industryStat={data.industryStats?.[selectedNode.industry]}
 					{industries}
 					dataAsOf={data.meta?.dataAsOf}
 					compareDisabled={comparing}
-					onAddCompare={addToCompare}
-					onDetach={detachCard}
+					onDetach={openCompany}
 					onShock={startShockSim}
 					moverSignal={moversSignalMap.get(selectedNode.id) || null}
 					onClose={() => handleNodeClick(null)}
@@ -1450,14 +1469,14 @@
 					<CompanyCard
 						basePath={base}
 						node={compareB}
-						hasCompanyPage={companyPages.has(compareB.id)}
+						screens={screensOf(compareB.id)}
 						detail={compareBDetail}
 						loading={false}
 						industryStat={data.industryStats?.[compareB.industry]}
 						{industries}
 						dataAsOf={data.meta?.dataAsOf}
 						compareDisabled={true}
-						onDetach={detachCard}
+						onDetach={openCompany}
 						onClose={clearCompare}
 					/>
 				</div>
@@ -1518,7 +1537,7 @@
 		<CompanyCard
 			basePath={base}
 			node={fc.node}
-			hasCompanyPage={companyPages.has(fc.id)}
+			screens={screensOf(fc.id)}
 			detail={fc.detail}
 			loading={false}
 			industryStat={data.industryStats?.[fc.node?.industry]}
@@ -1526,7 +1545,7 @@
 			dataAsOf={data.meta?.dataAsOf}
 			compareDisabled={true}
 			detached={true}
-			onDetach={detachCard}
+			onDetach={openCompany}
 			onShock={startShockSim}
 			moverSignal={moversSignalMap.get(fc.id) || null}
 			onClose={() => closeFloating(fc.id)}
@@ -1537,7 +1556,7 @@
 <MapCommandPalette
 	open={cmdPaletteOpen}
 	nodes={allNodes}
-	onSelect={(code) => { isMobile ? handleNodeClick(nodeFinderById(code)) : detachCard(code); }}
+	onSelect={openCompany}
 	onClose={() => (cmdPaletteOpen = false)}
 />
 

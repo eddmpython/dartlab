@@ -44,7 +44,7 @@ export {
 export { detectOllama } from './lib/ollama';
 export { analyzeViewport, financeSignals, type FinanceSignal, type CellFacet } from './lib/diff';
 export { buildCompareBoard, commonPeriods } from './lib/compare';
-export { normalizeCompareTargets } from './lib/compare/targets';
+export { MAX_COMPARE_TARGETS, normalizeCompareTargets } from './lib/compare/targets';
 export { scanDeepRowsChunked, type DeepSearchRow } from './lib/deepSearch';
 export { checkBrowserAiAvailability, runBrowserAiPrompt, type BrowserAiStatus } from './lib/browserAi';
 export { analyzeEvidencePack, attachBrowserAiText, type ViewerAnalysis } from './lib/viewerAnalyst';
