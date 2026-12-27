@@ -7,8 +7,6 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 
-from dartlab.core.polarsUtil import isEmptyDf
-
 if TYPE_CHECKING:
     from dartlab.providers.edgar.company import Company
 
@@ -39,7 +37,7 @@ def extractExecutive(company: "Company") -> pl.DataFrame | None:
         >>> extractExecutive(Company("AAPL"))
     """
     sections = company._docs.sections
-    if isEmptyDf(sections):
+    if sections is None or sections.is_empty():
         return None
 
     # Item 10 Directors & Officers 섹션

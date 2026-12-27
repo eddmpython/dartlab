@@ -185,6 +185,10 @@ def scanDisclosureRisk(*, verbose: bool = True) -> pl.DataFrame:
 
     # 최신 기간 자동 탐지
     latestTo = fullDf["toPeriod"].max()
+    if latestTo is None:
+        return _emptyDf()
+    if not isinstance(latestTo, (str, int)):
+        raise ValueError("changes.parquet의 toPeriod는 결산 연도여야 합니다")
     latestFrom = str(int(latestTo) - 1)
     changes = fullDf.filter((pl.col("fromPeriod") == latestFrom) & (pl.col("toPeriod") == latestTo))
 

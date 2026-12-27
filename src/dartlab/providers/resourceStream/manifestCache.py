@@ -143,12 +143,9 @@ def _writeCache(cachePath: Path, manifest: ResourceManifest) -> None:
             tempPath.unlink()
 
 
-def _manifestFromCacheDocument(
-    document: dict[str, Any],
-    root: Path,
-    resourceId: str,
-    integrityMode: IntegrityMode,
-) -> ResourceManifest | None:
+def _verifiedPayload(
+    document: dict[str, Any], root: Path, resourceId: str, integrityMode: IntegrityMode
+) -> dict[str, Any] | None:
     expectedIntegrity = document.get("cacheDocumentSha256")
     payload = {key: value for key, value in document.items() if key != "cacheDocumentSha256"}
     expectedPayloadKeys = {
@@ -176,17 +173,10 @@ def _manifestFromCacheDocument(
         or payload.get("cacheValidation") != _CACHE_VALIDATION
     ):
         return None
-    shardValues = payload.get("shards")
-    schemaValues = payload.get("schemaFields")
-    commonSchemaValues = payload.get("commonSchemaFields")
-    if (
-        not isinstance(shardValues, list)
-        or not shardValues
-        or not isinstance(schemaValues, list)
-        or not schemaValues
-        or not isinstance(commonSchemaValues, list)
-    ):
-        return None
+    return payload
+
+
+def _validShards(shardValues: list) -> bool:
     shardKeys = {
         "companyId",
         "relativePath",
@@ -194,7 +184,7 @@ def _manifestFromCacheDocument(
         "mtimeNs",
         "integrityDigest",
     }
-    if any(
+    return not any(
         not isinstance(value, dict)
         or set(value) != shardKeys
         or not isinstance(value["companyId"], str)
@@ -209,7 +199,30 @@ def _manifestFromCacheDocument(
         or len(value["integrityDigest"]) != 64
         or any(character not in "0123456789abcdef" for character in value["integrityDigest"])
         for value in shardValues
+    )
+
+
+def _manifestFromCacheDocument(
+    document: dict[str, Any],
+    root: Path,
+    resourceId: str,
+    integrityMode: IntegrityMode,
+) -> ResourceManifest | None:
+    payload = _verifiedPayload(document, root, resourceId, integrityMode)
+    if payload is None:
+        return None
+    shardValues = payload.get("shards")
+    schemaValues = payload.get("schemaFields")
+    commonSchemaValues = payload.get("commonSchemaFields")
+    if (
+        not isinstance(shardValues, list)
+        or not shardValues
+        or not isinstance(schemaValues, list)
+        or not schemaValues
+        or not isinstance(commonSchemaValues, list)
     ):
+        return None
+    if not _validShards(shardValues):
         return None
     if any(
         not isinstance(value, list) or len(value) != 2 or any(not isinstance(item, str) or not item for item in value)

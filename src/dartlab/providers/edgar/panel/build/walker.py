@@ -77,6 +77,42 @@ def buildStatementConcepts(roles: dict[str, list[dict]]) -> dict[str, set[str]]:
     return out
 
 
+def _statementAnchors(blocks: list[dict]) -> dict[int, str]:
+    from .mapper import captionToStatement
+
+    bestFact: dict[str, tuple[int, int]] = {}  # stmt → (blockIdx, coverage)
+    for idx, b in enumerate(blocks):
+        if b["leafType"] != "table":
+            continue
+        for st, c in b.get("_cov", {}).items():
+            if c < _MIN_STMT_COVERAGE:
+                continue
+            if st not in bestFact or c > bestFact[st][1]:
+                bestFact[st] = (idx, c)
+    # 캡션 fallback — fact 로 앵커 안 된 statement 만, 캡션 제목 매치 표 중 최대 크기 1개(BS 양분 시 큰 쪽).
+    bestCap: dict[str, tuple[int, int]] = {}  # stmt → (blockIdx, size)
+    for idx, b in enumerate(blocks):
+        if b["leafType"] != "table":
+            continue
+        st = captionToStatement(b.get("_caption", ""))
+        if not st or st in bestFact:
+            continue
+        sz = b.get("_size", 0)
+        if st not in bestCap or sz > bestCap[st][1]:
+            bestCap[st] = (idx, sz)
+    anchored: dict[int, str] = {}
+    usedStmt: set[str] = set()
+    for st, (idx, _c) in bestFact.items():
+        anchored[idx] = st
+        usedStmt.add(st)
+    for st, (idx, _s) in bestCap.items():
+        if st in usedStmt or idx in anchored:
+            continue
+        anchored[idx] = st
+        usedStmt.add(st)
+    return anchored
+
+
 def walkBody(html: str, *, formType: str, statementConcepts: dict[str, set[str]]) -> list[dict]:
     """primary HTML 본문 → 보드 leaf 행 (서술 text/table + 재무제표 앵커링, 문서순서).
 
@@ -137,9 +173,9 @@ def walkBody(html: str, *, formType: str, statementConcepts: dict[str, set[str]]
         TargetMarkets:
             - US.
     """
-    from lxml import etree
+    import lxml.etree as etree
 
-    from .mapper import canonicalItem, captionToStatement
+    from .mapper import canonicalItem
 
     cleaned = re.sub(r"^\s*<\?xml[^>]*\?>", "", html, count=1)
     parser = etree.HTMLParser(recover=True, huge_tree=True)
@@ -232,36 +268,7 @@ def walkBody(html: str, *, formType: str, statementConcepts: dict[str, set[str]]
 
     # 2차 — statement 당 표 1개 앵커링. **inline fact-coverage primary**(정밀, ≈2021+ inline era)
     # + **캡션 fallback**(fact 0 인 INS-era·pre-inline — 표 캡션이 유일 신호). note 표 오병합 가드.
-    bestFact: dict[str, tuple[int, int]] = {}  # stmt → (blockIdx, coverage)
-    for idx, b in enumerate(blocks):
-        if b["leafType"] != "table":
-            continue
-        for st, c in b.get("_cov", {}).items():
-            if c < _MIN_STMT_COVERAGE:
-                continue
-            if st not in bestFact or c > bestFact[st][1]:
-                bestFact[st] = (idx, c)
-    # 캡션 fallback — fact 로 앵커 안 된 statement 만, 캡션 제목 매치 표 중 최대 크기 1개(BS 양분 시 큰 쪽).
-    bestCap: dict[str, tuple[int, int]] = {}  # stmt → (blockIdx, size)
-    for idx, b in enumerate(blocks):
-        if b["leafType"] != "table":
-            continue
-        st = captionToStatement(b.get("_caption", ""))
-        if not st or st in bestFact:
-            continue
-        sz = b.get("_size", 0)
-        if st not in bestCap or sz > bestCap[st][1]:
-            bestCap[st] = (idx, sz)
-    anchored: dict[int, str] = {}
-    usedStmt: set[str] = set()
-    for st, (idx, _c) in bestFact.items():
-        anchored[idx] = st
-        usedStmt.add(st)
-    for st, (idx, _s) in bestCap.items():
-        if st in usedStmt or idx in anchored:
-            continue
-        anchored[idx] = st
-        usedStmt.add(st)
+    anchored = _statementAnchors(blocks)
 
     rows: list[dict] = []
     for idx, b in enumerate(blocks):

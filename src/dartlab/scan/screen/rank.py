@@ -116,6 +116,59 @@ def _financeExists(stockCode: str) -> bool:
     return (dataDir / f"{stockCode}.parquet").exists()
 
 
+def _sectorRanks(records: list[dict]) -> dict[str, tuple[int, int]]:
+    """이미 정렬된 전체 순서와 동률 순서를 그대로 유지한다."""
+    codesBySector: dict[str, list[str]] = {}
+    for row in records:
+        codesBySector.setdefault(row["sector"], []).append(row["stockCode"])
+    return {code: (rank, len(codes)) for codes in codesBySector.values() for rank, code in enumerate(codes, 1)}
+
+
+def _rankRecords(verbose: bool) -> list[dict]:
+    from dartlab.core.sector import classify
+    from dartlab.core.utils.extract import getLatest, getRevenueGrowth3Y, getTTM
+    from dartlab.gather.krx.listing import getKindList
+    from dartlab.providers.dart.finance.pivot import buildAnnual
+
+    kindDf = getKindList()
+    codes = kindDf["종목코드"].to_list()
+    names = kindDf["회사명"].to_list()
+    industries = kindDf["업종"].to_list() if "업종" in kindDf.columns else [None] * len(codes)
+    products = kindDf["주요제품"].to_list() if "주요제품" in kindDf.columns else [None] * len(codes)
+
+    records: list[dict] = []
+    for i, code in enumerate(codes):
+        if verbose and i % 500 == 0:
+            logger.info("[rank] %d/%d...", i, len(codes))
+
+        info = classify(names[i], industries[i], products[i])
+
+        rec = {
+            "stockCode": code,
+            "corpName": names[i],
+            "sector": info.sector.value,
+            "industryGroup": info.industryGroup.value,
+            "revenue": None,
+            "totalAssets": None,
+            "revenueGrowth3Y": None,
+        }
+
+        if _financeExists(code):
+            aResult = buildAnnual(code)
+            if aResult is not None:
+                aSeries, _ = aResult
+                # rank 가 필요한 3 필드만 직접 추출 (analysis.calcRatios 의존 제거 — 단방향 정책).
+                # analysis.financial.ratios.calcRatios 가 같은 헬퍼 사용 → 결과 동일.
+                revenueTtm = getTTM(aSeries, "IS", "sales") or getTTM(aSeries, "IS", "revenue")
+                if revenueTtm and revenueTtm > 0:
+                    rec["revenue"] = revenueTtm
+                rec["totalAssets"] = getLatest(aSeries, "BS", "total_assets")
+                rec["revenueGrowth3Y"] = getRevenueGrowth3Y(aSeries)
+
+        records.append(rec)
+    return records
+
+
 def buildSnapshot(*, verbose: bool = True) -> dict[str, RankInfo]:
     """전체 종목 랭크 스냅샷 생성 및 캐시 저장.
 
@@ -165,47 +218,7 @@ def buildSnapshot(*, verbose: bool = True) -> dict[str, RankInfo]:
     >>> snap["005930"].sizeClass
     'large'
     """
-    from dartlab.core.sector import classify
-    from dartlab.core.utils.extract import getLatest, getRevenueGrowth3Y, getTTM
-    from dartlab.gather.krx.listing import getKindList
-    from dartlab.providers.dart.finance.pivot import buildAnnual
-
-    kindDf = getKindList()
-    codes = kindDf["종목코드"].to_list()
-    names = kindDf["회사명"].to_list()
-    industries = kindDf["업종"].to_list() if "업종" in kindDf.columns else [None] * len(codes)
-    products = kindDf["주요제품"].to_list() if "주요제품" in kindDf.columns else [None] * len(codes)
-
-    records: list[dict] = []
-    for i, code in enumerate(codes):
-        if verbose and i % 500 == 0:
-            logger.info("[rank] %d/%d...", i, len(codes))
-
-        info = classify(names[i], industries[i], products[i])
-
-        rec = {
-            "stockCode": code,
-            "corpName": names[i],
-            "sector": info.sector.value,
-            "industryGroup": info.industryGroup.value,
-            "revenue": None,
-            "totalAssets": None,
-            "revenueGrowth3Y": None,
-        }
-
-        if _financeExists(code):
-            aResult = buildAnnual(code)
-            if aResult is not None:
-                aSeries, _ = aResult
-                # rank 가 필요한 3 필드만 직접 추출 (analysis.calcRatios 의존 제거 — 단방향 정책).
-                # analysis.financial.ratios.calcRatios 가 같은 헬퍼 사용 → 결과 동일.
-                revenueTtm = getTTM(aSeries, "IS", "sales") or getTTM(aSeries, "IS", "revenue")
-                if revenueTtm and revenueTtm > 0:
-                    rec["revenue"] = revenueTtm
-                rec["totalAssets"] = getLatest(aSeries, "BS", "total_assets")
-                rec["revenueGrowth3Y"] = getRevenueGrowth3Y(aSeries)
-
-        records.append(rec)
+    records = _rankRecords(verbose)
 
     revSorted = sorted(
         [r for r in records if r["revenue"] is not None],
@@ -231,33 +244,9 @@ def buildSnapshot(*, verbose: bool = True) -> dict[str, RankInfo]:
     assetRank = {r["stockCode"]: i + 1 for i, r in enumerate(assetSorted)}
     growthRank = {r["stockCode"]: i + 1 for i, r in enumerate(growthSorted)}
 
-    from collections import defaultdict
-
-    sectorRevLists: dict[str, list[str]] = defaultdict(list)
-    sectorAssetLists: dict[str, list[str]] = defaultdict(list)
-    sectorGrowthLists: dict[str, list[str]] = defaultdict(list)
-
-    for r in revSorted:
-        sectorRevLists[r["sector"]].append(r["stockCode"])
-    for r in assetSorted:
-        sectorAssetLists[r["sector"]].append(r["stockCode"])
-    for r in growthSorted:
-        sectorGrowthLists[r["sector"]].append(r["stockCode"])
-
-    sectorRevRank: dict[str, tuple[int, int]] = {}
-    for sector, codeList in sectorRevLists.items():
-        for i, c in enumerate(codeList):
-            sectorRevRank[c] = (i + 1, len(codeList))
-
-    sectorAssetRank: dict[str, tuple[int, int]] = {}
-    for sector, codeList in sectorAssetLists.items():
-        for i, c in enumerate(codeList):
-            sectorAssetRank[c] = (i + 1, len(codeList))
-
-    sectorGrowthRank: dict[str, tuple[int, int]] = {}
-    for sector, codeList in sectorGrowthLists.items():
-        for i, c in enumerate(codeList):
-            sectorGrowthRank[c] = (i + 1, len(codeList))
+    sectorRevRank = _sectorRanks(revSorted)
+    sectorAssetRank = _sectorRanks(assetSorted)
+    sectorGrowthRank = _sectorRanks(growthSorted)
 
     result: dict[str, RankInfo] = {}
     for rec in records:
@@ -456,5 +445,6 @@ def getRankOrBuild(stockCode: str, *, verbose: bool = True) -> RankInfo | None:
     if snap is None:
         if verbose:
             logger.info("[dartlab] 랭크 스냅샷이 없습니다. 전체 종목 빌드를 시작합니다...")
-        _SNAPSHOT = buildSnapshot(verbose=verbose)
-    return _SNAPSHOT.get(stockCode)
+        snap = buildSnapshot(verbose=verbose)
+        _SNAPSHOT = snap
+    return snap.get(stockCode)

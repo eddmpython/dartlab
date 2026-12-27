@@ -149,11 +149,11 @@ def parseHtmlTable(html: str, *, tableIndex: int = 0) -> pl.DataFrame | None:
         for cell in tr.find_all(["td", "th"]):
             text = cell.get_text(" ", strip=True)
             try:
-                rs = int(cell.get("rowspan", 1) or 1)
+                rs = int(str(cell.get("rowspan") or 1))
             except (TypeError, ValueError):
                 rs = 1
             try:
-                cs = int(cell.get("colspan", 1) or 1)
+                cs = int(str(cell.get("colspan") or 1))
             except (TypeError, ValueError):
                 cs = 1
             cells.append((text, rs, cs))

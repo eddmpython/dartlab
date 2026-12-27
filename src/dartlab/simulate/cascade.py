@@ -129,10 +129,12 @@ def relationshipPropagate(
     """
     acc: dict[str, float] = {}
     for e in edges:
-        mv = moverImpacts.get(e.get("from"))
+        source, follower = e.get("from"), e.get("to")
+        if not isinstance(source, str) or not isinstance(follower, str):
+            continue
+        mv = moverImpacts.get(source)
         if mv is None:
             continue
-        follower = e.get("to")
         acc[follower] = acc.get(follower, 0.0) + mv * float(e.get("weight", 0.0)) * elasticity
     if not acc:
         return pl.DataFrame(schema={"code": pl.Utf8, "surface": pl.Utf8, "direction": pl.Int64, "score": pl.Float64})

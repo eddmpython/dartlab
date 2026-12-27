@@ -842,6 +842,56 @@ def scenarioCoefficientBindingHash(binding: ScenarioCoefficientBinding) -> str:
     return canonicalPayloadHash(_coefficientBindingPayload(binding))
 
 
+def _validateCoefficientReport(
+    receipt: MultivariableDriverCoefficientCalibrationReceipt,
+    report: MultivariableDriverCoefficientOosReport,
+) -> None:
+    if (
+        report.status != "oosEligible"
+        or report.receiptHash != receipt.receiptHash
+        or report.receiptId != receipt.receiptId
+        or report.calibrationId != receipt.calibrationId
+        or report.sourceVariableIds != receipt.sourceVariableIds
+        or report.targetVariableId != receipt.targetVariableId
+        or report.targetShock != receipt.targetShock
+        or report.targetUnit != receipt.targetUnit
+        or report.coefficientTerms != receipt.coefficientTerms
+        or report.featureSpecHash != receipt.featureSpecHash
+        or report.designFrameHash != receipt.designFrameHash
+        or report.coefficientVectorHash != receipt.coefficientVectorHash
+        or report.fitDesignFrameBinding != receipt.fitDesignFrameBinding
+    ):
+        raise ScenarioCompositionError("coefficient vector report does not match receipt")
+
+
+def _validateCoefficientExposures(
+    receipt: MultivariableDriverCoefficientCalibrationReceipt,
+    exposureTuple: tuple[OperatingTransmissionExposure, ...],
+    admissionId: str,
+) -> None:
+    if tuple(exposure.sourceVariableId for exposure in exposureTuple) != receipt.sourceVariableIds:
+        raise ScenarioCompositionError("coefficient exposure order does not match vector receipt")
+    expectedSourceRef = f"driverCoefficientAdmission:{admissionId}"
+    if any(exposure.sourceRef != expectedSourceRef for exposure in exposureTuple):
+        raise ScenarioCompositionError("coefficient exposure admission ref does not match verified receipt")
+    for term, exposure in zip(receipt.coefficientTerms, exposureTuple, strict=True):
+        if (
+            exposure.evidenceKind != "measuredAssociation"
+            or exposure.sourceVariableId != term.variableId
+            or exposure.targetShock != receipt.targetShock
+            or abs(float(exposure.coefficient) - float(term.coefficient)) > 1e-12
+            or exposure.coefficientUnit != term.coefficientUnit
+            or exposure.lagSteps != receipt.lagSteps
+            or tuple(float(value) for value in exposure.responseKernel)
+            != tuple(float(value) for value in receipt.responseKernel)
+            or exposure.sourceFrequency != term.sourceFrequency
+            or exposure.sourceTiming != term.sourceTiming
+            or exposure.sourceTransformId != term.sourceTransformId
+            or exposure.sourceFactorContractHash != term.sourceFactorContractHash
+        ):
+            raise ScenarioCompositionError("coefficient exposure does not match vector receipt")
+
+
 def buildScenarioCoefficientBindingFromVerifiedMultivariableAdmission(
     receipt: MultivariableDriverCoefficientCalibrationReceipt,
     report: MultivariableDriverCoefficientOosReport,
@@ -874,22 +924,7 @@ def buildScenarioCoefficientBindingFromVerifiedMultivariableAdmission(
     exposureTuple = tuple(exposures)
     if not exposureTuple:
         raise ScenarioCompositionError("coefficient binding requires generated exposures")
-    if (
-        report.status != "oosEligible"
-        or report.receiptHash != receipt.receiptHash
-        or report.receiptId != receipt.receiptId
-        or report.calibrationId != receipt.calibrationId
-        or report.sourceVariableIds != receipt.sourceVariableIds
-        or report.targetVariableId != receipt.targetVariableId
-        or report.targetShock != receipt.targetShock
-        or report.targetUnit != receipt.targetUnit
-        or report.coefficientTerms != receipt.coefficientTerms
-        or report.featureSpecHash != receipt.featureSpecHash
-        or report.designFrameHash != receipt.designFrameHash
-        or report.coefficientVectorHash != receipt.coefficientVectorHash
-        or report.fitDesignFrameBinding != receipt.fitDesignFrameBinding
-    ):
-        raise ScenarioCompositionError("coefficient vector report does not match receipt")
+    _validateCoefficientReport(receipt, report)
     subjectHash = multivariableDriverCoefficientAdmissionSubjectHash(report)
     parentReceiptIds = multivariableDriverCoefficientAdmissionParentReceiptIds(report)
     signedReceipt = admissionReceipt.receipt
@@ -920,27 +955,7 @@ def buildScenarioCoefficientBindingFromVerifiedMultivariableAdmission(
         or admissionReceipt.labelParentReceiptIds != expectedLabelParents
     ):
         raise ScenarioCompositionError("coefficient admission parent lineage does not match report")
-    if tuple(exposure.sourceVariableId for exposure in exposureTuple) != receipt.sourceVariableIds:
-        raise ScenarioCompositionError("coefficient exposure order does not match vector receipt")
-    expectedSourceRef = f"driverCoefficientAdmission:{signedReceipt.receiptId}"
-    if any(exposure.sourceRef != expectedSourceRef for exposure in exposureTuple):
-        raise ScenarioCompositionError("coefficient exposure admission ref does not match verified receipt")
-    for term, exposure in zip(receipt.coefficientTerms, exposureTuple, strict=True):
-        if (
-            exposure.evidenceKind != "measuredAssociation"
-            or exposure.sourceVariableId != term.variableId
-            or exposure.targetShock != receipt.targetShock
-            or abs(float(exposure.coefficient) - float(term.coefficient)) > 1e-12
-            or exposure.coefficientUnit != term.coefficientUnit
-            or exposure.lagSteps != receipt.lagSteps
-            or tuple(float(value) for value in exposure.responseKernel)
-            != tuple(float(value) for value in receipt.responseKernel)
-            or exposure.sourceFrequency != term.sourceFrequency
-            or exposure.sourceTiming != term.sourceTiming
-            or exposure.sourceTransformId != term.sourceTransformId
-            or exposure.sourceFactorContractHash != term.sourceFactorContractHash
-        ):
-            raise ScenarioCompositionError("coefficient exposure does not match vector receipt")
+    _validateCoefficientExposures(receipt, exposureTuple, signedReceipt.receiptId)
     sourceRefs = _dedupe(
         (
             *report.sourceRefs,
@@ -1773,9 +1788,9 @@ def _conditionControlRows(
             )
             for step in range(case.pathSet.audit.horizon):
                 values = tuple(
-                    float(path.steps[step][factor.variableId])
+                    float(value)
                     for path in case.pathSet.paths
-                    if factor.variableId in path.steps[step]
+                    if (value := path.steps[step].get(factor.variableId)) is not None
                 )
                 if len(values) != len(case.pathSet.paths):
                     raise ScenarioCompositionError("control surface factor coverage mismatch")
@@ -3262,19 +3277,7 @@ def conditionalPlayScenarioDeckArtifact(report: ConditionalPlayScenarioDeckRepor
     return canonicalPayloadBytes(conditionalPlayScenarioDeckPayload(report))
 
 
-def validateConditionalPlayScenarioDeckReceipt(
-    report: ConditionalPlayScenarioDeckReport,
-    receiptId: str,
-    admissionVerifier: AdmissionVerifier,
-) -> "AdmissionReceipt":
-    """Verify a documented conditional play scenario deck receipt."""
-
-    if not _validDigest(receiptId):
-        raise ScenarioCompositionError("conditional play scenario deck receipt identifier is invalid")
-    subjectHash = conditionalPlayScenarioDeckSubjectHash(report)
-    expectedParents = conditionalPlayScenarioDeckParentReceiptIds(report)
-    if not expectedParents:
-        raise ScenarioCompositionError("conditional play scenario deck receipt needs lineage parents")
+def _validateConditionalDeck(report: ConditionalPlayScenarioDeckReport, subjectHash: str) -> None:
     if report.deckHash != subjectHash:
         raise ScenarioCompositionError("conditional play scenario deck hash mismatch")
     if (
@@ -3308,6 +3311,22 @@ def validateConditionalPlayScenarioDeckReceipt(
     }
     if not requiredReasons.issubset(set(report.blockedReasons)):
         raise ScenarioCompositionError("conditional play scenario deck needs recommendation blockers")
+
+
+def validateConditionalPlayScenarioDeckReceipt(
+    report: ConditionalPlayScenarioDeckReport,
+    receiptId: str,
+    admissionVerifier: AdmissionVerifier,
+) -> "AdmissionReceipt":
+    """Verify a documented conditional play scenario deck receipt."""
+
+    if not _validDigest(receiptId):
+        raise ScenarioCompositionError("conditional play scenario deck receipt identifier is invalid")
+    subjectHash = conditionalPlayScenarioDeckSubjectHash(report)
+    expectedParents = conditionalPlayScenarioDeckParentReceiptIds(report)
+    if not expectedParents:
+        raise ScenarioCompositionError("conditional play scenario deck receipt needs lineage parents")
+    _validateConditionalDeck(report, subjectHash)
     try:
         from dartlab.simulate.admissionRegistry import artifactPath
 
@@ -5152,6 +5171,24 @@ def conditionalStrategyEvaluationSubjectHash(evaluation: ConditionalStrategyEval
     return canonicalPayloadHash(conditionalStrategyEvaluationPayload(evaluation))
 
 
+def _validateRecommendationBlockers(evaluation: ConditionalStrategyEvaluation) -> None:
+    requiredReasons = {
+        "conditionalStrategyEvaluationDocumentedOnly",
+        "strategyEvaluationReceiptNotPolicyCertificate",
+        "conditionalExperimentNotPolicyRecommendation",
+        "automaticRecommendationDisabled",
+        "scoreLeaderNotRecommendation",
+    }
+    if evaluation.recommendation is not None or evaluation.recommendationStatus != "disabled":
+        raise ScenarioCompositionError("conditional strategy evaluation cannot carry recommendation")
+    if evaluation.pathAdmissionReceiptIds or evaluation.policyEvaluationCertificateIds:
+        raise ScenarioCompositionError("conditional strategy evaluation cannot carry admission or policy ids")
+    if not requiredReasons.issubset(set(evaluation.blockedReasons)):
+        raise ScenarioCompositionError("conditional strategy evaluation needs recommendation blockers")
+    if evaluation.decisionStatus != "conditionalOnly" or evaluation.recommendationCeiling != "conditionalOnly":
+        raise ScenarioCompositionError("conditional strategy evaluation must stay conditionalOnly")
+
+
 def validateConditionalStrategyEvaluationReceipt(
     evaluation: ConditionalStrategyEvaluation,
     receiptId: str,
@@ -5224,21 +5261,7 @@ def validateConditionalStrategyEvaluationReceipt(
         raise ScenarioCompositionError("conditional strategy evaluation cannot depend on policy evaluation receipts")
     if any(parent.status == "policyAdmitted" for parent in parentReceipts):
         raise ScenarioCompositionError("conditional strategy evaluation cannot inherit policy admitted parents")
-    requiredReasons = {
-        "conditionalStrategyEvaluationDocumentedOnly",
-        "strategyEvaluationReceiptNotPolicyCertificate",
-        "conditionalExperimentNotPolicyRecommendation",
-        "automaticRecommendationDisabled",
-        "scoreLeaderNotRecommendation",
-    }
-    if evaluation.recommendation is not None or evaluation.recommendationStatus != "disabled":
-        raise ScenarioCompositionError("conditional strategy evaluation cannot carry recommendation")
-    if evaluation.pathAdmissionReceiptIds or evaluation.policyEvaluationCertificateIds:
-        raise ScenarioCompositionError("conditional strategy evaluation cannot carry admission or policy ids")
-    if not requiredReasons.issubset(set(evaluation.blockedReasons)):
-        raise ScenarioCompositionError("conditional strategy evaluation needs recommendation blockers")
-    if evaluation.decisionStatus != "conditionalOnly" or evaluation.recommendationCeiling != "conditionalOnly":
-        raise ScenarioCompositionError("conditional strategy evaluation must stay conditionalOnly")
+    _validateRecommendationBlockers(evaluation)
     return receipt
 
 

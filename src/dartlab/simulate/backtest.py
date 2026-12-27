@@ -23,6 +23,7 @@ from dartlab.simulate import opine as _opine
 from dartlab.simulate import readingCycle as _cycle
 from dartlab.simulate import readingScorecard as _sc
 from dartlab.simulate import sweep as _sweep
+from dartlab.simulate._scalars import numericScalar
 
 
 def _weightSchemes(certifyRes: dict, surfaces: list[str]) -> dict[str, dict]:
@@ -114,7 +115,7 @@ def backtest(
         _assume.sealAssumptions(
             grid,
             stats,
-            week=int(spreads["week"].max()) if spreads.height else 0,
+            week=int(numericScalar(spreads["week"].max())) if spreads.height else 0,
             issuedLive=False,
             issuedAt=issuedAt,
             baseDir=sealDir,

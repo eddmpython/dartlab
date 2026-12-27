@@ -200,7 +200,7 @@ def verifyOpenEdgarSaveCompatibility(ticker: str) -> dict[str, object]:
         "hasTimeseries": company.panel("IS") is not None,
         "docsSectionsShape": None if docsSections is None else docsSections.shape,
         "financeBsShape": None if financeBs is None else financeBs.shape,
-        "indexShape": indexDf.shape,
+        "indexShape": indexDf.shape if indexDf is not None else None,
         "sampleDocTopic": sampleDocTopic,
         "sampleDocShowShape": None if sampleDocShow is None else sampleDocShow.shape,
         "sampleDocTrace": sampleDocTrace,

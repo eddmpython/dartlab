@@ -464,7 +464,7 @@ def buildFinancialWorld(
     if inputs.parameterFrequency != inputs.stepFrequency:
         raise SimulationSpecError("financial parameter frequency must match the world step frequency")
     operatingMode = inputs.operatingDrivers is not None
-    if operatingMode:
+    if inputs.operatingDrivers is not None:
         _validateOperatingDrivers(inputs.operatingDrivers)
     variables = _financialVariables(operatingMode=operatingMode)
     actions = (

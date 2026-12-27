@@ -95,10 +95,10 @@ def analyzeScenario(
 
 
 __all__ = [
-    "analyze_scenario",
-    "run_scenario",
-    "compare_scenarios",
-    "get_scenario",
-    "list_all_scenarios",
-    "scenario_guide",
+    "analyzeScenario",
+    "runScenario",
+    "compareScenarios",
+    "getScenario",
+    "listAllScenarios",
+    "scenarioGuide",
 ]

@@ -65,6 +65,56 @@ def _fetchAssetData(market: str, asOf: str | None = None) -> dict[str, float | N
     return {k: v for k, v in data.items() if v is not None}
 
 
+def _copperGoldSignal() -> dict | None:
+    try:
+        from dartlab.core.di import getMacroProvider
+
+        g = getMacroProvider().getDefaultGather()
+        cu_df = g.macro("PCOPPUSDM")
+        gold_df = g.macro("IR14270")
+        if cu_df is not None and gold_df is not None:
+            cu_vals = cu_df.get_column("value").drop_nulls()
+            au_vals = gold_df.get_column("value").drop_nulls()
+            if len(cu_vals) > 1 and len(au_vals) > 1:
+                cg = copperGoldRatio(
+                    float(cu_vals[-1]),
+                    float(au_vals[-1]),
+                    float(cu_vals[-2]),
+                    float(au_vals[-2]),
+                )
+                return {
+                    "ratio": cg.ratio,
+                    "direction": cg.direction,
+                    "directionLabel": cg.directionLabel,
+                    "implication": cg.implication,
+                    "description": cg.description,
+                }
+    except (KeyError, ValueError, TypeError, AttributeError):
+        pass
+    return None
+
+
+def _marketValuation(asOf: str | None) -> dict | None:
+    try:
+        from dartlab.macro.seriesFetch import fetchLatest as _fl
+        from dartlab.macro.seriesFetch import getGather as _gg
+
+        _g = _gg(asOf)
+        mcap = _fl(_g, "WILL5000PRFC")
+        gdp = _fl(_g, "GDP")
+        if mcap is not None and gdp is not None:
+            mv = marketLevelValuation(mcap, gdp)
+            return {
+                "buffettIndicator": mv.buffettIndicator,
+                "zone": mv.zone,
+                "zoneLabel": mv.zoneLabel,
+                "description": mv.description,
+            }
+    except (KeyError, ValueError, TypeError, AttributeError, ImportError):
+        pass
+    return None
+
+
 def analyzeAssets(*, market: str = "US", asOf: str | None = None, overrides: dict | None = None, **kwargs) -> dict:
     """5대 자산 종합 해석 — 주식/채권/원자재/환율/금 + 심층 드라이버.
 
@@ -257,52 +307,11 @@ def analyzeAssets(*, market: str = "US", asOf: str | None = None, overrides: dic
         }
 
     # Copper/Gold Ratio
-    result["copperGold"] = None
-    try:
-        from dartlab.core.di import getMacroProvider
-
-        g = getMacroProvider().getDefaultGather()
-        cu_df = g.macro("PCOPPUSDM")
-        gold_df = g.macro("IR14270")
-        if cu_df is not None and gold_df is not None:
-            cu_vals = cu_df.get_column("value").drop_nulls()
-            au_vals = gold_df.get_column("value").drop_nulls()
-            if len(cu_vals) > 1 and len(au_vals) > 1:
-                cg = copperGoldRatio(
-                    float(cu_vals[-1]),
-                    float(au_vals[-1]),
-                    float(cu_vals[-2]) if len(cu_vals) > 1 else None,
-                    float(au_vals[-2]) if len(au_vals) > 1 else None,
-                )
-                result["copperGold"] = {
-                    "ratio": cg.ratio,
-                    "direction": cg.direction,
-                    "directionLabel": cg.directionLabel,
-                    "implication": cg.implication,
-                    "description": cg.description,
-                }
-    except (KeyError, ValueError, TypeError, AttributeError):
-        pass
+    result["copperGold"] = _copperGoldSignal()
 
     # Buffett Indicator (US만) — 시장 레벨 밸류에이션
     result["marketValuation"] = None
     if market.upper() == "US":
-        try:
-            from dartlab.macro.seriesFetch import fetchLatest as _fl
-            from dartlab.macro.seriesFetch import getGather as _gg
-
-            _g = _gg(asOf)
-            mcap = _fl(_g, "WILL5000PRFC")
-            gdp = _fl(_g, "GDP")
-            if mcap is not None and gdp is not None:
-                mv = marketLevelValuation(mcap, gdp)
-                result["marketValuation"] = {
-                    "buffettIndicator": mv.buffettIndicator,
-                    "zone": mv.zone,
-                    "zoneLabel": mv.zoneLabel,
-                    "description": mv.description,
-                }
-        except (KeyError, ValueError, TypeError, AttributeError, ImportError):
-            pass
+        result["marketValuation"] = _marketValuation(asOf)
 
     return result

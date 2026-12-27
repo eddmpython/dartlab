@@ -70,7 +70,7 @@ def _momPct(series: list[float]) -> float | None:
     return ((series[-1] - prev) / abs(prev)) * 100
 
 
-def _fetchTradeData(market: str, asOf: str | None = None) -> dict[str, float | list | None]:
+def _fetchTradeData(market: str, asOf: str | None = None) -> dict[str, float | list[float] | None]:
     """gather에서 교역/환율/유가 지표 수집.
 
     Parameters
@@ -82,7 +82,7 @@ def _fetchTradeData(market: str, asOf: str | None = None) -> dict[str, float | l
 
     Returns
     -------
-    dict[str, float | list | None]
+    dict[str, float | list[float] | None]
         KR 시장:
             export_price : float — 수출물가지수 (pt)
             export_price_series : list[float] — 수출물가 시계열
@@ -103,7 +103,7 @@ def _fetchTradeData(market: str, asOf: str | None = None) -> dict[str, float | l
     from dartlab.macro.seriesFetch import fetchSeriesList, getGather
 
     g = getGather(asOf)
-    data: dict[str, float | list | None] = {}
+    data: dict[str, float | list[float] | None] = {}
 
     if market.upper() == "KR":
         for label, sid in [
@@ -120,14 +120,22 @@ def _fetchTradeData(market: str, asOf: str | None = None) -> dict[str, float | l
                 if len(series) > 1:
                     data[f"{label}_prev"] = series[-2]
 
-    data["oil_series"] = fetchSeriesList(g, "DCOILWTICO")
-    oil_list = data.get("oil_series")
+    oil_list = fetchSeriesList(g, "DCOILWTICO")
+    data["oil_series"] = oil_list
     if oil_list:
         data["oil"] = oil_list[-1]
 
     data["us_retail_series"] = fetchSeriesList(g, "RSAFS")
 
     return data
+
+
+def _price(value: float | list[float] | None) -> float | None:
+    return value if isinstance(value, (int, float)) else None
+
+
+def _history(value: float | list[float] | None) -> list[float] | None:
+    return value if isinstance(value, list) else None
 
 
 def analyzeTrade(*, market: str = "US", asOf: str | None = None, overrides: dict | None = None, **kwargs) -> dict:
@@ -237,11 +245,11 @@ def analyzeTrade(*, market: str = "US", asOf: str | None = None, overrides: dict
 
     if market.upper() == "KR":
         # 교역조건 직접 계산
-        exp_price = data.get("export_price")
-        imp_price = data.get("import_price")
+        exp_price = _price(data.get("export_price"))
+        imp_price = _price(data.get("import_price"))
         if exp_price is not None and imp_price is not None:
-            exp_prev = data.get("export_price_prev")
-            imp_prev = data.get("import_price_prev")
+            exp_prev = _price(data.get("export_price_prev"))
+            imp_prev = _price(data.get("import_price_prev"))
             tot = calcToT(exp_price, imp_price, exp_prev, imp_prev)
             result["termsOfTrade"] = {
                 "level": tot.level,
@@ -256,8 +264,8 @@ def analyzeTrade(*, market: str = "US", asOf: str | None = None, overrides: dict
             result["termsOfTrade"] = None
 
         # 교역조건 대용치 (환율 - 유가)
-        usdkrw_series = data.get("usdkrw_series")
-        oil_series = data.get("oil_series")
+        usdkrw_series = _history(data.get("usdkrw_series"))
+        oil_series = _history(data.get("oil_series"))
         if usdkrw_series and oil_series:
             fx_yoy = _yoy(usdkrw_series)
             oil_yoy = _yoy(oil_series)
@@ -277,7 +285,7 @@ def analyzeTrade(*, market: str = "US", asOf: str | None = None, overrides: dict
 
         # 수출이익 선행 신호
         tot_data = result.get("termsOfTrade")
-        export_series = data.get("export_vol_series")
+        export_series = _history(data.get("export_vol_series"))
         if tot_data and export_series:
             tot_mom = tot_data["momentum"]
             export_yoy = _yoy(export_series)
@@ -296,8 +304,8 @@ def analyzeTrade(*, market: str = "US", asOf: str | None = None, overrides: dict
             result["exportProfit"] = None
 
         # 양국 선행지수 상대강도 (전략 14)
-        cli_series = data.get("cli_series")
-        us_retail = data.get("us_retail_series")
+        cli_series = _history(data.get("cli_series"))
+        us_retail = _history(data.get("us_retail_series"))
         if cli_series:
             # leadingIndexRelativeStrength 가 기대하는 단위는 % (전월대비). _mom 은 단순 차이값이라 단위 불일치 — _momPct 사용.
             kr_cli_mom = _momPct(cli_series)

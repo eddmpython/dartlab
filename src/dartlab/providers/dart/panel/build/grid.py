@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import re
 
-from lxml import etree
+import lxml.etree as etree
 
 from dartlab.providers.dart.panel.build.titleRows import _elemText, _findDirectTRs
 
@@ -53,6 +53,22 @@ def _spanInt(v: str | None) -> int:
         return n if n >= 1 else 1
     except (TypeError, ValueError):
         return 1
+
+
+def _parseTable(xml: str):
+    if not xml or "<TABLE" not in xml:
+        return None
+    parser = etree.XMLParser(recover=True, huge_tree=True)
+    try:
+        root = etree.fromstring(xml.encode("utf-8"), parser)
+    except (etree.XMLSyntaxError, ValueError):
+        return None
+    if root is None:
+        return None
+    table = root if isinstance(root.tag, str) and root.tag == "TABLE" else root.find(".//TABLE")
+    if table is None:
+        return None
+    return table
 
 
 def tableToGrid(xml: str, *, maxHeaderRows: int = 3) -> dict | None:
@@ -90,16 +106,7 @@ def tableToGrid(xml: str, *, maxHeaderRows: int = 3) -> dict | None:
     Requires:
         - lxml. 입력은 `<TABLE>` 포함 XML 문자열.
     """
-    if not xml or "<TABLE" not in xml:
-        return None
-    parser = etree.XMLParser(recover=True, huge_tree=True)
-    try:
-        root = etree.fromstring(xml.encode("utf-8"), parser)
-    except (etree.XMLSyntaxError, ValueError):
-        return None
-    if root is None:
-        return None
-    table = root if isinstance(root.tag, str) and root.tag == "TABLE" else root.find(".//TABLE")
+    table = _parseTable(xml)
     if table is None:
         return None
 

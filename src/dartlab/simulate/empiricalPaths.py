@@ -10,6 +10,7 @@ from hashlib import sha256
 import numpy as np
 import polars as pl
 
+from dartlab.simulate._scalars import numericScalar
 from dartlab.simulate.world import ScenarioPath
 
 GENERATOR_VERSION = "joint-moving-block-v1"
@@ -159,7 +160,7 @@ def issuePathMeasureCertificate(
     if not factors or len(set(factors)) != len(factors):
         raise EmpiricalPathError("path variables must be unique")
     clean = cleanDates.filter(pl.col("factor").is_in(list(factors))).sort(["h", "factor"])
-    maxObserved = int(clean["h"].max()) if clean.height else 0
+    maxObserved = int(numericScalar(clean["h"].max())) if clean.height else 0
     maxAdmitted = 0
     for step in range(1, maxObserved + 1):
         rows = clean.filter(pl.col("h") == step)
@@ -187,7 +188,7 @@ def issuePathMeasureCertificate(
         knowledgeAsOf=cutoff,
         historyStatus=historyStatus,
         maxAdmittedStep=maxAdmitted,
-        nOrigins=int(clean["n"].min()) if clean.height else 0,
+        nOrigins=int(numericScalar(clean["n"].min())) if clean.height else 0,
         minOrigins=minOrigins,
         coverageTolerance=coverageTolerance,
         calibrationHash=calibrationHash,
@@ -227,6 +228,35 @@ def _validateCertificate(
         raise EmpiricalPathError("requested horizon exceeds maxAdmittedStep")
 
 
+def _freezeJointObservations(panel: pl.DataFrame, cutoff: str, valueCols: list[str]) -> tuple[pl.DataFrame, int]:
+    dated = panel.with_columns(
+        pl.col("eventTime").cast(pl.Utf8).str.replace_all("-", "").str.slice(0, 8).alias("__event"),
+        pl.col("availableAt").cast(pl.Utf8).str.replace_all("-", "").str.slice(0, 8).alias("__available"),
+    )
+    malformed = dated.filter(
+        (pl.col("__event").str.len_chars() != 8)
+        | (pl.col("__available").str.len_chars() != 8)
+        | ~pl.col("__event").str.contains(r"^\d{8}$")
+        | ~pl.col("__available").str.contains(r"^\d{8}$")
+    )
+    if malformed.height:
+        raise EmpiricalPathError("panel contains malformed eventTime or availableAt")
+    frozen = (
+        dated.filter((pl.col("__event") <= cutoff) & (pl.col("__available") <= cutoff))
+        .sort(["__event", "__available"])
+        .unique(subset=["__event"], keep="last", maintain_order=True)
+        .sort("__event")
+    )
+    complete = frozen.drop_nulls(valueCols)
+    dropped = frozen.height - complete.height
+    for column in valueCols:
+        values = complete[column].cast(pl.Float64, strict=False)
+        if values.null_count() or any(not math.isfinite(float(value)) for value in values):
+            raise EmpiricalPathError(f"non-finite path variable: {column}")
+        complete = complete.with_columns(values.alias(column))
+    return complete, dropped
+
+
 def buildJointBlockPaths(
     panel: pl.DataFrame,
     variables: tuple[PathVariable, ...],
@@ -257,32 +287,8 @@ def buildJointBlockPaths(
     if min(horizon, pathCount, blockLength, stepSpan, minObservations) < 1 or not frequency:
         raise EmpiricalPathError("path dimensions and step contract must be positive")
     cutoff = _dateText(knowledgeAsOf)
-    dated = panel.with_columns(
-        pl.col("eventTime").cast(pl.Utf8).str.replace_all("-", "").str.slice(0, 8).alias("__event"),
-        pl.col("availableAt").cast(pl.Utf8).str.replace_all("-", "").str.slice(0, 8).alias("__available"),
-    )
-    malformed = dated.filter(
-        (pl.col("__event").str.len_chars() != 8)
-        | (pl.col("__available").str.len_chars() != 8)
-        | ~pl.col("__event").str.contains(r"^\d{8}$")
-        | ~pl.col("__available").str.contains(r"^\d{8}$")
-    )
-    if malformed.height:
-        raise EmpiricalPathError("panel contains malformed eventTime or availableAt")
-    frozen = (
-        dated.filter((pl.col("__event") <= cutoff) & (pl.col("__available") <= cutoff))
-        .sort(["__event", "__available"])
-        .unique(subset=["__event"], keep="last", maintain_order=True)
-        .sort("__event")
-    )
     valueCols = [variable.sourceColumn for variable in variables]
-    complete = frozen.drop_nulls(valueCols)
-    dropped = frozen.height - complete.height
-    for column in valueCols:
-        values = complete[column].cast(pl.Float64, strict=False)
-        if values.null_count() or any(not math.isfinite(float(value)) for value in values):
-            raise EmpiricalPathError(f"non-finite path variable: {column}")
-        complete = complete.with_columns(values.alias(column))
+    complete, dropped = _freezeJointObservations(panel, cutoff, valueCols)
     if complete.height < max(minObservations, blockLength):
         raise EmpiricalPathError(f"insufficient joint support: {complete.height} < {max(minObservations, blockLength)}")
     if certificate is not None:

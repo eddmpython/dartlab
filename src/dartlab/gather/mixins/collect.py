@@ -149,8 +149,10 @@ class _GatherCollectMixin(GatherMixinContext):
             if isinstance(raw, BaseException):
                 log.warning("도메인 %s 수집 실패: %s", name, raw)
                 results[name] = GatherResult(domain=name, error=str(raw))
-            else:
+            elif isinstance(raw, GatherResult):
                 results[name] = raw
+            else:
+                results[name] = GatherResult(domain=name, error=f"잘못된 도메인 응답: {type(raw).__name__}")
 
         errors: dict[str, str] = {}
         newsItems: list = []
@@ -199,12 +201,12 @@ class _GatherCollectMixin(GatherMixinContext):
         """
         module = loadDomain(domainName)
         # fetchAll 이 있는 도메인 (naver, naverGlobal)
-        if hasattr(module, "fetchAll"):
+        fetchAll = getattr(module, "fetchAll", None)
+        if fetchAll is not None:
             if domainName == "naver":
-                return await module.fetchAll(stockCode, self._client)
-            return await module.fetchAll(stockCode, self._client, market=market)
-        # fetchPrice 만 있는 도메인 (naverGlobal, fmp)
-        price = None
-        if hasattr(module, "fetchPrice"):
-            price = await module.fetchPrice(stockCode, self._client, market=market)
+                return await fetchAll(stockCode, self._client)
+            return await fetchAll(stockCode, self._client, market=market)
+
+        fetchPrice = getattr(module, "fetchPrice", None)
+        price = await fetchPrice(stockCode, self._client, market=market) if fetchPrice is not None else None
         return GatherResult(domain=domainName, price=price)

@@ -740,7 +740,7 @@ class Dart:
         return DartCompany(self, corp)
 
     def __repr__(self) -> str:
-        n = len(self._client._keys)
+        n = len(getattr(self._client, "_keys", ()))
         return f"Dart(keys={n})"
 
 

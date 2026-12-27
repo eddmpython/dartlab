@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import polars as pl
 
+from dartlab.simulate._scalars import numericScalar
 from dartlab.simulate.reading import (
     CONTINUOUS_DISTINCT_MIN,
     DIRECTION_MIN_ABS_MEDIAN,
@@ -47,7 +48,7 @@ def weeklyLabels(weekEnd: pl.DataFrame, dailyPrices: pl.DataFrame, *, horizonDay
     h = int(horizonDays)
     df = dailyPrices.filter(pl.col("close") > 0).sort(["code", "date"])
     cal = df.select("date").unique().sort("date").with_row_index("di")
-    marketMaxDi = int(cal["di"].max()) if cal.height else 0
+    marketMaxDi = int(numericScalar(cal["di"].max())) if cal.height else 0
     df = df.join(cal, on="date", how="left").sort(["code", "date"]).with_row_index("_ri")
 
     # Window shift/rolling 조합은 Polars 실행계획에 따라 종목 경계를 넘는 비결정성이 실측됐다.
@@ -248,7 +249,7 @@ def traitConditionalScorecard(
                     "traitBucket": str(bucket),
                     "traitName": traitName,
                     "kind": kind,
-                    "spread": float(diff.mean()),
+                    "spread": float(numericScalar(diff.mean())),
                     "t": t,
                     "weeks": weeks,
                     "n": d.height,
@@ -292,7 +293,7 @@ def scorecard(readings: pl.DataFrame, labels: pl.DataFrame) -> pl.DataFrame:
             {
                 "surface": surf,
                 "kind": kind,
-                "spread": float(diff.mean()),
+                "spread": float(numericScalar(diff.mean())),
                 "t": t,
                 "weeks": weeks,
                 "n": d.height,

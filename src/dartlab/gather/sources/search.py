@@ -54,9 +54,9 @@ def _tavilyAvailable() -> bool:
     if not os.environ.get("TAVILY_API_KEY"):
         return False
     try:
-        import tavily  # noqa: F401
+        from tavily import TavilyClient
 
-        return True
+        return callable(TavilyClient)
     except ImportError:
         return False
 
@@ -88,7 +88,7 @@ def _searchTavily(
     """
     from tavily import TavilyClient
 
-    client = TavilyClient(apiKey=os.environ["TAVILY_API_KEY"])
+    client = TavilyClient(api_key=os.environ["TAVILY_API_KEY"])
     kwargs: dict = {
         "query": query,
         "max_results": maxResults,

@@ -24,7 +24,7 @@ _CHO_BASE = 0xAC00
 _CHO_PERIOD = 588  # 21 * 28
 
 # fuzzySearch 캐시 — getKindList() 갱신 시 registry 가 None 으로 리셋
-_searchCache: dict[str, object] | None = None
+_searchCache: dict[str, list[str]] | None = None
 
 
 def _decomposeChar(ch: str) -> str:
@@ -111,7 +111,7 @@ def _levenshtein(s: str, t: str) -> int:
     return prev[-1]
 
 
-def _getSearchCache() -> dict[str, object]:
+def _getSearchCache() -> dict[str, list[str]]:
     """fuzzySearch용 사전 계산 캐시 — 회사명·소문자·초성 목록을 한 번만 계산.
 
     getKindList() 갱신 시 `registry._invalidateSearchCache()` 가 ``_searchCache`` 를
@@ -119,7 +119,7 @@ def _getSearchCache() -> dict[str, object]:
 
     Returns
     -------
-    dict[str, object]
+    dict[str, list[str]]
         names : list[str] — 원본 회사명 목록
         names_lower : list[str] — 소문자 변환 회사명 목록
         names_chosung : list[str] — 초성 추출 회사명 목록

@@ -107,10 +107,7 @@ def _collectUniverse(eventType: str, dateFrom: str | None, verbose: bool) -> tup
     return byCompany, dates[-1]
 
 
-def _aggregateCompany(code: str, rows: list[dict], asOf: date) -> dict:
-    """한 회사 파싱 row → 횡단 지표 dict (영문 컬럼)."""
-    amends = [r for r in rows if r.get("kind") == "amend"]
-    cancels = [r for r in rows if r.get("kind") == "cancel"]
+def _latestContracts(rows: list[dict]) -> list[dict]:
     contracts = [r for r in rows if r.get("kind") in ("contract", "amend")]
 
     # dedup: (계약상대, 수주일) — 정정이 원계약 supersede (latest rcept 유지)
@@ -120,7 +117,14 @@ def _aggregateCompany(code: str, rows: list[dict], asOf: date) -> dict:
         prev = bestByKey.get(key)
         if prev is None or (r.get("rcept_dt") or "") > (prev.get("rcept_dt") or ""):
             bestByKey[key] = r
-    deduped = list(bestByKey.values())
+    return list(bestByKey.values())
+
+
+def _aggregateCompany(code: str, rows: list[dict], asOf: date) -> dict:
+    """한 회사 파싱 row → 횡단 지표 dict (영문 컬럼)."""
+    amends = [r for r in rows if r.get("kind") == "amend"]
+    cancels = [r for r in rows if r.get("kind") == "cancel"]
+    deduped = _latestContracts(rows)
 
     def _sumWindow(lo: int, hi: int) -> float:
         total = 0.0

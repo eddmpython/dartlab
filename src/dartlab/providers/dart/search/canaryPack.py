@@ -40,6 +40,39 @@ def loadCanaryPack(path: str | Path) -> list[dict[str, Any]]:
     raise ValueError(f"unsupported canary pack shape: {p}")
 
 
+def _answerFailures(
+    row: Mapping[str, Any],
+    results: list[dict],
+    answerable: list[dict],
+    requireAnswerable: bool,
+    expectedSource: str,
+    expectedRefs: set[str],
+) -> list[str]:
+    matchedResults = answerable if requireAnswerable else results
+    rowFailures: list[str] = []
+    sourceDet = row.get("_sourceResolved")
+    refDet = row.get("_refResolved")
+    hasDeterministic = ("_sourceResolved" in row) or ("_refResolved" in row)
+    deterministicHit = bool(sourceDet) or bool(refDet)
+    if requireAnswerable and not answerable and not (hasDeterministic and deterministicHit):
+        rowFailures.append("missingAnswerable")
+    if expectedSource:
+        if "_sourceResolved" in row:
+            sourceOk = bool(sourceDet)
+        else:
+            sourceOk = any(str(result.get("source") or "") == expectedSource for result in matchedResults)
+        if not sourceOk:
+            rowFailures.append("sourceMiss")
+    if expectedRefs:
+        if "_refResolved" in row:
+            refOk = bool(refDet)
+        else:
+            refOk = any(_sourceRef(result) in expectedRefs for result in matchedResults)
+        if not refOk:
+            rowFailures.append("sourceRefMiss")
+    return rowFailures
+
+
 def evaluateCanaryPackRows(
     canaryRows: Iterable[Mapping[str, Any]],
     resultsByQuery: Mapping[str, Sequence[Mapping[str, Any]]],
@@ -85,7 +118,6 @@ def evaluateCanaryPackRows(
         expectAnswerable = _expectedAnswerable(row)
         requireAnswerable = _asBool(row.get("requireAnswerable"), default=expectAnswerable)
         answerable = [result for result in results if _isAnswerable(result)]
-        matchedResults = answerable if requireAnswerable else results
         rowFailures: list[str] = []
         injectionMode = str(row.get("_injectionMode") or "")
         injectionError = str(row.get("_injectionError") or "")
@@ -103,32 +135,14 @@ def evaluateCanaryPackRows(
             # (_sourceResolved·_refResolved)를 싣는다. bigram 토크나이저에선 보일러플레이트 doc 이
             # 자기 본문 BM25 로 top-K self-retrieval 이 불가 → answerable/source/ref 를 랭킹으로 재면
             # flaky. 신호가 있으면 그것을 신뢰(랭킹 무관), 없으면(gold/qualityGate 경로) BM25 폴백.
-            sourceDet = row.get("_sourceResolved")
-            refDet = row.get("_refResolved")
-            hasDeterministic = ("_sourceResolved" in row) or ("_refResolved" in row)
-            deterministicHit = bool(sourceDet) or bool(refDet)
-            if requireAnswerable and not answerable and not (hasDeterministic and deterministicHit):
-                rowFailures.append("missingAnswerable")
+            answerFailures = _answerFailures(row, results, answerable, requireAnswerable, expectedSource, expectedRefs)
+            rowFailures.extend(answerFailures)
             if expectedSource:
                 sourceChecked += 1
-                if "_sourceResolved" in row:
-                    sourceOk = bool(sourceDet)
-                else:
-                    sourceOk = any(str(result.get("source") or "") == expectedSource for result in matchedResults)
-                if sourceOk:
-                    sourceHits += 1
-                else:
-                    rowFailures.append("sourceMiss")
+                sourceHits += int("sourceMiss" not in answerFailures)
             if expectedRefs:
                 refChecked += 1
-                if "_refResolved" in row:
-                    refOk = bool(refDet)
-                else:
-                    refOk = any(_sourceRef(result) in expectedRefs for result in matchedResults)
-                if refOk:
-                    refHits += 1
-                else:
-                    rowFailures.append("sourceRefMiss")
+                refHits += int("sourceRefMiss" not in answerFailures)
 
         passed = not rowFailures
         decision = {

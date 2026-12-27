@@ -29,6 +29,10 @@ class RemoteDartClient:
         self._session = httpx.Client(timeout=30.0, follow_redirects=True)
         _log.info("RemoteDartClient: %s", self._base)
 
+    def getBytes(self, endpoint: str, params: dict | None = None) -> bytes:
+        """원격 서버가 제공하지 않는 ZIP 다운로드 요청을 명확히 거절한다."""
+        raise NotImplementedError(f"{endpoint} 원문 다운로드에는 OpenDART API 키가 필요합니다.")
+
     def getJson(self, endpoint: str, params: dict, *, emptyOn013: bool = False) -> dict:
         """서버 프록시를 통한 JSON 조회.
 

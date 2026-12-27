@@ -16,7 +16,6 @@ from pathlib import Path
 
 import polars as pl
 
-from dartlab.core.polarsUtil import isEmptyDf
 from dartlab.scan.io.parquet import preferConsolidatedPerCompany
 
 log = logging.getLogger(__name__)
@@ -101,7 +100,7 @@ def scanMacroBeta(
         log.warning("매출 시계열 로드 실패: %s", exc)
         return _emptyDf()
 
-    if isEmptyDf(revDf):
+    if revDf is None or revDf.is_empty():
         return _emptyDf()
 
     # stockCode 필터
@@ -265,7 +264,7 @@ def _loadMacroForScan(periodCols: list[str]) -> dict[str, list[float | None]] | 
 
     for key, indicatorId in indicators.items():
         df = loadMacroParquet(indicatorId, source="ecos")
-        if isEmptyDf(df):
+        if df is None or df.is_empty():
             result[key] = [None] * len(periodCols)
             continue
 
@@ -338,10 +337,10 @@ def _quickOLS(
 
     for i in range(n):
         yVal = y[i]
-        xVals = [macroChanges[k][i] for k in ["gdp", "rate", "fx"]]
-        if yVal is not None and all(x is not None for x in xVals):
+        gdp, rate, fx = macroChanges["gdp"][i], macroChanges["rate"][i], macroChanges["fx"][i]
+        if yVal is not None and gdp is not None and rate is not None and fx is not None:
             validY.append(yVal)
-            validX.append(xVals)
+            validX.append([gdp, rate, fx])
 
     if len(validY) < 3:
         return None, None

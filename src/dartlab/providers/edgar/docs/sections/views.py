@@ -6,8 +6,6 @@ import re
 
 import polars as pl
 
-from dartlab.core.polarsUtil import isEmptyDf
-
 _TOPIC_RE = re.compile(r"^(10-K|10-Q|20-F)::")
 _PERIOD_RE = re.compile(r"^\d{4}(Q[1-4])?$")
 
@@ -85,7 +83,7 @@ def buildMarkdownWide(df: pl.DataFrame | None) -> str:
     Example:
         >>> buildMarkdownWide(sec)
     """
-    if isEmptyDf(df):
+    if df is None or df.is_empty():
         return ""
     periods = [col for col in df.columns if col != "topic"]
     header = "| topic | " + " | ".join(periods) + " |"
@@ -120,7 +118,7 @@ def retrievalBlocks(ticker: str) -> pl.DataFrame | None:
     from dartlab.providers.edgar.docs.sections.pipeline import sections
 
     sec = sections(ticker)
-    if isEmptyDf(sec):
+    if sec is None or sec.is_empty():
         return None
 
     periodCols = [c for c in sec.columns if _PERIOD_RE.fullmatch(c)]
@@ -306,7 +304,7 @@ def contextSlices(ticker: str, *, maxChars: int = 1800) -> pl.DataFrame | None:
         >>> contextSlices("AAPL", maxChars=2000)
     """
     blocks = retrievalBlocks(ticker)
-    if isEmptyDf(blocks):
+    if blocks is None or blocks.is_empty():
         return None
 
     # ── slice 생성 ──
@@ -406,7 +404,7 @@ def freq(ticker: str) -> pl.DataFrame | None:
     from dartlab.providers.edgar.docs.sections.pipeline import sections
 
     sec = sections(ticker)
-    if isEmptyDf(sec):
+    if sec is None or sec.is_empty():
         return None
 
     periodCols = [c for c in sec.columns if _PERIOD_RE.fullmatch(c)]
@@ -450,7 +448,7 @@ def coverage(ticker: str) -> pl.DataFrame | None:
     from dartlab.providers.edgar.docs.sections.pipeline import sections
 
     sec = sections(ticker)
-    if isEmptyDf(sec):
+    if sec is None or sec.is_empty():
         return None
 
     periodCols = [c for c in sec.columns if _PERIOD_RE.fullmatch(c)]

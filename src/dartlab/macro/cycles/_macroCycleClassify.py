@@ -45,6 +45,48 @@ CYCLE_SECTOR_MAP: dict[str, dict[str, str]] = {
 }
 
 
+def _scoreSpreads(
+    hy: float | None, hyChange: float | None, ts: float | None, scores: dict[str, int], signals: list[str]
+) -> None:
+    if hy is not None:
+        if hy > 500:
+            scores["contraction"] += 3
+            signals.append(f"HY 스프레드 급등 ({hy:.0f}bp)")
+        elif hy > 400:
+            scores["contraction"] += 1
+            scores["slowdown"] += 2
+            signals.append(f"HY 스프레드 경고 ({hy:.0f}bp)")
+        elif hy < 350:
+            scores["expansion"] += 1
+            scores["recovery"] += 1
+            signals.append(f"HY 스프레드 안정 ({hy:.0f}bp)")
+
+    # HY 변화 속도 — 회복 전환 핵심 신호 (실험 01 피드백)
+    if hyChange is not None:
+        if hyChange < -50:
+            scores["recovery"] += 2
+            signals.append(f"HY 스프레드 급감 (3M {hyChange:+.0f}bp)")
+        elif hyChange > 100:
+            scores["contraction"] += 2
+            signals.append(f"HY 스프레드 급등 (3M {hyChange:+.0f}bp)")
+
+    # 2. 장단기 스프레드
+    if ts is not None:
+        if ts < 0:
+            scores["contraction"] += 2
+            scores["slowdown"] += 1
+            signals.append(f"수익률곡선 역전 ({ts:+.2f}%)")
+        elif ts < 0.5:
+            scores["slowdown"] += 2
+            signals.append(f"수익률곡선 평탄화 ({ts:+.2f}%)")
+        elif ts > 1.5:
+            scores["recovery"] += 2
+            signals.append(f"수익률곡선 가파름 ({ts:+.2f}%)")
+        else:
+            scores["expansion"] += 1
+            signals.append(f"수익률곡선 정상 ({ts:+.2f}%)")
+
+
 def classifyCycle(indicators: dict[str, float | None]) -> CyclePhase:
     """매크로 8 지표 → 경제 사이클 4국면 판별 (가중 투표).
 
@@ -144,43 +186,7 @@ def classifyCycle(indicators: dict[str, float | None]) -> CyclePhase:
         )
 
     # 1. 하이일드 스프레드 — 레벨 + 변화 속도
-    if hy is not None:
-        if hy > 500:
-            scores["contraction"] += 3
-            signals.append(f"HY 스프레드 급등 ({hy:.0f}bp)")
-        elif hy > 400:
-            scores["contraction"] += 1
-            scores["slowdown"] += 2
-            signals.append(f"HY 스프레드 경고 ({hy:.0f}bp)")
-        elif hy < 350:
-            scores["expansion"] += 1
-            scores["recovery"] += 1
-            signals.append(f"HY 스프레드 안정 ({hy:.0f}bp)")
-
-    # HY 변화 속도 — 회복 전환 핵심 신호 (실험 01 피드백)
-    if hy_chg is not None:
-        if hy_chg < -50:
-            scores["recovery"] += 2
-            signals.append(f"HY 스프레드 급감 (3M {hy_chg:+.0f}bp)")
-        elif hy_chg > 100:
-            scores["contraction"] += 2
-            signals.append(f"HY 스프레드 급등 (3M {hy_chg:+.0f}bp)")
-
-    # 2. 장단기 스프레드
-    if ts is not None:
-        if ts < 0:
-            scores["contraction"] += 2
-            scores["slowdown"] += 1
-            signals.append(f"수익률곡선 역전 ({ts:+.2f}%)")
-        elif ts < 0.5:
-            scores["slowdown"] += 2
-            signals.append(f"수익률곡선 평탄화 ({ts:+.2f}%)")
-        elif ts > 1.5:
-            scores["recovery"] += 2
-            signals.append(f"수익률곡선 가파름 ({ts:+.2f}%)")
-        else:
-            scores["expansion"] += 1
-            signals.append(f"수익률곡선 정상 ({ts:+.2f}%)")
+    _scoreSpreads(hy, hy_chg, ts, scores, signals)
 
     # 3. VIX
     if vix is not None:

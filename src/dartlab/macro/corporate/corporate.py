@@ -7,10 +7,7 @@ Bloomberg/FactSet 유료 서비스에서나 가능한 기능을 dartlab scan 데
 from __future__ import annotations
 
 import logging
-
-log = logging.getLogger(__name__)
-
-import os
+from pathlib import Path
 
 import polars as pl
 
@@ -19,6 +16,8 @@ from dartlab.macro.corporate.corporateAggregate import (
     leverageCycle,
     ponziRatio,
 )
+
+log = logging.getLogger(__name__)
 
 _SCAN_CACHE: dict[str, pl.DataFrame] = {}
 
@@ -45,32 +44,20 @@ def _loadScanFinance(market: str) -> pl.DataFrame | None:
     if key in _SCAN_CACHE:
         return _SCAN_CACHE[key]
 
-    if key == "KR":
-        paths = [
-            os.path.join("data", "dart", "scan", "finance.parquet"),
-            os.path.join(os.path.expanduser("~"), ".dartlab", "data", "dart", "scan", "finance.parquet"),
-        ]
-    else:
-        paths = [
-            os.path.join("data", "edgar", "scan", "finance.parquet"),
-            os.path.join(os.path.expanduser("~"), ".dartlab", "data", "edgar", "scan", "finance.parquet"),
-        ]
+    from dartlab.core.dataConfig import DATA_RELEASES
+    from dartlab.core.dataLoader import _getDataRoot
 
-    for p in paths:
-        if os.path.exists(p):
-            df = pl.read_parquet(p)
+    release = "scan" if key == "KR" else "edgarScan"
+    relative = Path(DATA_RELEASES[release]["dir"]) / "finance.parquet"
+    # 기존 로컬 캐시 우선순위를 보존한 뒤 설정된 데이터 경로까지 확인한다.
+    roots = (Path("data"), Path.home() / ".dartlab" / "data", _getDataRoot())
+    for root in roots:
+        path = root / relative
+        if path.is_file():
+            df = pl.read_parquet(path)
             _SCAN_CACHE[key] = df
             return df
-
-    try:
-        from dartlab.core.dataLoader import loadScanFinance
-
-        df = loadScanFinance(market=market)
-        if df is not None:
-            _SCAN_CACHE[key] = df
-        return df
-    except (ImportError, KeyError, ValueError, TypeError, OSError):
-        return None
+    return None
 
 
 def analyzeCorporate(*, market: str = "KR", asOf: str | None = None, overrides: dict | None = None, **kwargs) -> dict:

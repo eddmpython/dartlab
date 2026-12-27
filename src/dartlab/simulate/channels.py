@@ -20,6 +20,7 @@ Layer: L3. Forward imports: L1.5 (`synth.scenario`), `simulate.sheet`, `simulate
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TypeGuard
 
 from dartlab.simulate.sheet import DriverNode, DriverSheet, NodeValue
 from dartlab.synth.scenario import SectorElasticity, getPresetScenarios
@@ -151,10 +152,15 @@ def dependencyValue(depValues: dict, driverId: str, node: DriverNode) -> NodeVal
     return depValues[key]
 
 
+def _completePath(vector: tuple[float | None, ...] | None) -> TypeGuard[tuple[float, ...]]:
+    """결측 원소를 삭제하면 경로의 시점이 밀리므로 전체 경로를 검증한다."""
+    return vector is not None and all(value is not None for value in vector)
+
+
 def _dependencyPath(depValues: dict, driverId: str, node: DriverNode) -> list[float]:
     """상류 거시 경로 벡터를 꺼낸다. 프리셋 경로에 결손이 있으면 0 으로 메우지 않고 실패한다."""
     vector = dependencyValue(depValues, driverId, node).vector
-    if vector is None or any(value is None for value in vector):
+    if not _completePath(vector):
         raise ValueError(f"{node.nodeId} got an incomplete {driverId} path")
     return [float(value) for value in vector]
 

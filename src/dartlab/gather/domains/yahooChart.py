@@ -202,6 +202,49 @@ async def fetchPrice(
     )
 
 
+def _historyRows(timestamps: list, series: dict[str, list]) -> list[dict]:
+    from datetime import datetime as _dt
+
+    opens, highs, lows = series["open"], series["high"], series["low"]
+    closes, volumes, adj_closes = series["close"], series["volume"], series["adjclose"]
+
+    rows: list[dict] = []
+    try:
+        for i, ts in enumerate(timestamps):
+            if ts is None:
+                continue
+
+            dt_str = _dt.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%d")
+
+            o = opens[i] if i < len(opens) and opens[i] is not None else None
+            h = highs[i] if i < len(highs) and highs[i] is not None else None
+            lo = lows[i] if i < len(lows) and lows[i] is not None else None
+            # 수정주가 우선, 없으면 종가
+            c = (
+                adj_closes[i]
+                if i < len(adj_closes) and adj_closes[i] is not None
+                else (closes[i] if i < len(closes) else None)
+            )
+            v = volumes[i] if i < len(volumes) and volumes[i] is not None else 0
+
+            if o is None or c is None:
+                continue
+
+            rows.append(
+                {
+                    "date": dt_str,
+                    "open": round(float(o), 4),
+                    "high": round(float(h), 4) if h else round(float(o), 4),
+                    "low": round(float(lo), 4) if lo else round(float(o), 4),
+                    "close": round(float(c), 4),
+                    "volume": int(v),
+                }
+            )
+    except (IndexError, TypeError, ValueError, OSError, OverflowError) as exc:
+        raise SourceUnavailableError("Yahoo history OHLCV 행을 해석할 수 없습니다") from exc
+    return rows
+
+
 async def fetchHistory(
     stockCode: str,
     client,
@@ -343,56 +386,12 @@ async def fetchHistory(
     if missingQuoteFields:
         missing = ", ".join(missingQuoteFields)
         raise SourceUnavailableError(f"Yahoo history quote에 필수 series가 없습니다: {missing}")
-    opens = quotes["open"]
-    highs = quotes["high"]
-    lows = quotes["low"]
-    closes = quotes["close"]
-    volumes = quotes["volume"]
-    series = {
-        "open": opens,
-        "high": highs,
-        "low": lows,
-        "close": closes,
-        "volume": volumes,
-        "adjclose": adj_closes,
-    }
+    series = {field: quotes[field] for field in requiredQuoteFields}
+    series["adjclose"] = adj_closes
     if any(not isinstance(values, list) for values in series.values()):
         raise SourceUnavailableError("Yahoo history OHLCV series가 배열이 아닙니다")
 
-    rows: list[dict] = []
-    try:
-        for i, ts in enumerate(timestamps):
-            if ts is None:
-                continue
-
-            dt_str = _dt.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%d")
-
-            o = opens[i] if i < len(opens) and opens[i] is not None else None
-            h = highs[i] if i < len(highs) and highs[i] is not None else None
-            lo = lows[i] if i < len(lows) and lows[i] is not None else None
-            # 수정주가 우선, 없으면 종가
-            c = (
-                adj_closes[i]
-                if i < len(adj_closes) and adj_closes[i] is not None
-                else (closes[i] if i < len(closes) else None)
-            )
-            v = volumes[i] if i < len(volumes) and volumes[i] is not None else 0
-
-            if o is None or c is None:
-                continue
-
-            rows.append(
-                {
-                    "date": dt_str,
-                    "open": round(float(o), 4),
-                    "high": round(float(h), 4) if h else round(float(o), 4),
-                    "low": round(float(lo), 4) if lo else round(float(o), 4),
-                    "close": round(float(c), 4),
-                    "volume": int(v),
-                }
-            )
-    except (IndexError, TypeError, ValueError, OSError, OverflowError) as exc:
-        raise SourceUnavailableError("Yahoo history OHLCV 행을 해석할 수 없습니다") from exc
+    rows = _historyRows(timestamps, series)
 
     if limit is not None and limit > 0:
         return rows[-limit:]

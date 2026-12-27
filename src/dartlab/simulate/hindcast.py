@@ -37,6 +37,7 @@ from dartlab.simulate import lattice as _lattice
 from dartlab.simulate import readingScorecard as _sc
 from dartlab.simulate import scenarioSim as _ss
 from dartlab.simulate import table as _table
+from dartlab.simulate._scalars import numericScalar
 from dartlab.simulate.factors import macroFactors
 from dartlab.simulate.vintage import canonicalPayloadHash
 from dartlab.simulate.world import (
@@ -341,13 +342,13 @@ def hStar(fan: pl.DataFrame, firm: pl.DataFrame) -> dict:
     env: dict[str, int] = {}
     for factor in fan["factor"].unique().sort().to_list() if fan.height else []:
         sub = fan.filter(pl.col("factor") == factor).sort("h")
-        star = int(sub["h"].max()) + 1
+        star = int(numericScalar(sub["h"].max())) + 1
         for r in sub.iter_rows(named=True):
             if abs(r["cov90"] - 0.90) > 0.10:
                 star = r["h"]
                 break
         env[factor] = star
-    firmStar = (int(firm["h"].max()) + 1) if firm.height else 0
+    firmStar = (int(numericScalar(firm["h"].max())) + 1) if firm.height else 0
     for r in firm.sort("h").iter_rows(named=True) if firm.height else []:
         if r["t"] < 2.0:
             firmStar = r["h"]
@@ -881,8 +882,10 @@ def _providerReplayBatchRows(
     rows = []
     observationIds = []
     for eventAt in eventTimes:
-        eventRows = {signalId: selected.get((eventAt, signalId)) for signalId in expectedSignals}
-        if any(observation is None for observation in eventRows.values()):
+        eventRows = {
+            signalId: selected[eventAt, signalId] for signalId in expectedSignals if (eventAt, signalId) in selected
+        }
+        if len(eventRows) != len(expectedSignals):
             raise WorldModelTournamentError("provider replay event signal coverage is incomplete")
         rows.append(
             _freezeTournamentMapping({signalId: float(eventRows[signalId].value) for signalId in expectedSignals})

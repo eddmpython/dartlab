@@ -467,7 +467,7 @@ def scoreMacroDue(*, market: str = "KR", baseDir: Path | None = None, macro: pl.
         s = macro.filter(pl.col("date") <= target).sort("date")[factor].drop_nulls()
         if s.len() == 0:
             continue
-        scores.append(_eled.specFromRow(r))
-        scores[-1] = scoreExpectation(scores[-1], float(s[-1]), scoredAt=stamp, actualAsOf=target)
+        spec = _eled.specFromRow(r)
+        scores.append(scoreExpectation(spec, float(s[-1]), scoredAt=stamp, actualAsOf=target))
     _eled.appendScores(scores, baseDir=baseDir)
     return len(scores)

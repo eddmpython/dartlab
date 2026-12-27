@@ -56,6 +56,7 @@ from dartlab.simulate.channels import (
     DRIVER_REV,
     DRIVER_WACC,
     ScenarioPaths,
+    _completePath,
     dependencyValue,
     effectiveBaseMargin,
     gapValue,
@@ -479,6 +480,8 @@ def _fnProforma(node: DriverNode, sheet: DriverSheet, depValues: dict):
     if marginNv.vector is None or len(marginNv.vector) != len(revNv.vector):
         return gapValue("proforma", "marginPath_absent", snap)
 
+    if not _completePath(revNv.vector) or not _completePath(marginNv.vector):
+        return gapValue("proforma", "incomplete_operating_path", snap)
     revPath = list(revNv.vector)
     growthPath: list[float] = []
     prev = base
@@ -553,9 +556,9 @@ def _fnDcf(node: DriverNode, sheet: DriverSheet, depValues: dict):
     waccNv = dependencyValue(depValues, DRIVER_WACC, node)
     if pfNv.vector is None or not pfNv.vector:
         return gapValue("dcf", "fcfPath_absent", snap)
-    if any(value is None for value in pfNv.vector):
+    if not _completePath(pfNv.vector):
         return gapValue("dcf", "fcfPath_incomplete", snap)
-    if waccNv.vector is None or len(waccNv.vector) != len(pfNv.vector) or any(value is None for value in waccNv.vector):
+    if not _completePath(waccNv.vector) or len(waccNv.vector) != len(pfNv.vector):
         return gapValue("dcf", "waccPath_absent", snap)
     fcfPath = [float(x) for x in pfNv.vector]
     # WACC: the scenario's per-year path (base WACC plus half the rate change). Discounting year by

@@ -141,6 +141,54 @@ _cachedMeta: pl.DataFrame | None = None
 # ── 빌드 ──
 
 
+def _appendPostings(text: str, docId: int, stemToId: dict[str, int], invertedIndex: dict[int, list[int]]) -> None:
+    """토큰마다 문서 ID 하나를 추가한다. _tokenize가 입력 문서 안의 중복을 제거한다."""
+    for token in _tokenize(text):
+        stemId = stemToId.setdefault(token, len(stemToId))
+        invertedIndex[stemId].append(docId)
+
+
+def _indexPanelRows(
+    df: pl.DataFrame,
+    code: str,
+    corpName: str,
+    existingKeys: set[tuple[str, int]],
+    stemToId: dict[str, int],
+    invertedIndex: dict[int, list[int]],
+    allMeta: list[dict],
+) -> None:
+    for row in df.iter_rows(named=True):
+        rceptNo = row.get("rceptNo") or ""
+        if not rceptNo:
+            continue
+        blockOrder = int(row.get("blockOrder") or 0)
+        key = (rceptNo, blockOrder)
+        if key in existingKeys:
+            continue
+        existingKeys.add(key)
+
+        reportNm = _periodToReportName(str(row.get("period") or ""))
+        sectionTitle = row.get("sectionLeaf") or ""
+        contentHead = (row.get("contentRaw", "") or "")[:_CONTENT_INDEX_CHARS]
+        text = f"{reportNm} {sectionTitle} {contentHead}"
+
+        _appendPostings(text, len(allMeta), stemToId, invertedIndex)
+
+        allMeta.append(
+            {
+                "rcept_no": rceptNo,
+                "corp_code": "",
+                "corp_name": corpName or "",
+                "stock_code": code,
+                "rcept_dt": rceptNo[:8] if len(rceptNo) >= 8 else "",
+                "report_nm": reportNm,
+                "section_title": sectionTitle,
+                "source": "panel",
+                "text": "",
+            }
+        )
+
+
 def buildNgramIndex(
     parquetPaths: list[str | Path] | None = None,
     *,
@@ -194,7 +242,6 @@ def buildNgramIndex(
         parquetPaths = sorted(str(f) for f in outDir.glob("*.parquet") if _META_SUFFIX not in f.stem)
 
     stemToId: dict[str, int] = {}
-    nextId = 0
     invertedIndex: dict[int, list[int]] = defaultdict(list)
     allMeta: list[dict] = []
     globalDocId = 0
@@ -231,16 +278,7 @@ def buildNgramIndex(
                 existingKeys.add(key)
 
                 text = row["report_nm"]
-                tokens = _tokenize(text)
-                seenStems: set[int] = set()
-                for token in tokens:
-                    if token not in stemToId:
-                        stemToId[token] = nextId
-                        nextId += 1
-                    stemId = stemToId[token]
-                    if stemId not in seenStems:
-                        seenStems.add(stemId)
-                        invertedIndex[stemId].append(globalDocId)
+                _appendPostings(text, globalDocId, stemToId, invertedIndex)
 
                 raw = row.get("content_raw") or ""
                 displayText = BeautifulSoup(raw, "lxml").get_text(" ", strip=True)[:2000] if raw else ""
@@ -260,7 +298,7 @@ def buildNgramIndex(
                 globalDocId += 1
 
         if showProgress:
-            _log.info(f"[stemIndex] allFilings: {globalDocId:,}문서, {nextId:,} stems")
+            _log.info(f"[stemIndex] allFilings: {globalDocId:,}문서, {len(stemToId):,} stems")
 
     # ── Phase 2: panel 로드 (배치) ──
     if includePanel:
@@ -291,46 +329,8 @@ def buildNgramIndex(
                 except Exception:  # noqa: BLE001 — resolver 구현 오류가 색인을 막지 않게 함
                     corpName = ""
 
-                for row in df.iter_rows(named=True):
-                    rceptNo = row.get("rceptNo") or ""
-                    if not rceptNo:
-                        continue
-                    blockOrder = int(row.get("blockOrder") or 0)
-                    key = (rceptNo, blockOrder)
-                    if key in existingKeys:
-                        continue
-                    existingKeys.add(key)
-
-                    reportNm = _periodToReportName(str(row.get("period") or ""))
-                    sectionTitle = row.get("sectionLeaf") or ""
-                    contentHead = (row.get("contentRaw", "") or "")[:_CONTENT_INDEX_CHARS]
-                    text = f"{reportNm} {sectionTitle} {contentHead}"
-
-                    tokens = _tokenize(text)
-                    seenStems: set[int] = set()
-                    for token in tokens:
-                        if token not in stemToId:
-                            stemToId[token] = nextId
-                            nextId += 1
-                        stemId = stemToId[token]
-                        if stemId not in seenStems:
-                            seenStems.add(stemId)
-                            invertedIndex[stemId].append(globalDocId)
-
-                    allMeta.append(
-                        {
-                            "rcept_no": rceptNo,
-                            "corp_code": "",
-                            "corp_name": corpName or "",
-                            "stock_code": code,
-                            "rcept_dt": rceptNo[:8] if len(rceptNo) >= 8 else "",
-                            "report_nm": reportNm,
-                            "section_title": sectionTitle,
-                            "source": "panel",
-                            "text": "",
-                        }
-                    )
-                    globalDocId += 1
+                _indexPanelRows(df, code, corpName or "", existingKeys, stemToId, invertedIndex, allMeta)
+                globalDocId = len(allMeta)
 
             if showProgress and (batchStart + panelBatchSize) % (panelBatchSize * 5) == 0:
                 elapsed = time.time() - t0
@@ -339,7 +339,7 @@ def buildNgramIndex(
                     batchStart + len(batchCodes),
                     len(panelCodes),
                     f"{globalDocId:,}",
-                    f"{nextId:,}",
+                    f"{len(stemToId):,}",
                     elapsed,
                 )
 
@@ -347,6 +347,7 @@ def buildNgramIndex(
         return 0
 
     # ── CSR 저장 ──
+    nextId = len(stemToId)
     outDir = _stemIndexDir()
 
     offsets = [0]
@@ -501,6 +502,21 @@ def _matchTypes(query: str, typeIndex: dict, limit: int = 3) -> list[tuple[str, 
 
     scores.sort(key=lambda x: x[1], reverse=True)
     return scores[:limit]
+
+
+def _titleBoost(query: str, queryWords: list[str], reportNm: str, sectionTitle: str) -> float:
+    boost = 1.0
+    if query in reportNm:
+        boost += 20.0
+    elif query in sectionTitle:
+        boost += 15.0
+    else:
+        for w in queryWords:
+            if w in reportNm:
+                boost += 5.0
+            if w in sectionTitle:
+                boost += 2.0
+    return boost
 
 
 def searchNgram(
@@ -668,21 +684,11 @@ def searchNgram(
                 seen.add(rcept)
 
                 baseScore = matchCount / len(queryStems)
-                boost = 1.0
                 reportNm = row.get("report_nm", "")
                 sectionTitle = row.get("section_title", "")
 
                 # exact substring: 쿼리 원문이 그대로 포함되면 최강 부스트
-                if query in reportNm:
-                    boost += 20.0
-                elif query in sectionTitle:
-                    boost += 15.0
-                else:
-                    for w in queryWords:
-                        if w in reportNm:
-                            boost += 5.0
-                        if w in sectionTitle:
-                            boost += 2.0
+                boost = _titleBoost(query, queryWords, reportNm, sectionTitle)
 
                 # L0 가산점: 유형 매칭된 문서면 강하게 부스트
                 if int(docId) in l0DocIds:

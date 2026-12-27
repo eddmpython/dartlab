@@ -506,7 +506,7 @@ def scanScreen(
     dartlab.search : docs 텍스트 조건의 검색 인덱스.
     """
     if spec is not None:
-        from dartlab.scan.builders.kr.fields import executeScreenSpec, executeScreenSpecDetailed
+        from dartlab.scan.builders.kr.report.fields import executeScreenSpec, executeScreenSpecDetailed
 
         if target is not None:
             raise ValueError("screen 은 target 프리셋과 spec 을 동시에 받을 수 없습니다.")
@@ -533,7 +533,7 @@ def scanScreen(
         return result
 
     # 프리셋이 아니면 저장된 명명 스크린(id 대소문자 보존) 실행. 미존재면 loadScreen 이 가용목록 포함 ValueError.
-    from dartlab.scan.builders.kr.fields import executeScreenSpec, executeScreenSpecDetailed
+    from dartlab.scan.builders.kr.report.fields import executeScreenSpec, executeScreenSpecDetailed
 
     savedSpec = loadScreen(target.strip())
     if verbose:

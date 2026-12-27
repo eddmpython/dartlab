@@ -47,6 +47,8 @@ def evaluateValue(value: Any, condition: Mapping[str, Any], *, kind: str = "numb
                     return "UNKNOWN"
                 passed = float(expected[0]) <= actualNumber <= float(expected[1])
             else:
+                if expected is None:
+                    return "UNKNOWN"
                 target = float(expected)
                 passed = {
                     ">": actualNumber > target,

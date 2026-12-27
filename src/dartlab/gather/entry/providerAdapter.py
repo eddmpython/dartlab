@@ -8,9 +8,12 @@ news/entry 위임 호출. 모듈 import 시 자동 등록 (side-effect).
 from __future__ import annotations
 
 import threading
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .main import GatherEntry
+
+if TYPE_CHECKING:
+    from dartlab.gather.engine import Gather
 
 
 class _GatherProviderAdapter:
@@ -92,11 +95,11 @@ class _GatherProviderAdapter:
 
 # ── Gather 싱글턴 진입점 (룰 4 thin: gather/__init__.py 의 함수 정의를 모듈로 이동) ──
 
-_defaultGather: object | None = None
+_defaultGather: Gather | None = None
 _defaultGatherLock: threading.Lock = threading.Lock()
 
 
-def getDefaultGather():
+def getDefaultGather() -> Gather:
     """Gather 싱글턴 반환 — 같은 세션 내 캐시/HTTP 클라이언트 재사용.
 
     Capabilities: module-level singleton + double-checked locking thread-safe.

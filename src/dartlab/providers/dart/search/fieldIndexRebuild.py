@@ -589,7 +589,10 @@ def _rowBatches(rows: pl.DataFrame | str | Path, columns: list[str]) -> Iterator
     import pyarrow.parquet as pq
 
     for batch in pq.ParquetFile(rows).iter_batches(batch_size=_FEED_BATCH, columns=columns):
-        yield pl.from_arrow(batch)
+        frame = pl.from_arrow(batch)
+        if not isinstance(frame, pl.DataFrame):
+            raise TypeError("카탈로그 묶음은 테이블이어야 합니다")
+        yield frame
 
 
 def _strOf(columns: list[str], *names: str) -> pl.Expr:
@@ -717,6 +720,52 @@ def _panelEntries(base: Path) -> list[tuple[str, list[Path]]]:
     return sorted(entries.items())
 
 
+def _readPanelRollup(files, perSection: int) -> pl.DataFrame | None:
+    try:
+        schema = pl.scan_parquet(files).collect_schema().names()
+        schemaSet = set(schema)
+        requiredCols = ["rceptNo", "contentRaw"]
+        if not all(col in schemaSet for col in requiredCols):
+            return None
+        readCols = [
+            col for col in ["rceptNo", "period", "contentRaw", "sectionLeaf", *EDGAR_DATE_COLUMNS] if col in schemaSet
+        ]
+        df = pl.read_parquet(files, columns=readCols)
+        for col in ("period", "sectionLeaf"):
+            if col not in df.columns:
+                df = df.with_columns(pl.lit("").alias(col))
+    except (pl.exceptions.PolarsError, OSError):
+        return None
+    if df.height == 0:
+        return None
+    # 벡터 group_by — 섹션 raw 캡 후 rceptNo 별 list 수집. Python 섹션 루프 회피(8.7M row 직접순회 금지).
+    try:
+        rolled = (
+            df.with_columns(pl.col("contentRaw").cast(pl.Utf8).str.slice(0, perSection))
+            .group_by("rceptNo", maintain_order=True)
+            .agg(
+                pl.col("contentRaw").alias("parts"),
+                pl.col("sectionLeaf").first().alias("leaf"),
+                pl.col("period").first().alias("period"),
+                *[pl.col(col).first().alias(col) for col in EDGAR_DATE_COLUMNS if col in df.columns],
+            )
+        )
+    except (pl.exceptions.PolarsError, OSError):
+        return None
+    return rolled
+
+
+def _panelMetadata(row: dict, rn: str, m: dict, market: str) -> tuple[str, str]:
+    if market == "us":
+        # EDGAR accession 은 날짜가 아니므로 date 컬럼 우선, 없으면 period(YYYYQn) 분기말을 freshness 로 쓴다.
+        rdt = firstSearchDate(row, EDGAR_DATE_COLUMNS) or periodToDataAsOf(row.get("period"))
+        reportNm = str(row.get("leaf") or row.get("period") or "")
+    else:
+        rdt = str(m.get("rcept_dt") or (rn[:8] if len(rn) >= 8 else ""))
+        reportNm = m.get("report_nm") or _periodToReportName(str(row.get("period") or ""))
+    return rdt, reportNm
+
+
 def _feedPanelRollup(
     builder,
     metaRecs,
@@ -760,53 +809,15 @@ def _feedPanelRollup(
     rawCap = panelLimit * 4
     added = 0
     for ci, (code, files) in enumerate(entries):
-        try:
-            schema = pl.scan_parquet(files).collect_schema().names()
-            schemaSet = set(schema)
-            requiredCols = ["rceptNo", "contentRaw"]
-            if not all(col in schemaSet for col in requiredCols):
-                continue
-            readCols = [
-                col
-                for col in ["rceptNo", "period", "contentRaw", "sectionLeaf", *EDGAR_DATE_COLUMNS]
-                if col in schemaSet
-            ]
-            df = pl.read_parquet(files, columns=readCols)
-            for col in ("period", "sectionLeaf"):
-                if col not in df.columns:
-                    df = df.with_columns(pl.lit("").alias(col))
-        except (pl.exceptions.PolarsError, OSError):
+        rolled = _readPanelRollup(files, perSection)
+        if rolled is None:
             continue
-        if df.height == 0:
-            del df
-            continue
-        # 벡터 group_by — 섹션 raw 캡 후 rceptNo 별 list 수집. Python 섹션 루프 회피(8.7M row 직접순회 금지).
-        try:
-            rolled = (
-                df.with_columns(pl.col("contentRaw").cast(pl.Utf8).str.slice(0, perSection))
-                .group_by("rceptNo", maintain_order=True)
-                .agg(
-                    pl.col("contentRaw").alias("parts"),
-                    pl.col("sectionLeaf").first().alias("leaf"),
-                    pl.col("period").first().alias("period"),
-                    *[pl.col(col).first().alias(col) for col in EDGAR_DATE_COLUMNS if col in df.columns],
-                )
-            )
-        except (pl.exceptions.PolarsError, OSError):
-            continue
-        del df
         for row in rolled.iter_rows(named=True):
             rn = row["rceptNo"]
             if not rn:
                 continue
             m = afMeta.get(rn, {})
-            if market == "us":
-                # EDGAR accession 은 날짜가 아니므로 date 컬럼 우선, 없으면 period(YYYYQn) 분기말을 freshness 로 쓴다.
-                rdt = firstSearchDate(row, EDGAR_DATE_COLUMNS) or periodToDataAsOf(row.get("period"))
-                reportNm = str(row.get("leaf") or row.get("period") or "")
-            else:
-                rdt = str(m.get("rcept_dt") or (rn[:8] if len(rn) >= 8 else ""))
-                reportNm = m.get("report_nm") or _periodToReportName(str(row.get("period") or ""))
+            rdt, reportNm = _panelMetadata(row, rn, m, market)
             if market == "kr" and sinceDate and rdt < sinceDate:  # lite — rcept_dt 하한(DART 날짜 의미)
                 continue
             parts = row["parts"] or []

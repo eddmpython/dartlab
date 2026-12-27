@@ -317,7 +317,7 @@ def _validatePathPrimitive(row: PolicyPathPrimitive, horizon: int) -> None:
         raise PolicyEvaluationError("policy path trace hash is invalid")
 
 
-def _validateEpisode(episode: PolicyOosEpisode) -> None:
+def _validateEpisodeDigests(episode: PolicyOosEpisode) -> None:
     if episode.schemaVersion != _EPISODE_SCHEMA or episode.admissionStatus not in {"documented", "admitted"}:
         raise PolicyEvaluationError("policy episode protocol mismatch")
     if episode.admissionStatus == "admitted" and not _validDigest(episode.episodeReceiptId):
@@ -357,6 +357,10 @@ def _validateEpisode(episode: PolicyOosEpisode) -> None:
             raise PolicyEvaluationError(f"policy episode {label} hash is invalid")
     if episode.episodeId != canonicalPayloadHash(_episodePayload(episode)):
         raise PolicyEvaluationError("policy episode content hash mismatch")
+
+
+def _validateEpisode(episode: PolicyOosEpisode) -> None:
+    _validateEpisodeDigests(episode)
     origin = _dateValue(episode.originAsOf, "originAsOf")
     outcome = _dateValue(episode.outcomeThrough, "outcomeThrough")
     available = _dateValue(episode.outcomeAvailableAt, "outcomeAvailableAt")
@@ -407,9 +411,9 @@ def _parameterContractHash(paths: tuple[ScenarioPath, ...]) -> str:
     receipts = {path.parameterDrawReceipt for path in paths if path.parameterDraws}
     if not receipts:
         return _NO_PARAMETER_CONTRACT
-    if None in receipts or len(receipts) != 1:
-        raise PolicyEvaluationError("policy episode paths need one parameter provenance contract")
     receipt = next(iter(receipts))
+    if receipt is None or len(receipts) != 1:
+        raise PolicyEvaluationError("policy episode paths need one parameter provenance contract")
     return canonicalPayloadHash(
         {
             "distributionId": receipt.distributionId,
@@ -527,7 +531,7 @@ def _traceMetric(trace: PathTrace, objective: ObjectiveSpec) -> tuple[float, ...
     return values
 
 
-def buildPolicyOosEpisode(
+def _validatePairedRun(
     run: SimulationRun,
     model: WorldModel,
     initial: WorldState,
@@ -536,16 +540,7 @@ def buildPolicyOosEpisode(
     candidate: StrategySpec,
     objective: ObjectiveSpec,
     constraints: tuple[ConstraintSpec, ...],
-    *,
-    originOrdinal: int,
-    outcomeThrough: str,
-    outcomeAvailableAt: str,
-    evaluationKnowledgeAsOf: str,
-    outcomeVintageReceiptId: str,
-    admissionVerifier: AdmissionVerifier,
-) -> PolicyOosEpisode:
-    """full paired run의 path별 step 원재료만 읽어 documented OOS episode를 만든다."""
-
+) -> str:
     if run.retainedTraceCount != run.traceCount or len(run.traces) != run.traceCount:
         raise PolicyEvaluationError("policy OOS episode requires full retained traces")
     if traceRootFor(run.traces) != run.traceRoot:
@@ -571,6 +566,29 @@ def buildPolicyOosEpisode(
     pathContentHash = pathSetAdmissionSubjectHash(paths)
     if any(path.admissionContentHash != pathContentHash for path in paths):
         raise PolicyEvaluationError("policy OOS path content binding mismatch")
+    return pathContentHash
+
+
+def buildPolicyOosEpisode(
+    run: SimulationRun,
+    model: WorldModel,
+    initial: WorldState,
+    paths: tuple[ScenarioPath, ...],
+    baseline: StrategySpec,
+    candidate: StrategySpec,
+    objective: ObjectiveSpec,
+    constraints: tuple[ConstraintSpec, ...],
+    *,
+    originOrdinal: int,
+    outcomeThrough: str,
+    outcomeAvailableAt: str,
+    evaluationKnowledgeAsOf: str,
+    outcomeVintageReceiptId: str,
+    admissionVerifier: AdmissionVerifier,
+) -> PolicyOosEpisode:
+    """full paired run의 path별 step 원재료만 읽어 documented OOS episode를 만든다."""
+
+    pathContentHash = _validatePairedRun(run, model, initial, paths, baseline, candidate, objective, constraints)
     pathReceipt = admissionVerifier.verify(
         run.pathAdmissionReceiptId,
         expectedSubjectHash=pathContentHash,
@@ -1289,22 +1307,7 @@ def _basicLowerBound(values: np.ndarray, indices: np.ndarray, confidenceLevel: f
     return estimate, estimate - errorQuantile
 
 
-def evaluatePolicyOos(snapshot: PolicyOosLedgerSnapshot, spec: PolicyEvaluationSpec) -> PolicyEvaluationReport:
-    """전체 origin raw rows에서 mean materiality와 separate-CVaR 비열등을 paired 재계산한다."""
-
-    _validateSpec(spec)
-    if not snapshot.episodes:
-        raise PolicyEvaluationError("policy evaluation needs OOS episodes")
-    episodes = tuple(sorted(snapshot.episodes, key=lambda episode: (episode.originAsOf, episode.originOrdinal)))
-    for episode in episodes:
-        _validateEpisode(episode)
-    origins = [episode.originAsOf for episode in episodes]
-    originKeys = [episode.originKey for episode in episodes]
-    if len(set(origins)) != len(origins) or len(set(originKeys)) != len(originKeys):
-        raise PolicyEvaluationError("policy evaluation contains duplicate origins")
-    ordinals = [episode.originOrdinal for episode in episodes]
-    if ordinals != list(range(ordinals[0], ordinals[0] + len(ordinals))):
-        raise PolicyEvaluationError("policy evaluation origin ordinal gap")
+def _validateSharedContracts(episodes: tuple[PolicyOosEpisode, ...]) -> None:
     contractFields = (
         "evidenceKind",
         "executableHash",
@@ -1327,6 +1330,25 @@ def evaluatePolicyOos(snapshot: PolicyOosLedgerSnapshot, spec: PolicyEvaluationS
     for fieldName in contractFields:
         if len({getattr(episode, fieldName) for episode in episodes}) != 1:
             raise PolicyEvaluationError(f"policy evaluation contract drift: {fieldName}")
+
+
+def evaluatePolicyOos(snapshot: PolicyOosLedgerSnapshot, spec: PolicyEvaluationSpec) -> PolicyEvaluationReport:
+    """전체 origin raw rows에서 mean materiality와 separate-CVaR 비열등을 paired 재계산한다."""
+
+    _validateSpec(spec)
+    if not snapshot.episodes:
+        raise PolicyEvaluationError("policy evaluation needs OOS episodes")
+    episodes = tuple(sorted(snapshot.episodes, key=lambda episode: (episode.originAsOf, episode.originOrdinal)))
+    for episode in episodes:
+        _validateEpisode(episode)
+    origins = [episode.originAsOf for episode in episodes]
+    originKeys = [episode.originKey for episode in episodes]
+    if len(set(origins)) != len(origins) or len(set(originKeys)) != len(originKeys):
+        raise PolicyEvaluationError("policy evaluation contains duplicate origins")
+    ordinals = [episode.originOrdinal for episode in episodes]
+    if ordinals != list(range(ordinals[0], ordinals[0] + len(ordinals))):
+        raise PolicyEvaluationError("policy evaluation origin ordinal gap")
+    _validateSharedContracts(episodes)
     ledgerHash = canonicalPayloadHash(
         {"ledgerRoot": snapshot.ledgerRoot, "episodeIds": tuple(episode.episodeId for episode in episodes)}
     )
@@ -1744,6 +1766,18 @@ def issuePolicyEvaluationCertificate(
     return certificate
 
 
+def _validateLedgerCheckpoint(
+    batch: PolicyEpisodeBatch, snapshot: PolicyOosLedgerSnapshot, episodes: tuple[PolicyOosEpisode, ...]
+) -> None:
+    if (
+        batch.ledgerRoot != snapshot.ledgerRoot
+        or batch.checkpointSequence != len(episodes)
+        or batch.episodeIds != tuple(episode.episodeId for episode in episodes)
+        or batch.episodeReceiptIds != tuple(episode.episodeReceiptId for episode in episodes)
+    ):
+        raise PolicyEvaluationError("policy evaluation ledger checkpoint mismatch")
+
+
 def validatePolicyEvaluationCertificate(
     snapshot: PolicyOosLedgerSnapshot,
     batch: PolicyEpisodeBatch,
@@ -1771,13 +1805,7 @@ def validatePolicyEvaluationCertificate(
     episodes = _episodeSeries(snapshot)
     if certificate.status != "policyAdmitted":
         raise PolicyEvaluationError("policy evaluation certificate is not admitted")
-    if (
-        batch.ledgerRoot != snapshot.ledgerRoot
-        or batch.checkpointSequence != len(episodes)
-        or batch.episodeIds != tuple(episode.episodeId for episode in episodes)
-        or batch.episodeReceiptIds != tuple(episode.episodeReceiptId for episode in episodes)
-    ):
-        raise PolicyEvaluationError("policy evaluation ledger checkpoint mismatch")
+    _validateLedgerCheckpoint(batch, snapshot, episodes)
     batchReceipt = _requireReceipt(
         admissionVerifier,
         batch.batchReceiptId,

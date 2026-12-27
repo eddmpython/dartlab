@@ -541,7 +541,7 @@ def gatherKrxIndex(
         if indicators:
             from dartlab.gather.transforms.indicatorDispatch import addIndicators
 
-            single = addIndicators(single, indicators=indicators)
+            single = addIndicators(single, indicators=[indicators] if isinstance(indicators, str) else indicators)
         return single
 
     return std_df  # default: long form

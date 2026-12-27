@@ -680,7 +680,7 @@ def getEntry(indicatorId: str) -> CatalogEntry | None:
     """
     _build()
     canonical = resolveId(indicatorId)
-    hit = _entries.get(canonical)
+    hit = _entries.get(canonical) if canonical is not None else None
     if hit is not None:
         return hit
     # 한글 레이블로도 매칭 (AI 가 "기준금리" 같은 레이블을 전달할 때)

@@ -91,6 +91,34 @@ def _readExact(stream: BinaryIO, size: int, label: str) -> bytes:
     return b"".join(chunks)
 
 
+def _selectedDictionaryIds(data: bytes, valueCount: int, selectedIndexes: set[int]) -> dict[int, int]:
+    if len(data) < 6:
+        raise ValueError("contentRaw dictionary data page가 너무 짧습니다")
+
+    definitionLength = struct.unpack_from("<I", data, 0)[0]
+    definitionEnd = 4 + definitionLength
+    if definitionEnd >= len(data):
+        raise ValueError("contentRaw definition level stream이 손상됐습니다")
+    definitions = _decodeHybrid(data[4:definitionEnd], 1, valueCount)
+    dictionaryBitWidth = data[definitionEnd]
+    definedCount = sum(definitions)
+    dictionaryIds = _decodeHybrid(
+        data[definitionEnd + 1 :],
+        dictionaryBitWidth,
+        definedCount,
+    )
+
+    rowDictionaryIds: dict[int, int] = {}
+    definedIndex = 0
+    for rowIndex, isDefined in enumerate(definitions):
+        if not isDefined:
+            continue
+        if rowIndex in selectedIndexes:
+            rowDictionaryIds[rowIndex] = dictionaryIds[definedIndex]
+        definedIndex += 1
+    return rowDictionaryIds
+
+
 def _readDictionaryRowGroupContents(
     source: Path,
     parquet: pq.ParquetFile,
@@ -149,30 +177,7 @@ def _readDictionaryRowGroupContents(
         raise ValueError("contentRaw dictionary index page 압축이 손상됐습니다") from exc
     if not dataDecoder.eof or dataDecoder.unused_data:
         raise _UnsupportedContentLayout("contentRaw data page가 단일 zstd frame이 아닙니다")
-    if len(data) < 6:
-        raise ValueError("contentRaw dictionary data page가 너무 짧습니다")
-
-    definitionLength = struct.unpack_from("<I", data, 0)[0]
-    definitionEnd = 4 + definitionLength
-    if definitionEnd >= len(data):
-        raise ValueError("contentRaw definition level stream이 손상됐습니다")
-    definitions = _decodeHybrid(data[4:definitionEnd], 1, column.num_values)
-    dictionaryBitWidth = data[definitionEnd]
-    definedCount = sum(definitions)
-    dictionaryIds = _decodeHybrid(
-        data[definitionEnd + 1 :],
-        dictionaryBitWidth,
-        definedCount,
-    )
-
-    rowDictionaryIds: dict[int, int] = {}
-    definedIndex = 0
-    for rowIndex, isDefined in enumerate(definitions):
-        if not isDefined:
-            continue
-        if rowIndex in selectedIndexes:
-            rowDictionaryIds[rowIndex] = dictionaryIds[definedIndex]
-        definedIndex += 1
+    rowDictionaryIds = _selectedDictionaryIds(data, column.num_values, selectedIndexes)
     if not rowDictionaryIds:
         return {}
 

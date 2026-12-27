@@ -185,6 +185,61 @@ def _rrfFuse(plain: np.ndarray, boosted: np.ndarray, *, k: int = RRF_K) -> np.nd
     return fused
 
 
+def _candidateScores(
+    idx,
+    meta: pl.DataFrame,
+    tokens,
+    weights,
+    hasExpansion: bool,
+    mask,
+    reportLabels,
+    query: str,
+    constraintPlan: SemanticConstraintPlan,
+    candidateLimit: int,
+) -> dict[int, float]:
+    plain = _scoreBM25(idx, tokens)
+    if mask is not None:
+        plain = np.where(mask, plain, 0.0)
+    if hasExpansion:
+        boosted = _scoreBM25(idx, list(weights), weights=weights)
+        if mask is not None:
+            boosted = np.where(mask, boosted, 0.0)
+        fused = _rrfFuse(plain, boosted)
+    else:
+        fused = plain
+    candidateScores: dict[int, float] = {
+        int(i): float(fused[i]) for i in np.argsort(-fused)[:candidateLimit] if fused[i] > 0
+    }
+    if reportLabels:
+        reportScores = _scoreReportLabelEvidence(meta, reportLabels, query)
+        if mask is not None:
+            reportScores = np.where(mask, reportScores, 0.0)
+        for i in np.argsort(-reportScores)[:candidateLimit]:
+            score = float(reportScores[i])
+            if score <= 0:
+                continue
+            index = int(i)
+            candidateScores[index] = max(candidateScores.get(index, 0.0), score)
+    constraintScores = scoreSemanticConstraintEvidence(meta, constraintPlan, mask=mask)
+    for i in np.argsort(-constraintScores)[:candidateLimit]:
+        score = float(constraintScores[i])
+        if score <= 0:
+            continue
+        index = int(i)
+        candidateScores[index] = max(candidateScores.get(index, 0.0), score)
+    return candidateScores
+
+
+def _semanticMasks(segments, constraintPlan: SemanticConstraintPlan):
+    constraintMasks = {name: semanticScopeMask(meta, constraintPlan) for name, (_, meta) in segments.items()}
+    if any(mask is not None for mask in constraintMasks.values()) and not any(
+        mask is not None and mask.any() for mask in constraintMasks.values()
+    ):
+        constraintMasks = {name: None for name in constraintMasks}
+        constraintPlan = dataclasses.replace(constraintPlan, sourceClasses=(), sourceReason="")
+    return constraintMasks, constraintPlan
+
+
 def searchUnified(
     query: str,
     *,
@@ -254,12 +309,7 @@ def searchUnified(
 
     # 출처 범위 제한이 이 인덱스의 어느 세그먼트에도 해당 문서가 없으면 결과가 0 건이 된다(예: 정기보고서를 panel 로
     # 보냈는데 옛 로컬 인덱스는 정기보고서를 allFilings 에 둠). 그때는 범위 제한을 풀고 전체에서 찾는다.
-    constraintMasks = {name: semanticScopeMask(meta, constraintPlan) for name, (_, meta) in segments.items()}
-    if any(mask is not None for mask in constraintMasks.values()) and not any(
-        mask is not None and mask.any() for mask in constraintMasks.values()
-    ):
-        constraintMasks = {name: None for name in constraintMasks}
-        constraintPlan = dataclasses.replace(constraintPlan, sourceClasses=(), sourceReason="")
+    constraintMasks, constraintPlan = _semanticMasks(segments, constraintPlan)
 
     allHits: list[dict] = []
     deltaKeys: set[tuple[str, str, str]] = {
@@ -275,36 +325,9 @@ def searchUnified(
         constraintMask = constraintMasks.get(name)
         if constraintMask is not None:
             mask = constraintMask if mask is None else (mask & constraintMask)
-        plain = _scoreBM25(idx, tokens)
-        if mask is not None:
-            plain = np.where(mask, plain, 0.0)
-        if hasExpansion:
-            boosted = _scoreBM25(idx, list(weights), weights=weights)
-            if mask is not None:
-                boosted = np.where(mask, boosted, 0.0)
-            fused = _rrfFuse(plain, boosted)
-        else:
-            fused = plain
-        candidateScores: dict[int, float] = {
-            int(i): float(fused[i]) for i in np.argsort(-fused)[:candidateLimit] if fused[i] > 0
-        }
-        if reportLabels:
-            reportScores = _scoreReportLabelEvidence(meta, reportLabels, query)
-            if mask is not None:
-                reportScores = np.where(mask, reportScores, 0.0)
-            for i in np.argsort(-reportScores)[:candidateLimit]:
-                score = float(reportScores[i])
-                if score <= 0:
-                    continue
-                index = int(i)
-                candidateScores[index] = max(candidateScores.get(index, 0.0), score)
-        constraintScores = scoreSemanticConstraintEvidence(meta, constraintPlan, mask=mask)
-        for i in np.argsort(-constraintScores)[:candidateLimit]:
-            score = float(constraintScores[i])
-            if score <= 0:
-                continue
-            index = int(i)
-            candidateScores[index] = max(candidateScores.get(index, 0.0), score)
+        candidateScores = _candidateScores(
+            idx, meta, tokens, weights, hasExpansion, mask, reportLabels, query, constraintPlan, candidateLimit
+        )
         seenSegmentKeys: set[tuple[str, str, str]] = set()
         for i, score in sorted(candidateScores.items(), key=lambda item: item[1], reverse=True):
             row = meta.row(int(i), named=True)

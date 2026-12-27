@@ -151,7 +151,7 @@ def buildCompanyProfile(meta: pl.DataFrame, outDir: Path) -> pl.DataFrame:
     return result
 
 
-def loadProfile(stockCode: str | None = None) -> dict | pl.DataFrame:
+def loadProfile(stockCode: str | None = None) -> dict | pl.DataFrame | None:
     """기업별 공시 프로필 로드.
 
     stockCode 지정 시 해당 기업 1행을 dict로 반환.
@@ -603,7 +603,7 @@ def _loadDna() -> dict:
     return _cachedDna
 
 
-def dna(stockCode: str) -> dict:
+def dna(stockCode: str) -> dict | None:
     """기업의 Disclosure DNA (114차원 유형 빈도 벡터).
 
     Returns

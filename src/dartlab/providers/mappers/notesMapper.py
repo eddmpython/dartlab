@@ -63,7 +63,10 @@ class NotesMapper(BaseMapper):
         if self._cache is not None:
             return self._cache
         if self._path.exists():
-            self._cache = json.loads(self._path.read_text(encoding="utf-8"))
+            payload = json.loads(self._path.read_text(encoding="utf-8"))
+            if not isinstance(payload, dict):
+                raise ValueError("주석 매핑 파일 최상위 값은 객체여야 합니다")
+            self._cache = payload
         else:
             self._cache = {"_metadata": {}, "items": {}}
         return self._cache

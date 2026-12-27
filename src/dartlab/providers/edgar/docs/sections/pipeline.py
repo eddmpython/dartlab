@@ -17,11 +17,11 @@ topic namespace는 `form_type::topicId`를 사용한다.
 from __future__ import annotations
 
 import re
+from typing import TypedDict
 
 import polars as pl
 
 from dartlab.core.dataLoader import loadData
-from dartlab.core.polarsUtil import isEmptyDf
 from dartlab.providers._common.reportSelector import selectEdgarReport
 from dartlab.providers.edgar.docs.sections.mapper import mapSectionTitle
 from dartlab.providers.edgar.docs.sections.textStructure import parseTextStructure
@@ -40,7 +40,16 @@ def _splitTextTable(content: str) -> tuple[str, str]:
     return "\n".join(text_lines).strip(), "\n".join(table_lines).strip()
 
 
-def _rowsToTopicRows(df: pl.DataFrame) -> list[dict[str, object]]:
+class _TopicRow(TypedDict):
+    topic: str
+    blockType: str
+    text: str
+    orderSeq: int
+    blockSort: int
+    subIdx: int
+
+
+def _rowsToTopicRows(df: pl.DataFrame) -> list[_TopicRow]:
     # key: (topic, blockType)
     merged: dict[tuple[str, str], list[str]] = {}
     orderMap: dict[tuple[str, str], tuple[int, int]] = {}
@@ -72,7 +81,7 @@ def _rowsToTopicRows(df: pl.DataFrame) -> list[dict[str, object]]:
                 idx += 1
             merged[key].append(tablePart)
 
-    rows: list[dict[str, object]] = []
+    rows: list[_TopicRow] = []
     for (topic, blockType), texts in merged.items():
         seq, subIdx = orderMap[(topic, blockType)]
         blockSort = 0 if blockType == "text" else 1
@@ -86,7 +95,7 @@ def _rowsToTopicRows(df: pl.DataFrame) -> list[dict[str, object]]:
                 "subIdx": subIdx,
             }
         )
-    rows.sort(key=lambda r: (int(r["orderSeq"]), int(r["blockSort"]), int(r["subIdx"])))
+    rows.sort(key=lambda r: (r["orderSeq"], r["blockSort"], r["subIdx"]))
     return rows
 
 
@@ -137,6 +146,32 @@ def sections(stockCode: str, *, sinceYear: int | None = None) -> pl.DataFrame | 
     return _legacySectionsBuild(stockCode, sinceYear=sinceYear)
 
 
+def _legacyPeriodFrame(dfRows: list[dict], periods: list[str]) -> pl.DataFrame:
+    schema: dict[str, pl.DataType | type[pl.DataType]] = {
+        "topic": pl.Utf8,
+        "blockType": pl.Utf8,
+        "blockOrder": pl.Int64,
+        "textNodeType": pl.Utf8,
+        "textLevel": pl.Int64,
+        "textPath": pl.Utf8,
+    }
+    for p in periods:
+        schema[p] = pl.Utf8
+    result = pl.DataFrame(dfRows, schema=schema)
+
+    # 연간(YYYY) → Q4로 통일, 최신 먼저
+    renameMap: dict[str, str] = {}
+    for col in result.columns:
+        if re.fullmatch(r"\d{4}", col):
+            q4Label = f"{col}Q4"
+            if q4Label not in result.columns:
+                renameMap[col] = q4Label
+    if renameMap:
+        result = result.rename(renameMap)
+
+    return result
+
+
 def _legacySectionsBuild(stockCode: str, *, sinceYear: int | None = None) -> pl.DataFrame | None:
     """옛 sections build path — docs.parquet runtime parseTextStructure.
 
@@ -159,15 +194,15 @@ def _legacySectionsBuild(stockCode: str, *, sinceYear: int | None = None) -> pl.
     topicOrder: dict[tuple[str, str], tuple[int, int, int]] = {}
     for period in periods:
         report = selectEdgarReport(df, period)
-        if isEmptyDf(report):
+        if report is None or report.is_empty():
             continue
-        for row in _rowsToTopicRows(report):
-            topic = str(row["topic"])
-            blockType = str(row["blockType"])
-            text = str(row["text"])
-            orderSeq = int(row["orderSeq"])
-            blockSort = int(row["blockSort"])
-            subIdx = int(row["subIdx"])
+        for part in _rowsToTopicRows(report):
+            topic = part["topic"]
+            blockType = part["blockType"]
+            text = part["text"]
+            orderSeq = part["orderSeq"]
+            blockSort = part["blockSort"]
+            subIdx = part["subIdx"]
             key = (topic, blockType)
             if key not in topicMap:
                 topicMap[key] = {}
@@ -258,26 +293,4 @@ def _legacySectionsBuild(stockCode: str, *, sinceYear: int | None = None) -> pl.
             dfRows.append(outRow)
 
     # 스키마 명시 — period 컬럼은 Utf8
-    schema: dict[str, pl.DataType] = {
-        "topic": pl.Utf8,
-        "blockType": pl.Utf8,
-        "blockOrder": pl.Int64,
-        "textNodeType": pl.Utf8,
-        "textLevel": pl.Int64,
-        "textPath": pl.Utf8,
-    }
-    for p in periods:
-        schema[p] = pl.Utf8
-    result = pl.DataFrame(dfRows, schema=schema)
-
-    # 연간(YYYY) → Q4로 통일, 최신 먼저
-    renameMap: dict[str, str] = {}
-    for col in result.columns:
-        if re.fullmatch(r"\d{4}", col):
-            q4Label = f"{col}Q4"
-            if q4Label not in result.columns:
-                renameMap[col] = q4Label
-    if renameMap:
-        result = result.rename(renameMap)
-
-    return result
+    return _legacyPeriodFrame(dfRows, periods)

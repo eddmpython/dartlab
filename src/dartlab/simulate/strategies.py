@@ -97,7 +97,7 @@ class StrategyCase:
     leaderMarginRatio: float | None
     paretoStrategies: tuple[str, ...]
     outcomes: tuple[StrategyOutcome, ...]
-    shockPath: tuple[dict[str, float], ...]
+    shockPath: tuple[dict[str, float | None], ...]
     decisionStatus: str
     runHash: str
     scenarioKind: str = "preset"
@@ -300,11 +300,15 @@ def _case(
     """한 프리셋의 리더와 리더 격차. 실행 가능한 전략이 둘 미만이면 격차는 None 이다."""
     outcomes = _outcomes(run, order)
     ranked = sorted(
-        (item for item in outcomes if item.feasible and item.terminalNetCash is not None),
-        key=lambda item: (-item.terminalNetCash, item.strategyId),
+        (
+            (item.terminalNetCash, item.strategyId)
+            for item in outcomes
+            if item.feasible and item.terminalNetCash is not None
+        ),
+        key=lambda pair: (-pair[0], pair[1]),
     )
-    leader = ranked[0].strategyId if ranked else None
-    margin = ranked[0].terminalNetCash - ranked[1].terminalNetCash if len(ranked) > 1 else None
+    leader = ranked[0][1] if ranked else None
+    margin = ranked[0][0] - ranked[1][0] if len(ranked) > 1 else None
     ratio = margin / baseRevenue if margin is not None and baseRevenue > 0 else None
     return StrategyCase(
         scenarioName=macro.name,

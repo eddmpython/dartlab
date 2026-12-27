@@ -445,98 +445,56 @@ def _artifactCanonicalValue(value, *, active: set[int]):
         active.remove(marker)
 
 
-def _canonicalValue(value, *, active: set[int]):  # noqa: C901 - canonical type dispatch is intentionally centralized.
-    """Encode a value with explicit type tags for deterministic contract hashing.
-
-    Mutable containers and custom object state are traversed rather than reduced to a type name.
-    Cycles in data state and objects with no stable serializable state fail closed. Recursive
-    callable references use an explicit qualified-name marker because function recursion is a
-    legitimate executable shape.
-    """
-    if value is None:
-        return {"type": "none"}
-    if isinstance(value, Enum):
-        return {
-            "type": "enum",
-            "enumType": _typeName(value),
-            "name": value.name,
-            "value": _canonicalValue(value.value, active=active),
-        }
-    if isinstance(value, bool):
-        return {"type": "bool", "value": value}
-    if isinstance(value, int):
-        return {"type": "int", "value": str(value)}
-    if isinstance(value, float):
-        if math.isnan(value):
-            encoded = "nan"
-        elif math.isinf(value):
-            encoded = "inf" if value > 0 else "-inf"
-        else:
-            encoded = value.hex()
-        return {"type": "float", "value": encoded}
-    if isinstance(value, str):
-        return {"type": "str", "value": value}
-    if isinstance(value, bytes):
-        return {"type": "bytes", "sha256": sha256(value).hexdigest(), "length": len(value)}
-    if isinstance(value, ModuleType):
-        version = getattr(value, "__version__", None)
-        return {
-            "type": "module",
-            "name": str(getattr(value, "__name__", "")),
-            "version": _canonicalValue(version, active=active),
-        }
-    if isinstance(value, type):
-        return {"type": "class", "name": f"{value.__module__}.{value.__qualname__}"}
-
+def _canonicalCallable(value, active: set[int]) -> dict:
     marker = id(value)
-    if callable(value):
-        if marker in active:
-            return {"type": "callableReference", "name": _callableName(value)}
-        active.add(marker)
-        try:
-            if value is _noOpLaw:
-                # 기본 법칙은 소스 위치와 무관한 고정 표식으로 봉인한다. 코드 객체를 해싱하면
-                # 파일을 옮기거나 줄만 밀려도 재현성 해시가 달라진다.
-                return {
-                    "type": "callable",
-                    "name": "dartlab.simulate.worldTypes._noOpLaw",
-                    "codeHash": "noOpLaw",
-                }
-            code = getattr(value, "__code__", None)
-            closure = getattr(value, "__closure__", None) or ()
-            closureNames = tuple(getattr(code, "co_freevars", ()))
-            captured = []
-            for name, cell in zip(closureNames, closure, strict=True):
-                try:
-                    item = cell.cell_contents
-                except ValueError as error:
-                    raise SimulationSpecError(
-                        f"callable closure cell is empty: {_callableName(value)}.{name}"
-                    ) from error
-                captured.append({"name": name, "value": _canonicalValue(item, active=active)})
-            referencedGlobals = []
-            globalScope = getattr(value, "__globals__", {})
-            for name in sorted(set(getattr(code, "co_names", ()))):
-                if name not in globalScope:
-                    continue
-                referencedGlobals.append({"name": name, "value": _canonicalValue(globalScope[name], active=active)})
-            boundSelf = getattr(value, "__self__", None)
-            callableState = vars(value) if hasattr(value, "__dict__") else {}
+    if marker in active:
+        return {"type": "callableReference", "name": _callableName(value)}
+    active.add(marker)
+    try:
+        if value is _noOpLaw:
+            # 기본 법칙은 소스 위치와 무관한 고정 표식으로 봉인한다. 코드 객체를 해싱하면
+            # 파일을 옮기거나 줄만 밀려도 재현성 해시가 달라진다.
             return {
                 "type": "callable",
-                "name": _callableName(value),
-                "callableType": _typeName(value),
-                "codeHash": sha256(marshal.dumps(code)).hexdigest() if code is not None else "",
-                "defaults": _canonicalValue(getattr(value, "__defaults__", None), active=active),
-                "kwdefaults": _canonicalValue(getattr(value, "__kwdefaults__", None), active=active),
-                "closure": captured,
-                "referencedGlobals": referencedGlobals,
-                "boundSelf": _canonicalValue(boundSelf, active=active),
-                "state": _canonicalValue(callableState, active=active),
+                "name": "dartlab.simulate.worldTypes._noOpLaw",
+                "codeHash": "noOpLaw",
             }
-        finally:
-            active.remove(marker)
+        code = getattr(value, "__code__", None)
+        closure = getattr(value, "__closure__", None) or ()
+        closureNames = tuple(getattr(code, "co_freevars", ()))
+        captured = []
+        for name, cell in zip(closureNames, closure, strict=True):
+            try:
+                item = cell.cell_contents
+            except ValueError as error:
+                raise SimulationSpecError(f"callable closure cell is empty: {_callableName(value)}.{name}") from error
+            captured.append({"name": name, "value": _canonicalValue(item, active=active)})
+        referencedGlobals = []
+        globalScope = getattr(value, "__globals__", {})
+        for name in sorted(set(getattr(code, "co_names", ()))):
+            if name not in globalScope:
+                continue
+            referencedGlobals.append({"name": name, "value": _canonicalValue(globalScope[name], active=active)})
+        boundSelf = getattr(value, "__self__", None)
+        callableState = vars(value) if hasattr(value, "__dict__") else {}
+        return {
+            "type": "callable",
+            "name": _callableName(value),
+            "callableType": _typeName(value),
+            "codeHash": sha256(marshal.dumps(code)).hexdigest() if code is not None else "",
+            "defaults": _canonicalValue(getattr(value, "__defaults__", None), active=active),
+            "kwdefaults": _canonicalValue(getattr(value, "__kwdefaults__", None), active=active),
+            "closure": captured,
+            "referencedGlobals": referencedGlobals,
+            "boundSelf": _canonicalValue(boundSelf, active=active),
+            "state": _canonicalValue(callableState, active=active),
+        }
+    finally:
+        active.remove(marker)
 
+
+def _canonicalState(value, active: set[int]) -> dict:
+    marker = id(value)
     if marker in active:
         raise SimulationSpecError(f"cyclic canonical value: {_typeName(value)}")
     active.add(marker)
@@ -588,6 +546,55 @@ def _canonicalValue(value, *, active: set[int]):  # noqa: C901 - canonical type 
         raise SimulationSpecError(f"canonical state is unsupported: {_typeName(value)}")
     finally:
         active.remove(marker)
+
+
+def _canonicalValue(value, *, active: set[int]):
+    """Encode a value with explicit type tags for deterministic contract hashing.
+
+    Mutable containers and custom object state are traversed rather than reduced to a type name.
+    Cycles in data state and objects with no stable serializable state fail closed. Recursive
+    callable references use an explicit qualified-name marker because function recursion is a
+    legitimate executable shape.
+    """
+    if value is None:
+        return {"type": "none"}
+    if isinstance(value, Enum):
+        return {
+            "type": "enum",
+            "enumType": _typeName(value),
+            "name": value.name,
+            "value": _canonicalValue(value.value, active=active),
+        }
+    if isinstance(value, bool):
+        return {"type": "bool", "value": value}
+    if isinstance(value, int):
+        return {"type": "int", "value": str(value)}
+    if isinstance(value, float):
+        if math.isnan(value):
+            encoded = "nan"
+        elif math.isinf(value):
+            encoded = "inf" if value > 0 else "-inf"
+        else:
+            encoded = value.hex()
+        return {"type": "float", "value": encoded}
+    if isinstance(value, str):
+        return {"type": "str", "value": value}
+    if isinstance(value, bytes):
+        return {"type": "bytes", "sha256": sha256(value).hexdigest(), "length": len(value)}
+    if isinstance(value, ModuleType):
+        version = getattr(value, "__version__", None)
+        return {
+            "type": "module",
+            "name": str(getattr(value, "__name__", "")),
+            "version": _canonicalValue(version, active=active),
+        }
+    if isinstance(value, type):
+        return {"type": "class", "name": f"{value.__module__}.{value.__qualname__}"}
+
+    if callable(value):
+        return _canonicalCallable(value, active)
+
+    return _canonicalState(value, active)
 
 
 def _stableHash(payload: Mapping) -> str:

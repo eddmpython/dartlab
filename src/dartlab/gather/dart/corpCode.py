@@ -16,9 +16,10 @@ from pathlib import Path
 
 import polars as pl
 
-from dartlab.core.dartClient import DartApiError, DartClient
+from dartlab.core.dartClient import DartApiError
 from dartlab.core.market import isKrStockCode, normalizeKrCode
-from dartlab.gather.dart.client import parseDartStatusBody
+from dartlab.gather.dart.client import DartClient, parseDartStatusBody
+from dartlab.gather.dart.remote import RemoteDartClient
 
 # 캐시 경로: ~/.dartlab/corpCode.parquet
 _CACHE_DIR = Path.home() / ".dartlab"
@@ -41,7 +42,7 @@ def _isCacheFresh() -> bool:
     return ageHours < _CACHE_MAX_AGE_HOURS
 
 
-def _downloadCorpCodes(client: DartClient) -> pl.DataFrame:
+def _downloadCorpCodes(client: DartClient | RemoteDartClient) -> pl.DataFrame:
     """OpenDART에서 corpCode.xml ZIP 다운로드 → DataFrame."""
     raw = client.getBytes("corpCode.xml")
 
@@ -71,7 +72,7 @@ def _downloadCorpCodes(client: DartClient) -> pl.DataFrame:
     return pl.DataFrame(records)
 
 
-def loadCorpCodes(client: DartClient, refresh: bool = False) -> pl.DataFrame:
+def loadCorpCodes(client: DartClient | RemoteDartClient, refresh: bool = False) -> pl.DataFrame:
     """corp_code 전체 목록 로드 (인메모리 → 디스크 → API 순).
 
     Parameters
@@ -163,7 +164,7 @@ def loadCorpCodes(client: DartClient, refresh: bool = False) -> pl.DataFrame:
 
 
 def findCorpCode(
-    client: DartClient,
+    client: DartClient | RemoteDartClient,
     query: str,
     refresh: bool = False,
 ) -> str | None:
@@ -258,7 +259,7 @@ def findCorpCode(
 
 
 def searchCompanies(
-    client: DartClient,
+    client: DartClient | RemoteDartClient,
     query: str,
     listedOnly: bool = False,
     *,
@@ -328,7 +329,7 @@ def searchCompanies(
 
 
 def iterCompanies(
-    client: DartClient,
+    client: DartClient | RemoteDartClient,
     query: str,
     listedOnly: bool = False,
     *,

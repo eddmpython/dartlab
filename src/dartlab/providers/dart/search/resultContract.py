@@ -60,17 +60,17 @@ def flattenResultRows(data: Any) -> list[dict[str, Any]]:
             if isinstance(item, Mapping) and isinstance(item.get("results"), list):
                 query = str(item.get("query") or "")
                 for row in item["results"]:
-                    out = dict(row)
-                    if query and "query" not in out:
-                        out["query"] = query
-                    rows.append(out)
+                    resultRow = dict(row)
+                    if query and "query" not in resultRow:
+                        resultRow["query"] = query
+                    rows.append(resultRow)
             elif isinstance(item, Mapping):
                 rows.append(dict(item))
         return rows
     if isinstance(data, Mapping):
-        rows = data.get("rows") or data.get("results")
-        if isinstance(rows, list):
-            return flattenResultRows(rows)
+        nestedRows = data.get("rows") or data.get("results")
+        if isinstance(nestedRows, list):
+            return flattenResultRows(nestedRows)
         out: list[dict[str, Any]] = []
         for query, resultRows in data.items():
             if not isinstance(resultRows, list):

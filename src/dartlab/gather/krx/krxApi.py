@@ -304,7 +304,7 @@ async def fetchKrxRange(
     if startD > endD:
         startD, endD = endD, startD
 
-    markets = ["STK", "KSQ"] if market == "ALL" else [market]
+    markets: list[Literal["STK", "KSQ"]] = ["STK", "KSQ"] if market == "ALL" else [market]
     frames: list[pl.DataFrame] = []
     async with httpx.AsyncClient(timeout=30.0) as client:
         cur = endD
@@ -516,7 +516,7 @@ def gatherKrx(
         start = (today_d - _td(days=365)).strftime("%Y-%m-%d")
     date = None  # legacy 변수 제거
 
-    mktMap = {
+    mktMap: dict[str, Literal["STK", "KSQ", "ALL"]] = {
         "KR": "ALL",
         "KOSPI": "STK",
         "KOSDAQ": "KSQ",
@@ -538,7 +538,7 @@ def gatherKrx(
 
         longDf = loadFiltered(start=start, end=end, adjustment=adjMode)
     else:
-        from .infra.http import runAsync
+        from ..infra.http import runAsync
 
         longDf = runAsync(fetchKrxRange(start, end, market=mkt, apiKey=apiKey))
 

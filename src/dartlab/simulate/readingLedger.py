@@ -22,7 +22,7 @@ from dartlab.simulate.reading import Reading
 
 LEDGER_SUBDIR = "readings"
 
-_READING_SCHEMA: dict[str, pl.DataType] = {
+_READING_SCHEMA: dict[str, pl.DataType | type[pl.DataType]] = {
     "week": pl.Int64,
     "stockCode": pl.Utf8,
     "market": pl.Utf8,
@@ -38,7 +38,7 @@ _READING_SCHEMA: dict[str, pl.DataType] = {
     "issuedLive": pl.Boolean,
 }
 # 채점 행: 판독 지평 도래 시 실제 초과수익(원시·버킷중립)을 append. 재채점은 새 행.
-_SCORE_SCHEMA: dict[str, pl.DataType] = {
+_SCORE_SCHEMA: dict[str, pl.DataType | type[pl.DataType]] = {
     "week": pl.Int64,
     "stockCode": pl.Utf8,
     "surface": pl.Utf8,

@@ -20,7 +20,7 @@ from datetime import date, timedelta
 
 import polars as pl
 
-OUTPUT_SCHEMA: dict[str, pl.DataType] = {
+OUTPUT_SCHEMA: dict[str, pl.DataType | type[pl.DataType]] = {
     "date": pl.Date,
     "cik": pl.Utf8,
     "eventType": pl.Utf8,

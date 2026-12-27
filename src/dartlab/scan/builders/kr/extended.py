@@ -17,6 +17,33 @@ import logging
 log = logging.getLogger(__name__)
 
 
+def _crossViews(profitability: float | None, growth: float | None, debt: float | None) -> list[dict[str, str]]:
+    crossViews = []
+    if profitability is not None:
+        if profitability >= 80 and (growth is None or growth <= 40):
+            crossViews.append(
+                {"view": "성숙기 캐시카우", "basis": f"수익성 상위 {100 - profitability:.0f}% + 성장 하위권"}
+            )
+        if profitability >= 70 and growth is not None and growth >= 70:
+            crossViews.append(
+                {
+                    "view": "고성장 고마진",
+                    "basis": f"수익성 상위 {100 - profitability:.0f}% + 성장 상위 {100 - growth:.0f}%",
+                }
+            )
+    if debt is not None and profitability is not None:
+        if debt >= 70 and profitability >= 60:
+            crossViews.append(
+                {
+                    "view": "레버리지 수익형",
+                    "basis": f"부채 상위 {100 - debt:.0f}% + 수익성 상위 {100 - profitability:.0f}%",
+                }
+            )
+        if debt <= 30:
+            crossViews.append({"view": "무차입 안정형", "basis": f"부채 하위 {debt:.0f}%"})
+    return crossViews
+
+
 def calcPeerPosition(company, *, basePeriod: str | None = None) -> dict | None:
     """전종목 횡단 → 이 종목의 시장 내 위치 (수익성×성장성×이익품질×부채 4 축 백분위 + 교차 관점).
 
@@ -195,29 +222,7 @@ def calcPeerPosition(company, *, basePeriod: str | None = None) -> dict | None:
     debt_pct = _percentile(cur.filter(cur["sj_div"] == "BS"), debt_nms, debt)
 
     # 교차 조합 관점
-    crossViews = []
-    if profitability_pct is not None:
-        if profitability_pct >= 80 and (growth_pct is None or growth_pct <= 40):
-            crossViews.append(
-                {"view": "성숙기 캐시카우", "basis": f"수익성 상위 {100 - profitability_pct:.0f}% + 성장 하위권"}
-            )
-        if profitability_pct >= 70 and growth_pct is not None and growth_pct >= 70:
-            crossViews.append(
-                {
-                    "view": "고성장 고마진",
-                    "basis": f"수익성 상위 {100 - profitability_pct:.0f}% + 성장 상위 {100 - growth_pct:.0f}%",
-                }
-            )
-    if debt_pct is not None and profitability_pct is not None:
-        if debt_pct >= 70 and profitability_pct >= 60:
-            crossViews.append(
-                {
-                    "view": "레버리지 수익형",
-                    "basis": f"부채 상위 {100 - debt_pct:.0f}% + 수익성 상위 {100 - profitability_pct:.0f}%",
-                }
-            )
-        if debt_pct <= 30:
-            crossViews.append({"view": "무차입 안정형", "basis": f"부채 하위 {debt_pct:.0f}%"})
+    crossViews = _crossViews(profitability_pct, growth_pct, debt_pct)
 
     # 서사
     parts = []

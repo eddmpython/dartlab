@@ -30,6 +30,7 @@ from dartlab.simulate import readingCycle as _cycle
 from dartlab.simulate import readingLedger as _ledger
 from dartlab.simulate import readingScorecard as _sc
 from dartlab.simulate import regime as _regime
+from dartlab.simulate._scalars import numericScalar
 
 BLOCK_SUBDIR = "readingBlocks"
 CODE_VERSION = "reading-v3"  # v3: 재무 그리드 연결(CFS) 우선 정정 (fund 표면 입력 semantics 변경)
@@ -212,7 +213,7 @@ def _latticeOverlay(
     *,
     topK: int = 10,
     market: str = "KR",
-) -> tuple[pl.DataFrame, list[str]]:
+) -> tuple[pl.DataFrame, list[str] | None]:
     """격자 리스크 오버레이 (14 §9 역사검증 통과 규칙): 후보에서 매크로 꼬리 최악 제거 → (top-K, 제거목록).
 
     hardenedTopK = base 후보 중 respP5(격자 확률가중 하방 꼬리) 최악을 쳐낸다. 역사 실측: 평균
@@ -240,6 +241,32 @@ def _latticeOverlay(
     picks = _lt.hardenedTopK(candidates, dec, topK=topK, candidateExtra=max(candidates.height - topK, 0))
     dropped = [c for c in candidates["code"].to_list() if c not in picks]
     return candidates.filter(pl.col("code").is_in(picks)), dropped
+
+
+def _weeklyEstimates(market: str, week: int, weekEnd: pl.DataFrame, dataDir: Path | None, baseDir: Path | None) -> dict:
+    eGrid = _estimate.quarterGrid(market, dataDir)
+    eAsOf = eGrid["rceptDate"].max() if eGrid.height else None
+    sealedE = 0
+    if isinstance(eAsOf, str) and eAsOf:
+        eFrame = _estimate.estimateQuarters(eGrid, asOf=eAsOf)
+        sealedE = _estimate.sealEstimates(eFrame, asOf=eAsOf, market=market, baseDir=baseDir)
+    scoredE = _estimate.scoreEstimatesDue(market=market, baseDir=baseDir, grid=eGrid)
+    estimateSummary = {"sealed": sealedE, "scored": scoredE, "asOf": eAsOf}
+    if market == "KR":  # 매크로 E = 격자 주변분포 봉인·채점 (격자 성적표. macro 축 KR 배선)
+        from dartlab.simulate import lattice as _lt
+        from dartlab.simulate import scenarioSim as _ss
+        from dartlab.simulate import table as _table
+
+        asOfS = weekEnd.filter(pl.col("week") == week)["date"]
+        macroDf = _table.macroDaily(dataDir)
+        if asOfS.len() and macroDf.height:
+            cov = _ss.factorCovariance(macroDf.filter(pl.col("date") <= asOfS[0]))
+            lat = _lt.growLattice(cov, steps=8, stepDays=5, beamWidth=_lt.beamFor(len(cov["factors"])))
+            estimateSummary["macroSealed"] = _estimate.sealMacroOutlook(
+                macroDf, _lt.factorMarginals(lat), asOf=asOfS[0], market=market, baseDir=baseDir
+            )
+            estimateSummary["macroScored"] = _estimate.scoreMacroDue(market=market, baseDir=baseDir, macro=macroDf)
+    return estimateSummary
 
 
 def runWeek(
@@ -274,7 +301,7 @@ def runWeek(
     weekMap, weekEnd, priceM, fundM, eventM = matrices or _cycle._buildMatrices(dataDir, market)
     if week is None:
         # 최신 완전주 = 가격 커버 최신 주 (미래 투영 레버가 max 를 미래로 끌어 near-empty 블록 되는 것 차단).
-        week = int(priceM["week"].max()) if "week" in priceM.columns and priceM.height else 0
+        week = int(numericScalar(priceM["week"].max())) if "week" in priceM.columns and priceM.height else 0
     lab = labels if labels is not None else _sc.weeklyLabels(weekEnd, tbl.dailyPrices(dataDir))
     directionByType = _sc.deriveEventDirections(eventM, lab)
     _cycle.issueReadings(
@@ -328,7 +355,7 @@ def runWeek(
     if not injected:  # 라이브 런만 비용 바닥 스캔 (주입 테스트는 net 게이트 생략, OOM 회피)
         cfWk = _costs.costFloorWeekly(weekEnd, tbl.dailyHighLow(dataDir), market=market).filter(pl.col("week") == week)
         if cfWk.height:
-            costFloorMedian = float(cfWk["costFloor"].median())
+            costFloorMedian = float(numericScalar(cfWk["costFloor"].median()))
             netPos = _netGate(weekReadings, certifiedNet, cfWk, redFlag)
     # top10 = 게이트 통과 후보 20 에서 격자 리스크 오버레이(14 §9 검증: 평균↑·주간 p5 꼬리 40%↓)로
     # 매크로 꼬리 최악 10 제거. 라이브 KR+US (글로벌 매크로 공유, 베타 가격상만 시장별. 주입 테스트는 스캔 생략).
@@ -353,30 +380,7 @@ def runWeek(
     estimateSummary: dict | None = None
     if not injected:
         try:
-            eGrid = _estimate.quarterGrid(market, dataDir)
-            eAsOf = eGrid["rceptDate"].max() if eGrid.height else None
-            sealedE = 0
-            if eAsOf:
-                eFrame = _estimate.estimateQuarters(eGrid, asOf=eAsOf)
-                sealedE = _estimate.sealEstimates(eFrame, asOf=eAsOf, market=market, baseDir=baseDir)
-            scoredE = _estimate.scoreEstimatesDue(market=market, baseDir=baseDir, grid=eGrid)
-            estimateSummary = {"sealed": sealedE, "scored": scoredE, "asOf": eAsOf}
-            if market == "KR":  # 매크로 E = 격자 주변분포 봉인·채점 (격자 성적표. macro 축 KR 배선)
-                from dartlab.simulate import lattice as _lt
-                from dartlab.simulate import scenarioSim as _ss
-                from dartlab.simulate import table as _table
-
-                asOfS = weekEnd.filter(pl.col("week") == week)["date"]
-                macroDf = _table.macroDaily(dataDir)
-                if asOfS.len() and macroDf.height:
-                    cov = _ss.factorCovariance(macroDf.filter(pl.col("date") <= asOfS[0]))
-                    lat = _lt.growLattice(cov, steps=8, stepDays=5, beamWidth=_lt.beamFor(len(cov["factors"])))
-                    estimateSummary["macroSealed"] = _estimate.sealMacroOutlook(
-                        macroDf, _lt.factorMarginals(lat), asOf=asOfS[0], market=market, baseDir=baseDir
-                    )
-                    estimateSummary["macroScored"] = _estimate.scoreMacroDue(
-                        market=market, baseDir=baseDir, macro=macroDf
-                    )
+            estimateSummary = _weeklyEstimates(market, week, weekEnd, dataDir, baseDir)
         except Exception as e:  # noqa: BLE001 - E 사이클 실패가 주간 판독 봉인을 못 죽임 (오류는 블록에 명시)
             estimateSummary = {"error": f"{type(e).__name__}: {e}"}
 

@@ -101,6 +101,54 @@ def _fetchRateData(market: str, asOf: str | None = None) -> dict[str, float | No
     return {k: v for k, v in data.items() if v is not None}
 
 
+def _usYieldCurve(g) -> dict | None:
+    maturities = [1, 2, 3, 5, 7, 10, 20, 30]
+    seriesIds = ["DGS1", "DGS2", "DGS3", "DGS5", "DGS7", "DGS10", "DGS20", "DGS30"]
+    yields_list, valid_mats = [], []
+    for mat, sid in zip(maturities, seriesIds):
+        val = fetchLatest(g, sid)
+        if val is not None:
+            yields_list.append(val)
+            valid_mats.append(mat)
+    if len(valid_mats) >= 4:
+        ns = nelsonSiegel(valid_mats, yields_list)
+        return {
+            "beta0": ns.beta0,
+            "beta1": ns.beta1,
+            "beta2": ns.beta2,
+            "lambda": ns.lamb,
+            "rmse": ns.rmse,
+            "interpretation": ns.interpretation,
+            "description": ns.description,
+        }
+    return None
+
+
+def _termPremium(g) -> dict | None:
+    try:
+        tp = fetchLatest(g, "THREEFYTP10")
+        if tp is not None:
+            if tp < 0:
+                tp_zone, tp_label = "compressed", "압축"
+                tp_impl = "리스크 선호 — 채권 수요 강, 경기 낙관"
+            elif tp < 1.0:
+                tp_zone, tp_label = "normal", "정상"
+                tp_impl = "텀프리미엄 정상 범위"
+            else:
+                tp_zone, tp_label = "elevated", "상승"
+                tp_impl = "기간 보상 확대 — 경기 불확실성 또는 인플레 우려"
+            return {
+                "value": round(tp, 3),
+                "zone": tp_zone,
+                "zoneLabel": tp_label,
+                "implication": tp_impl,
+                "description": f"10Y 텀프리미엄 {tp:+.2f}%p ({tp_label}). {tp_impl}.",
+            }
+    except (KeyError, ValueError, TypeError, AttributeError):
+        pass
+    return None
+
+
 def analyzeRates(*, market: str = "US", asOf: str | None = None, overrides: dict | None = None, **kwargs) -> dict:
     """금리 종합 분석 — 방향 전망 + 고용/물가 해석 + 수익률곡선 분해.
 
@@ -204,9 +252,11 @@ def analyzeRates(*, market: str = "US", asOf: str | None = None, overrides: dict
 
     # DKW 분해 (US만)
     result["decomposition"] = None
-    if market.upper() == "US" and dgs10 and data.get("t10yie") and data.get("dfii10"):
+    bei = data.get("t10yie")
+    tips = data.get("dfii10")
+    if market.upper() == "US" and dgs10 and bei and tips:
         acm_tp = fetchLatest(getGather(asOf), "THREEFYTP10")
-        decomp = decomposeLongRate(dgs10, data["t10yie"], data["dfii10"], acmTermPremium=acm_tp)
+        decomp = decomposeLongRate(dgs10, bei, tips, acmTermPremium=acm_tp)
         result["decomposition"] = {
             "nominal": decomp.nominal,
             "expectedInflation": decomp.expectedInflation,
@@ -232,33 +282,15 @@ def analyzeRates(*, market: str = "US", asOf: str | None = None, overrides: dict
         result["inflation"] = None
 
     # Nelson-Siegel 수익률곡선 분해 (US만)
+    g = getGather(asOf)
     result["yieldCurve"] = None
     if market.upper() == "US":
-        g = getGather(asOf)
-        maturities = [1, 2, 3, 5, 7, 10, 20, 30]
-        seriesIds = ["DGS1", "DGS2", "DGS3", "DGS5", "DGS7", "DGS10", "DGS20", "DGS30"]
-        yields_list, valid_mats = [], []
-        for mat, sid in zip(maturities, seriesIds):
-            val = fetchLatest(g, sid)
-            if val is not None:
-                yields_list.append(val)
-                valid_mats.append(mat)
-        if len(valid_mats) >= 4:
-            ns = nelsonSiegel(valid_mats, yields_list)
-            result["yieldCurve"] = {
-                "beta0": ns.beta0,
-                "beta1": ns.beta1,
-                "beta2": ns.beta2,
-                "lambda": ns.lamb,
-                "rmse": ns.rmse,
-                "interpretation": ns.interpretation,
-                "description": ns.description,
-            }
+        result["yieldCurve"] = _usYieldCurve(g)
 
     # BEI/실질금리 4분면 (US만)
     result["realRateRegime"] = None
-    if market.upper() == "US" and data.get("dfii10") is not None and data.get("t10yie") is not None:
-        rr = realRateRegime(data["dfii10"], data["t10yie"])
+    if market.upper() == "US" and tips is not None and bei is not None:
+        rr = realRateRegime(tips, bei)
         result["realRateRegime"] = {
             "realRate": rr.realRate,
             "bei": rr.bei,
@@ -271,27 +303,7 @@ def analyzeRates(*, market: str = "US", asOf: str | None = None, overrides: dict
     # NY Fed 일일 공개 또는 FRED THREEFYTP10
     result["termPremium"] = None
     if market.upper() == "US":
-        try:
-            tp = fetchLatest(g, "THREEFYTP10")
-            if tp is not None:
-                if tp < 0:
-                    tp_zone, tp_label = "compressed", "압축"
-                    tp_impl = "리스크 선호 — 채권 수요 강, 경기 낙관"
-                elif tp < 1.0:
-                    tp_zone, tp_label = "normal", "정상"
-                    tp_impl = "텀프리미엄 정상 범위"
-                else:
-                    tp_zone, tp_label = "elevated", "상승"
-                    tp_impl = "기간 보상 확대 — 경기 불확실성 또는 인플레 우려"
-                result["termPremium"] = {
-                    "value": round(tp, 3),
-                    "zone": tp_zone,
-                    "zoneLabel": tp_label,
-                    "implication": tp_impl,
-                    "description": f"10Y 텀프리미엄 {tp:+.2f}%p ({tp_label}). {tp_impl}.",
-                }
-        except (KeyError, ValueError, TypeError, AttributeError):
-            pass
+        result["termPremium"] = _termPremium(g)
 
     # ── Cochrane-Piazzesi Factor — CP (2005) AER ──
     # 선도금리 tent-shaped 팩터 → 채권 초과수익 R²=0.44
@@ -317,7 +329,6 @@ def analyzeRates(*, market: str = "US", asOf: str | None = None, overrides: dict
             pass
 
     # 시계열
-    g = getGather(asOf)
     result["timeseries"] = collectTimeseries(
         g,
         {

@@ -164,7 +164,7 @@ class SimulationResult:
     scenarioName: str
     horizon: int
     revenuePath: tuple[float | None, ...] | None
-    marginPath: tuple[float, ...] | None
+    marginPath: tuple[float | None, ...] | None
     fcfPath: tuple[float | None, ...] | None
     proformaYears: int
     terminalRevenue: float | None

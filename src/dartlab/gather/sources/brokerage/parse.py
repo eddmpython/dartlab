@@ -53,7 +53,7 @@ def _parseMiraeasset(html: str, label: str, srcUrl: str) -> list[ReportMeta]:
         if len(tds) < 4:
             continue
         link = tds[1].find("a")
-        href = link.get("href", "") if link else ""
+        href = str(link.get("href") or "") if link else ""
         m = re.search(r"view\('(\d+)','(\d+)'\)", href)
         url = f"{_MIRAE_VIEW}?messageId={m.group(1)}&categoryId={m.group(2)}" if m else srcUrl
         out.append(
@@ -94,7 +94,7 @@ def _parseNh(html: str, label: str, srcUrl: str) -> list[ReportMeta]:
         sort = a.select_one("p.sort")
         name = a.select_one("span.info_name")
         date = a.select_one("span.info_date")
-        href = a.get("href", "")
+        href = str(a.get("href") or "")
         url = ("https://m.nhqv.com" + href) if href.startswith("/") else (href or srcUrl)
         out.append(
             ReportMeta(
@@ -215,11 +215,14 @@ def _parseHanyang(html: str, label: str, srcUrl: str) -> list[ReportMeta]:
         if not date:
             continue
         link = titleCell.find("a", href=True)
-        title = re.sub(r"\s+", " ", (link or titleCell.find(["button", "a"])).get_text(" ", strip=True))
+        titleElement = link or titleCell.find(["button", "a"])
+        if titleElement is None:
+            continue
+        title = re.sub(r"\s+", " ", titleElement.get_text(" ", strip=True))
         queue = postIds.get(title)
         postId = queue.pop(0) if queue else None
         if link is not None:
-            href = link["href"].split(";")[0]  # jsessionid 꼬리 제거
+            href = str(link["href"]).split(";")[0]  # jsessionid 꼬리 제거
             url = (_HANYANG_HOST + href) if href.startswith("/") else href
         elif postId and basePath:
             url = f"{_HANYANG_HOST}{basePath}/{postId}"

@@ -40,6 +40,11 @@ class _CvarSpill:
         )
         self._prepared = False
 
+    def _activeConnection(self) -> sqlite3.Connection:
+        if self._connection is None:
+            raise sqlite3.ProgrammingError("종료된 시뮬레이션 점수 저장소입니다")
+        return self._connection
+
     def add(self, strategyIndex: int, objectiveIndex: int, ordinal: int, value: float, weight: float) -> None:
         """경로 목적값과 가중치를 메모리 대신 임시 저장소에 추가한다.
 
@@ -60,7 +65,7 @@ class _CvarSpill:
             ``spill.add(0, 0, 3, 12.5, 1.0)``
         """
 
-        self._connection.execute(
+        self._activeConnection().execute(
             "INSERT INTO score VALUES (?, ?, ?, ?, ?)",
             (strategyIndex, objectiveIndex, ordinal, value, weight),
         )
@@ -85,20 +90,22 @@ class _CvarSpill:
         """
 
         if not self._prepared:
-            self._connection.execute(
+            self._activeConnection().execute(
                 "CREATE INDEX score_order ON score (strategyIndex, objectiveIndex, value, ordinal)"
             )
             self._prepared = True
         totalWeight = float(
-            self._connection.execute(
+            self._activeConnection()
+            .execute(
                 "SELECT SUM(weight) FROM score WHERE strategyIndex=? AND objectiveIndex=?",
                 (strategyIndex, objectiveIndex),
-            ).fetchone()[0]
+            )
+            .fetchone()[0]
         )
         target = totalWeight * tailFraction
         used = 0.0
         total = 0.0
-        rows = self._connection.execute(
+        rows = self._activeConnection().execute(
             "SELECT value, weight FROM score WHERE strategyIndex=? AND objectiveIndex=? ORDER BY value, ordinal",
             (strategyIndex, objectiveIndex),
         )

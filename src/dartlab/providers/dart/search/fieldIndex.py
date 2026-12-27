@@ -740,7 +740,10 @@ def _metaBatches(meta: pl.DataFrame | Path, columns: list[str]):
         import pyarrow.parquet as pq
 
         for batch in pq.ParquetFile(meta).iter_batches(batch_size=_SHARD_META_BATCH, columns=columns):
-            yield pl.from_arrow(batch)
+            frame = pl.from_arrow(batch)
+            if not isinstance(frame, pl.DataFrame):
+                raise TypeError("메타데이터 묶음은 테이블이어야 합니다")
+            yield frame
         return
     yield from meta.select(columns).iter_slices(_SHARD_META_BATCH)
 

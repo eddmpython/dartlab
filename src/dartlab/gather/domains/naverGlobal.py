@@ -262,6 +262,50 @@ async def fetchPrice(
     )
 
 
+def _historyPeriod(start: str, end: str) -> str:
+    period_type = "dayCandle"
+    if start:
+        from datetime import date
+        from datetime import datetime as _dt
+
+        start_dt = _dt.strptime(start, "%Y-%m-%d").date()
+        end_dt = _dt.strptime(end, "%Y-%m-%d").date() if end else date.today()
+        span_days = (end_dt - start_dt).days
+        if span_days > 730:
+            period_type = "monthCandle"
+        elif span_days > 365:
+            period_type = "weekCandle"
+    return period_type
+
+
+def _historyPage(infos: list) -> list[dict]:
+    page_rows: list[dict] = []
+    for p in infos:
+        if not isinstance(p, dict):
+            raise SourceUnavailableError("Naver global history 행이 객체가 아닙니다")
+        rawDate = str(p.get("localDate") or "")
+        if len(rawDate) != 8 or not rawDate.isdigit():
+            raise SourceUnavailableError(f"Naver global history 거래일이 올바르지 않습니다: {rawDate!r}")
+        requiredFields = ("openPrice", "highPrice", "lowPrice", "closePrice", "accumulatedTradingVolume")
+        if any(field not in p or p[field] is None for field in requiredFields):
+            raise SourceUnavailableError(f"Naver global history {rawDate} 행에 OHLCV가 누락되었습니다")
+        dateStr = f"{rawDate[:4]}-{rawDate[4:6]}-{rawDate[6:8]}"
+        numericValues = {field: _cleanNumber(p[field]) for field in requiredFields}
+        if any(value is None for value in numericValues.values()):
+            raise SourceUnavailableError(f"Naver global history {rawDate} 행의 OHLCV를 해석할 수 없습니다")
+        page_rows.append(
+            {
+                "date": dateStr,
+                "open": numericValues["openPrice"],
+                "high": numericValues["highPrice"],
+                "low": numericValues["lowPrice"],
+                "close": numericValues["closePrice"],
+                "volume": int(numericValues["accumulatedTradingVolume"] or 0),
+            }
+        )
+    return page_rows
+
+
 async def fetchHistory(
     stockCode: str,
     client,
@@ -340,18 +384,7 @@ async def fetchHistory(
         return []
 
     # 요청 기간 길이로 periodType 자동 선택
-    period_type = "dayCandle"
-    if start:
-        from datetime import date
-        from datetime import datetime as _dt
-
-        start_dt = _dt.strptime(start, "%Y-%m-%d").date()
-        end_dt = _dt.strptime(end, "%Y-%m-%d").date() if end else date.today()
-        span_days = (end_dt - start_dt).days
-        if span_days > 730:
-            period_type = "monthCandle"
-        elif span_days > 365:
-            period_type = "weekCandle"
+    period_type = _historyPeriod(start, end)
 
     # 페이징: dayCandle 110개 제한 → endTime으로 이전 데이터 반복 요청
     all_rows: list[dict] = []
@@ -379,30 +412,7 @@ async def fetchHistory(
         if not infos:
             break
 
-        page_rows: list[dict] = []
-        for p in infos:
-            if not isinstance(p, dict):
-                raise SourceUnavailableError("Naver global history 행이 객체가 아닙니다")
-            rawDate = str(p.get("localDate") or "")
-            if len(rawDate) != 8 or not rawDate.isdigit():
-                raise SourceUnavailableError(f"Naver global history 거래일이 올바르지 않습니다: {rawDate!r}")
-            requiredFields = ("openPrice", "highPrice", "lowPrice", "closePrice", "accumulatedTradingVolume")
-            if any(field not in p or p[field] is None for field in requiredFields):
-                raise SourceUnavailableError(f"Naver global history {rawDate} 행에 OHLCV가 누락되었습니다")
-            dateStr = f"{rawDate[:4]}-{rawDate[4:6]}-{rawDate[6:8]}"
-            numericValues = {field: _cleanNumber(p[field]) for field in requiredFields}
-            if any(value is None for value in numericValues.values()):
-                raise SourceUnavailableError(f"Naver global history {rawDate} 행의 OHLCV를 해석할 수 없습니다")
-            page_rows.append(
-                {
-                    "date": dateStr,
-                    "open": numericValues["openPrice"],
-                    "high": numericValues["highPrice"],
-                    "low": numericValues["lowPrice"],
-                    "close": numericValues["closePrice"],
-                    "volume": int(numericValues["accumulatedTradingVolume"] or 0),
-                }
-            )
+        page_rows = _historyPage(infos)
 
         all_rows.extend(page_rows)
 

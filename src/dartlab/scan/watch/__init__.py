@@ -82,4 +82,4 @@ def scanDigest(*, format: str = "dataframe", topN: int = 30, **kwargs) -> object
     return buildDigest(df, format=format, topN=topN)
 
 
-__all__ = ["scan_company", "scan_market", "score_changes", "build_digest", "scanDigest"]
+__all__ = ["scanCompany", "scanMarket", "scoreChanges", "buildDigest", "scanDigest"]

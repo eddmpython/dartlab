@@ -89,7 +89,7 @@ def seedMonthsFromHf(df: pl.DataFrame, *, token: str | None = None) -> list[str]
         writeMonthly : 받아 둔 월 파일에 이번 수집분을 병합한다.
     """
     from huggingface_hub import hf_hub_download
-    from huggingface_hub.utils import EntryNotFoundError
+    from huggingface_hub.errors import EntryNotFoundError
 
     from dartlab.core.dataConfig import repoFor
     from dartlab.core.hfRetry import retryHfCall

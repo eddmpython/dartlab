@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING, Any
 
 import polars as pl
 
-from dartlab.core.polarsUtil import isEmptyDf
 from dartlab.providers.dart.viewer import (
     BlockMeta,
     ViewerBlock,
@@ -188,7 +187,7 @@ def _detectScale(df: pl.DataFrame, periodCols: list[str]) -> tuple[str | None, f
         series = df[col]
         if series.dtype in (pl.Float64, pl.Float32, pl.Int64, pl.Int32):
             absMax = series.drop_nulls().cast(pl.Float64).abs().max()
-            if absMax is not None and absMax > maxAbs:
+            if isinstance(absMax, (int, float)) and absMax > maxAbs:
                 maxAbs = absMax
         else:
             for val in series.to_list()[:10]:

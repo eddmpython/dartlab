@@ -121,6 +121,45 @@ def _parseFlowTrendRows(items: list[dict]) -> list[dict]:
     return result
 
 
+def _flowPageLimits(
+    startToken, endToken, limit: int | None, pageSize: int | None, full: bool
+) -> tuple[int | None, int]:
+    effectiveLimit = limit
+    parsedPageSize = int(pageSize) if pageSize is not None else 0
+    explicitPageSize = parsedPageSize if parsedPageSize > 0 else None
+
+    if startToken is None and endToken is None and effectiveLimit is None and not full:
+        effectiveLimit = explicitPageSize or _FLOW_DEFAULT_LATEST_LIMIT
+    serverPageSize = _FLOW_MAX_SERVER_PAGE_SIZE
+    if explicitPageSize is not None and explicitPageSize > 0:
+        serverPageSize = min(explicitPageSize, _FLOW_MAX_SERVER_PAGE_SIZE)
+    if effectiveLimit is not None and effectiveLimit > 0:
+        serverPageSize = min(serverPageSize, max(1, int(effectiveLimit)), _FLOW_MAX_SERVER_PAGE_SIZE)
+    return effectiveLimit, serverPageSize
+
+
+def _flowResponseRows(resp) -> list[dict]:
+    try:
+        data = resp.json()
+    except ValueError as exc:
+        raise SourceUnavailableError("Naver flow trend JSON을 해석할 수 없습니다") from exc
+
+    if isinstance(data, dict):
+        if data.get("isSuccess") is False:
+            raise SourceUnavailableError("Naver flow trend API가 실패 응답을 반환했습니다")
+        if "result" not in data:
+            raise SourceUnavailableError("Naver flow trend 응답에 result가 없습니다")
+        rows = data["result"]
+    elif isinstance(data, list):
+        rows = data
+    else:
+        raise SourceUnavailableError("Naver flow trend 응답 schema가 올바르지 않습니다")
+
+    if not isinstance(rows, list):
+        raise SourceUnavailableError("Naver flow trend result가 배열이 아닙니다")
+    return rows
+
+
 async def _fetchFlowTrend(
     stockCode: str,
     client,
@@ -139,17 +178,7 @@ async def _fetchFlowTrend(
     startToken = _normalizeDateToken(start)
     endToken = _normalizeDateToken(end)
     cursor = _nextDateToken(endToken)
-    effectiveLimit = limit
-    parsedPageSize = int(pageSize) if pageSize is not None else 0
-    explicitPageSize = parsedPageSize if parsedPageSize > 0 else None
-
-    if startToken is None and endToken is None and effectiveLimit is None and not full:
-        effectiveLimit = explicitPageSize or _FLOW_DEFAULT_LATEST_LIMIT
-    serverPageSize = _FLOW_MAX_SERVER_PAGE_SIZE
-    if explicitPageSize is not None and explicitPageSize > 0:
-        serverPageSize = min(explicitPageSize, _FLOW_MAX_SERVER_PAGE_SIZE)
-    if effectiveLimit is not None and effectiveLimit > 0:
-        serverPageSize = min(serverPageSize, max(1, int(effectiveLimit)), _FLOW_MAX_SERVER_PAGE_SIZE)
+    effectiveLimit, serverPageSize = _flowPageLimits(startToken, endToken, limit, pageSize, full)
 
     result: list[dict] = []
     reachedStart = False
@@ -172,24 +201,7 @@ async def _fetchFlowTrend(
             },
             proxy=proxy,
         )
-        try:
-            data = resp.json()
-        except ValueError as exc:
-            raise SourceUnavailableError("Naver flow trend JSON을 해석할 수 없습니다") from exc
-
-        if isinstance(data, dict):
-            if data.get("isSuccess") is False:
-                raise SourceUnavailableError("Naver flow trend API가 실패 응답을 반환했습니다")
-            if "result" not in data:
-                raise SourceUnavailableError("Naver flow trend 응답에 result가 없습니다")
-            rows = data["result"]
-        elif isinstance(data, list):
-            rows = data
-        else:
-            raise SourceUnavailableError("Naver flow trend 응답 schema가 올바르지 않습니다")
-
-        if not isinstance(rows, list):
-            raise SourceUnavailableError("Naver flow trend result가 배열이 아닙니다")
+        rows = _flowResponseRows(resp)
         if not rows:
             break
 
@@ -448,6 +460,57 @@ async def fetchPrice(
     )
 
 
+def _flowSnapshot(data: dict, trendFailure: Exception | None, limit: int | None) -> list[dict] | None:
+    foreign_net = 0.0
+    institution_net = 0.0
+    foreign_holding_ratio = 0.0
+
+    foreign_info = data.get("foreignSummary")
+    if foreign_info is not None and not isinstance(foreign_info, dict):
+        raise SourceUnavailableError("Naver flow foreignSummary가 객체가 아닙니다")
+    if foreign_info:
+        ratio = _parseFlowNumber(foreign_info.get("foreignOwnershipRatio"), "foreignOwnershipRatio")
+        if ratio is not None:
+            foreign_holding_ratio = ratio
+
+    investor_info = data.get("dealTrendByInvestor")
+    if investor_info is not None and not isinstance(investor_info, list):
+        raise SourceUnavailableError("Naver flow dealTrendByInvestor가 배열이 아닙니다")
+    if investor_info:
+        for item in investor_info:
+            if not isinstance(item, dict):
+                raise SourceUnavailableError("Naver flow 투자자 행이 객체가 아닙니다")
+            investor_type = item.get("investorType", "")
+            net_buy = _parseFlowNumber(item.get("accumulatedNetBuyVolume"), "accumulatedNetBuyVolume")
+            if net_buy is None:
+                continue
+            if "외국인" in investor_type or investor_type == "FOREIGNER":
+                foreign_net = net_buy
+            elif "기관" in investor_type or investor_type == "INSTITUTION":
+                institution_net = net_buy
+
+    if foreign_net == 0.0 and institution_net == 0.0 and foreign_holding_ratio == 0.0:
+        if trendFailure is not None:
+            raise SourceUnavailableError(
+                "Naver flow trend가 실패했고 integration에도 데이터가 없습니다"
+            ) from trendFailure
+        if not any(key in data for key in ("dealTrendInfos", "foreignSummary", "dealTrendByInvestor")):
+            raise SourceUnavailableError("Naver flow integration 응답에 수급 필드가 없습니다")
+        return None
+
+    snapshot = [
+        {
+            "date": "",
+            "foreignNet": foreign_net,
+            "institutionNet": institution_net,
+            "foreignHoldingRatio": foreign_holding_ratio,
+        }
+    ]
+    if limit is not None and limit > 0:
+        return snapshot[:limit]
+    return snapshot
+
+
 async def fetchFlow(
     stockCode: str,
     client,
@@ -574,54 +637,7 @@ async def fetchFlow(
             return result
 
     # v1 fallback: foreignSummary + dealTrendByInvestor (스냅샷 1건)
-    foreign_net = 0.0
-    institution_net = 0.0
-    foreign_holding_ratio = 0.0
-
-    foreign_info = data.get("foreignSummary")
-    if foreign_info is not None and not isinstance(foreign_info, dict):
-        raise SourceUnavailableError("Naver flow foreignSummary가 객체가 아닙니다")
-    if foreign_info:
-        ratio = _parseFlowNumber(foreign_info.get("foreignOwnershipRatio"), "foreignOwnershipRatio")
-        if ratio is not None:
-            foreign_holding_ratio = ratio
-
-    investor_info = data.get("dealTrendByInvestor")
-    if investor_info is not None and not isinstance(investor_info, list):
-        raise SourceUnavailableError("Naver flow dealTrendByInvestor가 배열이 아닙니다")
-    if investor_info:
-        for item in investor_info:
-            if not isinstance(item, dict):
-                raise SourceUnavailableError("Naver flow 투자자 행이 객체가 아닙니다")
-            investor_type = item.get("investorType", "")
-            net_buy = _parseFlowNumber(item.get("accumulatedNetBuyVolume"), "accumulatedNetBuyVolume")
-            if net_buy is None:
-                continue
-            if "외국인" in investor_type or investor_type == "FOREIGNER":
-                foreign_net = net_buy
-            elif "기관" in investor_type or investor_type == "INSTITUTION":
-                institution_net = net_buy
-
-    if foreign_net == 0.0 and institution_net == 0.0 and foreign_holding_ratio == 0.0:
-        if trendFailure is not None:
-            raise SourceUnavailableError(
-                "Naver flow trend가 실패했고 integration에도 데이터가 없습니다"
-            ) from trendFailure
-        if not any(key in data for key in ("dealTrendInfos", "foreignSummary", "dealTrendByInvestor")):
-            raise SourceUnavailableError("Naver flow integration 응답에 수급 필드가 없습니다")
-        return None
-
-    snapshot = [
-        {
-            "date": "",
-            "foreignNet": foreign_net,
-            "institutionNet": institution_net,
-            "foreignHoldingRatio": foreign_holding_ratio,
-        }
-    ]
-    if limit is not None and limit > 0:
-        return snapshot[:limit]
-    return snapshot
+    return _flowSnapshot(data, trendFailure, limit)
 
 
 async def fetchRevenueConsensus(

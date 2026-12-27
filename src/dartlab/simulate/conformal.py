@@ -16,6 +16,8 @@ from __future__ import annotations
 import numpy as np
 import polars as pl
 
+from dartlab.simulate._scalars import numericScalar
+
 _MIN_CALIB = 20  # 밴드 산출 최소 캘리브레이션 점수 수
 _DEFAULT_WINDOW = 52  # 롤링 캘리브레이션 창 (주). 분포 이동 적응.
 
@@ -138,8 +140,8 @@ def aciBands(
         if covRows
         else pl.DataFrame(schema={"week": pl.Int64, "coverage": pl.Float64, "alpha": pl.Float64})
     )
-    overall = float(bands["covered"].mean()) if bands.height else float("nan")
-    winkler = float(bands["winkler"].mean()) if bands.height else float("nan")
+    overall = float(numericScalar(bands["covered"].mean())) if bands.height else float("nan")
+    winkler = float(numericScalar(bands["winkler"].mean())) if bands.height else float("nan")
     byBucket = (
         bands.group_by("bucket").agg(coverage=pl.col("covered").mean(), n=pl.len()).sort("bucket")
         if bands.height

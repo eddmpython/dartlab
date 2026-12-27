@@ -253,6 +253,17 @@ class ResourcePredicate:
         return cls(column, cast(PredicateOperator, operator), predicateValue)
 
 
+def _normalizeColumns(values: tuple[str, ...]) -> tuple[str, ...]:
+    if not isinstance(values, (tuple, list)) or any(not isinstance(column, str) for column in values):
+        raise TypeError("columns는 str sequence여야 합니다")
+    columns = tuple(column.strip() for column in values)
+    if not columns or any(not column for column in columns):
+        raise ValueError("columns가 비었습니다")
+    if len(columns) != len(set(columns)):
+        raise ValueError("columns는 고유해야 합니다")
+    return columns
+
+
 @dataclass(frozen=True, slots=True)
 class ResourceReadRequest:
     """Provider resource projection, filter, paging과 budget 계약이다.
@@ -323,13 +334,7 @@ class ResourceReadRequest:
     maxShards: int = 64
 
     def __post_init__(self) -> None:
-        if not isinstance(self.columns, (tuple, list)) or any(not isinstance(column, str) for column in self.columns):
-            raise TypeError("columns는 str sequence여야 합니다")
-        columns = tuple(column.strip() for column in self.columns)
-        if not columns or any(not column for column in columns):
-            raise ValueError("columns가 비었습니다")
-        if len(columns) != len(set(columns)):
-            raise ValueError("columns는 고유해야 합니다")
+        columns = _normalizeColumns(self.columns)
         if not isinstance(self.predicates, (tuple, list)) or any(
             not isinstance(predicate, ResourcePredicate) for predicate in self.predicates
         ):

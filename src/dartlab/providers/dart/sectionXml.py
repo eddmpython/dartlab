@@ -22,7 +22,7 @@ from __future__ import annotations
 import re
 from typing import Iterator
 
-from lxml import etree
+import lxml.etree as etree
 
 _MULTISPACE_RE = re.compile(r"\s+")
 _RE_WHITESPACE = re.compile(r"\s+")

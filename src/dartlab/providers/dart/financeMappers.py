@@ -235,7 +235,7 @@ def _ratioSeriesToDataFrame(
             values = ratioData.get(fieldName)
             if not values or not any(v is not None for v in values):
                 continue
-            row = {
+            row: dict[str, str | float | None] = {
                 "분류": _RATIO_CATEGORY_LABELS.get(category, category),
                 "항목": _RATIO_FIELD_LABELS.get(fieldName, fieldName),
                 "_field": fieldName,
@@ -272,7 +272,7 @@ def _sceToDataFrame(
             causeKr = f"{baseKr}({suffixKr})" if suffixKr else baseKr
         detailKr = DETAIL_LABELS.get(detail, detail) if detail else ""
         label = f"{causeKr} / {detailKr}" if detailKr else causeKr
-        row = {
+        row: dict[str, str | float | None] = {
             "항목": label,
             "_cause": cause,
             "_detail": detail,
@@ -349,7 +349,7 @@ def _financeCisAnnual(stockCode: str, fsDivPref: str = "CFS") -> tuple[dict[str,
     for snakeId, vals in qSeries.items():
         annualVals: list[Any | None] = [None] * len(years)
         for yIdx, year in enumerate(years):
-            qVals = [vals[qi] for qi in yearSet[year] if qi < len(vals) and vals[qi] is not None]
+            qVals = [value for qi in yearSet[year] if qi < len(vals) and (value := vals[qi]) is not None]
             annualVals[yIdx] = sum(qVals) if qVals else None
         annualSeries[snakeId] = annualVals
 

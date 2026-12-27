@@ -204,7 +204,7 @@ def archiveDartOriginals(
         raise ValueError(f"scope 는 all/periodic/nonperiodic: {scope!r}")
 
     client = DartClient()
-    stats: dict[str, object] = {"ok": 0, "noBody": 0, "skipped": 0, "error": 0, "days": 0}
+    stats: dict[str, int] = {"ok": 0, "noBody": 0, "skipped": 0, "error": 0, "days": 0}
     classSet = set(corpClasses)
     changedCodes: set[str] = set()  # 신규 zip 받은 종목 (panel 증분 재빌드 대상)
 
@@ -256,12 +256,11 @@ def archiveDartOriginals(
                 stats["ok"],
             )
 
-    stats["changedCodes"] = sorted(changedCodes)
     if showProgress:
         _log.info(
             "DART 원본 수집 완료: ok=%s skipped=%s changed종목=%d", stats["ok"], stats["skipped"], len(changedCodes)
         )
-    return stats
+    return {**stats, "changedCodes": sorted(changedCodes)}
 
 
 def _collectDayRows(client: DartClient, day: str, classSet: set[str]) -> list[dict]:

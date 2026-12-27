@@ -419,6 +419,49 @@ def cpiAccelerationEvents(
     }
 
 
+def _warningHistory(
+    data: dict[str, dict[str, float] | None],
+) -> tuple[str | None, list[str], list[tuple[str, list[str]]]]:
+    hy = data.get("hy_spread") or {}
+    hyD3 = data.get("hy_spread_d3") or {}
+    yc = data.get("spread_10y2y") or {}
+    urD6 = data.get("ur_d6") or {}
+    vixD = data.get("vix") or {}
+    nfciD = data.get("nfci") or {}
+    ipYoy = data.get("ip_yoy") or {}
+    cpiYoy = data.get("cpi_yoy") or {}
+
+    allMonths = sorted(set(hy.keys()) & set(yc.keys()))
+
+    latest = allMonths[-1] if allMonths else None
+    active: list[str] = []
+
+    multi_warn_months: list[tuple[str, list[str]]] = []
+    for m in allMonths:
+        flags: list[str] = []
+        if hy.get(m, 0) > 5:
+            flags.append("HY>5%")
+        if hyD3.get(m, 0) > 0.5:
+            flags.append("HY급등")
+        if yc.get(m, 1) < 0:
+            flags.append("YC역전")
+        if urD6.get(m, 0) > 0.3:
+            flags.append("실업↑")
+        if vixD.get(m, 0) > 25:
+            flags.append("VIX>25")
+        if nfciD.get(m, -1) > 0:
+            flags.append("NFCI긴축")
+        if ipYoy.get(m, 1) < 0:
+            flags.append("산업생산↓")
+        if cpiYoy.get(m, 0) > 5:
+            flags.append("CPI>5%")
+        if latest and m == latest:
+            active = flags
+        if len(flags) >= 3:
+            multi_warn_months.append((m, flags))
+    return latest, active, multi_warn_months
+
+
 def simultaneousWarningFlags(
     data: dict[str, dict[str, float] | None],
 ) -> SimultaneousWarnings:
@@ -478,58 +521,7 @@ def simultaneousWarningFlags(
         Dataflow: data → 8 임계 → 동시점등 카운트 → 침체 확률.
         TargetMarkets: US. KR 미지원.
     """
-    hy = data.get("hy_spread") or {}
-    hyD3 = data.get("hy_spread_d3") or {}
-    yc = data.get("spread_10y2y") or {}
-    urD6 = data.get("ur_d6") or {}
-    vixD = data.get("vix") or {}
-    nfciD = data.get("nfci") or {}
-    ipYoy = data.get("ip_yoy") or {}
-    cpiYoy = data.get("cpi_yoy") or {}
-
-    all_months = sorted(set(hy.keys()) & set(yc.keys()))
-
-    latest = all_months[-1] if all_months else None
-    active: list[str] = []
-    if latest:
-        if hy.get(latest, 0) > 5:
-            active.append("HY>5%")
-        if hyD3.get(latest, 0) > 0.5:
-            active.append("HY급등")
-        if yc.get(latest, 1) < 0:
-            active.append("YC역전")
-        if urD6.get(latest, 0) > 0.3:
-            active.append("실업↑")
-        if vixD.get(latest, 0) > 25:
-            active.append("VIX>25")
-        if nfciD.get(latest, -1) > 0:
-            active.append("NFCI긴축")
-        if ipYoy.get(latest, 1) < 0:
-            active.append("산업생산↓")
-        if cpiYoy.get(latest, 0) > 5:
-            active.append("CPI>5%")
-
-    multi_warn_months: list[tuple[str, list[str]]] = []
-    for m in all_months:
-        flags: list[str] = []
-        if hy.get(m, 0) > 5:
-            flags.append("HY>5%")
-        if hyD3.get(m, 0) > 0.5:
-            flags.append("HY급등")
-        if yc.get(m, 1) < 0:
-            flags.append("YC역전")
-        if urD6.get(m, 0) > 0.3:
-            flags.append("실업↑")
-        if vixD.get(m, 0) > 25:
-            flags.append("VIX>25")
-        if nfciD.get(m, -1) > 0:
-            flags.append("NFCI긴축")
-        if ipYoy.get(m, 1) < 0:
-            flags.append("산업생산↓")
-        if cpiYoy.get(m, 0) > 5:
-            flags.append("CPI>5%")
-        if len(flags) >= 3:
-            multi_warn_months.append((m, flags))
+    latest, active, multi_warn_months = _warningHistory(data)
 
     pre_rec = [(m, flags) for m, flags in multi_warn_months if not _isRecession(m) and _monthsToNextRecession(m) < 999]
     within_18 = sum(1 for m, _ in pre_rec if _monthsToNextRecession(m) <= 18)

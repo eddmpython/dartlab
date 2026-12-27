@@ -444,9 +444,9 @@ def _inferPeriod(df: pl.DataFrame) -> int:
 
     dates = df["date"].drop_nulls()
     if dates.dtype == pl.Date:
-        diffs = dates.diff().drop_nulls()
-        median_days = diffs.cast(pl.Int64).median()
-        if median_days is None:
+        diffs = dates.diff().drop_nulls().dt.total_days()
+        median_days = diffs.median()
+        if not isinstance(median_days, (int, float)):
             return 12
         if median_days <= 5:
             return 252  # daily → ~1 year

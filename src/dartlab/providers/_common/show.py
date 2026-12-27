@@ -8,8 +8,6 @@ import unicodedata
 
 import polars as pl
 
-from dartlab.core.polarsUtil import isEmptyDf
-
 # 공개 freq 상수 — AI tool schema enum + 사용자 문서 단일 출처
 # Q: 분기 기본값 (IS/BS/CF 분기 컬럼), Y: 연간 합산, YTD: 연초누적
 SHOW_FREQS: tuple[str, ...] = ("Q", "Y", "YTD")
@@ -102,6 +100,49 @@ def normalizeItemKey(name: str) -> str:
 _HAS_KOREAN_RE = re.compile(r"[\uac00-\ud7a3]")
 
 
+def _matchKoreanSynonyms(df: pl.DataFrame, mc: str, indList: list[str]) -> pl.DataFrame | None:
+    from dartlab.core.utils.labels import getKoreanLabels, getReverseKoreanLabels
+
+    rev = getReverseKoreanLabels()
+    fwd = getKoreanLabels()
+    synonyms: list[str] = list(indList)  # 원본 유지
+    for q in indList:
+        sid = rev.get(q) or rev.get(normalizeItemKey(q))
+        if sid:
+            # alias 확장 (pretax_income → profit_before_tax 등)
+            expanded = _expandEdgarAliases([sid])
+            for esid in expanded:
+                kr = fwd.get(esid)
+                if kr and kr not in synonyms:
+                    synonyms.append(kr)
+    # 동의어 + snakeId 양쪽에서 매칭한 결과를 합산
+    matchedRows: set[int] = set()
+
+    # (a) 항목 동의어 매칭
+    if len(synonyms) > len(indList):
+        colVals = df[mc].to_list()
+        for i, val in enumerate(colVals):
+            if val in synonyms:
+                matchedRows.add(i)
+
+    # (b) snakeId 컬럼 직접 매칭
+    if "snakeId" in df.columns and mc != "snakeId":
+        snakeIds: list[str] = []
+        for q in indList:
+            sid = rev.get(q) or rev.get(normalizeItemKey(q))
+            if sid:
+                snakeIds.extend(_expandEdgarAliases([sid]))
+        if snakeIds:
+            sidVals = df["snakeId"].to_list()
+            for i, val in enumerate(sidVals):
+                if val in snakeIds:
+                    matchedRows.add(i)
+
+    if matchedRows:
+        return df[sorted(matchedRows)]
+    return None
+
+
 def _bridgeKoreanSnakeId(
     df: pl.DataFrame,
     mc: str,
@@ -141,43 +182,7 @@ def _bridgeKoreanSnakeId(
     elif hasKoreanQuery and colIsKorean:
         # 한국어 쿼리 + 한국어 컬럼 — 동의어 확장 (회사마다 항목이 다름)
         # 경로: 한국어 → snakeId → alias 확장 → 한국어 역변환 → 컬럼 매칭
-        rev = getReverseKoreanLabels()
-        fwd = getKoreanLabels()
-        synonyms: list[str] = list(indList)  # 원본 유지
-        for q in indList:
-            sid = rev.get(q) or rev.get(normalizeItemKey(q))
-            if sid:
-                # alias 확장 (pretax_income → profit_before_tax 등)
-                expanded = _expandEdgarAliases([sid])
-                for esid in expanded:
-                    kr = fwd.get(esid)
-                    if kr and kr not in synonyms:
-                        synonyms.append(kr)
-        # 동의어 + snakeId 양쪽에서 매칭한 결과를 합산
-        matchedRows: set[int] = set()
-
-        # (a) 항목 동의어 매칭
-        if len(synonyms) > len(indList):
-            colVals = df[mc].to_list()
-            for i, val in enumerate(colVals):
-                if val in synonyms:
-                    matchedRows.add(i)
-
-        # (b) snakeId 컬럼 직접 매칭
-        if "snakeId" in df.columns and mc != "snakeId":
-            snakeIds: list[str] = []
-            for q in indList:
-                sid = rev.get(q) or rev.get(normalizeItemKey(q))
-                if sid:
-                    snakeIds.extend(_expandEdgarAliases([sid]))
-            if snakeIds:
-                sidVals = df["snakeId"].to_list()
-                for i, val in enumerate(sidVals):
-                    if val in snakeIds:
-                        matchedRows.add(i)
-
-        if matchedRows:
-            return df[sorted(matchedRows)]
+        return _matchKoreanSynonyms(df, mc, indList)
 
     elif hasNonKoreanQuery and colIsKorean:
         # snakeId 쿼리 → 한국어로 번역 + 이미 한국어인 항목은 그대로 유지
@@ -322,7 +327,7 @@ def selectFromShow(
         collectedIdx: set[int] = set()
         for mc in metaCols:
             sub = _cascadeFilterRows(result, mc, indList)
-            if isEmptyDf(sub):
+            if sub is None or sub.is_empty():
                 continue
             # sub의 메타값 → 원본 result에서 해당 행 인덱스 찾기
             subSigs: set[tuple] = set()
@@ -387,7 +392,7 @@ def buildBlockIndex(topicRows: pl.DataFrame) -> pl.DataFrame:
         bt = btList[i] if btList else "text"
         source = srcList[i] if srcList else "docs"
 
-        if hasBlockOrder:
+        if boList is not None:
             bo = boList[i]
             if bo is None:
                 bo = len(seen)

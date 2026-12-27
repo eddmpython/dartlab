@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import polars as pl
 
@@ -323,7 +323,7 @@ def executeScreenSpecDetailed(spec: dict[str, Any]) -> dict[str, Any]:
                 kinds[field] = str(meta["kind"])
             targetConditions.append(publicCondition)
 
-    conditions: list[Mapping[str, Any]] = normalizedWhere.copy()
+    conditions: list[Mapping[str, Any]] = list(normalizedWhere)
     if normalizedAny:
         conditions.append({"field": "__any__", "op": "any", "alternatives": normalizedAny})
 
@@ -907,6 +907,8 @@ def _attachContextFields(df: pl.DataFrame, fields: list[str], spec: dict[str, An
 
 def _loadKrxIndexScalar(field: str, spec: dict[str, Any]) -> float | int | str | None:
     _, market, name = field.split(".", 2)
+    if market not in ("KRX", "KOSPI", "KOSDAQ"):
+        raise ValueError(f"지원하지 않는 KRX 지수 시장입니다: {market}")
     start = spec.get("start")
     end = spec.get("end")
     if start is None and end is None:
@@ -924,7 +926,7 @@ def _loadKrxIndexScalar(field: str, spec: dict[str, Any]) -> float | int | str |
     return _finalizeKrxIndexScalar(raw, name, spec)
 
 
-def _loadKrxIndexYear(*, market: str, year: int) -> pl.DataFrame:
+def _loadKrxIndexYear(*, market: Literal["KRX", "KOSPI", "KOSDAQ"], year: int) -> pl.DataFrame:
     from dartlab.gather.bulkData.hfIndexBulk import loadFiltered
 
     return loadFiltered(market=market, year=year)

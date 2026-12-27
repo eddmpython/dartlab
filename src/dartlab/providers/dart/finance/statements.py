@@ -470,7 +470,7 @@ def _buildSeriesDf(sortedKeys: list[str], data: dict[str, list[float | None]]) -
         rows.append(row)
     if not rows:
         return pl.DataFrame()
-    schema = {"항목": pl.Utf8}
+    schema: dict[str, pl.DataType | type[pl.DataType]] = {"항목": pl.Utf8}
     for key in sortedKeys:
         schema[key] = pl.Float64
     return pl.DataFrame(rows, schema=schema)
@@ -505,7 +505,7 @@ def _buildDf(
     if not rows:
         return pl.DataFrame()
 
-    schema = {"항목": pl.Utf8}
+    schema: dict[str, pl.DataType | type[pl.DataType]] = {"항목": pl.Utf8}
     for key in sortedKeys:
         schema[key] = pl.Float64
     return pl.DataFrame(rows, schema=schema)

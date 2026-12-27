@@ -194,3 +194,12 @@ def test_fetch_edgar_docs_reports_first_skip_reason(monkeypatch, tmp_path) -> No
         fetch.fetchEdgarDocs("EXM", tmp_path / "EXM.parquet", showProgress=False, filingTimeout=0)
     assert "ConnectError" in str(info.value)
     assert "0000000000-26-000002" in str(info.value)
+
+
+def testFilingTimeoutDefaultMatchesCollector():
+    from inspect import signature
+
+    from dartlab.gather.edgar.docs import fetch
+
+    assert fetch.filingTimeoutSeconds() > 0
+    assert signature(fetch.fetchEdgarDocs).parameters["filingTimeout"].default == fetch.filingTimeoutSeconds()

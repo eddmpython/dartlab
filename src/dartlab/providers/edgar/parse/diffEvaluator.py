@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import re
+from typing import TypedDict
 
 import polars as pl
 
@@ -54,7 +55,14 @@ def textSimilarity(left: str, right: str) -> float:
     return len(inter) / len(union)
 
 
-def evaluateDiff(left: str, right: str, *, topN: int = 10) -> dict[str, object]:
+class _DiffResult(TypedDict):
+    textSimilarity: float
+    addedTokens: list[str]
+    removedTokens: list[str]
+    signal: str
+
+
+def evaluateDiff(left: str, right: str, *, topN: int = 10) -> _DiffResult:
     """두 텍스트 diff 정량 평가 — similarity + added/removed token TOP-N + signal.
 
     Args:

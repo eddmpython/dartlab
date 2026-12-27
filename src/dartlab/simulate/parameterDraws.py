@@ -204,6 +204,26 @@ def issueParameterDrawSetReceipt(
     return replace(provisional, receiptId=_hash(_receiptPayload(provisional)))
 
 
+def _validateDrawDates(
+    paths: tuple[ScenarioPath, ...], receipt: ParameterDrawSetReceipt, decisionAsOf: str | None
+) -> None:
+    if _dateText(receipt.fitThrough) > _dateText(receipt.availableAt):
+        raise ParameterDrawError("parameter distribution fitThrough is newer than availableAt")
+    if _dateText(receipt.availableAt) > _dateText(receipt.knowledgeAsOf):
+        raise ParameterDrawError("parameter distribution evidence is newer than knowledgeAsOf")
+    if receipt.revisionPolicy not in _REVISION_POLICIES or receipt.coverage not in _COVERAGE_KINDS:
+        raise ParameterDrawError("parameter draw receipt has invalid revision or coverage")
+    if receipt.status == "documented" and (receipt.revisionPolicy != "asKnown" or receipt.coverage != "asOfExact"):
+        raise ParameterDrawError("documented parameter draws need exact as-known history")
+    for path in paths:
+        if not path.knowledgeAsOf:
+            raise ParameterDrawError(f"parameter draws need a path knowledge cutoff: {path.pathId}")
+        if _dateText(receipt.knowledgeAsOf) > _dateText(path.knowledgeAsOf):
+            raise ParameterDrawError(f"parameter draw receipt is newer than path: {path.pathId}")
+    if decisionAsOf is not None and _dateText(receipt.knowledgeAsOf) > _dateText(decisionAsOf):
+        raise ParameterDrawError("parameter draw receipt is newer than decision state")
+
+
 def validateParameterDrawSetReceipt(
     paths: tuple[ScenarioPath, ...],
     receipt: ParameterDrawSetReceipt,
@@ -240,21 +260,7 @@ def validateParameterDrawSetReceipt(
         for path in paths
     ):
         raise ParameterDrawError("parameter draw receipt step contract mismatch")
-    if _dateText(receipt.fitThrough) > _dateText(receipt.availableAt):
-        raise ParameterDrawError("parameter distribution fitThrough is newer than availableAt")
-    if _dateText(receipt.availableAt) > _dateText(receipt.knowledgeAsOf):
-        raise ParameterDrawError("parameter distribution evidence is newer than knowledgeAsOf")
-    if receipt.revisionPolicy not in _REVISION_POLICIES or receipt.coverage not in _COVERAGE_KINDS:
-        raise ParameterDrawError("parameter draw receipt has invalid revision or coverage")
-    if receipt.status == "documented" and (receipt.revisionPolicy != "asKnown" or receipt.coverage != "asOfExact"):
-        raise ParameterDrawError("documented parameter draws need exact as-known history")
-    for path in paths:
-        if not path.knowledgeAsOf:
-            raise ParameterDrawError(f"parameter draws need a path knowledge cutoff: {path.pathId}")
-        if _dateText(receipt.knowledgeAsOf) > _dateText(path.knowledgeAsOf):
-            raise ParameterDrawError(f"parameter draw receipt is newer than path: {path.pathId}")
-    if decisionAsOf is not None and _dateText(receipt.knowledgeAsOf) > _dateText(decisionAsOf):
-        raise ParameterDrawError("parameter draw receipt is newer than decision state")
+    _validateDrawDates(paths, receipt, decisionAsOf)
 
 
 def bindParameterDrawSetReceipt(

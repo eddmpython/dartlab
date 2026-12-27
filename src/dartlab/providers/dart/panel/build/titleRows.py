@@ -28,7 +28,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from lxml import etree
+import lxml.etree as etree
 
 # TR 순회는 sectionXml 이 정본 (같은 DART XML 표를 읽는 유일 구현). 여기서 재선언하면
 # 한쪽만 고쳐지는 표류가 생긴다.

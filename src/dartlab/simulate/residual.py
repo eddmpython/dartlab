@@ -17,6 +17,7 @@ from __future__ import annotations
 import numpy as np
 import polars as pl
 
+from dartlab.simulate._scalars import numericScalar
 from dartlab.simulate.readingScorecard import _weeklyT
 
 
@@ -67,7 +68,7 @@ def _spreadT(signal: pl.DataFrame, labels: pl.DataFrame, valueCol: str) -> tuple
     if "5" not in sp.columns or "1" not in sp.columns:
         return 0.0, 0.0
     diff = sp["5"] - sp["1"]
-    return float(diff.mean()), _weeklyT(diff)
+    return float(numericScalar(diff.mean())), _weeklyT(diff)
 
 
 def mmcContribution(

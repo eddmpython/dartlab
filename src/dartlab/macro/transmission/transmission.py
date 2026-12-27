@@ -465,7 +465,8 @@ def _edgeRow(
         resolvedEvidenceLevel = "companyPartial"
     else:
         resolvedEvidenceLevel = edge.evidenceLevel
-    signal = driver.get("signal") if isinstance(driver, dict) else "missing"
+    driverSignal = driver.get("signal") if isinstance(driver, dict) else None
+    signal = driverSignal if isinstance(driverSignal, str) else "missing"
     return {
         **asdict(edge),
         "sectorKeys": list(edge.sectorKeys),

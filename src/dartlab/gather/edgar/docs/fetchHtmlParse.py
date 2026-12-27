@@ -282,6 +282,30 @@ def _splitTableStructuredItems(text: str, itemNames: dict[str, str]) -> list[dic
     return items
 
 
+def _quarterlySections(body: str, startsByKey: dict[tuple[str, str], dict[str, int | str]]) -> list[dict]:
+    starts = sorted(startsByKey.values(), key=lambda row: int(row["start"]))
+    if len(starts) < 2:
+        return [{"title": "Full Document", "content": body}]
+
+    items: list[dict] = []
+    for idx, startInfo in enumerate(starts):
+        start = int(startInfo["start"])
+        end = int(starts[idx + 1]["start"]) if idx + 1 < len(starts) else len(body)
+        content = _cleanQuarterlySectionText(body[start:end].strip())
+        if not content:
+            continue
+        items.append(
+            {
+                "title": str(startInfo["title"]),
+                "content": content,
+            }
+        )
+
+    if len(items) < 2:
+        return [{"title": "Full Document", "content": body}]
+    return items
+
+
 def _splitQuarterlyItems(text: str) -> list[dict]:
     body = _quarterlyBodyText(text)
     if not body:
@@ -370,27 +394,7 @@ def _splitQuarterlyItems(text: str) -> list[dict]:
                 }
         offset += len(line)
 
-    starts = sorted(startsByKey.values(), key=lambda row: int(row["start"]))
-    if len(starts) < 2:
-        return [{"title": "Full Document", "content": body}]
-
-    items: list[dict] = []
-    for idx, startInfo in enumerate(starts):
-        start = int(startInfo["start"])
-        end = int(starts[idx + 1]["start"]) if idx + 1 < len(starts) else len(body)
-        content = _cleanQuarterlySectionText(body[start:end].strip())
-        if not content:
-            continue
-        items.append(
-            {
-                "title": str(startInfo["title"]),
-                "content": content,
-            }
-        )
-
-    if len(items) < 2:
-        return [{"title": "Full Document", "content": body}]
-    return items
+    return _quarterlySections(body, startsByKey)
 
 
 def _quarterlyBodyText(text: str) -> str:

@@ -113,7 +113,7 @@ def _parseGroupList(groups: list[dict], kind: str) -> list[dict]:
     out: list[dict] = []
     for group in groups:
         try:
-            groupNo = int(group.get("no"))
+            groupNo = int(group.get("no") or 0)
         except (TypeError, ValueError):
             log.debug("Naver %s 그룹 번호를 해석할 수 없어 건너뜀: %r", kind, group.get("no"))
             continue

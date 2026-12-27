@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 from datetime import date as _date
 from datetime import timedelta
+from typing import Literal
 
 log = logging.getLogger(__name__)
 
@@ -61,13 +62,22 @@ def _scoreFromMean(mean: float, volume: int) -> tuple[float, str]:
     return round(score, 2), label
 
 
+def _meanSentiment(pulse) -> float:
+    value = pulse["sentiment_mean"].mean()
+    if value is None:
+        return 0.0
+    if not isinstance(value, (float, int)):
+        raise TypeError("sentiment_mean 집계는 숫자여야 합니다")
+    return float(value)
+
+
 def analyzeNarrative(
     market: str = "KR",
     asOf: str | _date | None = None,
     *,
     lookbackDays: int = 30,
     overrides: dict | None = None,
-    sentimentModel: str = "auto",
+    sentimentModel: Literal["auto", "lm_dict"] = "auto",
 ) -> dict:
     """news narrative 분석 — 12 번째 macro 축 (Phase C).
 
@@ -173,7 +183,7 @@ def analyzeNarrative(
     # 전체 평균 + volume
     import polars as pl
 
-    overall_mean = float(pulse["sentiment_mean"].mean() or 0.0)
+    overall_mean = _meanSentiment(pulse)
     total_volume = int(pulse["volume"].sum() or 0)
     score, label = _scoreFromMean(overall_mean, total_volume)
 
@@ -203,8 +213,8 @@ def analyzeNarrative(
     cutoff_7d = (asof_date - timedelta(days=7)).isoformat()
     pulse_30 = pulse.filter(pl.col("date") <= pl.lit(asof_iso).str.to_date())
     pulse_7 = pulse.filter(pl.col("date") >= pl.lit(cutoff_7d).str.to_date())
-    mean_30 = float(pulse_30["sentiment_mean"].mean() or 0.0)
-    mean_7 = float(pulse_7["sentiment_mean"].mean() or 0.0)
+    mean_30 = _meanSentiment(pulse_30)
+    mean_7 = _meanSentiment(pulse_7)
     delta = mean_7 - mean_30
     if delta <= -0.2:
         regime_label = "악화"

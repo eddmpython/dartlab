@@ -80,8 +80,6 @@ def _hamiltonFilter(
         predicted[t] = xi_pred
 
         # 조건부 밀도
-        y[t] - mu[0] - (phi * y[t - 1] if t > 0 else 0.0)
-        y[t] - mu[1] - (phi * y[t - 1] if t > 0 else 0.0)
         eta = np.array(
             [
                 _gaussianDensity(y[t], mu[0] + (phi * y[t - 1] if t > 0 else 0.0), sigma[0]),

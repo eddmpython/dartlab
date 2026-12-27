@@ -123,6 +123,21 @@ def _mergedHead(g: list[list[str]], depth: int = 4) -> tuple[list[str], int]:
     return [m.lower() for m in merged], bodyStart
 
 
+def _auditYears(table, g: list[list[str]]) -> list[str]:
+    head, _ = _mergedHead(g)
+    years = []
+    for c in head:
+        m = re.search(r"\b(20\d\d)\b", c)
+        if m and m.group(1) not in years:
+            years.append(m.group(1))
+    if not years:  # 헤더 연도 부재 시 상위 2행 + 직전 산문("fiscal years 2025 and 2024")에서 추출
+        near = " ".join(head) + " " + " ".join(g[0]) + (" " + " ".join(g[1]) if len(g) > 1 else "")
+        prevTxt = " ".join(str(x) for x in table.find_all_previous(string=True, limit=25))[:500]
+        m = re.findall(r"\b(20\d\d)\b", near) or re.findall(r"\b(20\d\d)\b", prevTxt)
+        years = [y for y in dict.fromkeys(m) if 1990 <= int(y) <= 2035][:3]
+    return years
+
+
 def parseAuditFees(html: str | BeautifulSoup) -> list[dict]:
     """proxy HTML 에서 감사보수 표를 찾아 연도별 fee 행을 뽑는다.
 
@@ -158,17 +173,7 @@ def parseAuditFees(html: str | BeautifulSoup) -> list[dict]:
 
         if not any(re.match(r"(?i)^audit fees?\b", _lab(r)[0]) for r in g if r):
             continue
-        head, _ = _mergedHead(g)
-        years = []
-        for c in head:
-            m = re.search(r"\b(20\d\d)\b", c)
-            if m and m.group(1) not in years:
-                years.append(m.group(1))
-        if not years:  # 헤더 연도 부재 시 상위 2행 + 직전 산문("fiscal years 2025 and 2024")에서 추출
-            near = " ".join(head) + " " + " ".join(g[0]) + (" " + " ".join(g[1]) if len(g) > 1 else "")
-            prevTxt = " ".join(str(x) for x in table.find_all_previous(string=True, limit=25))[:500]
-            m = re.findall(r"\b(20\d\d)\b", near) or re.findall(r"\b(20\d\d)\b", prevTxt)
-            years = [y for y in dict.fromkeys(m) if 1990 <= int(y) <= 2035][:3]
+        years = _auditYears(table, g)
         # 단위: 표 자신 + 직전 형제 텍스트에서 thousands 마커
         ctx = table.get_text(" ", strip=True)[:400]
         prev = table.find_previous(string=re.compile(r"(?i)in thousands|\(\s*\$?\s*000"))
@@ -250,7 +255,9 @@ def parseSummaryComp(html: str | BeautifulSoup) -> list[dict]:
             ym = next((c.strip() for c in r if re.fullmatch(r"20\d\d", (c or "").strip())), None)
             if re.search(r"[A-Za-z]{3,}", first) and not re.match(r"(?i)total|all (other|current)", first):
                 curName = first
-            tot = next((moneyToFloat(c) for c in reversed(r) if moneyToFloat(c) and moneyToFloat(c) > 10_000), None)
+            tot = next(
+                (amount for c in reversed(r) if (amount := moneyToFloat(c)) is not None and amount > 10_000), None
+            )
             if curName and ym and tot:
                 m = _TITLE_RE.search(curName)
                 name = curName[: m.start()].strip(" ,;") if m else curName

@@ -19,7 +19,7 @@ LLM Specifications:
         - 메인 PANEL_SCHEMA 14-col 에 셀 컬럼 섞기 금지 — read-time in-memory view (wide 정체성).
         - freq 별 미리 펼친 컬럼 굽기 금지 — 토큰(ctxQuarter/ctxMode)만 굽고 freq 선택은 read.
     OutputSchema:
-        - ``CELL_SCHEMA: dict[str, pl.DataType]`` 14 col.
+        - ``CELL_SCHEMA: dict[str, pl.DataType | type[pl.DataType]]`` 14 col.
         - ``CELL_PIVOT_INDEX: list[str]`` — acode×period pivot 행 정체성.
     Prerequisites:
         - polars.
@@ -36,7 +36,7 @@ from __future__ import annotations
 import polars as pl
 
 # 14-col read-time 셀 schema (재무 5표 native XBRL 셀).
-CELL_SCHEMA: dict[str, pl.DataType] = {
+CELL_SCHEMA: dict[str, pl.DataType | type[pl.DataType]] = {
     "corp": pl.Utf8,  # 종목코드
     "rceptNo": pl.Utf8,  # 접수번호 provenance
     "filingPeriod": pl.Utf8,  # 보고서 period (YYYYQn, 메인 panel 과 동일 라벨)

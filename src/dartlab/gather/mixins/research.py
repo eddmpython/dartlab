@@ -89,12 +89,14 @@ class _GatherResearchMixin(GatherMixinContext):
             ``news`` — 뉴스 RSS/검색 (리서치 리포트와 별개).
             ``dartDoc`` — DART 공시 원문.
         """
+        import polars as pl
+
         t0 = time.monotonic()
         cacheHit = False
         try:
             cacheKey = f"{','.join(brokers) if brokers else 'enabled'}"
             df = self._cache.getTyped(cacheKey, _CACHE_SLOT)
-            if df is None:
+            if not isinstance(df, pl.DataFrame):
                 items = runAsync(_brokerageFetch._fetchAsync(self._client, brokers=brokers))
                 df = _toResearchDf(items)
                 if not df.is_empty():

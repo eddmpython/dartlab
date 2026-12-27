@@ -33,7 +33,7 @@ from __future__ import annotations
 
 from typing import Iterator
 
-from lxml import etree
+import lxml.etree as etree
 
 from .titleNormalizer import normalizeTitle
 

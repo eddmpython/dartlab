@@ -646,6 +646,31 @@ def isStrongTopic(topic: str) -> bool:
     return topic in _SHOW_FINANCE_TOPICS
 
 
+def _showDocsBlock(topicRows: pl.DataFrame, block: int, period: str | None) -> pl.DataFrame | None:
+    periodCols = [c for c in topicRows.columns if _isPeriodColumn(c)]
+    if "blockType" in topicRows.columns:
+        # blockOrder로 필터 (None이면 blockType으로 대체)
+        bt = "text"
+        if "blockOrder" in topicRows.columns:
+            boFiltered = topicRows.filter(pl.col("blockOrder") == block)
+            if not boFiltered.is_empty():
+                bt = boFiltered["blockType"][0]
+            else:
+                # blockOrder가 None인 경우 — 인덱스로 접근
+                btList = topicRows["blockType"].to_list()
+                bt = btList[block] if block < len(btList) else "text"
+
+        blockType = "text" if bt == "text" else "table"
+        rows = topicRows.filter(pl.col("blockType") == blockType)
+        if rows.is_empty():
+            return None
+        nonNullCols = [c for c in periodCols if rows[c].null_count() < rows.height]
+        if not nonNullCols:
+            return None
+        return applyPeriodFilter(rows.select(nonNullCols), period)
+    return applyPeriodFilter(topicRows, period)
+
+
 def showImpl(
     company: Company,
     topic: str,
@@ -784,34 +809,4 @@ def showImpl(
         return applyPeriodFilter(df, period) if df is not None else None
 
     # docs — blockType에 따라 text/table 반환
-    periodCols = [c for c in topicRows.columns if _isPeriodColumn(c)]
-    if "blockType" in topicRows.columns:
-        # blockOrder로 필터 (None이면 blockType으로 대체)
-        bt = "text"
-        if "blockOrder" in topicRows.columns:
-            boFiltered = topicRows.filter(pl.col("blockOrder") == block)
-            if not boFiltered.is_empty():
-                bt = boFiltered["blockType"][0]
-            else:
-                # blockOrder가 None인 경우 — 인덱스로 접근
-                btList = topicRows["blockType"].to_list()
-                bt = btList[block] if block < len(btList) else "text"
-
-        if bt == "text":
-            textRows = topicRows.filter(pl.col("blockType") == "text")
-            if textRows.is_empty():
-                return None
-            nonNullCols = [c for c in periodCols if textRows[c].null_count() < textRows.height]
-            if not nonNullCols:
-                return None
-            return applyPeriodFilter(textRows.select(nonNullCols), period)
-        else:
-            tableRows = topicRows.filter(pl.col("blockType") == "table")
-            if tableRows.is_empty():
-                return None
-            nonNullCols = [c for c in periodCols if tableRows[c].null_count() < tableRows.height]
-            if not nonNullCols:
-                return None
-            return applyPeriodFilter(tableRows.select(nonNullCols), period)
-
-    return applyPeriodFilter(topicRows, period)
+    return _showDocsBlock(topicRows, block, period)

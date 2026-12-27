@@ -17,7 +17,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Iterator
 
-from lxml import etree
+import lxml.etree as etree
 
 
 @dataclass
@@ -256,7 +256,7 @@ def flattenTableCells(html: str) -> list[str]:
     return out
 
 
-def cellGrid(html: str) -> list[list[HtmlTableCell]]:
+def cellGrid(html: str) -> list[list[HtmlTableCell | None]]:
     """rowspan/colspan 을 *모두 펼친* cell grid (rectangular).
 
     multi-row header 또는 cell 병합 표를 정규화된 R × C grid 로. 각 cell 은 원본

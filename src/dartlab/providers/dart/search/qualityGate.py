@@ -152,31 +152,22 @@ def evaluateQueryGoldRows(
         exactHit3 = _anyExpectedMatch(gold, results[:3])
         hit10 = exactHit10 or _anySemanticMatch(gold, results[:10])
         hit3 = exactHit3 or _anySemanticMatch(gold, results[:3])
-        if hit10:
-            docHit10Hits += 1
-            readyRows += 1
-        if exactHit10:
-            exactDocHit10Hits += 1
-        if hit3:
-            top3Hits += 1
-        if exactHit3:
-            exactTop3Hits += 1
+        docHit10Hits += int(hit10)
+        readyRows += int(hit10)
+        exactDocHit10Hits += int(exactHit10)
+        top3Hits += int(hit3)
+        exactTop3Hits += int(exactHit3)
         hardNegativeWin = None
         if hasHardNegative:
             hardNegativeRows += 1
-            if exactHit10:
-                hardNegativeExactDocHit10Hits += 1
-            if forbiddenTop1:
-                forbiddenTop1Violations += 1
-            if forbiddenTop3:
-                forbiddenTop3Violations += 1
-            if forbiddenTop10:
-                forbiddenTop10Violations += 1
+            hardNegativeExactDocHit10Hits += int(exactHit10)
+            forbiddenTop1Violations += int(forbiddenTop1)
+            forbiddenTop3Violations += int(forbiddenTop3)
+            forbiddenTop10Violations += int(forbiddenTop10)
             expectedRank = _expectedRank(gold, results[:10])
             forbiddenRanks = _forbiddenRanks(gold, results[:10])
             hardNegativeWin = bool(expectedRank is not None and all(expectedRank < rank for rank in forbiddenRanks))
-            if hardNegativeWin:
-                hardNegativeWins += 1
+            hardNegativeWins += int(hardNegativeWin)
         if _forbiddenSourceFamilies(gold):
             sourceIntentLeakRows += 1
             if sourceIntentLeak:

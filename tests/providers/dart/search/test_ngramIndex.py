@@ -52,3 +52,31 @@ def test_search_ngram_callable() -> None:
     from dartlab.providers.dart.search.ngramIndex import searchNgram
 
     assert callable(searchNgram)
+
+
+def testSharedPostingsRespectFilingAndPanelBlockIdentity():
+    from collections import defaultdict
+
+    import polars as pl
+
+    from dartlab.providers.dart.search.ngramIndex import _appendPostings, _indexPanelRows
+
+    receipt = "20251001001234"
+    metadata = [{"source": "allFilings", "rcept_no": receipt}]
+    keys = {(receipt, 0)}
+    tokenIds, postings = {}, defaultdict(list)
+    _appendPostings("공시공시", 0, tokenIds, postings)
+    panel = pl.DataFrame(
+        {
+            "rceptNo": [receipt, receipt, receipt, receipt, ""],
+            "blockOrder": [0, 1, 1, 2, 3],
+            "period": ["2025Q3"] * 5,
+            "sectionLeaf": ["제외", "공시공시", "제외", "공시", "제외"],
+            "contentRaw": ["본문 전용"] * 5,
+        }
+    )
+    _indexPanelRows(panel, "005930", "회사", keys, tokenIds, postings, metadata)
+    assert [record["source"] for record in metadata] == ["allFilings", "panel", "panel"]
+    assert postings[tokenIds["공시"]] == [0, 1, 2]
+    assert "제외" not in tokenIds
+    assert "본문" not in tokenIds

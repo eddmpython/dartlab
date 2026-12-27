@@ -383,6 +383,23 @@ def _validateFactorSpecs(
     return {item.variableId: item for item in specs}
 
 
+def _validateSourceAdmission(sourcePath: ScenarioPath) -> None:
+    if sourcePath.validationStatus == "admitted":
+        if (
+            not _validDigest(sourcePath.certificateId)
+            or not _validDigest(sourcePath.admissionContentHash)
+            or not _validDigest(sourcePath.admissionReceiptId)
+            or sourcePath.maxAdmittedStep < len(sourcePath.steps)
+            or sourcePath.historyStatus != "asKnown"
+            or sourcePath.vintage is None
+            or not isExactAsKnown(sourcePath.vintage)
+            or not _validDigest(sourcePath.vintage.receiptId)
+        ):
+            raise OperatingBridgeError("admitted source path contract is incomplete")
+    if sourcePath.weightKind == "calibrated" and sourcePath.validationStatus != "admitted":
+        raise OperatingBridgeError("calibrated operating source path must be admitted")
+
+
 def _validateSourcePath(sourcePath: ScenarioPath, factors: Mapping[str, OperatingFactorSpec]) -> str:
     if not sourcePath.pathId:
         raise OperatingBridgeError("operating bridge source path needs pathId")
@@ -419,20 +436,7 @@ def _validateSourcePath(sourcePath: ScenarioPath, factors: Mapping[str, Operatin
             raise OperatingBridgeError(f"operating source factor coverage drift at step {stepIndex}")
         for variableId, value in step.items():
             _finite(value, f"source.{variableId}.{stepIndex}")
-    if sourcePath.validationStatus == "admitted":
-        if (
-            not _validDigest(sourcePath.certificateId)
-            or not _validDigest(sourcePath.admissionContentHash)
-            or not _validDigest(sourcePath.admissionReceiptId)
-            or sourcePath.maxAdmittedStep < len(sourcePath.steps)
-            or sourcePath.historyStatus != "asKnown"
-            or sourcePath.vintage is None
-            or not isExactAsKnown(sourcePath.vintage)
-            or not _validDigest(sourcePath.vintage.receiptId)
-        ):
-            raise OperatingBridgeError("admitted source path contract is incomplete")
-    if sourcePath.weightKind == "calibrated" and sourcePath.validationStatus != "admitted":
-        raise OperatingBridgeError("calibrated operating source path must be admitted")
+    _validateSourceAdmission(sourcePath)
     return canonicalPayloadHash(
         {
             "pathId": sourcePath.pathId,
@@ -602,6 +606,23 @@ def _responseAt(
     return response
 
 
+def _bridgeValidation(sourcePath: ScenarioPath, warnings: list[str]) -> tuple[str, str]:
+    if sourcePath.validationStatus == "unvalidated":
+        validationStatus = "unvalidated"
+        warnings.append("sourceValidation:unvalidated")
+    else:
+        validationStatus = "retrospectiveOnly"
+        warnings.append(f"sourceValidation:{sourcePath.validationStatus}")
+    if sourcePath.validationStatus == "admitted":
+        warnings.append("sourceAdmissionNotTransferredAcrossBridge")
+    sourceParameterDrawReceiptId = (
+        sourcePath.parameterDrawReceipt.receiptId if sourcePath.parameterDrawReceipt is not None else ""
+    )
+    if sourcePath.parameterDraws or sourcePath.parameterDrawReceipt is not None:
+        warnings.append("sourceParameterDrawsNotTransferred")
+    return validationStatus, sourceParameterDrawReceiptId
+
+
 def bridgeOperatingPath(
     sourcePath: ScenarioPath,
     exposures: tuple[OperatingTransmissionExposure, ...],
@@ -671,19 +692,7 @@ def bridgeOperatingPath(
     usedFactors = {item.sourceVariableId for item in exposures}
     ignoredSourceFactors = tuple(sorted(set(factors) - usedFactors))
     warnings.extend(f"unusedSourceFactor:{item}" for item in ignoredSourceFactors)
-    if sourcePath.validationStatus == "unvalidated":
-        validationStatus = "unvalidated"
-        warnings.append("sourceValidation:unvalidated")
-    else:
-        validationStatus = "retrospectiveOnly"
-        warnings.append(f"sourceValidation:{sourcePath.validationStatus}")
-    if sourcePath.validationStatus == "admitted":
-        warnings.append("sourceAdmissionNotTransferredAcrossBridge")
-    sourceParameterDrawReceiptId = (
-        sourcePath.parameterDrawReceipt.receiptId if sourcePath.parameterDrawReceipt is not None else ""
-    )
-    if sourcePath.parameterDraws or sourcePath.parameterDrawReceipt is not None:
-        warnings.append("sourceParameterDrawsNotTransferred")
+    validationStatus, sourceParameterDrawReceiptId = _bridgeValidation(sourcePath, warnings)
     steps = []
     for stepIndex in range(len(sourcePath.steps)):
         targetValues = {targetShock: float(baseline.value) for targetShock, baseline in baselineByTarget.items()}

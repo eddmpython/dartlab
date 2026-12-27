@@ -64,6 +64,34 @@ class ScoredChange:
     reason: str  # 점수 주요 근거
 
 
+def _keywordHits(sections: pl.DataFrame | None) -> dict[str, int]:
+    keywords = _SIGNAL_KEYWORDS
+    allKeywords = []
+    for kwList in keywords.values():
+        allKeywords.extend(kwList)
+
+    # 최근 텍스트에서 키워드 카운트 (sections 제공 시)
+    topicKeywordHits: dict[str, int] = {}
+    if sections is not None and allKeywords:
+        periods = [
+            c
+            for c in sections.columns
+            if c not in ("topic", "chapter", "blockType", "textNodeType", "sourceBlockOrder")
+        ]
+        if periods:
+            latestPeriod = periods[0]  # 최신 기간 (역순 정렬 가정)
+            if "topic" in sections.columns and latestPeriod in sections.columns:
+                for row in sections.iter_rows(named=True):
+                    text = str(row.get(latestPeriod) or "")
+                    if not text:
+                        continue
+                    topic = row.get("topic", "")
+                    hits = sum(1 for kw in allKeywords if kw in text)
+                    if hits > 0:
+                        topicKeywordHits[topic] = topicKeywordHits.get(topic, 0) + hits
+    return topicKeywordHits
+
+
 def scoreChanges(
     diffResult: DiffResult,
     *,
@@ -137,7 +165,6 @@ def scoreChanges(
         - :func:`scoredToDataframe` — list → DataFrame 변환
         - :data:`TOPIC_WEIGHTS` — 정책 SSOT
     """
-    {s.topic: s for s in diffResult.summaries}
 
     # entries에서 topic별 최근 변화 추출
     latest_entry: dict[str, DiffEntry] = {}
@@ -147,30 +174,7 @@ def scoreChanges(
             latest_entry[entry.topic] = entry
 
     # 키워드 매칭 준비
-    keywords = _SIGNAL_KEYWORDS
-    all_keywords = []
-    for kw_list in keywords.values():
-        all_keywords.extend(kw_list)
-
-    # 최근 텍스트에서 키워드 카운트 (sections 제공 시)
-    topic_keyword_hits: dict[str, int] = {}
-    if sections is not None and all_keywords:
-        periods = [
-            c
-            for c in sections.columns
-            if c not in ("topic", "chapter", "blockType", "textNodeType", "sourceBlockOrder")
-        ]
-        if periods:
-            latest_period = periods[0]  # 최신 기간 (역순 정렬 가정)
-            if "topic" in sections.columns and latest_period in sections.columns:
-                for row in sections.iter_rows(named=True):
-                    text = str(row.get(latest_period) or "")
-                    if not text:
-                        continue
-                    topic = row.get("topic", "")
-                    hits = sum(1 for kw in all_keywords if kw in text)
-                    if hits > 0:
-                        topic_keyword_hits[topic] = topic_keyword_hits.get(topic, 0) + hits
+    topic_keyword_hits = _keywordHits(sections)
 
     scored: list[ScoredChange] = []
 

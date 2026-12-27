@@ -54,7 +54,7 @@ def _coverageRow(
     role: str,
     eventTime: str,
     availableAt: str,
-    value: float,
+    value: float | None,
     unit: str,
 ) -> dict:
     if not ref or role not in {"source", "label"} or not unit:

@@ -155,7 +155,7 @@ def _parseSharesTable(tables: list[list[list[str]]]) -> dict | None:
 
 def buildSharesOutstandingScan(
     *, write: bool = True, outputPath: "str | Path | None" = None, incremental: bool = False
-) -> "object":
+) -> pl.DataFrame:
     """전 종목 panel 발행주식수 scan (providers.dart.panel.text SSOT).
 
     Args:

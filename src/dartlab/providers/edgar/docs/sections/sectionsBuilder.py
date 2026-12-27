@@ -44,7 +44,7 @@ _CONTENT_RAW_MEM_CAP = 2_000_000_000  # 2GB
 
 # sections artifact schema — pl.DataFrame 생성 시 명시. EDGAR filing meta 가 부재할
 # 수 있어 nullable 양식 (Date / null) 강제.
-_SECTIONS_SCHEMA: dict[str, pl.DataType] = {
+_SECTIONS_SCHEMA: dict[str, pl.DataType | type[pl.DataType]] = {
     "topic": pl.Utf8,
     "blockType": pl.Utf8,
     "blockOrder": pl.Int64,
@@ -67,7 +67,7 @@ _SECTIONS_SCHEMA: dict[str, pl.DataType] = {
     "year": pl.Utf8,
 }
 
-_INDEX_SCHEMA: dict[str, pl.DataType] = {
+_INDEX_SCHEMA: dict[str, pl.DataType | type[pl.DataType]] = {
     "period": pl.Utf8,
     "accession_no": pl.Utf8,
     "filing_date": pl.Utf8,

@@ -18,7 +18,7 @@ from __future__ import annotations
 import polars as pl
 
 # 뉴스 archive canonical 스키마 (17컬럼 superset). 컬럼 순서 = 출력 계약.
-NEWS_ARCHIVE_SCHEMA: dict[str, pl.DataType] = {
+NEWS_ARCHIVE_SCHEMA: dict[str, pl.DataType | type[pl.DataType]] = {
     # ── base 8 ──
     "date": pl.Date,
     "title": pl.Utf8,

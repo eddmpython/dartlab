@@ -275,15 +275,7 @@ def _comparable(row: dict) -> float | None:
     return parseAmount(row["thstrm_add_amount"] if flowQuarter else row["thstrm_amount"])
 
 
-def _alignSigns(rows: list[dict], df: pl.DataFrame, overlapRows: list[dict]) -> None:
-    """XBRL은 비용·유출을 양수로, 본문 표는 괄호 음수로 적는 회사가 많다.
-
-    겹치는 분기에서 같은 계정의 문서 값이 XBRL 값의 반대 부호면 빈 분기의 그 계정 부호를
-    반전한다. 겹치는 분기에 없는 계정은 그 회사에서 비용·유출 이름 계정의 대부분이
-    반대 부호였을 때만 음수 값을 반전한다.
-    """
-    if not overlapRows:
-        return
+def _xbrlSignReferences(df: pl.DataFrame) -> dict[tuple, float]:
     cols = [
         c
         for c in (
@@ -304,6 +296,19 @@ def _alignSigns(rows: list[dict], df: pl.DataFrame, overlapRows: list[dict]) -> 
         value = _comparable(row)
         if value is not None:
             xbrl.setdefault((row.get("fs_div"), row["bsns_year"], row["reprt_nm"], *_rowIdentity(row)), value)
+    return xbrl
+
+
+def _alignSigns(rows: list[dict], df: pl.DataFrame, overlapRows: list[dict]) -> None:
+    """XBRL은 비용·유출을 양수로, 본문 표는 괄호 음수로 적는 회사가 많다.
+
+    겹치는 분기에서 같은 계정의 문서 값이 XBRL 값의 반대 부호면 빈 분기의 그 계정 부호를
+    반전한다. 겹치는 분기에 없는 계정은 그 회사에서 비용·유출 이름 계정의 대부분이
+    반대 부호였을 때만 음수 값을 반전한다.
+    """
+    if not overlapRows:
+        return
+    xbrl = _xbrlSignReferences(df)
     votes: dict[tuple[str, str, str], list[int]] = {}
     suffixVotes: dict[str, list[int]] = {}
     for row in overlapRows:
@@ -652,7 +657,7 @@ def _referenceAccounts(df: pl.DataFrame) -> dict[str, dict[str, tuple[str, str, 
     return result
 
 
-def _idNames(df: pl.DataFrame) -> dict[tuple[str, str], list[tuple[int, tuple[str, str, str]]]]:
+def _idNames(df: pl.DataFrame) -> dict[tuple[str, str], tuple[str, str, str]]:
     """(statement, account_id) → 그 ID의 XBRL 행에서 가장 많이 사용된 (account_nm, account_detail, sj_div).
 
     계정 매퍼는 이름을 ID보다 먼저 보는 단계가 있어 띄어쓰기를 지운 문서 계정명이 다른

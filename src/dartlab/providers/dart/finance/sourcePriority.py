@@ -164,4 +164,4 @@ def _anchoredSheets(
             (sjDiv == statement) & ((accountId == anchorId) | name.str.contains(_ANCHOR_NAMES[statement]))
         )
     rows = df.filter(anchor & usableAmount).select([*groupCols, "fs_div"]).drop_nulls("fs_div").unique()
-    return {tuple(str(value) for value in row) for row in rows.iter_rows()}
+    return {(str(year), str(report), str(statement), str(scope)) for year, report, statement, scope in rows.iter_rows()}

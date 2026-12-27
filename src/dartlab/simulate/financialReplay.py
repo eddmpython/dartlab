@@ -61,7 +61,9 @@ _WARNINGS = (
     "buybacksInvestmentsOtherFinancingAndFxNotModeled",
     "localReconstructionNotContemporaneousReceipt",
 )
-_CENSUS_SCHEMA = dict.fromkeys(("originAsOf", "fiscalThrough", "nextFiscalThrough", "status", "reason"), pl.String)
+_CENSUS_SCHEMA: dict[str, type[pl.DataType]] = {
+    key: pl.String for key in ("originAsOf", "fiscalThrough", "nextFiscalThrough", "status", "reason")
+}
 _EVIDENCE_SCHEMA = {
     **dict.fromkeys(
         (
@@ -331,10 +333,15 @@ def buildEdgarFinancialReplay(
         try:
             episode, inputs, evidence = _episode(facts, before, after, entityId, capacityHeadroom)
             # Exercise the actual leaf here so unsupported source ratios remain census gaps.
+            shocks: dict[str, float] = {}
+            for name, value in episode.realizedPath.steps[0].items():
+                if value is None:
+                    raise EdgarStateError(f"missing realized shock: {name}")
+                shocks[name] = value
             projectFinancialStep(
                 inputs.state,
                 inputs.parameters,
-                FinancialShock(**episode.realizedPath.steps[0]),
+                FinancialShock(**shocks),
                 FinancialAction(**episode.observedPolicy.actionsByStep[0]),
             )
             episodes.append(episode)

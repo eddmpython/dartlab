@@ -28,6 +28,7 @@ from dartlab.core.extractionCatalog import CATEGORIES, getConcept, getExtraction
 from dartlab.simulate import estimate as _estimate
 from dartlab.simulate import markets as _markets
 from dartlab.simulate import table as _table
+from dartlab.simulate._scalars import numericScalar
 from dartlab.simulate.surfaces import FINANCING_EVENTS
 
 # 자금조달·거버넌스 형질용 이벤트 타입 (희석·연쇄 신호). v2 정규화 하위타입 기준.
@@ -140,7 +141,7 @@ def profileAll(asOf: str, *, dataDir: Path | None = None, market: str = "KR") ->
     asOfWeek = weekMap.filter(pl.col("date") <= asOf)["week"]
     types = _EVENT_TRAIT_TYPES.get(market, _EVENT_TRAIT_TYPES["KR"])
     if asOfWeek.len():
-        maxW = int(asOfWeek.max())
+        maxW = int(numericScalar(asOfWeek.max()))
         minW = maxW - int(_TRAIT_LOOKBACK_DAYS / 7)
         sub = ev.filter((pl.col("week") <= maxW) & (pl.col("week") >= minW))
         counts = sub.group_by("code").agg(
@@ -258,7 +259,7 @@ def _eventTraits(code: str, asOf: str, types: tuple[str, ...], dataDir: Path | N
     asOfWeek = weekMap.filter(pl.col("date") <= asOf)["week"]
     if asOfWeek.len() == 0:
         return dict.fromkeys(types, 0)
-    maxWeek = int(asOfWeek.max())
+    maxWeek = int(numericScalar(asOfWeek.max()))
     minWeek = maxWeek - int(_TRAIT_LOOKBACK_DAYS / 7)
     sub = ev.filter(
         (pl.col("code") == code)
@@ -376,7 +377,7 @@ def _exposureVector(code: str, asOf: str, dataDir: Path | None) -> dict:
             "oilBeta": None,
         }
     beta = marketBeta(one["ret"].to_numpy(), one["mktRet"].to_numpy())
-    vol = float(one["ret"].std() or 0.0)
+    vol = float(numericScalar(one["ret"].std() or 0.0))
     macroBetas = _macroBetas(one.select("date", "ret"), dataDir)
     return {"marketBeta": beta, "retVol": vol, "nDays": one.height, **macroBetas}
 
@@ -416,7 +417,7 @@ def _narrative(code: str, asOf: str, dataDir: Path | None) -> dict:
         concepts = listNarrativeConcepts()
     except (ValueError, KeyError, AttributeError, TypeError, OSError) as e:
         return {"available": False, "reason": type(e).__name__}
-    ids = [c.get("conceptId") for c in concepts if c.get("conceptId")]
+    ids = [key for c in concepts if (key := c.get("conceptId"))]
     return {
         "available": True,
         "conceptCount": len(ids),

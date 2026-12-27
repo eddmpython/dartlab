@@ -294,6 +294,16 @@ def _classifyStructure(headerCells: list[str]) -> str:
 # ── multi_year 파싱 ──
 
 
+def _fiscalTerms(header: str) -> list[int]:
+    kisuCells = [c.strip() for c in header.strip("|").split("|")]
+    kisuNums = []
+    for cell in kisuCells:
+        m = re.search(r"제\s*(\d+)\s*기", cell)
+        if m:
+            kisuNums.append(int(m.group(1)))
+    return kisuNums
+
+
 def _parseMultiYear(sub: list[str], periodYear: int) -> tuple[list[tuple[str, str, str]], str | None]:
     """multi_year → [(항목, 연도, 값), ...] + 단위."""
     sepIdx = -1
@@ -307,12 +317,7 @@ def _parseMultiYear(sub: list[str], periodYear: int) -> tuple[list[tuple[str, st
         return [], None
 
     # 기수 행
-    kisuCells = [c.strip() for c in sub[sepIdx + 1].strip("|").split("|")]
-    kisuNums = []
-    for cell in kisuCells:
-        m = re.search(r"제\s*(\d+)\s*기", cell)
-        if m:
-            kisuNums.append(int(m.group(1)))
+    kisuNums = _fiscalTerms(sub[sepIdx + 1])
 
     if not kisuNums:
         return [], None
@@ -427,6 +432,56 @@ def _parseKeyValueOrMatrix(sub: list[str]) -> tuple[list[tuple[str, list[str]]],
 # ── 통합 빌더 ──
 
 
+def _collectTableGroups(topicFrame: pl.DataFrame, periodCols: list[str]):
+    kvData: dict[tuple[int, str], dict[str, list[tuple[str, str]]]] = defaultdict(lambda: defaultdict(list))
+    myData: dict[tuple[int, str], list[tuple[str, str, str]]] = defaultdict(list)
+    units: dict[tuple[int, str], str] = {}
+
+    for record in topicFrame.iter_rows(named=True):
+        blockOrder = int(record.get("blockOrder") or 0)
+        for p in periodCols:
+            if p not in topicFrame.columns:
+                continue
+            md = record.get(p)
+            if md is None:
+                continue
+
+            yearMatch = re.match(r"\d{4}", p)
+            pYear = int(yearMatch.group()) if yearMatch else None
+
+            for sub in splitSubtables(str(md)):
+                hc = _headerCells(sub)
+                if _isJunk(hc):
+                    continue
+
+                # 0행 서브테이블 스킵 (단위, 주석, 기준일 등)
+                dr = _dataRows(sub)
+                if not dr:
+                    continue
+
+                normH = _normalizeHeader(hc)
+                groupKey = (blockOrder, normH)
+                structType = _classifyStructure(hc)
+
+                if structType == "multi_year" and pYear and "Q" not in p:
+                    triples, unit = _parseMultiYear(sub, pYear)
+                    myData[groupKey].extend(triples)
+                    if unit:
+                        units[groupKey] = unit
+
+                elif structType in ("key_value", "matrix"):
+                    rows, headerNames, unit = _parseKeyValueOrMatrix(sub)
+                    if unit:
+                        units[groupKey] = unit
+
+                    # key_value/matrix: 첫 컬럼=항목, 나머지=값 (파이프로 합침)
+                    for item, vals in rows:
+                        val = " | ".join(v for v in vals if v).strip()
+                        if val:
+                            kvData[groupKey][p].append((item, val))
+    return kvData, myData, units
+
+
 def buildTableDataFrame(
     topicFrame: pl.DataFrame,
     periodCols: list[str],
@@ -481,56 +536,12 @@ def buildTableDataFrame(
         return None
 
     # key: (blockOrder, normHeader) → {period → [(항목,값)]} / [(항목,연도,값)]
-    kvData: dict[tuple[int, str], dict[str, list[tuple[str, str]]]] = defaultdict(lambda: defaultdict(list))
-    myData: dict[tuple[int, str], list[tuple[str, str, str]]] = defaultdict(list)
-    units: dict[tuple[int, str], str] = {}
-
-    for record in topicFrame.iter_rows(named=True):
-        blockOrder = int(record.get("blockOrder") or 0)
-        for p in periodCols:
-            if p not in topicFrame.columns:
-                continue
-            md = record.get(p)
-            if md is None:
-                continue
-
-            pYear = int(re.match(r"\d{4}", p).group()) if re.match(r"\d{4}", p) else None
-
-            for sub in splitSubtables(str(md)):
-                hc = _headerCells(sub)
-                if _isJunk(hc):
-                    continue
-
-                # 0행 서브테이블 스킵 (단위, 주석, 기준일 등)
-                dr = _dataRows(sub)
-                if not dr:
-                    continue
-
-                normH = _normalizeHeader(hc)
-                groupKey = (blockOrder, normH)
-                structType = _classifyStructure(hc)
-
-                if structType == "multi_year" and pYear and "Q" not in p:
-                    triples, unit = _parseMultiYear(sub, pYear)
-                    myData[groupKey].extend(triples)
-                    if unit:
-                        units[groupKey] = unit
-
-                elif structType in ("key_value", "matrix"):
-                    rows, headerNames, unit = _parseKeyValueOrMatrix(sub)
-                    if unit:
-                        units[groupKey] = unit
-
-                    # key_value/matrix: 첫 컬럼=항목, 나머지=값 (파이프로 합침)
-                    for item, vals in rows:
-                        val = " | ".join(v for v in vals if v).strip()
-                        if val:
-                            kvData[groupKey][p].append((item, val))
+    kvData, myData, units = _collectTableGroups(topicFrame, periodCols)
 
     if not kvData and not myData:
         return None
 
-    outRows: list[dict[str, str | None]] = []
+    outRows: list[dict[str, str | int | None]] = []
 
     # multi_year → 항목 × 연도
     for (blockOrder, normH), triples in myData.items():
@@ -550,7 +561,7 @@ def buildTableDataFrame(
         subtableName = normH[:50] if normH else ""
 
         for item in allItems:
-            row: dict[str, str | None] = {
+            row: dict[str, str | int | None] = {
                 "blockType": "table",
                 "blockOrder": blockOrder,
                 "tableType": "multi_year",
@@ -582,7 +593,7 @@ def buildTableDataFrame(
         subtableName = normH[:50] if normH else ""
 
         for item in allItems:
-            row: dict[str, str | None] = {
+            row: dict[str, str | int | None] = {
                 "blockType": "table",
                 "blockOrder": blockOrder,
                 "tableType": "key_value",
@@ -603,7 +614,7 @@ def buildTableDataFrame(
     groups: dict[str, list[dict]] = defaultdict(list)
     for row in outRows:
         # tableType + 항목 세트로 그룹핑
-        key = row.get("tableType", "unknown")
+        key = str(row["tableType"])
         groups[key].append(row)
 
     frames: list[pl.DataFrame] = []

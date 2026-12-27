@@ -102,6 +102,20 @@ def _noteTitleFromContent(content: str | None) -> str:
     return s[:24] if 1 < len(s) <= 30 else ""
 
 
+def _noteTitles(nt, annual: list[str]) -> dict[str, str]:
+    titles: dict[str, str] = {}
+    for r in nt.iter_rows(named=True):
+        dk = r.get("disclosureKey")
+        if not dk or dk in titles:
+            continue
+        for c in annual:
+            t = _noteTitleFromContent(r.get(c))
+            if t:
+                titles[dk] = t
+                break
+    return titles
+
+
 def scanNotes(stockCode: str) -> dict[str, dict[str, Any]]:
     """단일 종목의 notes 구조 패턴 추출 — panel SSOT(NT_ 행 contentRaw) 직독.
 
@@ -150,16 +164,7 @@ def scanNotes(stockCode: str) -> dict[str, dict[str, Any]]:
         return {}
 
     # 노트가족(disclosureKey)별 제목 — content 제목행 discover (sectionLeaf 는 일반명뿐).
-    titles: dict[str, str] = {}
-    for r in nt.iter_rows(named=True):
-        dk = r.get("disclosureKey")
-        if not dk or dk in titles:
-            continue
-        for c in annual:
-            t = _noteTitleFromContent(r.get(c))
-            if t:
-                titles[dk] = t
-                break
+    titles = _noteTitles(nt, annual)
 
     items: dict[str, dict[str, Any]] = {}
     for r in nt.filter(pl.col("leafType") == "table").iter_rows(named=True):

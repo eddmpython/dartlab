@@ -11,8 +11,9 @@ from typing import Literal
 
 import polars as pl
 
-from dartlab.core.dartClient import DartClient
+from dartlab.gather.dart.client import DartClient
 from dartlab.gather.dart.corpCode import findCorpCode
+from dartlab.gather.dart.remote import RemoteDartClient
 
 # 공시유형 코드
 FILING_TYPES = {
@@ -37,7 +38,7 @@ CORP_CLASS = {
 }
 
 
-def _resolveCorpCode(client: DartClient, corp: str) -> str:
+def _resolveCorpCode(client: DartClient | RemoteDartClient, corp: str) -> str:
     """corp_code / 종목코드 / 회사명 → 8자리 corp_code 변환."""
     if len(corp) == 8 and corp.isdigit():
         return corp
@@ -49,7 +50,7 @@ def _resolveCorpCode(client: DartClient, corp: str) -> str:
 
 
 def listFilings(
-    client: DartClient,
+    client: DartClient | RemoteDartClient,
     corp: str | None = None,
     start: str | None = None,
     end: str | None = None,
@@ -183,7 +184,7 @@ def listFilings(
 
 
 def iterFilings(
-    client: DartClient,
+    client: DartClient | RemoteDartClient,
     corp: str | None = None,
     start: str | None = None,
     end: str | None = None,
@@ -273,7 +274,7 @@ def iterFilings(
 
 
 def companyInfo(
-    client: DartClient,
+    client: DartClient | RemoteDartClient,
     corp: str,
 ) -> dict[str, str]:
     """기업 개황 조회.

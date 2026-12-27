@@ -207,7 +207,7 @@ def _crisisMinsky(data: dict, creditGapVal, hyCurrent, vix, dxyCurrent) -> dict 
         return None
 
 
-def _crisisDalioCaseMatch(data: dict, creditGapVal) -> list | None:
+def _crisisDalioCaseMatch(data: dict, creditGapVal) -> dict | None:
     """Dalio Part 2 detail case matching (Weimar/GD/Subprime)."""
     try:
         from dartlab.macro.scenarios.dalioCaseMatch import matchDalioDetailCase
@@ -226,7 +226,7 @@ def _crisisDalioCaseMatch(data: dict, creditGapVal) -> list | None:
         return None
 
 
-def _crisisDalio48Match(data: dict, creditGapVal) -> list | None:
+def _crisisDalio48Match(data: dict, creditGapVal) -> dict | None:
     """Dalio Part 3 — 48 case compendium matching."""
     try:
         from dartlab.macro.scenarios.dalio48Match import match48Cases
@@ -244,8 +244,8 @@ def _crisisDalio48Match(data: dict, creditGapVal) -> list | None:
         return None
 
 
-def _crisisRRTypes(data: dict, hyCurrent, market: str, kwargs: dict) -> tuple[dict | None, list | None]:
-    """R&R 위기 유형 분류 + 역사 매칭. 반환: (crisisType dict, rrMatch list)."""
+def _crisisRRTypes(data: dict, hyCurrent, market: str, kwargs: dict) -> tuple[dict | None, dict | None]:
+    """R&R 위기 유형 분류 + 역사 매칭. 반환: (crisisType dict, rrMatch dict)."""
     try:
         from dartlab.macro.crisis.rrCrisisDB import classifyCrisisType, matchRrHistorical
 
@@ -328,7 +328,7 @@ def _crisisKooBsr(data: dict) -> dict | None:
         investment = data.get("private_investment")
         gdp_level = data.get("gdp_level")
         ff = data.get("fed_funds")
-        if not all(v is not None for v in (saving, investment, gdp_level, ff)):
+        if saving is None or investment is None or gdp_level is None or ff is None:
             return None
         koo = kooBalanceSheetRecession(saving, investment, gdp_level, ff)
         return {

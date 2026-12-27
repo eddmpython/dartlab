@@ -18,6 +18,30 @@ if TYPE_CHECKING:
     from dartlab.providers.dart.company import Company
 
 
+def _appendAnnualFacts(frames: list[pl.DataFrame], sj: str, stmt, years) -> None:
+    rows = []
+    for item, values in stmt.items():
+        for idx, year in enumerate(years):
+            value = values[idx] if idx < len(values) else None
+            if value is None:
+                continue
+            rows.append(
+                {
+                    "topic": sj,
+                    "period": str(year),
+                    "source": "finance",
+                    "valueType": "number",
+                    "valueKey": item,
+                    "value": value,
+                    "payloadRef": f"finance:{sj}:{item}",
+                    "priority": 300,
+                    "summary": f"{item}={value}",
+                }
+            )
+    if rows:
+        frames.append(pl.DataFrame(rows))
+
+
 class _ProfileAccessor:
     """panel text spine + finance/report authoritative merge."""
 
@@ -167,82 +191,23 @@ class _ProfileAccessor:
                 stmt = series.get(sj, {})
                 if not stmt:
                     continue
-                rows = []
-                for item, values in stmt.items():
-                    for idx, year in enumerate(years):
-                        value = values[idx] if idx < len(values) else None
-                        if value is None:
-                            continue
-                        rows.append(
-                            {
-                                "topic": sj,
-                                "period": str(year),
-                                "source": "finance",
-                                "valueType": "number",
-                                "valueKey": item,
-                                "value": value,
-                                "payloadRef": f"finance:{sj}:{item}",
-                                "priority": 300,
-                                "summary": f"{item}={value}",
-                            }
-                        )
-                if rows:
-                    frames.append(pl.DataFrame(rows))
+                _appendAnnualFacts(frames, sj, stmt, years)
 
         cisAnnual = self._company._financeCisAnnual()
         if cisAnnual is not None:
             cisSeries, years = cisAnnual
-            rows = []
-            for item, values in cisSeries.get("CIS", {}).items():
-                for idx, year in enumerate(years):
-                    value = values[idx] if idx < len(values) else None
-                    if value is None:
-                        continue
-                    rows.append(
-                        {
-                            "topic": "CIS",
-                            "period": str(year),
-                            "source": "finance",
-                            "valueType": "number",
-                            "valueKey": item,
-                            "value": value,
-                            "payloadRef": f"finance:CIS:{item}",
-                            "priority": 300,
-                            "summary": f"{item}={value}",
-                        }
-                    )
-            if rows:
-                frames.append(pl.DataFrame(rows))
+            _appendAnnualFacts(frames, "CIS", cisSeries.get("CIS", {}), years)
 
         sce = self._company._sceSeriesAnnual()
         if sce is not None:
             sceSeries, years = sce
             for item, values in sceSeries.get("SCE", {}).items():
-                rows = []
-                for idx, year in enumerate(years):
-                    value = values[idx] if idx < len(values) else None
-                    if value is None:
-                        continue
-                    rows.append(
-                        {
-                            "topic": "SCE",
-                            "period": str(year),
-                            "source": "finance",
-                            "valueType": "number",
-                            "valueKey": item,
-                            "value": value,
-                            "payloadRef": f"finance:SCE:{item}",
-                            "priority": 300,
-                            "summary": f"{item}={value}",
-                        }
-                    )
-                if rows:
-                    frames.append(pl.DataFrame(rows))
+                _appendAnnualFacts(frames, "SCE", {item: values}, years)
 
         if self._company._report is not None:
             for apiType in self._company._report.apiTypes:
                 df = self._company._report.extractAnnual(apiType)
-                if isEmptyDf(df):
+                if df is None or df.is_empty():
                     continue
                 rows = []
                 for row in df.iter_rows(named=True):
@@ -400,7 +365,7 @@ class _ProfileAccessor:
 
         warnings.warn("profile.get(topic) → show(topic) 경로 권장", DeprecationWarning, stacklevel=2)
         if topic in {"BS", "IS", "CF", "CIS"}:
-            return getattr(self._company.finance, topic)
+            return getattr(self._company._finance, topic)
         if topic == "SCE":
             return self._company._finance.SCE
         if topic in self._REPORT_AUTHORITATIVE_TOPICS and self._company._report is not None:

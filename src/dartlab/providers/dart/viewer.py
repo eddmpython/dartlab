@@ -19,8 +19,6 @@ from typing import TYPE_CHECKING, Any, Literal
 
 import polars as pl
 
-from dartlab.core.polarsUtil import isEmptyDf
-
 if TYPE_CHECKING:
     from dartlab.providers.dart.company import Company
 
@@ -533,7 +531,7 @@ def _textPeriodMap(block: ViewerBlock) -> dict[str, str]:
     DART raw 본문에 섞인 비표준 `&cr;` 를 줄바꿈으로, 표준 HTML entity
     (`&amp;` 등) 를 디코드 — 본문 그대로 사람이 읽는 prose 가 되도록.
     """
-    if isEmptyDf(block.data):
+    if block.data is None or block.data.is_empty():
         return {}
     row = block.data.row(0, named=True)
     result: dict[str, str] = {}

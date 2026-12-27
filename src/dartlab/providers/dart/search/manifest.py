@@ -83,12 +83,12 @@ def validateSearchManifest(
             errors.append(f"missing:{field}")
 
     requiredFiles = manifest.get("requiredFiles") or []
-    if requiredFiles is not None and not isinstance(requiredFiles, list):
+    if not isinstance(requiredFiles, list):
         errors.append("invalid:requiredFiles")
         requiredFiles = []
 
     fileHashes = manifest.get("fileHashes") or {}
-    if fileHashes is not None and not isinstance(fileHashes, dict):
+    if not isinstance(fileHashes, dict):
         errors.append("invalid:fileHashes")
         fileHashes = {}
 

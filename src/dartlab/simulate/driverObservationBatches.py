@@ -668,6 +668,35 @@ def buildFilingMetricDriverObservationBatch(
     )
 
 
+def _validatePriceLevels(base: pl.DataFrame) -> None:
+    malformed = base.filter(
+        pl.col("__event").is_null()
+        | pl.col("__available").is_null()
+        | pl.col("__close").is_null()
+        | pl.col("__revisionId").is_null()
+        | (pl.col("__revisionId").str.len_chars() == 0)
+        | pl.col("__sourceArtifactHash").is_null()
+        | (pl.col("__sourceArtifactHash").str.len_chars() != 64)
+        | (pl.col("__event").str.len_chars() != 8)
+        | (pl.col("__available").str.len_chars() != 8)
+        | ~pl.col("__sourceArtifactHash").str.contains(r"^[0-9a-f]{64}$")
+        | ~pl.col("__event").str.contains(r"^\d{8}$")
+        | ~pl.col("__available").str.contains(r"^\d{8}$")
+    )
+    if malformed.height:
+        raise DriverObservationBatchError("price return observation contains malformed rows")
+    if base.height == 0:
+        raise DriverObservationBatchError("price return observation has no rows available by knowledgeAsOf")
+    if base.filter(pl.col("__event") > pl.col("__available")).height:
+        raise DriverObservationBatchError("price return observation event time cannot be after availability")
+    if base.group_by("__event").len().filter(pl.col("len") > 1).height:
+        raise DriverObservationBatchError("price return observation has duplicate price dates")
+    if base.filter(pl.col("__close") <= 0).height:
+        raise DriverObservationBatchError("price return observation requires positive close values")
+    if any(not math.isfinite(float(value)) for value in base["__close"].to_list()):
+        raise DriverObservationBatchError("price return observation close values must be finite")
+
+
 def buildPriceReturnDriverObservationBatch(
     priceDaily: pl.DataFrame,
     *,
@@ -765,32 +794,7 @@ def buildPriceReturnDriverObservationBatch(
         .select("__event", "__available", "__close", "__revisionId", "__sourceArtifactHash")
         .sort(["__event", "__available", "__revisionId"])
     )
-    malformed = base.filter(
-        pl.col("__event").is_null()
-        | pl.col("__available").is_null()
-        | pl.col("__close").is_null()
-        | pl.col("__revisionId").is_null()
-        | (pl.col("__revisionId").str.len_chars() == 0)
-        | pl.col("__sourceArtifactHash").is_null()
-        | (pl.col("__sourceArtifactHash").str.len_chars() != 64)
-        | (pl.col("__event").str.len_chars() != 8)
-        | (pl.col("__available").str.len_chars() != 8)
-        | ~pl.col("__sourceArtifactHash").str.contains(r"^[0-9a-f]{64}$")
-        | ~pl.col("__event").str.contains(r"^\d{8}$")
-        | ~pl.col("__available").str.contains(r"^\d{8}$")
-    )
-    if malformed.height:
-        raise DriverObservationBatchError("price return observation contains malformed rows")
-    if base.height == 0:
-        raise DriverObservationBatchError("price return observation has no rows available by knowledgeAsOf")
-    if base.filter(pl.col("__event") > pl.col("__available")).height:
-        raise DriverObservationBatchError("price return observation event time cannot be after availability")
-    if base.group_by("__event").len().filter(pl.col("len") > 1).height:
-        raise DriverObservationBatchError("price return observation has duplicate price dates")
-    if base.filter(pl.col("__close") <= 0).height:
-        raise DriverObservationBatchError("price return observation requires positive close values")
-    if any(not math.isfinite(float(value)) for value in base["__close"].to_list()):
-        raise DriverObservationBatchError("price return observation close values must be finite")
+    _validatePriceLevels(base)
     levels = base
     if frequency in {"week", "quarter"}:
         levels = levels.with_columns(pl.col("__event").str.to_date("%Y%m%d").alias("__date"))

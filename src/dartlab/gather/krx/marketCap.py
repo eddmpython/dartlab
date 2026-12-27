@@ -31,7 +31,6 @@ import logging
 import polars as pl
 
 from dartlab.core.market import resolveMarket
-from dartlab.core.polarsUtil import isEmptyDf
 
 # 이전: quant._helpers.fetchOhlcv (gather entry wrapper) — gather 자체이므로 직접 호출.
 # 이전: quant._helpers.loadSharesOutstanding — gather/_hfBulk + scan parquet wrapper —
@@ -387,7 +386,7 @@ def marketCapSnapshot(
         start = (end_d - _td(days=30)).strftime("%Y-%m-%d")
         end = end_d.strftime("%Y-%m-%d")
     df = marketCap(stockCode, market=market, start=start, end=end)
-    if isEmptyDf(df):
+    if df is None or df.is_empty():
         return None
     df = df.drop_nulls("marketCap")
     if df.is_empty():

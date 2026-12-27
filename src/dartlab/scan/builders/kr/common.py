@@ -41,10 +41,14 @@ import gc
 import json
 import os
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import polars as pl
 
 from dartlab.core.logger import getLogger
+
+if TYPE_CHECKING:
+    from polars._typing import ConcatMethod
 
 _log = getLogger(__name__)
 
@@ -287,7 +291,7 @@ def say(msg: str) -> None:
     _log.info(msg)
 
 
-def mergeBatchFiles(batchDir: Path, outputPath: Path, *, how: str = "vertical") -> int:
+def mergeBatchFiles(batchDir: Path, outputPath: Path, *, how: ConcatMethod = "vertical") -> int:
     """Merge ``batch_*.parquet`` files into ``outputPath`` and return row count.
 
     Capabilities:

@@ -18,7 +18,7 @@ LLM Specifications:
           내용해시가 아니다(boilerplate 오병합). 필요 시 contentRaw 에서 read-time 재계산(speculative bake 0).
         - ``scope`` 를 저장 컬럼으로 추가 금지 — read 시점 xbrlClass 파생 (anchor.scopeExpr). ``leafType``(text/table)은 결정론 경계라 BUILD 가 text/table 별도 행으로 분리하며 bake — 정렬을 같은 타입끼리(표↔표) 하기 위함.
     OutputSchema:
-        - ``PANEL_SCHEMA: dict[str, pl.DataType]`` 16 col.
+        - ``PANEL_SCHEMA: dict[str, pl.DataType | type[pl.DataType]]`` 16 col.
         - ``PIVOT_INDEX: list[str]`` — 회사내 다기간 + 회사간 정렬 키.
     Prerequisites:
         - polars.
@@ -35,7 +35,7 @@ from __future__ import annotations
 import polars as pl
 
 # 16-col panel artifact schema (cross-market 동결).
-PANEL_SCHEMA: dict[str, pl.DataType] = {
+PANEL_SCHEMA: dict[str, pl.DataType | type[pl.DataType]] = {
     "chapter": pl.Utf8,  # SECTION-1 대분류 (I~XII; EDGAR Part/Item)
     "sectionLeaf": pl.Utf8,  # 절 이름 (SECTION-N TITLE 원본 보존)
     "sectionPath": pl.Utf8,  # SECTION-N 전 깊이 "␟" join — flatten 으로 잃는 계층 truth (read 파생 불가, bake 필수)

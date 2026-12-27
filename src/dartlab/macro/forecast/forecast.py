@@ -16,7 +16,7 @@ from dartlab.macro.cycles.regimeSwitching import clevelandProbit, conferenceBoar
 from dartlab.macro.forecast.nowcast import gdpNowcast
 
 
-def _fetchForecastData(market: str, asOf: str | None = None) -> dict[str, float | list | None]:
+def _fetchForecastData(market: str, asOf: str | None = None) -> dict[str, float | None]:
     """gather에서 LEI 구성요소 + 프로빗 입력 수집.
 
     Parameters
@@ -28,7 +28,7 @@ def _fetchForecastData(market: str, asOf: str | None = None) -> dict[str, float 
 
     Returns
     -------
-    dict[str, float | list | None]
+    dict[str, float | None]
         US 시장:
             t10y3m : float — 10Y-3M 금리 스프레드 (%p)
             t10y3m_prev : float — 전기 값 (%p)
@@ -54,7 +54,7 @@ def _fetchForecastData(market: str, asOf: str | None = None) -> dict[str, float 
     from dartlab.macro.seriesFetch import fetchWithHistory, getGather
 
     g = getGather(asOf)
-    data: dict[str, float | list | None] = {}
+    data: dict[str, float | None] = {}
 
     if market.upper() == "US":
         for label, sid in [
@@ -110,6 +110,85 @@ def _pctChange(current: float | None, prev: float | None) -> float | None:
     if current is None or prev is None or prev == 0:
         return None
     return ((current - prev) / abs(prev)) * 100
+
+
+def _leadingComponents(data: dict[str, float | None]) -> dict[str, float | None]:
+    components: dict[str, float | None] = {}
+
+    # 각 구성요소 변화율 계산
+    awhman = data.get("awhman")
+    awhman_prev = data.get("awhman_prev")
+    components["avg_weekly_hours"] = _pctChange(awhman, awhman_prev)
+
+    icsa = data.get("icsa")
+    icsa_prev = data.get("icsa_prev")
+    claimsChange = _pctChange(icsa, icsa_prev) if icsa_prev is not None and icsa_prev > 0 else None
+    components["initial_claims"] = -claimsChange if claimsChange is not None else None
+
+    components["new_orders_consumer"] = _pctChange(data.get("acogno"), data.get("acogno_prev"))
+
+    # ISM 신규수주: 50 기준 편차
+    napmnoi = data.get("napmnoi")
+    components["ism_new_orders"] = napmnoi - 50 if napmnoi is not None else None
+
+    components["new_orders_nondefense_cap"] = _pctChange(data.get("acdgno"), data.get("acdgno_prev"))
+    components["building_permits"] = _pctChange(data.get("permit"), data.get("permit_prev"))
+    components["sp500"] = _pctChange(data.get("sp500"), data.get("sp500_prev"))
+
+    # leading credit: 간소화 (M2 실질 변화율로 근사)
+    components["leading_credit"] = _pctChange(data.get("m2real"), data.get("m2real_prev"))
+
+    # term spread: 10Y - FF 수준
+    dgs10 = data.get("dgs10")
+    ff = data.get("fedfunds")
+    if dgs10 is not None and ff is not None:
+        components["term_spread"] = dgs10 - ff
+    else:
+        components["term_spread"] = None
+
+    components["consumer_expectations"] = _pctChange(data.get("umcsent"), data.get("umcsent_prev"))
+    return components
+
+
+def _koreanLeadingIndicators(data: dict[str, float | None]) -> dict | None:
+    cli = data.get("cli")
+    cli_prev = data.get("cli_prev")
+    cci = data.get("cci")
+    cci_prev = data.get("cci_prev")
+    cli_lag = data.get("cli_lag")
+    cli_lag_prev = data.get("cli_lag_prev")
+
+    kr_forecast: dict = {}
+    if cli is not None and cli_prev is not None:
+        cli_mom = cli - cli_prev
+        kr_forecast["cliMomentum"] = round(cli_mom, 2)
+        kr_forecast["cliLevel"] = round(cli, 1)
+
+    if cci is not None and cci_prev is not None:
+        cci_mom = cci - cci_prev
+        kr_forecast["cciMomentum"] = round(cci_mom, 2)
+
+    if cli_lag is not None and cli_lag_prev is not None:
+        lag_mom = cli_lag - cli_lag_prev
+        kr_forecast["lagMomentum"] = round(lag_mom, 2)
+
+    # 전략 16: 전기비 성장률 ≈ 선행 + 후행
+    cli_m = kr_forecast.get("cliMomentum")
+    lag_m = kr_forecast.get("lagMomentum")
+    if cli_m is not None and lag_m is not None:
+        growth_approx = cli_m + lag_m
+        kr_forecast["growthApprox"] = round(growth_approx, 2)
+        if growth_approx > 0.5:
+            kr_forecast["growthSignal"] = "expanding"
+            kr_forecast["growthLabel"] = "확장"
+        elif growth_approx < -0.5:
+            kr_forecast["growthSignal"] = "contracting"
+            kr_forecast["growthLabel"] = "수축"
+        else:
+            kr_forecast["growthSignal"] = "stable"
+            kr_forecast["growthLabel"] = "안정"
+
+    return kr_forecast or None
 
 
 def analyzeForecast(*, market: str = "US", asOf: str | None = None, overrides: dict | None = None, **kwargs) -> dict:
@@ -240,42 +319,7 @@ def analyzeForecast(*, market: str = "US", asOf: str | None = None, overrides: d
             result["recessionProb"] = None
 
         # LEI 복제
-        components: dict[str, float | None] = {}
-
-        # 각 구성요소 변화율 계산
-        awhman = data.get("awhman")
-        awhman_prev = data.get("awhman_prev")
-        components["avg_weekly_hours"] = _pctChange(awhman, awhman_prev)
-
-        icsa = data.get("icsa")
-        icsa_prev = data.get("icsa_prev")
-        if icsa is not None and icsa_prev is not None and icsa_prev > 0:
-            components["initial_claims"] = -_pctChange(icsa, icsa_prev)  # 역수
-        else:
-            components["initial_claims"] = None
-
-        components["new_orders_consumer"] = _pctChange(data.get("acogno"), data.get("acogno_prev"))
-
-        # ISM 신규수주: 50 기준 편차
-        napmnoi = data.get("napmnoi")
-        components["ism_new_orders"] = napmnoi - 50 if napmnoi is not None else None
-
-        components["new_orders_nondefense_cap"] = _pctChange(data.get("acdgno"), data.get("acdgno_prev"))
-        components["building_permits"] = _pctChange(data.get("permit"), data.get("permit_prev"))
-        components["sp500"] = _pctChange(data.get("sp500"), data.get("sp500_prev"))
-
-        # leading credit: 간소화 (M2 실질 변화율로 근사)
-        components["leading_credit"] = _pctChange(data.get("m2real"), data.get("m2real_prev"))
-
-        # term spread: 10Y - FF 수준
-        dgs10 = data.get("dgs10")
-        ff = data.get("fedfunds")
-        if dgs10 is not None and ff is not None:
-            components["term_spread"] = dgs10 - ff
-        else:
-            components["term_spread"] = None
-
-        components["consumer_expectations"] = _pctChange(data.get("umcsent"), data.get("umcsent_prev"))
+        components = _leadingComponents(data)
 
         lei = conferenceBoardLEI(components)
         result["lei"] = {
@@ -293,44 +337,7 @@ def analyzeForecast(*, market: str = "US", asOf: str | None = None, overrides: d
         result["recessionProb"] = None  # KR은 프로빗 미적용
 
         # 한국: 선행+동행+후행 조합 (전략 16)
-        cli = data.get("cli")
-        cli_prev = data.get("cli_prev")
-        cci = data.get("cci")
-        cci_prev = data.get("cci_prev")
-        cli_lag = data.get("cli_lag")
-        cli_lag_prev = data.get("cli_lag_prev")
-
-        kr_forecast: dict = {}
-        if cli is not None and cli_prev is not None:
-            cli_mom = cli - cli_prev
-            kr_forecast["cliMomentum"] = round(cli_mom, 2)
-            kr_forecast["cliLevel"] = round(cli, 1)
-
-        if cci is not None and cci_prev is not None:
-            cci_mom = cci - cci_prev
-            kr_forecast["cciMomentum"] = round(cci_mom, 2)
-
-        if cli_lag is not None and cli_lag_prev is not None:
-            lag_mom = cli_lag - cli_lag_prev
-            kr_forecast["lagMomentum"] = round(lag_mom, 2)
-
-        # 전략 16: 전기비 성장률 ≈ 선행 + 후행
-        cli_m = kr_forecast.get("cliMomentum")
-        lag_m = kr_forecast.get("lagMomentum")
-        if cli_m is not None and lag_m is not None:
-            growth_approx = cli_m + lag_m
-            kr_forecast["growthApprox"] = round(growth_approx, 2)
-            if growth_approx > 0.5:
-                kr_forecast["growthSignal"] = "expanding"
-                kr_forecast["growthLabel"] = "확장"
-            elif growth_approx < -0.5:
-                kr_forecast["growthSignal"] = "contracting"
-                kr_forecast["growthLabel"] = "수축"
-            else:
-                kr_forecast["growthSignal"] = "stable"
-                kr_forecast["growthLabel"] = "안정"
-
-        result["lei"] = kr_forecast if kr_forecast else None
+        result["lei"] = _koreanLeadingIndicators(data)
 
     # ── Sahm Rule ──
     from dartlab.macro.seriesFetch import collectTimeseries, fetchSeriesList, getGather

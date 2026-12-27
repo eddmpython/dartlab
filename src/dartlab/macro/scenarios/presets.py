@@ -110,61 +110,22 @@ def getScenario(name: str, *, severity: str | None = None, market: str = "US") -
         if name in key or key in name or "DFAST" in name.upper():
             return dict(val)
 
-    # 3. 현대적 리스크
-    for key, val in MODERN_RISK_SCENARIOS.items():
-        if name in key or key in name:
+    # 원래 검색 우선순위를 유지한다. 유형별·한국 시나리오는 키가 곧 유형이다.
+    for catalog, keyIsType in (
+        (MODERN_RISK_SCENARIOS, False),
+        (STRUCTURAL_SCENARIOS, False),
+        (TYPED_SCENARIOS, True),
+        (KR_SCENARIOS, True),
+    ):
+        for key, val in catalog.items():
+            if name not in key and key not in name:
+                continue
             sev = severity or "moderate"
             if sev not in val:
                 return None
             return {
                 "description": val["description"],
-                "type": val.get("type", key),
-                "severity": sev,
-                "transmission": val.get("transmission"),
-                "reference": val.get("reference"),
-                "overrides": val[sev],
-            }
-
-    # 4. 구조적 시나리오
-    for key, val in STRUCTURAL_SCENARIOS.items():
-        if name in key or key in name:
-            sev = severity or "moderate"
-            if sev not in val:
-                return None
-            return {
-                "description": val["description"],
-                "type": val.get("type", key),
-                "severity": sev,
-                "transmission": val.get("transmission"),
-                "reference": val.get("reference"),
-                "overrides": val[sev],
-            }
-
-    # 5. 유형별
-    for key, val in TYPED_SCENARIOS.items():
-        if name in key or key in name:
-            sev = severity or "moderate"
-            if sev not in val:
-                return None
-            overrides = val[sev]
-            return {
-                "description": val["description"],
-                "type": key,
-                "severity": sev,
-                "transmission": val.get("transmission"),
-                "reference": val.get("reference"),
-                "overrides": overrides,
-            }
-
-    # 6. 한국 특화
-    for key, val in KR_SCENARIOS.items():
-        if name in key or key in name:
-            sev = severity or "moderate"
-            if sev not in val:
-                return None
-            return {
-                "description": val["description"],
-                "type": key,
+                "type": key if keyIsType else val.get("type", key),
                 "severity": sev,
                 "transmission": val.get("transmission"),
                 "reference": val.get("reference"),

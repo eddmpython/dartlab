@@ -142,8 +142,9 @@ def _fetchCrisisData(market: str, asOf: str | None = None) -> dict[str, float | 
             data["debt_service_yoy"] = tdsp_list[-1] - tdsp_list[-5]
 
         # 총부채/GDP (TCMDO / GDP) — credit_gdp_series 의 최신값 재사용
-        if data.get("credit_gdp_series"):
-            data["total_debt_to_gdp"] = data["credit_gdp_series"][-1]
+        creditSeries = data.get("credit_gdp_series")
+        if isinstance(creditSeries, list) and creditSeries:
+            data["total_debt_to_gdp"] = creditSeries[-1]
 
     return {k: v for k, v in data.items() if v is not None}
 
@@ -290,7 +291,8 @@ def analyzeCrisis(*, market: str = "US", asOf: str | None = None, overrides: dic
     result["capexPressure"] = _crisisCapexPressure(data)
     result["dollarSafeHaven"] = _crisisDollarSafeHaven(data)
 
-    hyCurrent = data.get("hy_current")
+    hyValue = data.get("hy_current")
+    hyCurrent = hyValue if isinstance(hyValue, (int, float)) else None
     vix = data.get("vix")
     dxyCurrent = data.get("dxy_current")
 

@@ -191,37 +191,41 @@ def _computeEquity(
     periods: list[str],
 ) -> None:
     nci = result["BS"].get("noncontrolling_interests_equity")
-    eqNci = result["BS"].get("total_stockholders_equity")
-    teq = result["BS"].get("owners_of_parent_equity")
+    eqNci: list[float | None] | None = result["BS"].get("total_stockholders_equity")
+    teq: list[float | None] | None = result["BS"].get("owners_of_parent_equity")
     redeemNci = result["BS"].get("redeemable_noncontrolling_interest")
     n = len(periods)
 
     if eqNci is None and teq is not None:
-        eqNci = [None] * n
+        eqNci = [None for _ in periods]
         result["BS"]["total_stockholders_equity"] = eqNci
 
     if teq is None and eqNci is not None:
-        teq = [None] * n
+        teq = [None for _ in periods]
         result["BS"]["owners_of_parent_equity"] = teq
 
     if eqNci is not None and teq is not None:
         for i in range(n):
             nciVal = (nci[i] or 0) if nci else 0
-            if eqNci[i] is None and teq[i] is not None:
-                eqNci[i] = teq[i] + nciVal
-            if teq[i] is None and eqNci[i] is not None:
-                teq[i] = eqNci[i] - nciVal
+            equity, owners = eqNci[i], teq[i]
+            if equity is None and owners is not None:
+                eqNci[i] = owners + nciVal
+            elif owners is None and equity is not None:
+                teq[i] = equity - nciVal
 
     assets = result["BS"].get("total_assets")
     if eqNci is not None and redeemNci is not None:
         for i in range(n):
-            if eqNci[i] is not None and redeemNci[i] is not None:
-                merged = eqNci[i] + redeemNci[i]
-                if assets and assets[i] is not None and merged > assets[i]:
-                    continue
-                if eqNci[i] != 0 and abs(merged) > abs(eqNci[i]) * 2:
-                    continue
-                eqNci[i] = merged
+            equity, redeemable = eqNci[i], redeemNci[i]
+            if equity is None or redeemable is None:
+                continue
+            merged = equity + redeemable
+            asset = assets[i] if assets else None
+            if asset is not None and merged > asset:
+                continue
+            if equity != 0 and abs(merged) > abs(equity) * 2:
+                continue
+            eqNci[i] = merged
 
 
 _DERIVED_FORMULAS = [
@@ -245,7 +249,7 @@ def _computeDerived(
         if aVals is None or bVals is None:
             continue
 
-        derived = [None] * n
+        derived: list[float | None] = [None] * n
         filled = False
         for i in range(n):
             if existing is not None and existing[i] is not None:

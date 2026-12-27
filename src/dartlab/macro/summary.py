@@ -549,7 +549,7 @@ def analyzeSummary(*, market: str = "US", asOf: str | None = None, overrides: di
 
     allocation_result = None
     strategies_result = None
-    if conclusion_eligible:
+    if overall is not None:
         allocation_result = _buildAllocation(overall, cycle, sentiment, liquidity, crisisResult)
         strategies_result = _buildStrategiesDashboard(
             cycle,

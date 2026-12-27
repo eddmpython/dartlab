@@ -263,13 +263,13 @@ def matchToRef(
     norm = normalizeTitle(title)
     if not norm:
         return (None, 0.0)
-    queryTokens = frozenset(tokenize(norm))
+    queryTokens = tokenize(norm)
     if not queryTokens:
         return (None, 0.0)
 
     # Pre-compute fast path — worker init 시 setGlobalRefTokens 호출됐으면 사용.
     if _REF_TOKENS is not None:
-        return _matchCached(queryTokens, threshold)
+        return _matchCached(frozenset(queryTokens), threshold)
 
     # Fallback — refDf 직접 iter (test / 임시 호출 시)
     if refDf is None or refDf.is_empty():

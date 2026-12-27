@@ -347,7 +347,8 @@ def decisionNetwork(
         )
         b = betaMap.get(code, {})
         for f in shocks:
-            beta = b.get(_factorBeta().get(f))
+            betaKey = _factorBeta().get(f)
+            beta = b.get(betaKey) if betaKey is not None else None
             if beta is not None:
                 edges.append({"from": f"macro:{f}", "to": f"company:{code}", "weight": float(beta)})
         ind = codeInd.get(code)

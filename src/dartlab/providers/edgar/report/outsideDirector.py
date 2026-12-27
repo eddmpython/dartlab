@@ -10,8 +10,6 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 
-from dartlab.core.polarsUtil import isEmptyDf
-
 if TYPE_CHECKING:
     from dartlab.providers.edgar.company import Company
 
@@ -41,7 +39,7 @@ def extractOutsideDirector(company: "Company") -> pl.DataFrame | None:
         >>> extractOutsideDirector(Company("AAPL"))
     """
     sections = company._docs.sections
-    if isEmptyDf(sections):
+    if sections is None or sections.is_empty():
         return None
 
     item10 = sections.filter(pl.col("topic").str.contains("(?i)item10|directors|corporateGovernance"))

@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import time
 from pathlib import Path
+from typing import TypedDict
 
 import polars as pl
 
@@ -103,13 +104,21 @@ def _latestProxyMeta(meta: pl.DataFrame) -> pl.DataFrame:
     return p.sort("filingDate", descending=True).group_by("stockCode").head(1)
 
 
+class _ProxyReport(TypedDict):
+    auditFees: list[dict]
+    execPayIndividual: list[dict]
+    ownership: list[dict]
+    board: list[dict]
+    processedTickers: list[str]
+
+
 def buildEdgarProxyReport(
     *,
     metaPath: str | Path | None = None,
     doneTickers: set[str] | None = None,
     maxCompanies: int | None = None,
     verbose: bool = False,
-) -> dict[str, list[dict]]:
+) -> _ProxyReport:
     """DEF 14A 순회 → 거버넌스 4표 행 dict (오케스트레이션. fetch=gather 위임·파싱=providers 위임).
 
     발행/체크포인트는 호출측(.github/scripts 백필 runner 또는 edgarSync)이 담당한다. 본 함수는
@@ -176,7 +185,7 @@ def buildEdgarProxyReport(
     targets = _latestProxyMeta(meta).sort("stockCode")
     done = doneTickers or set()
 
-    out: dict[str, list[dict]] = {
+    out: _ProxyReport = {
         "auditFees": [],
         "execPayIndividual": [],
         "ownership": [],

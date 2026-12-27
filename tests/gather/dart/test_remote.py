@@ -31,3 +31,12 @@ def test_get_json_callable() -> None:
     from dartlab.gather.dart.remote import RemoteDartClient
 
     assert hasattr(RemoteDartClient, "getJson")
+
+
+@pytest.mark.parametrize("endpoint", ["corpCode.xml", "document.xml"])
+def testRemoteArchiveNeedsKey(endpoint, monkeypatch):
+    from dartlab.gather.dart import remote
+
+    monkeypatch.setattr(remote.httpx, "Client", lambda **kwargs: None)
+    with pytest.raises(NotImplementedError, match="OpenDART API"):
+        remote.RemoteDartClient().getBytes(endpoint)

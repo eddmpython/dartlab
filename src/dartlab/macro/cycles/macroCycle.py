@@ -59,6 +59,49 @@ from dartlab.macro.cycles._macroCycleClassify import CYCLE_SECTOR_MAP, classifyC
 # ══════════════════════════════════════
 
 
+def _rateSignals(indicators: dict[str, float | None]) -> list[AssetSignal]:
+    results: list[AssetSignal] = []
+    sr = indicators.get("short_rate")
+    sr_chg = indicators.get("short_rate_change")
+    if sr is not None:
+        if sr_chg is not None and sr_chg > 0.25:
+            interp = f"단기금리 상승 ({sr:.2f}%, {sr_chg:+.2f}%p) — 긴축 기대"
+            impl = "긴축기대"
+        elif sr_chg is not None and sr_chg < -0.25:
+            interp = f"단기금리 하락 ({sr:.2f}%, {sr_chg:+.2f}%p) — 완화 기대"
+            impl = "완화기대"
+        else:
+            interp = f"단기금리 안정 ({sr:.2f}%)"
+            impl = "중립"
+        results.append(AssetSignal("shortRate", "단기금리", sr, sr_chg, interp, impl))
+
+    # 2. 장기금리 (10년물) — DKW 분해로 "왜" 해석
+    lr = indicators.get("long_rate")
+    lr_chg = indicators.get("long_rate_change")
+    bei_chg = indicators.get("bei_change")
+    rr_chg = indicators.get("real_rate_change")
+    if lr is not None:
+        if lr_chg is not None and abs(lr_chg) > 0.3:
+            # DKW 분해: BEI 변화 vs 실질금리 변화로 주도 요인 판별
+            driver = ""
+            if bei_chg is not None and rr_chg is not None:
+                if abs(bei_chg) > abs(rr_chg):
+                    driver = f" (BEI {bei_chg:+.2f}%p 주도 → 인플레 기대 변화)"
+                else:
+                    driver = f" (실질금리 {rr_chg:+.2f}%p 주도 → 성장 기대 변화)"
+            if lr_chg > 0.3:
+                impl = "인플레기대↑" if (bei_chg and bei_chg > rr_chg if rr_chg else True) else "성장기대↑"
+                interp = f"장기금리 상승 ({lr:.2f}%, {lr_chg:+.2f}%p){driver}"
+            else:
+                impl = "인플레기대↓" if (bei_chg and bei_chg < rr_chg if rr_chg else True) else "경기둔화"
+                interp = f"장기금리 하락 ({lr:.2f}%, {lr_chg:+.2f}%p){driver}"
+        else:
+            interp = f"장기금리 안정 ({lr:.2f}%)"
+            impl = "중립"
+        results.append(AssetSignal("longRate", "장기금리", lr, lr_chg, interp, impl))
+    return results
+
+
 def interpretAssets(indicators: dict[str, float | None]) -> list[AssetSignal]:
     """5 대 자산 (단기금리/장기금리/환율/금/VIX) 현재 상태 해석.
 
@@ -130,52 +173,13 @@ def interpretAssets(indicators: dict[str, float | None]) -> list[AssetSignal]:
             indicators → 자산별 분기 룰 → AssetSignal dataclass list.
         TargetMarkets: KR (USDKRW + 한미 금리차), Global (long_rate/gold/VIX).
     """
-    results: list[AssetSignal] = []
 
     # 1. 단기금리 (2년물 / 기준금리)
-    sr = indicators.get("short_rate")
-    sr_chg = indicators.get("short_rate_change")
-    if sr is not None:
-        if sr_chg is not None and sr_chg > 0.25:
-            interp = f"단기금리 상승 ({sr:.2f}%, {sr_chg:+.2f}%p) — 긴축 기대"
-            impl = "긴축기대"
-        elif sr_chg is not None and sr_chg < -0.25:
-            interp = f"단기금리 하락 ({sr:.2f}%, {sr_chg:+.2f}%p) — 완화 기대"
-            impl = "완화기대"
-        else:
-            interp = f"단기금리 안정 ({sr:.2f}%)"
-            impl = "중립"
-        results.append(AssetSignal("shortRate", "단기금리", sr, sr_chg, interp, impl))
-
-    # 2. 장기금리 (10년물) — DKW 분해로 "왜" 해석
-    lr = indicators.get("long_rate")
-    lr_chg = indicators.get("long_rate_change")
-    bei_chg = indicators.get("bei_change")
-    rr_chg = indicators.get("real_rate_change")
-    if lr is not None:
-        if lr_chg is not None and abs(lr_chg) > 0.3:
-            # DKW 분해: BEI 변화 vs 실질금리 변화로 주도 요인 판별
-            driver = ""
-            if bei_chg is not None and rr_chg is not None:
-                if abs(bei_chg) > abs(rr_chg):
-                    driver = f" (BEI {bei_chg:+.2f}%p 주도 → 인플레 기대 변화)"
-                else:
-                    driver = f" (실질금리 {rr_chg:+.2f}%p 주도 → 성장 기대 변화)"
-            if lr_chg > 0.3:
-                impl = "인플레기대↑" if (bei_chg and bei_chg > rr_chg if rr_chg else True) else "성장기대↑"
-                interp = f"장기금리 상승 ({lr:.2f}%, {lr_chg:+.2f}%p){driver}"
-            else:
-                impl = "인플레기대↓" if (bei_chg and bei_chg < rr_chg if rr_chg else True) else "경기둔화"
-                interp = f"장기금리 하락 ({lr:.2f}%, {lr_chg:+.2f}%p){driver}"
-        else:
-            interp = f"장기금리 안정 ({lr:.2f}%)"
-            impl = "중립"
-        results.append(AssetSignal("longRate", "장기금리", lr, lr_chg, interp, impl))
+    results = _rateSignals(indicators)
 
     # 3. 환율 (원/달러) — 금리차 교차 해석
     fx = indicators.get("fx_usdkrw")
     fx_chg = indicators.get("fx_change_pct")
-    indicators.get("rate_diff")  # US금리 - KR금리
     rate_diff_chg = indicators.get("rate_diff_change")
     if fx is not None:
         # 기본 방향 해석

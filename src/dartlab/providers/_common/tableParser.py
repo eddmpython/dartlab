@@ -469,6 +469,53 @@ def parseNotesTable(section: str) -> list[dict] | None:
     return None
 
 
+def _fallbackAccountTables(content: str) -> list[dict]:
+    tables = []
+    rows = []
+    headers = None
+    for line in content.split("\n"):
+        stripped = line.strip()
+        if not stripped.startswith("|"):
+            continue
+        if "---" in stripped:
+            continue
+        cells = [c.strip() for c in stripped.split("|")]
+        cells = [c for c in cells if c != ""]
+        if not cells:
+            continue
+        if any("단위" in c for c in cells):
+            continue
+        cellText = " ".join(cells)
+        if headers is None and ("기" in cellText or "년" in cellText) and len(cells) >= 2:
+            headers = cells
+            continue
+        if headers and len(cells) >= 2:
+            rows.append(cells)
+    if headers and rows:
+        tables = [{"headers": headers, "rows": rows}]
+    return tables
+
+
+def _accountHeaders(table: dict) -> list[str] | None:
+    headers = table["headers"]
+    if len(headers) < 2:
+        return None
+    headerText = " ".join(headers)
+    if "단위" in headerText or all(not h for h in headers[1:]):
+        for ri in range(min(3, len(table["rows"]))):
+            candidate = table["rows"][ri]
+            candText = " ".join(candidate)
+            if "기" in candText or "년" in candText:
+                headers = candidate
+                table["rows"] = table["rows"][ri + 1 :]
+                break
+        else:
+            return None
+    if not any("기" in h or "년" in h for h in headers[1:]):
+        return None
+    return headers
+
+
 def extractAccounts(content: str) -> tuple[dict[str, list[float | None]], list[str]]:
     """요약재무정보 테이블에서 {항목: [당기, 전기, ...]} 추출. 단위 정규화 포함.
 
@@ -491,47 +538,12 @@ def extractAccounts(content: str) -> tuple[dict[str, list[float | None]], list[s
     tables = extractTables(content)
 
     if not tables:
-        rows = []
-        headers = None
-        for line in content.split("\n"):
-            stripped = line.strip()
-            if not stripped.startswith("|"):
-                continue
-            if "---" in stripped:
-                continue
-            cells = [c.strip() for c in stripped.split("|")]
-            cells = [c for c in cells if c != ""]
-            if not cells:
-                continue
-            if any("단위" in c for c in cells):
-                continue
-            cellText = " ".join(cells)
-            if headers is None and ("기" in cellText or "년" in cellText) and len(cells) >= 2:
-                headers = cells
-                continue
-            if headers and len(cells) >= 2:
-                rows.append(cells)
-        if headers and rows:
-            tables = [{"headers": headers, "rows": rows}]
+        tables = _fallbackAccountTables(content)
 
     result = {}
     order = []
     for table in tables:
-        headers = table["headers"]
-        if len(headers) < 2:
-            continue
-        headerText = " ".join(headers)
-        if "단위" in headerText or all(not h for h in headers[1:]):
-            for ri in range(min(3, len(table["rows"]))):
-                candidate = table["rows"][ri]
-                candText = " ".join(candidate)
-                if "기" in candText or "년" in candText:
-                    headers = candidate
-                    table["rows"] = table["rows"][ri + 1 :]
-                    break
-            else:
-                continue
-        if not any("기" in h or "년" in h for h in headers[1:]):
+        if _accountHeaders(table) is None:
             continue
         for row in table["rows"]:
             if len(row) < 2:

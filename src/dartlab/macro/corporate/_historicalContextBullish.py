@@ -131,6 +131,51 @@ def hyCompressionToExpansion(
     )
 
 
+def _bullishHistory(
+    data: dict[str, dict[str, float] | None],
+) -> tuple[str | None, list[str], list[tuple[str, list[str]]]]:
+    hy = data.get("hy_spread") or {}
+    hyD3 = data.get("hy_spread_d3") or {}
+    yc = data.get("spread_10y2y") or {}
+    urD6 = data.get("ur_d6") or {}
+    vixD = data.get("vix") or {}
+    nfciD = data.get("nfci") or {}
+    ipYoy = data.get("ip_yoy") or {}
+    cpiYoy = data.get("cpi_yoy") or {}
+
+    allMonths = sorted(set(hy.keys()) & set(yc.keys())) if hy and yc else []
+    latest = allMonths[-1] if allMonths else None
+
+    active: list[str] = []
+
+    # 역사적 4개+ 동시 점등 통계
+    multi_bull: list[tuple[str, list[str]]] = []
+    for m in allMonths:
+        signals: list[str] = []
+        if hy.get(m, 10) < 4:
+            signals.append("HY<4%")
+        if hyD3.get(m, 0) < -0.3:
+            signals.append("HY축소")
+        if yc.get(m, 0) > 1.0:
+            signals.append("YC양수")
+        if urD6.get(m, 0) < 0:
+            signals.append("실업↓")
+        if vixD.get(m, 30) < 18:
+            signals.append("VIX안정")
+        if nfciD.get(m, 0) < -0.5:
+            signals.append("NFCI완화")
+        if ipYoy.get(m, 0) > 2:
+            signals.append("산업생산↑")
+        cpiValue = cpiYoy.get(m, 5)
+        if 1 <= cpiValue <= 3:
+            signals.append("CPI안정")
+        if latest and m == latest:
+            active = signals
+        if len(signals) >= 4:
+            multi_bull.append((m, signals))
+    return latest, active, multi_bull
+
+
 def bullishSignalFlags(
     data: dict[str, dict[str, float] | None],
 ) -> BullishSignals:
@@ -193,61 +238,7 @@ def bullishSignalFlags(
         Dataflow: data → 8 신호 임계 → active + 과거 카운트 → 평균.
         TargetMarkets: US (NFCI 등 US 한정). KR 미지원.
     """
-    hy = data.get("hy_spread") or {}
-    hyD3 = data.get("hy_spread_d3") or {}
-    yc = data.get("spread_10y2y") or {}
-    urD6 = data.get("ur_d6") or {}
-    vixD = data.get("vix") or {}
-    nfciD = data.get("nfci") or {}
-    ipYoy = data.get("ip_yoy") or {}
-    cpiYoy = data.get("cpi_yoy") or {}
-
-    all_months = sorted(set(hy.keys()) & set(yc.keys())) if hy and yc else []
-    latest = all_months[-1] if all_months else None
-
-    active: list[str] = []
-    if latest:
-        if hy.get(latest, 10) < 4:
-            active.append("HY<4%")
-        if hyD3.get(latest, 0) < -0.3:
-            active.append("HY축소")
-        if yc.get(latest, 0) > 1.0:
-            active.append("YC양수")
-        if urD6.get(latest, 0) < 0:
-            active.append("실업↓")
-        if vixD.get(latest, 30) < 18:
-            active.append("VIX안정")
-        if nfciD.get(latest, 0) < -0.5:
-            active.append("NFCI완화")
-        if ipYoy.get(latest, 0) > 2:
-            active.append("산업생산↑")
-        cpi = cpiYoy.get(latest, 5)
-        if 1 <= cpi <= 3:
-            active.append("CPI안정")
-
-    # 역사적 4개+ 동시 점등 통계
-    multi_bull: list[tuple[str, list[str]]] = []
-    for m in all_months:
-        signals: list[str] = []
-        if hy.get(m, 10) < 4:
-            signals.append("HY<4%")
-        if hyD3.get(m, 0) < -0.3:
-            signals.append("HY축소")
-        if yc.get(m, 0) > 1.0:
-            signals.append("YC양수")
-        if urD6.get(m, 0) < 0:
-            signals.append("실업↓")
-        if vixD.get(m, 30) < 18:
-            signals.append("VIX안정")
-        if nfciD.get(m, 0) < -0.5:
-            signals.append("NFCI완화")
-        if ipYoy.get(m, 0) > 2:
-            signals.append("산업생산↑")
-        cpi_v = cpiYoy.get(m, 5)
-        if 1 <= cpi_v <= 3:
-            signals.append("CPI안정")
-        if len(signals) >= 4:
-            multi_bull.append((m, signals))
+    latest, active, multi_bull = _bullishHistory(data)
 
     # 4개+ 호황 신호 후 확장 지속 기간
     expansion_months = []

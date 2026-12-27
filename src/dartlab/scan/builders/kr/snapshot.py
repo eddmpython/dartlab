@@ -118,37 +118,14 @@ def buildScanSnapshot(*, verbose: bool = True) -> dict[str, dict]:
     # ── governance: 총점 ──
     if verbose:
         _log.info("  [1/4] governance 스캔...")
-    from dartlab.scan.governance.scanner import (
-        scanAuditOpinion,
-        scanMajorHolderPct,
-        scanOutsideDirectors,
-        scanPayRatio,
-    )
-    from dartlab.scan.governance.scorer import (
-        grade,
-        scoreAudit,
-        scoreOutsideRatio,
-        scoreOwnership,
-        scorePayRatio,
-    )
+    from dartlab.scan.governance import scanGovernance
 
-    holder_pct = scanMajorHolderPct()
-    outside_ratio = scanOutsideDirectors()
-    pay_ratio = scanPayRatio()
-    audit_opinion = scanAuditOpinion()
-
-    all_codes = set(holder_pct) | set(outside_ratio) | set(pay_ratio) | set(audit_opinion)
+    # 화면의 지배구조 총점과 동일하게 사외이사 중도사임·겸직 및 소액주주 지분을 포함한다.
     governance_scores: dict[str, float] = {}
     governance_grades: dict[str, str] = {}
-    for code in all_codes:
-        s = (
-            scoreOwnership(holder_pct.get(code))
-            + scoreOutsideRatio(outside_ratio.get(code))
-            + scorePayRatio(pay_ratio.get(code))
-            + scoreAudit(audit_opinion.get(code))
-        )
-        governance_scores[code] = s
-        governance_grades[code] = grade(s)
+    for row in scanGovernance(verbose=verbose).iter_rows(named=True):
+        governance_scores[row["stockCode"]] = row["총점"]
+        governance_grades[row["stockCode"]] = row["등급"]
 
     if verbose:
         _log.info("    governance: %d종목", len(governance_scores))

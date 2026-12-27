@@ -422,6 +422,121 @@ def issueRevenue(
     return rows, skipped
 
 
+def _annualRevenueRows(exps, code: str, live: bool) -> list[dict]:
+    revRows = (
+        []
+        if exps is None
+        else [
+            r
+            for r in exps.iter_rows(named=True)
+            if r["domain"] == "revenue"
+            and r["variable"] == f"{code}.revenue"
+            and r["freq"] == "Y"  # 분기 행(issueQuarterlyIs) 혼입 시 연간 캐스케이드 오염
+            and r["issuedLive"] == live
+        ]
+    )
+    return revRows
+
+
+def _earningsSeries(code: str, seriesByCode: dict | None, annualByCode: dict[str, dict[int, float]] | None):
+    if seriesByCode is not None:
+        series = seriesByCode.get(code)
+        annual = (annualByCode or {}).get(code) or {}
+    else:
+        from dartlab.core.companyAccess import openCompany
+
+        with openCompany(code) as company:  # 힙 가드: with = OomTripwire + cleanupCache
+            ts = company._buildFinanceSeries(freq="Q")
+            series = ts[0] if isinstance(ts, tuple) else ts
+            annual = _annualMetricMap(company, "IS", "sales")
+    return series, annual
+
+
+def _projectRevenueLevels(revByH: dict, maxH: int, baseRev: float, series: dict, proformaFn) -> dict:
+    import json as _json
+
+    # 봉인된 절대 매출레벨 경로 (D2 앵커): proforma 가 이 레벨을 매출로 직접 사용해
+    # E-3표 매출 == 봉인 매출기대 분위. growth 는 테스트 주입 fn 계약(성장률)용으로만 역산.
+    levelByQ: dict[int, list[float]] = {}
+    for q in (25, 50, 75):
+        levels = []
+        for h in range(1, maxH + 1):
+            if h not in revByH:
+                break
+            levels.append(float(_json.loads(revByH[h]["quantiles"])[str(q)]))
+        levelByQ[q] = levels
+    pfByQ = {}
+    for q, levels in levelByQ.items():
+        if proformaFn is not None:
+            prev, growth = baseRev, []
+            for lv in levels:
+                growth.append((lv / prev - 1.0) * 100.0 if prev > 0 else 0.0)
+                prev = lv
+            pfByQ[q] = proformaFn(series, growth, f"expGrid_p{q}")
+        else:
+            from dartlab.analysis.financial.proforma import buildProforma
+
+            pfByQ[q] = buildProforma(
+                series,
+                revenueGrowthPath=[0.0] * len(levels),
+                revenueLevelPath=levels,
+                scenarioName=f"expGrid_p{q}",
+            )
+    return pfByQ
+
+
+def _appendProformaAccounts(
+    pfRows: list[dict],
+    pfExisting: set[tuple[str, str, int]],
+    revByH: dict,
+    pfByQ: dict,
+    maxH: int,
+    baseFY: int,
+    code: str,
+    issuedAt: str,
+    live: bool,
+) -> None:
+    for h in range(1, maxH + 1):
+        if h not in revByH:
+            continue
+        parentId = revByH[h]["expectationId"]
+        pfTarget = f"FY{baseFY + h}"
+        for q in (25, 50, 75):
+            if (parentId, pfTarget, q) in pfExisting:
+                continue
+            pfYear = pfByQ[q].projections[h - 1]
+            bsBalancedRaw = getattr(pfYear, "bs_balanced", None)
+            for stmt, account in _PF_ACCOUNTS:
+                accountValue = getattr(pfYear, account, None)
+                pfRows.append(
+                    {
+                        "parentId": parentId,
+                        "code": code,
+                        "issuedAt": issuedAt,
+                        "issuedLive": live,
+                        "targetPeriod": pfTarget,
+                        "quantile": q,
+                        "statement": stmt,
+                        "account": account,
+                        "value": float(accountValue) if accountValue is not None else None,
+                        "bsBalanced": bool(bsBalancedRaw) if bsBalancedRaw is not None else None,
+                    }
+                )
+
+
+def _existingProformaKeys(baseDir: Path | None) -> set[tuple[str, str, int]]:
+    pfDf = readProforma(baseDir=baseDir)
+    pfExisting: set[tuple[str, str, int]] = (
+        set()
+        if pfDf is None
+        else {
+            (r["parentId"], r["targetPeriod"], r["quantile"])
+            for r in pfDf.select(["parentId", "targetPeriod", "quantile"]).unique().iter_rows(named=True)
+        }
+    )
+    return pfExisting
+
+
 def issueEarnings(
     codes: list[str],
     *,
@@ -459,45 +574,17 @@ def issueEarnings(
     exps = readExpectations(baseDir=baseDir)
     rows: list[ExpectationSpec] = []
     pfRows: list[dict] = []
-    pfDf = readProforma(baseDir=baseDir)
-    pfExisting: set[tuple[str, str, int]] = (
-        set()
-        if pfDf is None
-        else {
-            (r["parentId"], r["targetPeriod"], r["quantile"])
-            for r in pfDf.select(["parentId", "targetPeriod", "quantile"]).unique().iter_rows(named=True)
-        }
-    )
+    pfExisting = _existingProformaKeys(baseDir)
     skipped: dict[str, str] = {}
     for code in codes:
         try:
-            revRows = (
-                []
-                if exps is None
-                else [
-                    r
-                    for r in exps.iter_rows(named=True)
-                    if r["domain"] == "revenue"
-                    and r["variable"] == f"{code}.revenue"
-                    and r["freq"] == "Y"  # 분기 행(issueQuarterlyIs) 혼입 시 연간 캐스케이드 오염
-                    and r["issuedLive"] == live
-                ]
-            )
+            revRows = _annualRevenueRows(exps, code, live)
             if not revRows:
                 skipped[code] = "매출 기대 없음(선행 issueRevenue 필요)"
                 continue
             latest = max(r["issuedAt"] for r in revRows)
             revByH = {r["horizon"]: r for r in revRows if r["issuedAt"] == latest}
-            if seriesByCode is not None:
-                series = seriesByCode.get(code)
-                annual = (annualByCode or {}).get(code) or {}
-            else:
-                from dartlab.core.companyAccess import openCompany
-
-                with openCompany(code) as company:  # 힙 가드: with = OomTripwire + cleanupCache
-                    ts = company._buildFinanceSeries(freq="Q")
-                    series = ts[0] if isinstance(ts, tuple) else ts
-                    annual = _annualMetricMap(company, "IS", "sales")
+            series, annual = _earningsSeries(code, seriesByCode, annualByCode)
             if not isinstance(series, dict) or not series:
                 skipped[code] = "분기 재무 시계열 없음"
                 continue
@@ -513,62 +600,9 @@ def issueEarnings(
             if not live and any(str(row.get("asOf", "")) != asOf for row in revByH.values()):
                 skipped[code] = "매출 기대 asOf와 earnings backfill asOf 불일치"
                 continue
-            import json as _json
-
-            # 봉인된 절대 매출레벨 경로 (D2 앵커): proforma 가 이 레벨을 매출로 직접 사용해
-            # E-3표 매출 == 봉인 매출기대 분위. growth 는 테스트 주입 fn 계약(성장률)용으로만 역산.
-            levelByQ: dict[int, list[float]] = {}
-            for q in (25, 50, 75):
-                levels = []
-                for h in range(1, maxH + 1):
-                    if h not in revByH:
-                        break
-                    levels.append(float(_json.loads(revByH[h]["quantiles"])[str(q)]))
-                levelByQ[q] = levels
-            pfByQ = {}
-            for q, levels in levelByQ.items():
-                if proformaFn is not None:
-                    prev, growth = baseRev, []
-                    for lv in levels:
-                        growth.append((lv / prev - 1.0) * 100.0 if prev > 0 else 0.0)
-                        prev = lv
-                    pfByQ[q] = proformaFn(series, growth, f"expGrid_p{q}")
-                else:
-                    from dartlab.analysis.financial.proforma import buildProforma
-
-                    pfByQ[q] = buildProforma(
-                        series,
-                        revenueGrowthPath=[0.0] * len(levels),
-                        revenueLevelPath=levels,
-                        scenarioName=f"expGrid_p{q}",
-                    )
+            pfByQ = _projectRevenueLevels(revByH, maxH, baseRev, series, proformaFn)
             # E-3표 구조화 봉인 (05 §2): 요약 3숫자와 별개, 자체 존재키로 idempotent.
-            for h in range(1, maxH + 1):
-                if h not in revByH:
-                    continue
-                parentId = revByH[h]["expectationId"]
-                pfTarget = f"FY{baseFY + h}"
-                for q in (25, 50, 75):
-                    if (parentId, pfTarget, q) in pfExisting:
-                        continue
-                    pfYear = pfByQ[q].projections[h - 1]
-                    bsBalancedRaw = getattr(pfYear, "bs_balanced", None)
-                    for stmt, account in _PF_ACCOUNTS:
-                        accountValue = getattr(pfYear, account, None)
-                        pfRows.append(
-                            {
-                                "parentId": parentId,
-                                "code": code,
-                                "issuedAt": issuedAt,
-                                "issuedLive": live,
-                                "targetPeriod": pfTarget,
-                                "quantile": q,
-                                "statement": stmt,
-                                "account": account,
-                                "value": float(accountValue) if accountValue is not None else None,
-                                "bsBalanced": bool(bsBalancedRaw) if bsBalancedRaw is not None else None,
-                            }
-                        )
+            _appendProformaAccounts(pfRows, pfExisting, revByH, pfByQ, maxH, baseFY, code, issuedAt, live)
             for metric, pfAttr in _EARNINGS_METRICS:
                 for h in range(1, maxH + 1):
                     if h not in revByH:
@@ -841,15 +875,7 @@ def issueQuarterlyIs(
     exps = readExpectations(baseDir=baseDir)
     rows: list[ExpectationSpec] = []
     pfRows: list[dict] = []
-    pfDf = readProforma(baseDir=baseDir)
-    pfExisting: set[tuple[str, str, int]] = (
-        set()
-        if pfDf is None
-        else {
-            (r["parentId"], r["targetPeriod"], r["quantile"])
-            for r in pfDf.select(["parentId", "targetPeriod", "quantile"]).unique().iter_rows(named=True)
-        }
-    )
+    pfExisting = _existingProformaKeys(baseDir)
     context = _QuarterlyIssueContext(live, issuedAt, nowYm, existing, pfExisting, rows, pfRows)
     skipped: dict[str, str] = {}
     if exps is None:

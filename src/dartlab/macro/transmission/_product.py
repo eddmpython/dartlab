@@ -7,24 +7,23 @@ from typing import Any
 _COMPANY_EVIDENCE_USABLE_RATIO = 0.5
 
 
-def buildTransmissionProduct(result: dict[str, Any]) -> dict[str, Any]:
-    """전파 결과의 데이터, 회사 근거, 방향성을 공통 제품 계약으로 만든다."""
-    from dartlab.synth.lensContract import validateLensProduct
+def _impactLabel(impactEdges: list[dict], observedDrivers: list[dict]) -> str:
+    headwinds = sum(row.get("impactDirection") == "headwind" for row in impactEdges)
+    tailwinds = sum(row.get("impactDirection") == "tailwind" for row in impactEdges)
+    if headwinds > tailwinds:
+        label = "거시 역풍 경로 우세"
+    elif tailwinds > headwinds:
+        label = "거시 순풍 경로 우세"
+    elif observedDrivers:
+        label = "거시 전파 경로 혼재"
+    else:
+        label = "거시 전달 판단 보류"
+    return label
 
-    stockCode = result.get("stockCode")
-    target = str(stockCode or f"{result['market']}:{result.get('sectorKey') or 'market'}")
-    drivers = result.get("drivers") if isinstance(result.get("drivers"), list) else []
-    edges = result.get("edges") if isinstance(result.get("edges"), list) else []
-    observedDrivers = [
-        row for row in drivers if isinstance(row, dict) and row.get("sourceLineage", {}).get("status") == "observed"
-    ]
-    companyEdges = [
-        row
-        for row in edges
-        if isinstance(row, dict) and row.get("resolvedEvidenceLevel") in {"companyObserved", "companyPartial"}
-    ]
-    companyCoverage = len(companyEdges) / len(edges) if edges and stockCode else 0.0
 
+def _coverageStatus(
+    result: dict, edges: list[dict], stockCode: str | None, observedDrivers: list[dict], companyCoverage: float
+) -> tuple[str, list[dict]]:
     gaps = _gaps(result, edges, stockCode=stockCode)
     if not edges or not observedDrivers:
         status = "blocked"
@@ -40,18 +39,33 @@ def buildTransmissionProduct(result: dict[str, Any]) -> dict[str, Any]:
                 "reason": "기업 전달경로를 확정할 직접 근거가 충분하지 않습니다.",
             }
         )
+    return status, gaps
+
+
+def buildTransmissionProduct(result: dict[str, Any]) -> dict[str, Any]:
+    """전파 결과의 데이터, 회사 근거, 방향성을 공통 제품 계약으로 만든다."""
+    from dartlab.synth.lensContract import validateLensProduct
+
+    stockCode = result.get("stockCode")
+    target = str(stockCode or f"{result['market']}:{result.get('sectorKey') or 'market'}")
+    driverRows = result.get("drivers")
+    edgeRows = result.get("edges")
+    drivers = driverRows if isinstance(driverRows, list) else []
+    edges = edgeRows if isinstance(edgeRows, list) else []
+    observedDrivers = [
+        row for row in drivers if isinstance(row, dict) and row.get("sourceLineage", {}).get("status") == "observed"
+    ]
+    companyEdges = [
+        row
+        for row in edges
+        if isinstance(row, dict) and row.get("resolvedEvidenceLevel") in {"companyObserved", "companyPartial"}
+    ]
+    companyCoverage = len(companyEdges) / len(edges) if edges and stockCode else 0.0
+
+    status, gaps = _coverageStatus(result, edges, stockCode, observedDrivers, companyCoverage)
 
     impactEdges = companyEdges if stockCode and companyEdges else edges
-    headwinds = sum(row.get("impactDirection") == "headwind" for row in impactEdges)
-    tailwinds = sum(row.get("impactDirection") == "tailwind" for row in impactEdges)
-    if headwinds > tailwinds:
-        label = "거시 역풍 경로 우세"
-    elif tailwinds > headwinds:
-        label = "거시 순풍 경로 우세"
-    elif observedDrivers:
-        label = "거시 전파 경로 혼재"
-    else:
-        label = "거시 전달 판단 보류"
+    label = _impactLabel(impactEdges, observedDrivers)
     summary = _summary(
         label,
         observedCount=len(observedDrivers),
@@ -253,6 +267,19 @@ def _falsifiers(edges: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return rows[:12]
 
 
+def _observedImpactEdges(edges: list[dict]) -> list[dict]:
+    usableEdges = [
+        edge
+        for edge in edges
+        if isinstance(edge, dict)
+        and edge.get("resolvedEvidenceLevel") == "companyObserved"
+        and edge.get("impactDirection") in {"headwind", "tailwind"}
+        and isinstance(edge.get("companyEvidence"), list)
+        and edge["companyEvidence"]
+    ]
+    return usableEdges
+
+
 def _macroClaims(
     edges: list[dict[str, Any]],
     evidence: list[dict[str, Any]],
@@ -265,15 +292,7 @@ def _macroClaims(
         return []
     evidenceById = {str(row.get("id")): row for row in evidence if row.get("id")}
     falsifierIds = {str(row.get("id")) for row in falsifiers if row.get("id")}
-    usableEdges = [
-        edge
-        for edge in edges
-        if isinstance(edge, dict)
-        and edge.get("resolvedEvidenceLevel") == "companyObserved"
-        and edge.get("impactDirection") in {"headwind", "tailwind"}
-        and isinstance(edge.get("companyEvidence"), list)
-        and edge["companyEvidence"]
-    ]
+    usableEdges = _observedImpactEdges(edges)
     if not usableEdges:
         return []
     headwinds = sum(edge.get("impactDirection") == "headwind" for edge in usableEdges)

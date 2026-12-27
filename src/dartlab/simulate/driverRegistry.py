@@ -522,6 +522,17 @@ def _ensureCertificateEligible(
         raise DriverRegistryError("path certificate requires exact warning-free historical sources")
 
 
+def _validateDiscoveryKeys(
+    sourceTuple: tuple[DriverHistorySource | DriverAssumptionSource, ...],
+    specTuple: tuple[DriverRegistryLaneSpec, ...],
+) -> None:
+    if not sourceTuple or not specTuple:
+        raise DriverRegistryError("driver registry discovery needs sources and lane specs")
+    laneIds = tuple(spec.laneId for spec in specTuple)
+    if len(set(laneIds)) != len(laneIds):
+        raise DriverRegistryError("driver registry discovery lane ids must be unique")
+
+
 def discoverDriverRegistryCandidates(
     sources: tuple[DriverHistorySource | DriverAssumptionSource, ...],
     laneSpecs: tuple[DriverRegistryLaneSpec, ...],
@@ -544,11 +555,7 @@ def discoverDriverRegistryCandidates(
 
     sourceTuple = tuple(sources)
     specTuple = tuple(laneSpecs)
-    if not sourceTuple or not specTuple:
-        raise DriverRegistryError("driver registry discovery needs sources and lane specs")
-    laneIds = tuple(spec.laneId for spec in specTuple)
-    if len(set(laneIds)) != len(laneIds):
-        raise DriverRegistryError("driver registry discovery lane ids must be unique")
+    _validateDiscoveryKeys(sourceTuple, specTuple)
     selectedCardIds: set[str] = set()
     candidates: list[DriverRegistryCandidate] = []
     for spec in specTuple:
@@ -556,9 +563,9 @@ def discoverDriverRegistryCandidates(
         identityMatches = tuple(source for source in sourceTuple if _matchesLaneIdentity(source, spec))
         if not identityMatches:
             raise DriverRegistryError(f"driver registry discovery missing source for lane: {spec.laneId}")
-        refCompleteMatches = tuple(
+        refCompleteMatches = [
             source for source in identityMatches if not _missingRequiredRefs(_sourceCard(source), spec)
-        )
+        ]
         if not refCompleteMatches:
             missingRefs = _missingRequiredRefs(_sourceCard(identityMatches[0]), spec)
             raise DriverRegistryError(
@@ -622,11 +629,7 @@ def auditDriverRegistryDiscovery(
     cutoff = _dateText(knowledgeAsOf, "knowledgeAsOf")
     sourceTuple = tuple(sources)
     specTuple = tuple(laneSpecs)
-    if not sourceTuple or not specTuple:
-        raise DriverRegistryError("driver registry discovery needs sources and lane specs")
-    laneIds = tuple(spec.laneId for spec in specTuple)
-    if len(set(laneIds)) != len(laneIds):
-        raise DriverRegistryError("driver registry discovery lane ids must be unique")
+    _validateDiscoveryKeys(sourceTuple, specTuple)
     cardIds = tuple(_sourceCard(source).cardId for source in sourceTuple)
     if len(set(cardIds)) != len(cardIds):
         raise DriverRegistryError("driver registry discovery source card ids must be unique")
@@ -644,9 +647,9 @@ def auditDriverRegistryDiscovery(
         if not identityMatches:
             blockedRecords.append(_blockedLaneRecord(spec, reason="missingSourceForLane"))
             continue
-        refCompleteMatches = tuple(
+        refCompleteMatches = [
             source for source in identityMatches if not _missingRequiredRefs(_sourceCard(source), spec)
-        )
+        ]
         if not refCompleteMatches:
             blockedRecords.extend(
                 _blockedLaneRecord(spec, reason="missingRequiredSourceRefs", card=_sourceCard(source))

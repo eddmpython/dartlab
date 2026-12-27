@@ -44,8 +44,8 @@ from __future__ import annotations
 import re
 from typing import Iterator
 
+import lxml.etree as etree
 import polars as pl
-from lxml import etree
 
 from .refScan.aclassExtractor import (
     _hasATOCID,
@@ -74,7 +74,7 @@ def detectSchemaEra(root) -> str:
         없음 — lxml root element 를 가정, find/iter 만 사용.
 
     Example:
-        >>> from lxml import etree
+        >>> import lxml.etree as etree
         >>> root = etree.fromstring(b'<BODY><TITLE ATOCID="3">Hi</TITLE></BODY>')
         >>> detectSchemaEra(root)
         'v2'

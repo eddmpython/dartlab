@@ -772,6 +772,40 @@ def _sqlEscapeLiteral(value: str) -> str:
     return value.replace("'", "''")
 
 
+def _financeSelectSql(
+    columns: tuple[str, ...] | list[str] | None,
+    sourceColumns: set[str],
+    financeDir: Path,
+) -> str:
+    selectCols = list(columns) if columns else list(_RAW_FINANCE_DEFAULT_COLS)
+    if columns:
+        normalizedSource = sourceColumns | ({"stockCode"} if "stock_code" in sourceColumns else set())
+        missingSelect = sorted(set(selectCols) - normalizedSource)
+        if missingSelect:
+            raise ScanDataError(
+                "finance_raw_schema",
+                f"missing selected columns: {', '.join(missingSelect)}",
+                source=financeDir,
+            )
+    selectExprs: list[str] = []
+    for column in selectCols:
+        if column == "stockCode":
+            if "stock_code" in sourceColumns:
+                selectExprs.append('"stock_code" AS "stockCode"')
+            elif "stockCode" in sourceColumns:
+                selectExprs.append('"stockCode"')
+            else:
+                raise ScanDataError(
+                    "finance_raw_schema",
+                    "missing stock_code or stockCode",
+                    source=financeDir,
+                )
+        elif column in sourceColumns:
+            selectExprs.append(f'"{column}"')
+
+    return ", ".join(selectExprs)
+
+
 def _loadRawFinanceViaDuckDb(
     financeDir: Path,
     *,
@@ -885,33 +919,7 @@ def _loadRawFinanceViaDuckDb(
                 source=financeDir,
             )
 
-        selectCols = list(columns) if columns else list(_RAW_FINANCE_DEFAULT_COLS)
-        if columns:
-            normalizedSource = sourceColumns | ({"stockCode"} if "stock_code" in sourceColumns else set())
-            missingSelect = sorted(set(selectCols) - normalizedSource)
-            if missingSelect:
-                raise ScanDataError(
-                    "finance_raw_schema",
-                    f"missing selected columns: {', '.join(missingSelect)}",
-                    source=financeDir,
-                )
-        selectExprs: list[str] = []
-        for column in selectCols:
-            if column == "stockCode":
-                if "stock_code" in sourceColumns:
-                    selectExprs.append('"stock_code" AS "stockCode"')
-                elif "stockCode" in sourceColumns:
-                    selectExprs.append('"stockCode"')
-                else:
-                    raise ScanDataError(
-                        "finance_raw_schema",
-                        "missing stock_code or stockCode",
-                        source=financeDir,
-                    )
-            elif column in sourceColumns:
-                selectExprs.append(f'"{column}"')
-
-        selectSql = ", ".join(selectExprs)
+        selectSql = _financeSelectSql(columns, sourceColumns, financeDir)
         whereSql = (" WHERE " + " AND ".join(where)) if where else ""
         sql = f"SELECT {selectSql} FROM read_parquet('{escapedPattern}', union_by_name=true){whereSql}"
         df = con.sql(sql).pl()

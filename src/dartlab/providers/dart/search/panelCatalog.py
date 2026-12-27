@@ -256,16 +256,9 @@ def _panelDocumentRows(
     return rows
 
 
-def _panelDocument(
-    source: str,
-    blocks: Iterable[tuple[Any, ...]],
-    *,
-    code: str,
-    corp: str,
-    period: str,
-) -> dict[str, str]:
-    """태그를 걷어낸 보고서 블록(chapter, sectionPath, sectionLeaf, leafType, text)을 검색 문서로 줄인다."""
-    edgar = source == "edgarPanel"
+def _panelBlocks(
+    blocks: Iterable[tuple[Any, ...]], edgar: bool
+) -> tuple[list[tuple[str, str, str, str, bool]], list[str]]:
     texts: list[tuple[str, str, str, str, bool]] = []
     tables: list[str] = []
     for chapter, path, leaf, leafType, text in blocks:
@@ -278,13 +271,10 @@ def _panelDocument(
         body = _unescapePanelText(str(text or ""))[: _PANEL_NOTE_SCAN if noteBlock else PANEL_SECTION_LIMIT]
         if body:
             texts.append((str(chapter or ""), path, leaf, body, noteBlock))
-    kind, name = ("", "") if edgar else _panelCover(texts)
-    form = next((text[0] for text in texts if text[0]), "")
-    companyName = name or corp or code
-    reportName = _panelReportName(source, kind=kind, form=form, period=period)
-    header = " ".join(part for part in (companyName, reportName) if part)
+    return texts, tables
 
-    # EDGAR는 위험 요인 같은 항목이 하위 제목마다 갈라져 있어 항목 번호로 묶어야 한 항목이 앞부분을 독차지하지 않는다.
+
+def _panelPieces(texts: list[tuple[str, str, str, str, bool]], edgar: bool) -> tuple[list[str], str]:
     sections: dict[str, list[str]] = {}
     titles: dict[str, str] = {}
     ranks: dict[str, int] = {}
@@ -322,6 +312,28 @@ def _panelDocument(
         seen.add(body[:120])
         pieces.append(f"[{title}] {body}" if title else body)
     noteText = (("Notes: " if edgar else "주석: ") + ", ".join(notes))[:_PANEL_NOTE_SHARE] if notes else ""
+    return pieces, noteText
+
+
+def _panelDocument(
+    source: str,
+    blocks: Iterable[tuple[Any, ...]],
+    *,
+    code: str,
+    corp: str,
+    period: str,
+) -> dict[str, str]:
+    """태그를 걷어낸 보고서 블록(chapter, sectionPath, sectionLeaf, leafType, text)을 검색 문서로 줄인다."""
+    edgar = source == "edgarPanel"
+    texts, tables = _panelBlocks(blocks, edgar)
+    kind, name = ("", "") if edgar else _panelCover(texts)
+    form = next((text[0] for text in texts if text[0]), "")
+    companyName = name or corp or code
+    reportName = _panelReportName(source, kind=kind, form=form, period=period)
+    header = " ".join(part for part in (companyName, reportName) if part)
+
+    # EDGAR는 위험 요인 같은 항목이 하위 제목마다 갈라져 있어 항목 번호로 묶어야 한 항목이 앞부분을 독차지하지 않는다.
+    pieces, noteText = _panelPieces(texts, edgar)
     if not pieces and not noteText:
         # 정정공시처럼 확인서만 담긴 보고서는 남은 블록을 그대로 이어 문서 수를 유지한다.
         joined = " ".join(part for part in [text[3] for text in texts] + tables if part)[:PANEL_TEXT_LIMIT]

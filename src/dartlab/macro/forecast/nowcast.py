@@ -162,6 +162,41 @@ def _kalmanSmoother(
 # ══════════════════════════════════════
 
 
+def _factorTransition(initial: np.ndarray, r: int, p: int) -> tuple[np.ndarray, float]:
+    T = initial.shape[0]
+    rp = r * p
+    f_init = initial
+    if p == 1 and r == 1:
+        f_lag = f_init[:-1, 0]
+        f_cur = f_init[1:, 0]
+        denom = f_lag @ f_lag
+        A_coef = (f_lag @ f_cur / denom) if denom > 0 else 0.5
+        A_coef = np.clip(A_coef, -0.95, 0.95)
+        residuals = f_cur - A_coef * f_lag
+        Q_val = float(np.var(residuals)) + 1e-6
+    else:
+        # 일반 VAR(p)
+        X_lag = np.column_stack([f_init[p - 1 - i : T - 1 - i] for i in range(p)])  # (T-p) × rp
+        Y_cur = f_init[p:]  # (T-p) × r
+        try:
+            beta = np.linalg.lstsq(X_lag, Y_cur, rcond=None)[0]  # rp × r
+        except np.linalg.LinAlgError:
+            beta = np.zeros((rp, r))
+        residuals = Y_cur - X_lag @ beta
+        Q_val = float(np.mean(np.var(residuals, axis=0))) + 1e-6
+        A_coef = beta.T  # r × rp
+
+    # 상태공간 구성
+    A_comp = np.zeros((rp, rp))
+    if p == 1 and r == 1:
+        A_comp[0, 0] = A_coef
+    else:
+        A_comp[:r, :] = A_coef if isinstance(A_coef, np.ndarray) else np.array([[A_coef]])
+        if rp > r:
+            A_comp[r:, : rp - r] = np.eye(rp - r)  # companion identity
+    return A_comp, Q_val
+
+
 def gdpNowcast(
     indicators: np.ndarray,
     nFactors: int = 1,
@@ -256,11 +291,7 @@ def gdpNowcast(
     y_std = (y - col_means) / col_stds
 
     # 결측 채우기 (PCA 초기화용)
-    y_filled = y_std.copy()
-    for j in range(n):
-        mask = np.isnan(y_filled[:, j])
-        if mask.any():
-            y_filled[mask, j] = 0.0  # 평균(=0, 표준화 후)
+    y_filled = np.where(np.isnan(y_std), 0.0, y_std)
 
     # ── PCA 초기화 ──
     C = y_filled.T @ y_filled / T
@@ -273,34 +304,7 @@ def gdpNowcast(
     f_init = y_filled @ V_r  # T × r
 
     # VAR(p) OLS
-    if p == 1 and r == 1:
-        f_lag = f_init[:-1, 0]
-        f_cur = f_init[1:, 0]
-        denom = f_lag @ f_lag
-        A_coef = (f_lag @ f_cur / denom) if denom > 0 else 0.5
-        A_coef = np.clip(A_coef, -0.95, 0.95)
-        residuals = f_cur - A_coef * f_lag
-        Q_val = float(np.var(residuals)) + 1e-6
-    else:
-        # 일반 VAR(p)
-        X_lag = np.column_stack([f_init[p - 1 - i : T - 1 - i] for i in range(p)])  # (T-p) × rp
-        Y_cur = f_init[p:]  # (T-p) × r
-        try:
-            beta = np.linalg.lstsq(X_lag, Y_cur, rcond=None)[0]  # rp × r
-        except np.linalg.LinAlgError:
-            beta = np.zeros((rp, r))
-        residuals = Y_cur - X_lag @ beta
-        Q_val = float(np.mean(np.var(residuals, axis=0))) + 1e-6
-        A_coef = beta.T  # r × rp
-
-    # 상태공간 구성
-    A_comp = np.zeros((rp, rp))
-    if p == 1 and r == 1:
-        A_comp[0, 0] = A_coef
-    else:
-        A_comp[:r, :] = A_coef if isinstance(A_coef, np.ndarray) else np.array([[A_coef]])
-        if rp > r:
-            A_comp[r:, : rp - r] = np.eye(rp - r)  # companion identity
+    A_comp, Q_val = _factorTransition(f_init, r, p)
 
     H = np.zeros((n, rp))
     H[:, :r] = Lambda

@@ -22,7 +22,8 @@ _log = getLogger(__name__)
 
 import httpx
 import polars as pl
-from bs4 import BeautifulSoup, NavigableString, XMLParsedAsHTMLWarning
+from bs4 import BeautifulSoup, XMLParsedAsHTMLWarning
+from bs4.element import NavigableString
 from rich.progress import BarColumn, MofNCompleteColumn, Progress, SpinnerColumn, TextColumn
 
 warnings.filterwarnings("ignore", category=XMLParsedAsHTMLWarning)
@@ -487,7 +488,10 @@ def summarizeEdgarDocsParquet(path: Path) -> dict[str, object]:
 
 
 def _assertEdgarDocsQuality(summary: dict[str, object]) -> None:
-    qualityFlags = [str(flag) for flag in summary.get("quality_flags", [])]
+    flags = summary.get("quality_flags", [])
+    if not isinstance(flags, (list, tuple)):
+        raise ValueError("EDGAR docs quality_flags는 목록이어야 합니다")
+    qualityFlags = [str(flag) for flag in flags]
     blocking = [
         flag
         for flag in qualityFlags
@@ -601,7 +605,7 @@ def _collectFilingRows(
             bar()
 
 
-_HAS_SIGALRM = hasattr(signal, "SIGALRM")
+_HAS_SIGALRM = hasattr(signal, "SIGALRM") and hasattr(signal, "alarm")
 
 
 class _FilingTimeout:
@@ -617,19 +621,25 @@ class _FilingTimeout:
         self.seconds = max(int(seconds), 0)
         self._previousHandler = None
         self._timer = None
-        self._useAlarm = False
+        self._alarmSignal = None
+        self._setAlarm = None
         self.timedOut = False
+
+    @property
+    def _useAlarm(self) -> bool:
+        return self._alarmSignal is not None and self._setAlarm is not None
 
     def __enter__(self):
         if self.seconds <= 0:
             return self
         # signal.signal 은 메인 스레드 밖에서 ValueError 를 던진다. batchCollectEdgar 는 asyncio 를
         # worker thread 에서 돌리므로 여기서 가르지 않으면 filing 마다 ValueError 가 나 전부 skip 된다.
-        self._useAlarm = _HAS_SIGALRM and threading.current_thread() is threading.main_thread()
-        if self._useAlarm:
-            self._previousHandler = signal.getsignal(signal.SIGALRM)
-            signal.signal(signal.SIGALRM, self._handle)
-            signal.alarm(self.seconds)
+        if _HAS_SIGALRM and threading.current_thread() is threading.main_thread():
+            self._alarmSignal = getattr(signal, "SIGALRM")
+            self._setAlarm = getattr(signal, "alarm")
+            self._previousHandler = signal.getsignal(self._alarmSignal)
+            signal.signal(self._alarmSignal, self._handle)
+            self._setAlarm(self.seconds)
         else:
             self._timer = threading.Timer(self.seconds, self._markTimedOut)
             self._timer.daemon = True
@@ -638,10 +648,10 @@ class _FilingTimeout:
 
     def __exit__(self, _excType, exc, tb):
         if self.seconds > 0:
-            if self._useAlarm:
-                signal.alarm(0)
+            if self._alarmSignal is not None and self._setAlarm is not None:
+                self._setAlarm(0)
                 if self._previousHandler is not None:
-                    signal.signal(signal.SIGALRM, self._previousHandler)
+                    signal.signal(self._alarmSignal, self._previousHandler)
             elif self._timer is not None:
                 self._timer.cancel()
         return False
@@ -719,7 +729,7 @@ def downloadListedEdgarDocs(
                 _bar()
 
             if batchSize > 0 and idx < total and idx % batchSize == 0:
-                _log.info()
+                _log.info("EDGAR %d/%d, 다음 일괄 요청까지 %s초 대기", idx, total, cooldownSeconds)
                 emit("edgar:batch_progress", idx=idx, cooldown=cooldownSeconds)
                 time.sleep(cooldownSeconds)
 

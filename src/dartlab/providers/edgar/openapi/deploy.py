@@ -94,6 +94,34 @@ def _validateScanManifest(scanDir: Path, parquets: list[Path]) -> Path:
     return manifestPath
 
 
+def _deployCategories(categories: list[str] | None) -> list[str]:
+    cats = categories or ["scan", "docs", "sections"]
+
+    # plan delegated-prancing-tower PR-E7b — 운영자 트리거 게이트.
+    # DARTLAB_EDGAR_DOCS_DEPRECATED=1 환경변수 set 시 'docs' 카테고리 HF push 자동 제외.
+    # PR-E7a 의 sectionsParityEdgar 4 주 연속 0 violations 통과 후 운영자가 env set.
+
+    if os.environ.get("DARTLAB_EDGAR_DOCS_DEPRECATED", "").strip() in ("1", "true", "True"):
+        if "docs" in cats:
+            cats = [c for c in cats if c != "docs"]
+            _log.info("[deploy] DARTLAB_EDGAR_DOCS_DEPRECATED gate — 'docs' 카테고리 자동 제외")
+
+    validCats: list[str] = []
+    for cat in cats:
+        if cat in _BULK_ORIGIN_CATEGORIES:
+            _log.info(
+                "[deploy] '%s' 는 SEC 벌크가 원본이라 HF 미러링 정책상 제외 (사용자 PC 에서 자동 다운로드). 스킵.",
+                cat,
+            )
+            continue
+        configKey = _CATEGORY_MAP.get(cat, cat)
+        if configKey not in DATA_RELEASES:
+            _log.info(f"[deploy] 카테고리 '{cat}' → configKey '{configKey}'가 DATA_RELEASES에 없음. 스킵.")
+            continue
+        validCats.append(cat)
+    return validCats
+
+
 def deployEdgarToHF(
     categories: list[str] | None = None,
     *,
@@ -178,31 +206,7 @@ def deployEdgarToHF(
     if not hfToken and not dryRun:
         raise ValueError("HF_TOKEN이 필요합니다. 환경변수 또는 token 파라미터로 설정하세요.")
 
-    cats = categories or ["scan", "docs", "sections"]
-
-    # plan delegated-prancing-tower PR-E7b — 운영자 트리거 게이트.
-    # DARTLAB_EDGAR_DOCS_DEPRECATED=1 환경변수 set 시 'docs' 카테고리 HF push 자동 제외.
-    # PR-E7a 의 sectionsParityEdgar 4 주 연속 0 violations 통과 후 운영자가 env set.
-    import os as _os
-
-    if _os.environ.get("DARTLAB_EDGAR_DOCS_DEPRECATED", "").strip() in ("1", "true", "True"):
-        if "docs" in cats:
-            cats = [c for c in cats if c != "docs"]
-            _log.info("[deploy] DARTLAB_EDGAR_DOCS_DEPRECATED gate — 'docs' 카테고리 자동 제외")
-
-    validCats: list[str] = []
-    for cat in cats:
-        if cat in _BULK_ORIGIN_CATEGORIES:
-            _log.info(
-                "[deploy] '%s' 는 SEC 벌크가 원본이라 HF 미러링 정책상 제외 (사용자 PC 에서 자동 다운로드). 스킵.",
-                cat,
-            )
-            continue
-        configKey = _CATEGORY_MAP.get(cat, cat)
-        if configKey not in DATA_RELEASES:
-            _log.info(f"[deploy] 카테고리 '{cat}' → configKey '{configKey}'가 DATA_RELEASES에 없음. 스킵.")
-            continue
-        validCats.append(cat)
+    validCats = _deployCategories(categories)
 
     if not validCats:
         _log.info("[deploy] 유효한 카테고리가 없습니다.")

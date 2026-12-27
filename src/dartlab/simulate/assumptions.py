@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import replace
 
 from dartlab.simulate.channels import PRESET_MARKET, SCENARIO_VARIABLES, ScenarioPaths
@@ -77,7 +77,7 @@ def _finiteNumber(value: object, label: str) -> float:
 
 
 def _userPath(variable: str, raw: object, horizon: int) -> tuple[float, ...]:
-    if isinstance(raw, (str, bytes)) or not hasattr(raw, "__iter__"):
+    if isinstance(raw, (str, bytes)) or not isinstance(raw, Iterable):
         raise AssumptionInputError(f"{variable} 경로는 연도별 숫자 목록이어야 합니다")
     lower, upper = SCENARIO_PATH_BOUNDS[variable]
     path = tuple(_finiteNumber(item, f"{variable} 경로 값") for item in raw)
@@ -152,7 +152,8 @@ def resolveScenarioPaths(scenario: str | Mapping | ScenarioPaths | None, horizon
     if scenario is None or isinstance(scenario, str):
         name = "baseline" if scenario is None else scenario
         validateScenarioSpec(name, horizon)
-        return ScenarioPaths(name=name, base=name, **_presetPaths(name))
+        paths = _presetPaths(name)
+        return ScenarioPaths(name=name, base=name, gdp=paths["gdp"], rate=paths["rate"], fx=paths["fx"])
     if not isinstance(scenario, Mapping):
         raise TypeError("scenario 는 프리셋 id 문자열이나 사용자 시나리오 mapping 이어야 합니다.")
     if not 1 <= horizon <= MAX_USER_HORIZON:
