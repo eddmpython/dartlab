@@ -52,6 +52,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
@@ -145,6 +146,20 @@ REALDATA_SHARDS = (
 # test_runEntrypoint.py 가 동결한다 (의도 없는 추가/삭제·드리프트 차단).
 # ──────────────────────────────────────────────────────────────────────────
 
+
+def _typecheckSetup() -> tuple[str, ...]:
+    """선택 기능도 프로젝트의 실제 패키지 선언으로 검사한다."""
+    with (REPO_ROOT / "pyproject.toml").open("rb") as stream:
+        extras = tomllib.load(stream)["project"]["optional-dependencies"]
+    # 뉴스 모델의 타입은 배포 wheel에 있다. 정적 검사에서는 GPU 런타임을 설치할 필요가 없다.
+    models = extras["narrative"]
+    optional = [item for group, items in extras.items() if group != "narrative" for item in items]
+    return (
+        "python -m pip install " + shlex.join(optional),
+        "python -m pip install --no-deps " + shlex.join(models),
+    )
+
+
 GATES: dict[str, Gate] = {
     # ─ Tier 1 — Fast ──────────────────────────────────────────────────────
     "format": Gate(
@@ -236,6 +251,7 @@ GATES: dict[str, Gate] = {
         name="typecheck",
         tier="fast",
         deps=("pyright",),
+        setup=_typecheckSetup(),
         # 편집 설치의 .pth가 후보 src만 모듈 탐색 경로에 추가하면 같은 파일도 다르게 판정된다.
         install_pkg="non-editable",
         fetch_depth=0,

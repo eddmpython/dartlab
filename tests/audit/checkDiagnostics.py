@@ -131,7 +131,7 @@ def _check(repo: Path, scratch: Path, gate: str) -> _DIAGNOSTICS:
 
 
 def check(gate: str, root: Path, directory: Path, ref: str) -> int:
-    """기존 오류를 명시하고 신규 오류와 불완전한 검사를 차단한다."""
+    """기준과 비교해 신규 건수를 표시하고 현재 진단이 하나라도 있으면 차단한다."""
     base = directory / "base"
     _baseline(root, base, ref, gate)
     current = _check(root, directory / "candidate", gate)
@@ -156,7 +156,7 @@ def check(gate: str, root: Path, directory: Path, ref: str) -> int:
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as stream:
             stream.write(summary + "\n")
-    return int(bool(added))
+    return int(bool(current))
 
 
 def main() -> int:

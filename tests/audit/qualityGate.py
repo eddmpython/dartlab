@@ -32,7 +32,7 @@ _SRC = str(_ROOT / "src" / "dartlab")
 # baseline 파일이 없을 때만 쓰는 값. 실제 기준은 항상 파일이다.
 
 _DEFAULT_BASELINE = {
-    "ef_count": 125,
+    "ef_count": 0,
     "cdef_count": 767,
     "vulture_count": 13,
 }

@@ -12,15 +12,20 @@ from tests.audit import qualityGate
 pytestmark = pytest.mark.unit
 
 
-def testNewIssueCannotReplaceResolvedIssue(tmp_path, monkeypatch):
+@pytest.mark.parametrize("gate", ["typecheck", "deps-check", "security"])
+def testNoDiagnosticCanReplaceOrCarryForwardAnIssue(tmp_path, monkeypatch, gate):
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.setenv("DARTLAB_GATE_OUTPUT_DIR", str(tmp_path))
     repo = tmp_path / "repo"
     old = ("src/old.py", "rule", "old issue")
     new = ("src/new.py", "rule", "new issue")
     monkeypatch.setattr(checks, "_baseline", lambda *args: None)
     monkeypatch.setattr(checks, "_check", lambda path, *_: Counter([new] if path == repo else [old, old]))
-    assert checks.check("typecheck", repo, tmp_path, "base") == 1
+    assert checks.check(gate, repo, tmp_path, "base") == 1
     monkeypatch.setattr(checks, "_check", lambda path, *_: Counter([old]))
-    assert checks.check("typecheck", repo, tmp_path, "base") == 0
+    assert checks.check(gate, repo, tmp_path, "base") == 1
+    monkeypatch.setattr(checks, "_check", lambda *args: Counter())
+    assert checks.check(gate, repo, tmp_path, "base") == 0
 
 
 @pytest.mark.parametrize("code,count", [(0, 1), (1, 0), (2, 0), (2, 1)])
