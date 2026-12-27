@@ -90,11 +90,18 @@ class ImportRecord:
 
 
 @dataclass(frozen=True)
-class RuntimeHook(ImportRecord):
+class RuntimeHook:
     """호출자 인자를 그대로 중계하는 런타임 훅. 내부 모듈 선택과 분리해 기록한다."""
 
+    module: str
+    line: int
+    phase: str
     handler: str
     policy: str
+
+    def toDict(self) -> dict[str, Any]:
+        """등록된 로더의 호출 위치와 검증 규칙을 반환한다."""
+        return asdict(self)
 
 
 @dataclass(frozen=True)
@@ -106,6 +113,7 @@ class ModuleRecord:
     topPackage: str
     layer: float | None
     imports: tuple[ImportRecord, ...]
+    runtimeHooks: tuple[RuntimeHook, ...] = ()
 
     @property
     def importModules(self) -> list[str]:
@@ -127,6 +135,7 @@ class ModuleRecord:
             "imports": self.importModules,
             "topLevelImports": self.topLevelImports,
             "dynamicImports": [item.toDict() for item in self.imports if item.kind != STATIC_IMPORT],
+            "runtimeHooks": [hook.toDict() for hook in self.runtimeHooks],
         }
 
 
@@ -163,7 +172,8 @@ def indexFile(repoRoot: Path, srcRoot: Path, pyFile: Path) -> ModuleRecord | Non
         tree = ast.parse(source, filename=str(pyFile))
     except (OSError, UnicodeDecodeError, SyntaxError) as exc:
         raise GuardIndexError(f"source index 실패: {pyFile}: {type(exc).__name__}: {exc}") from exc
-    imports = tuple(extractImports(tree, package=packageFor(module, pyFile)))
+    hooks: list[RuntimeHook] = []
+    imports = tuple(extractImports(tree, package=packageFor(module, pyFile), hooks=hooks))
     relPath = pyFile.relative_to(repoRoot).as_posix()
     return ModuleRecord(
         path=relPath,
@@ -171,6 +181,7 @@ def indexFile(repoRoot: Path, srcRoot: Path, pyFile: Path) -> ModuleRecord | Non
         topPackage=topPackage,
         layer=4.0 if topPackage == ROOT_FACADE else LAYER_OF.get(topPackage),
         imports=imports,
+        runtimeHooks=tuple(hooks),
     )
 
 
@@ -191,7 +202,9 @@ def packageFor(module: str, path: Path) -> str:
     return module if path.name == "__init__.py" else module.rpartition(".")[0]
 
 
-def extractImports(tree: ast.Module, *, package: str = "") -> list[ImportRecord]:
+def extractImports(
+    tree: ast.Module, *, package: str = "", hooks: list[RuntimeHook] | None = None
+) -> list[ImportRecord]:
     """AST에서 정적·동적 ``dartlab.*`` import를 한 번에 추출한다.
 
     ``importlib.import_module``/``__import__`` 리터럴과
@@ -220,6 +233,7 @@ def extractImports(tree: ast.Module, *, package: str = "") -> list[ImportRecord]
         extractDynamicImports(
             tree,
             package=package,
+            hooks=hooks if hooks is not None else [],
             topLevelIds=topLevelIds,
             typeOnlyIds=typeOnlyIds,
         )
@@ -299,6 +313,7 @@ def _checkedTargets(argument: ast.expr | None, validators: set[str]) -> tuple[st
 def extractDynamicImports(
     tree: ast.Module,
     *,
+    hooks: list[RuntimeHook],
     package: str = "",
     topLevelIds: set[int] | None = None,
     typeOnlyIds: set[int] | None = None,
@@ -317,13 +332,10 @@ def extractDynamicImports(
             and loader in {BUILTIN, IMPORT_MODULE}
             and (policy := runtimePolicy(tree, scope, node, loader))
         ):
-            records.append(
+            hooks.append(
                 RuntimeHook(
                     module=loader,
-                    topPackage=None,
                     line=node.lineno,
-                    isTopLevel=id(node) in topLevelIds,
-                    kind="runtime-hook",
                     phase=importPhase(node, topLevelIds, typeOnlyIds),
                     handler=scope.name,
                     policy=policy,

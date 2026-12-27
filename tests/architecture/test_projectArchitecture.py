@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path.cwd() / "tests/audit"))
-from guard.indexer import DYNAMIC_UNKNOWN, LAYER_OF, ROOT_FACADE, selectImpactedTestTargets  # noqa: E402
+from guard.indexer import DYNAMIC_UNKNOWN, LAYER_OF, ROOT_FACADE, indexFile, selectImpactedTestTargets  # noqa: E402
 from guard.project import boundaries, ownership  # noqa: E402
 
 pytestmark = pytest.mark.unit
@@ -121,6 +121,12 @@ def testForwardingRequiresRegistrationAndPolicy(path, expected, policyCall):
     assert not boundaries(path, source, hooks=hooks)
     assert {(h["handler"], h["module"], h["policy"]) for h in hooks} == expected
     assert all(h["owner"] == path.split("/")[2] and h["path"] == path for h in hooks)
+    record = indexFile(Path.cwd(), Path.cwd() / "src/dartlab", Path.cwd() / path)
+    assert record is not None
+    assert record.toDict()["runtimeHooks"] == [
+        {key: value for key, value in hook.items() if key not in {"owner", "path"}} for hook in hooks
+    ]
+    assert all(item.topPackage is not None for item in record.imports)
     for altered in (
         source.replace(policyCall, "pass"),
         source.replace(" = guardedImport", " = other").replace(" = _safeImport", " = other"),

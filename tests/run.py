@@ -236,7 +236,8 @@ GATES: dict[str, Gate] = {
         name="typecheck",
         tier="fast",
         deps=("pyright",),
-        install_pkg="editable",
+        # 편집 설치의 .pth가 후보 src만 모듈 탐색 경로에 추가하면 같은 파일도 다르게 판정된다.
+        install_pkg="non-editable",
         fetch_depth=0,
         cmd="python -X utf8 tests/audit/checkDiagnostics.py typecheck",
     ),

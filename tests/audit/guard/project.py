@@ -102,12 +102,12 @@ def boundaries(
     package = packageFor(module, Path(path))
     owner = component(module)
     tree = ast.parse(source, filename=path)
+    foundHooks: list[RuntimeHook] = []
+    imports = extractImports(tree, package=package, hooks=foundHooks)
+    if hooks is not None:
+        hooks.extend({"path": path, "owner": owner, **hook.toDict()} for hook in foundHooks)
     pending = []
-    for item in extractImports(tree, package=package):
-        if isinstance(item, RuntimeHook):
-            if hooks is not None:
-                hooks.append({"path": path, "owner": owner, **item.toDict()})
-            continue
+    for item in imports:
         if edges is not None:
             edges[owner, item.topPackage or DYNAMIC_UNKNOWN] += 1
         if restricted(owner, item.topPackage):

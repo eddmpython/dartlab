@@ -1740,20 +1740,20 @@ def _thesisSection(company, hypothesis: str | None, basePeriod: str | None, fail
     return Section(key="thesisReport", partId="T", title="논제 검증", blocks=blocks)
 
 
-def _sectionPlan(section: str | None, layout: StoryLayout) -> tuple[list[str], set[str] | None]:
+def _sectionPlan(topic: str | None, layout: StoryLayout) -> tuple[list[str], set[str] | None]:
     """섹션 순서와 빌드할 블록을 함께 결정한다. 전체 빌드의 키는 None이다."""
     # 템플릿 순서 결정 (블록 빌드 전에 필요한 keys 산출).
-    # section 이 빈 문자열 / None 이면 전체 보고서 (AI dispatch 가 default 로 ""
+    # topic 이 빈 문자열 / None 이면 전체 보고서 (AI dispatch 가 default 로 ""
     # 보내는 경우 ValueError 대신 무인자 호출과 동등 처리).
-    if section:
-        if section not in TEMPLATES:
+    if topic:
+        if topic not in TEMPLATES:
             available = ", ".join(sorted(TEMPLATES.keys()))
             raise ValueError(
-                f"'{section}' 섹션을 찾을 수 없습니다.\n"
+                f"'{topic}' 섹션을 찾을 수 없습니다.\n"
                 f"  사용 가능한 섹션: {available}\n"
                 f"  사용법: c.story('수익구조') 또는 c.story() 로 전체 보고서"
             )
-        templateKeys = [section]
+        templateKeys = [topic]
     elif layout.sectionOrder is not None:
         templateKeys = [k for k in layout.sectionOrder if k in TEMPLATES]
     else:
