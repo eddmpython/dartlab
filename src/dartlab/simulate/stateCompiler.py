@@ -489,6 +489,129 @@ def _manifestPayload(
     }
 
 
+def _requiredVariables(
+    registry: StateVariableRegistry, spec: StateCompileSpec
+) -> tuple[str, tuple[StateVariableSpec, ...]]:
+    """검증한 요청의 기준일과 계약 순서로 정렬한 변수 목록을 반환한다."""
+    try:
+        expectedRegistry = buildStateVariableRegistry(registry.specs)
+    except StateVariableError as error:
+        raise StateCompilerError(str(error)) from error
+    if registry != expectedRegistry or spec.schemaVersion != STATE_COMPILE_SPEC_SCHEMA:
+        raise StateCompilerError("state compilation protocol mismatch")
+    decision = _dateText(spec.decisionAsOf, "decisionAsOf")
+    if not spec.entityId or not spec.market or not spec.consumerId or not spec.consumerVersion:
+        raise StateCompilerError("state compile consumer contract is incomplete")
+    variableIds = tuple(sorted(spec.variableIds))
+    if not variableIds or len(set(variableIds)) != len(variableIds):
+        raise StateCompilerError("state compile needs unique required variables")
+    byId = {item.variableId: item for item in registry.specs}
+    unknown = sorted(set(variableIds) - set(byId))
+    if unknown:
+        raise StateCompilerError(f"state compile has unknown variables: {unknown}")
+    return decision, tuple(byId[item] for item in variableIds)
+
+
+def _verifiedBatches(
+    variables: tuple[StateVariableSpec, ...],
+    batches: tuple[ProviderObservationBatch, ...],
+    entityId: str,
+    decision: str,
+    admissionVerifier: AdmissionVerifier | None,
+) -> dict[tuple[str, str], ProviderObservationBatch]:
+    """공급자·데이터셋별로 필요한 관측 목록과 실제 요청의 일치를 확인한다."""
+    expectedGroups: dict[tuple[str, str], tuple[str, ...]] = {}
+    for item in variables:
+        key = (item.providerId, item.datasetId)
+        expectedGroups[key] = tuple(sorted((*expectedGroups.get(key, ()), item.signalId)))
+    batchByGroup: dict[tuple[str, str], ProviderObservationBatch] = {}
+    for batch in batches:
+        key = (batch.providerId, batch.datasetId)
+        if key in batchByGroup:
+            raise StateCompilerError("duplicate provider observation batch")
+        batchByGroup[key] = batch
+    if set(batchByGroup) != set(expectedGroups):
+        raise StateCompilerError("provider observation batch coverage is incomplete")
+    for key, signals in expectedGroups.items():
+        batch = batchByGroup[key]
+        if batch.entityId != entityId or batch.cutoffAsOf != decision or batch.signalIds != signals:
+            raise StateCompilerError("provider observation batch query contract mismatch")
+        if admissionVerifier is not None:
+            _verifyBatch(batch, admissionVerifier, decisionAsOf=decision)
+        elif batch.batchReceiptId:
+            raise StateCompilerError("signed provider batch needs a runtime verifier")
+    return batchByGroup
+
+
+def _selectObservation(
+    variable: StateVariableSpec, batch: ProviderObservationBatch, decision: str
+) -> VariableObservation:
+    """관측일·입수일·인지일이 동일한 서로 다른 판본은 선택하지 않는다."""
+    candidates = tuple(item for item in batch.observations if item.signalId == variable.signalId)
+    if not candidates:
+        raise StateCompilerError(f"required state observation is missing: {variable.variableId}")
+    eligible = []
+    for observation in candidates:
+        _validateObservation(observation)
+        if _dateText(observation.knowledgeAsOf, "knowledgeAsOf") > decision:
+            continue
+        if (
+            observation.unit != variable.unit
+            or observation.frequency != variable.frequency
+            or observation.timing != variable.timing
+            or observation.transformId != variable.transformId
+            or observation.evidenceRole != variable.evidenceRole
+        ):
+            raise StateCompilerError(f"state observation meaning drift: {variable.variableId}")
+        try:
+            validateVintageRef(observation.vintage, decisionAsOf=decision)
+        except VintageError as error:
+            raise StateCompilerError(str(error)) from error
+        eligible.append(observation)
+    if not eligible:
+        raise StateCompilerError(f"required state observation is future-only: {variable.variableId}")
+    ordered = sorted(
+        eligible,
+        key=lambda item: (item.eventAt, item.availableAt, item.knowledgeAsOf, item.revisionId, item.observationId),
+    )
+    topKey = (
+        ordered[-1].eventAt,
+        ordered[-1].availableAt,
+        ordered[-1].knowledgeAsOf,
+    )
+    tied = [item for item in ordered if (item.eventAt, item.availableAt, item.knowledgeAsOf) == topKey]
+    if len({item.observationId for item in tied}) != 1:
+        raise StateCompilerError(f"ambiguous state observation revision: {variable.variableId}")
+    return ordered[-1]
+
+
+def _compilePrimitive(variable: StateVariableSpec, selected: VariableObservation, decision: str) -> StatePrimitive:
+    """가용 시점, 실적 기간, 값 범위를 모두 확인한 관측치만 변환한다."""
+    decisionDate = _dateValue(decision, "decisionAsOf")
+    age = (decisionDate - _dateValue(selected.availableAt, "availableAt")).days
+    if age > variable.maxStalenessDays:
+        raise StateCompilerError(f"required state observation is stale: {variable.variableId}")
+    # 최근에 다시 공시한 과거 값은 실제 관측 기간도 함께 확인한다.
+    periodAge = (decisionDate - _dateValue(selected.eventAt, "eventAt")).days
+    if periodAge > variable.maxStalenessDays:
+        raise StateCompilerError(f"required state observation describes a stale period: {variable.variableId}")
+    number = float(selected.value)
+    if variable.lower is not None and number < variable.lower:
+        raise StateCompilerError(f"state value is below its bound: {variable.variableId}")
+    if variable.upper is not None and number > variable.upper:
+        raise StateCompilerError(f"state value is above its bound: {variable.variableId}")
+    return StatePrimitive(
+        variableId=variable.variableId,
+        unit=variable.unit,
+        role=variable.role,
+        value=number,
+        frequency=variable.frequency,
+        timing=variable.timing,
+        transformId=variable.transformId,
+        evidenceRole=variable.evidenceRole,
+    )
+
+
 def compilePointInTimeState(
     registry: StateVariableRegistry,
     batches: tuple[ProviderObservationBatch, ...],
@@ -514,101 +637,18 @@ def compilePointInTimeState(
         ``compiled = compilePointInTimeState(registry, batches, spec)``
     """
 
-    try:
-        expectedRegistry = buildStateVariableRegistry(registry.specs)
-    except StateVariableError as error:
-        raise StateCompilerError(str(error)) from error
-    if registry != expectedRegistry or spec.schemaVersion != STATE_COMPILE_SPEC_SCHEMA:
-        raise StateCompilerError("state compilation protocol mismatch")
-    decision = _dateText(spec.decisionAsOf, "decisionAsOf")
-    if not spec.entityId or not spec.market or not spec.consumerId or not spec.consumerVersion:
-        raise StateCompilerError("state compile consumer contract is incomplete")
-    variableIds = tuple(sorted(spec.variableIds))
-    if not variableIds or len(set(variableIds)) != len(variableIds):
-        raise StateCompilerError("state compile needs unique required variables")
-    byId = {item.variableId: item for item in registry.specs}
-    unknown = sorted(set(variableIds) - set(byId))
-    if unknown:
-        raise StateCompilerError(f"state compile has unknown variables: {unknown}")
-    selectedSpecs = tuple(byId[item] for item in variableIds)
-    expectedGroups: dict[tuple[str, str], tuple[str, ...]] = {}
-    for item in selectedSpecs:
-        key = (item.providerId, item.datasetId)
-        expectedGroups[key] = tuple(sorted((*expectedGroups.get(key, ()), item.signalId)))
-    batchByGroup: dict[tuple[str, str], ProviderObservationBatch] = {}
-    for batch in batches:
-        key = (batch.providerId, batch.datasetId)
-        if key in batchByGroup:
-            raise StateCompilerError("duplicate provider observation batch")
-        batchByGroup[key] = batch
-    if set(batchByGroup) != set(expectedGroups):
-        raise StateCompilerError("provider observation batch coverage is incomplete")
-    inputsVerified = admissionVerifier is not None
+    decision, selectedSpecs = _requiredVariables(registry, spec)
+    variableIds = tuple(item.variableId for item in selectedSpecs)
+    batchByGroup = _verifiedBatches(selectedSpecs, batches, spec.entityId, decision, admissionVerifier)
     orderedBatches = tuple(batchByGroup[key] for key in sorted(batchByGroup))
-    for key, signals in expectedGroups.items():
-        batch = batchByGroup[key]
-        if batch.entityId != spec.entityId or batch.cutoffAsOf != decision or batch.signalIds != signals:
-            raise StateCompilerError("provider observation batch query contract mismatch")
-        if admissionVerifier is not None:
-            _verifyBatch(batch, admissionVerifier, decisionAsOf=decision)
-        elif batch.batchReceiptId:
-            raise StateCompilerError("signed provider batch needs a runtime verifier")
     limitations: list[str] = []
     historyExact = True
     selectedRows: list[VariableObservation] = []
     primitives: list[StatePrimitive] = []
     for variable in selectedSpecs:
         batch = batchByGroup[(variable.providerId, variable.datasetId)]
-        candidates = tuple(item for item in batch.observations if item.signalId == variable.signalId)
-        if not candidates:
-            raise StateCompilerError(f"required state observation is missing: {variable.variableId}")
-        eligible = []
-        for observation in candidates:
-            _validateObservation(observation)
-            if _dateText(observation.knowledgeAsOf, "knowledgeAsOf") > decision:
-                continue
-            if (
-                observation.unit != variable.unit
-                or observation.frequency != variable.frequency
-                or observation.timing != variable.timing
-                or observation.transformId != variable.transformId
-                or observation.evidenceRole != variable.evidenceRole
-            ):
-                raise StateCompilerError(f"state observation meaning drift: {variable.variableId}")
-            try:
-                validateVintageRef(observation.vintage, decisionAsOf=decision)
-            except VintageError as error:
-                raise StateCompilerError(str(error)) from error
-            eligible.append(observation)
-        if not eligible:
-            raise StateCompilerError(f"required state observation is future-only: {variable.variableId}")
-        ordered = sorted(
-            eligible,
-            key=lambda item: (item.eventAt, item.availableAt, item.knowledgeAsOf, item.revisionId, item.observationId),
-        )
-        topKey = (
-            ordered[-1].eventAt,
-            ordered[-1].availableAt,
-            ordered[-1].knowledgeAsOf,
-        )
-        tied = [item for item in ordered if (item.eventAt, item.availableAt, item.knowledgeAsOf) == topKey]
-        if len({item.observationId for item in tied}) != 1:
-            raise StateCompilerError(f"ambiguous state observation revision: {variable.variableId}")
-        selected = ordered[-1]
-        decisionDate = _dateValue(decision, "decisionAsOf")
-        age = (decisionDate - _dateValue(selected.availableAt, "availableAt")).days
-        if age > variable.maxStalenessDays:
-            raise StateCompilerError(f"required state observation is stale: {variable.variableId}")
-        # 공시일만 보면 옛 기간을 뒤늦게 다시 실은 증거가 신선해 보인다. 상태는 그 상태가 묘사하는
-        # 기간도 같은 한도 안이어야 현재 상태로 쓴다. 과거 후보로 되감긴 상태가 exact 로 통과하지 않는다.
-        periodAge = (decisionDate - _dateValue(selected.eventAt, "eventAt")).days
-        if periodAge > variable.maxStalenessDays:
-            raise StateCompilerError(f"required state observation describes a stale period: {variable.variableId}")
-        number = float(selected.value)
-        if variable.lower is not None and number < variable.lower:
-            raise StateCompilerError(f"state value is below its bound: {variable.variableId}")
-        if variable.upper is not None and number > variable.upper:
-            raise StateCompilerError(f"state value is above its bound: {variable.variableId}")
+        selected = _selectObservation(variable, batch, decision)
+        primitives.append(_compilePrimitive(variable, selected, decision))
         selectedExact = (
             isExactAsKnown(selected.vintage)
             and selected.evidenceRole in {"observed", "deterministicDerived", "admittedEstimate"}
@@ -618,21 +658,9 @@ def compilePointInTimeState(
             historyExact = False
             limitations.append(f"conditionalObservation:{variable.variableId}")
         selectedRows.append(selected)
-        primitives.append(
-            StatePrimitive(
-                variableId=variable.variableId,
-                unit=variable.unit,
-                role=variable.role,
-                value=number,
-                frequency=variable.frequency,
-                timing=variable.timing,
-                transformId=variable.transformId,
-                evidenceRole=variable.evidenceRole,
-            )
-        )
     if spec.requireExact and not historyExact:
         raise StateCompilerError("state compile requires exact as-known observations")
-    if not inputsVerified:
+    if admissionVerifier is None:
         limitations.append("unsignedProviderBatches")
     primitiveTuple = tuple(primitives)
     selectedTuple = tuple(selectedRows)
@@ -647,7 +675,9 @@ def compilePointInTimeState(
             "consumerId": spec.consumerId,
             "consumerVersion": spec.consumerVersion,
             "variableIds": variableIds,
-            "providerQueries": tuple((key, expectedGroups[key]) for key in sorted(expectedGroups)),
+            "providerQueries": tuple(
+                ((batch.providerId, batch.datasetId), batch.signalIds) for batch in orderedBatches
+            ),
             "selectionRuleId": STATE_SELECTION_RULE_ID,
             "cutoffPolicyId": STATE_CUTOFF_POLICY_ID,
             "compilerExecutableHash": PIT_STATE_EXECUTABLE_HASH,

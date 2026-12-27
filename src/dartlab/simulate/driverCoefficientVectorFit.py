@@ -8,6 +8,7 @@ rank 결손을 계수 대신 오류로 되돌린다. 설계 프레임 칼럼 이
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 import polars as pl
 
@@ -58,6 +59,7 @@ from dartlab.simulate.driverObservationFrames import (
     _sourceRefColumn,
     _sourceValueColumn,
 )
+from dartlab.simulate.driverPaths import DriverFactorSpec
 from dartlab.simulate.driverRegistry import DriverRegistryResult
 from dartlab.simulate.vintage import canonicalPayloadHash
 
@@ -84,7 +86,7 @@ def _validateMultivariableSpec(spec: MultivariableDriverCoefficientCalibrationSp
 def _multivariableSourceFactors(
     registryResult: DriverRegistryResult,
     sourceVariableIds: tuple[str, ...],
-) -> dict[str, object]:
+) -> dict[str, DriverFactorSpec]:
     pairs = tuple((variableId, _sourceFactor(registryResult, variableId)) for variableId in sourceVariableIds)
     factors = {variableId: factor for variableId, factor in pairs}
     if tuple(factors) != sourceVariableIds:
@@ -94,7 +96,7 @@ def _multivariableSourceFactors(
 
 def _featureTermsFromFactors(
     sourceColumns: tuple[DriverDesignColumnSpec, ...],
-    factorsById: dict[str, object],
+    factorsById: dict[str, DriverFactorSpec],
     targetUnit: str,
     coefficients: tuple[float, ...],
 ) -> tuple[MultivariableDriverCoefficientTerm, ...]:
@@ -495,19 +497,12 @@ def fitMultivariableDriverCoefficientPit(
         "sourceRefs": sourceRefsWithTrace,
     }
     receiptHash = canonicalPayloadHash(payload)
-    receipt = MultivariableDriverCoefficientCalibrationReceipt(
-        **{
-            name: (
-                receiptHash
-                if name in {"receiptId", "receiptHash"}
-                else coefficientTraceHash
-                if name == "coefficientTraceHash"
-                else _dedupe((*sourceRefsWithTrace, f"driverCoefficientVectorFit:{receiptHash}"))
-                if name == "sourceRefs"
-                else getattr(provisional, name)
-            )
-            for name in provisional.__dataclass_fields__
-        }
+    receipt = replace(
+        provisional,
+        receiptId=receiptHash,
+        receiptHash=receiptHash,
+        coefficientTraceHash=coefficientTraceHash,
+        sourceRefs=_dedupe((*sourceRefsWithTrace, f"driverCoefficientVectorFit:{receiptHash}")),
     )
     _validateMultivariableCalibrationReceipt(receipt)
     return receipt

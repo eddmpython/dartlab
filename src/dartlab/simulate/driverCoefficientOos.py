@@ -8,6 +8,7 @@ label 을 여기서 거부해야 승인이 의미를 갖는다. 보고서 재검
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 import polars as pl
 
@@ -491,16 +492,7 @@ def evaluateDriverCoefficientOos(
         fitFrameBinding=receipt.fitFrameBinding,
         oosFrameBinding=oosFrameBinding,
     )
-    report = DriverCoefficientOosReport(
-        **{
-            name: (
-                canonicalPayloadHash(_oosReportPayload(provisional))
-                if name == "reportId"
-                else getattr(provisional, name)
-            )
-            for name in provisional.__dataclass_fields__
-        }
-    )
+    report = replace(provisional, reportId=canonicalPayloadHash(_oosReportPayload(provisional)))
     _validateCoefficientReport(report)
     return report
 

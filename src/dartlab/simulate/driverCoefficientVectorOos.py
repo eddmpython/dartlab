@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 import polars as pl
 
@@ -446,16 +447,7 @@ def evaluateMultivariableDriverCoefficientOos(
         fitDesignFrameBinding=receipt.fitDesignFrameBinding,
         oosDesignFrameBinding=oosDesignFrameBinding,
     )
-    report = MultivariableDriverCoefficientOosReport(
-        **{
-            name: (
-                canonicalPayloadHash(_multivariableOosReportPayload(provisional))
-                if name == "reportId"
-                else getattr(provisional, name)
-            )
-            for name in provisional.__dataclass_fields__
-        }
-    )
+    report = replace(provisional, reportId=canonicalPayloadHash(_multivariableOosReportPayload(provisional)))
     _validateMultivariableCoefficientReport(report)
     return report
 

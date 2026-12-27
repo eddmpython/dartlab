@@ -17,6 +17,7 @@ from dartlab.simulate.driverCalibrationContracts import (
     DriverCalibrationError,
     DriverCalibrationTarget,
     DriverCoefficientOosSpec,
+    MultivariableDriverCoefficientOosSpec,
 )
 from dartlab.simulate.driverRegistry import DriverRegistryResult
 from dartlab.simulate.operatingBridge import (
@@ -68,7 +69,9 @@ def _periodIndex(value: str, frequency: str, label: str) -> int:
     raise DriverCalibrationError(f"unsupported coefficient OOS frequency: {frequency}")
 
 
-def _validateOosHorizon(originEventTime: str, targetEventTime: str, spec: DriverCoefficientOosSpec) -> None:
+def _validateOosHorizon(
+    originEventTime: str, targetEventTime: str, spec: DriverCoefficientOosSpec | MultivariableDriverCoefficientOosSpec
+) -> None:
     originIndex = _periodIndex(originEventTime, spec.frequency, "originEventTime")
     targetIndex = _periodIndex(targetEventTime, spec.frequency, "targetEventTime")
     distance = targetIndex - originIndex
