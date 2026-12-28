@@ -303,7 +303,11 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[]): Ter
 		} else {
 			const cur = rawV(key, y, q);
 			if (cur == null) res = null;
-			else if (ytd) { const prev = rawV(key, y, q - 1); res = prev != null ? cur - prev : cur; }
+			else if (ytd) {
+				const prev = rawV(key, y, q - 1);
+				// 직전 현금흐름 누적액이 없으면 3개월 금액과 최근 4개 분기 합계를 확정할 수 없다.
+				res = prev != null ? cur - prev : STD_BY_KEY[key]?.sj === 'CF' ? null : cur;
+			}
 			else res = cur;
 		}
 		stdCache.set(ck, res);

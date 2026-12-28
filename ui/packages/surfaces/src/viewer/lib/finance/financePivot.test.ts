@@ -11,6 +11,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { queryRowsFromRaw, pivot, type RawFinanceRow } from './financePivot';
+import { FREQ_BY_KIND } from './types';
 
 const UNSTANDARD = '-표준계정코드 미사용-';
 
@@ -36,6 +37,63 @@ function row(
 		...opts
 	};
 }
+
+describe('DART 연결 현금흐름표의 당기 누적액과 분기 단독액', () => {
+	const id = 'ifrs-full_CashFlowsFromUsedInOperatingActivities';
+	const cf = (code: string, amount: number, opts: Partial<RawFinanceRow> = {}) =>
+		row(code, id, '영업활동현금흐름', amount, null, { sj_div: 'CF', ...opts });
+	const values = (rows: RawFinanceRow[], freq: 'annual' | 'quarter' | 'cumulative') =>
+		queryRowsFromRaw(rows, 'CF', freq, 'CFS').map((r) => [r.period, r.val]);
+
+	it('삼성전자 2025년 당기 열에서 네 분기를 재구성한다 (백만 원)', () => {
+		const rows = [
+			cf('11014', 56_515_496, { thstrm_add_amount: null }),
+			cf('11011', 85_315_148),
+			cf('11013', 16_580_866),
+			cf('11012', 33_941_002, { thstrm_add_amount: 321 }),
+			cf('11012', 1, { fs_div: 'OFS' })
+		];
+		expect(values(rows, 'annual')).toEqual([['2025', 85_315_148]]);
+		expect(values(rows, 'cumulative')).toEqual([
+			['2025Q1', 16_580_866], ['2025Q2', 33_941_002], ['2025Q3', 56_515_496], ['2025Q4', 85_315_148]
+		]);
+		expect(values(rows, 'quarter')).toEqual([
+			['2025Q1', 16_580_866], ['2025Q2', 17_360_136], ['2025Q3', 22_574_494], ['2025Q4', 28_799_652]
+		]);
+		expect(FREQ_BY_KIND.CF).toContain('quarter');
+	});
+
+	it('직전 분기 누락과 중복 충돌을 0과 구분하고 다른 연도를 차감하지 않는다', () => {
+		const rows = [
+			cf('11013', 0), cf('11012', -10), cf('11012', -10),
+			cf('11014', 0, { thstrm_amount: ' ' }), cf('11011', -40),
+			cf('11012', 20, { bsns_year: 2026 })
+		];
+		expect(values(rows, 'quarter')).toEqual([['2025Q1', 0], ['2025Q2', -10]]);
+		expect(values([...rows, cf('11012', -11)], 'quarter')).toEqual([['2025Q1', 0]]);
+	});
+
+	it('미표준 계정은 이름별로 유지하고 현금 유출의 부호를 보존한다', () => {
+		const rows = ['가', '나'].flatMap((name, i) => [
+			cf('11013', -10, { account_id: UNSTANDARD, account_nm: name }),
+			cf('11012', -30 - i, { account_id: UNSTANDARD, account_nm: name })
+		]);
+		const result = pivot(queryRowsFromRaw(rows, 'CF', 'quarter', 'CFS'), 'CF', 'CFS', 'quarter');
+		expect(result.rows.map((r) => r.values['2025Q2']).sort()).toEqual([-20, -21]);
+	});
+
+	it('동일 공시에서 손익 3개월 금액의 혼입이 확실한 경우에만 누계로 교정한다', () => {
+		const profit = 'ifrs-full_ProfitLoss';
+		const rows = [
+			cf('11012', 30, { account_id: profit, rcept_no: 'r1' }),
+			row('11012', profit, '순이익', 30, 50, { rcept_no: 'r1' })
+		];
+		expect(values(rows, 'cumulative')).toEqual([['2025Q2', 50]]);
+		const other = row('11012', profit, '순이익', 30, 60, { rcept_no: 'r2' });
+		expect(values([rows[0]!, other], 'cumulative')).toEqual([['2025Q2', 30]]);
+		expect(values([...rows, { ...other, rcept_no: 'r1' }], 'cumulative')).toEqual([['2025Q2', 30]]);
+	});
+});
 
 describe('financePivot _quarterStandalone · account_nm 표류', () => {
 	// 한라IMS 092460 CIS/CFS 매출액 2025 실측값.

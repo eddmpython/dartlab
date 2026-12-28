@@ -90,6 +90,14 @@
 		max-width: 280px;
 		background: var(--fin-bg-raised, var(--dl-tool-bg-raised));
 	}
+	/* 작은 화면에서도 첫 기간의 금액을 계정명과 함께 표시한다. */
+	@media (max-width: 470px) {
+		.corner,
+		.acct-c {
+			min-width: 130px;
+			max-width: calc(100vw - 190px);
+		}
+	}
 	.val {
 		text-align: right;
 		font-variant-numeric: tabular-nums;

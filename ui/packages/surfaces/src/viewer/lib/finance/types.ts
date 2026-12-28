@@ -26,7 +26,7 @@ export interface FinanceStatement {
 export const FREQ_BY_KIND: Record<FinanceKind, FinanceFreq[]> = {
 	IS: ['annual', 'quarter', 'cumulative'],
 	CIS: ['annual', 'quarter', 'cumulative'],
-	CF: ['annual', 'cumulative'],
+	CF: ['annual', 'quarter', 'cumulative'],
 	BS: ['annual', 'quarter'],
 	SCE: ['annual', 'cumulative']
 };

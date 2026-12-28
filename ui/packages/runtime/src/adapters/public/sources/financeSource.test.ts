@@ -62,6 +62,17 @@ function stmt(bundle: ReturnType<typeof bundleFromRows>, sj: 'IS' | 'CF', key: s
 describe('분기 단독 값 환산', () => {
 	const CFO = 'ifrs-full_CashFlowsFromUsedInOperatingActivities';
 
+	it('DART 현금흐름의 직전 누적액이 없으면 누적액을 분기 값으로 표시하지 않는다', () => {
+		const rows = [
+			{ ...flow('IS', 'ifrs-full_Revenue', '매출액', 2025, 2, 100), thstrm_add_amount: 200 },
+			flow('CF', CFO, '영업활동현금흐름', 2025, 1, 10e8),
+			flow('CF', CFO, '영업활동현금흐름', 2025, 3, 60e8)
+		];
+		const bundle = bundleFromRows(rows);
+		const periods = bundle?.views.quarter?.periods ?? [];
+		expect(stmt(bundle, 'CF', 'cfOperating')[periods.indexOf('25Q3')]).toBeNull();
+	});
+
 	it('사업보고서가 아직 없는 해의 누계 영업CF 도 분기 값으로 나눈다', () => {
 		const rows: RawRow[] = [];
 		for (const y of [2025, 2026]) for (const q of [1, 2, 3]) rows.push(asset('CFS', y, codeOf(q), 100));
