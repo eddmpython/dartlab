@@ -19,6 +19,27 @@ from dartlab.scan.financial import growth
 pytestmark = pytest.mark.unit
 
 
+@pytest.mark.parametrize("group,expected", [("SEMICONDUCTOR", "반도체"), ("BANK", "금융/은행"), ("UNKNOWN", None)])
+def testSectorKeyAcrossAnalysisInputs(group, expected):
+    from dartlab.analysis.financial import (
+        _companyLookup,
+        _forecastCalcsInputs,
+        _signalsMacroSensitivity,
+        _valuationInputs,
+        valuation,
+    )
+
+    company = SimpleNamespace(
+        sector=SimpleNamespace(industryGroup=SimpleNamespace(name=group)),
+        _buildFinanceSeries=lambda freq: {},
+    )
+    assert valuation._IG_TO_SECTOR_KEY.get(group) == expected
+    assert _companyLookup._getSectorKey(company) == expected
+    assert _forecastCalcsInputs._getSeriesAndMeta(company)[2] == expected
+    assert _signalsMacroSensitivity._getSectorKey(company) == expected
+    assert _valuationInputs._resolveSectorKey(company) == expected
+
+
 def test_missing_target_price_skips_pricing_only():
     snapshot = MarketSnapshot(consensus=ConsensusData(analyst_count=2, target_price=None))
     base = {"baseline": 0.5, "optimistic": 0.25, "pessimistic": 0.25}

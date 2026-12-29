@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from dartlab.analysis.financial._companyLookup import _getSectorParams, _getSharesOutstanding
-from dartlab.analysis.financial.valuation import _IG_TO_SECTOR_KEY
+from dartlab.analysis.financial._sectorKeyMap import _IG_TO_SECTOR_KEY
 from dartlab.analysis.forecast.revenueForecast import CompanyDataBundle, forecastRevenue
 
 

@@ -59,7 +59,7 @@ def _getSectorKey(company) -> str | None:
         if sector is None:
             return None
         igName = sector.industryGroup.name
-        from dartlab.analysis.financial.valuation import _IG_TO_SECTOR_KEY
+        from dartlab.analysis.financial._sectorKeyMap import _IG_TO_SECTOR_KEY
 
         return _IG_TO_SECTOR_KEY.get(igName)
     except (AttributeError, ValueError):
