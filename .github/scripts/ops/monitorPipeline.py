@@ -362,7 +362,7 @@ def _recentRuns(workflowName: str, n: int = RECENT_N) -> list[dict]:
             "--limit",
             str(n),
             "--json",
-            "conclusion,status,databaseId,url,createdAt,displayTitle,attempt",
+            "conclusion,status,databaseId,url,createdAt,updatedAt,displayTitle,attempt",
         ],
         check=False,
     )
@@ -600,6 +600,55 @@ def _ageHours(createdAt: str | None, now: datetime) -> float | None:
     except ValueError:
         return None
     return (now - ts).total_seconds() / 3600
+
+
+def _deliveryMetrics(runs: list[dict]) -> dict:
+    """실행별 최종 결과와 연속 실패 구간을 측정한다. 재시도별 실패나 서비스 가동률은 추정하지 않는다."""
+    completed = [
+        run
+        for run in runs
+        if run.get("status") == "completed" and run.get("conclusion") in {"success", "failure", "timed_out"}
+    ]
+    success = sum(run["conclusion"] == "success" for run in completed)
+    result = {
+        "success": success,
+        "samples": len(completed),
+        "excluded": len(runs) - len(completed),
+        "recoveryMinutes": [],
+        "unresolved": None,
+    }
+    # 마지막 상태 갱신 시각을 완료 시각의 근사로 사용한다. 순서가 불확실하면 복구 시간은 보류한다.
+    try:
+        events = [(datetime.fromisoformat(run["updatedAt"]), run["conclusion"]) for run in completed]
+    except (ValueError, TypeError, KeyError):
+        return result
+    if not events or any(when.tzinfo is None for when, _ in events):
+        return result
+    ordered = sorted(events)
+    if any(a[0] == b[0] and a[1] != b[1] for a, b in zip(ordered, ordered[1:])):
+        return result
+    since = None
+    for when, conclusion in ordered:
+        if conclusion != "success":
+            since = since or when
+        elif since is not None:
+            result["recoveryMinutes"].append((when - since).total_seconds() / 60)
+            since = None
+    result["unresolved"] = since is not None
+    return result
+
+
+def _deliveryCells(metrics: dict) -> str:
+    """성공률과 평균 복구 시간에 각각 분모를 병기한다."""
+    n, ok = metrics["samples"], metrics["success"]
+    ratio = f"{ok}/{n} ({100 * ok / n:.1f}%)" if n else "자료 없음"
+    durations = metrics["recoveryMinutes"]
+    recovery = f"{sum(durations) / len(durations):.1f}분 ({len(durations)}회)" if durations else "관측 없음"
+    if metrics["unresolved"] is None:
+        recovery = "확인 불가"
+    elif metrics["unresolved"]:
+        recovery += " (미복구 1건)"
+    return f"{ratio} | {metrics['excluded']} | {recovery}"
 
 
 def _triage(runs: list[dict], *, maxGapHours: float | None = None, now: datetime | None = None) -> dict:
@@ -915,7 +964,7 @@ def main():
     for name in MONITORED_WORKFLOWS:
         runs = _recentRuns(name)
         triage = _triage(runs, maxGapHours=STALE_AFTER_HOURS.get(name), now=now)
-        entry = {"name": name, **triage}
+        entry = {"name": name, **triage, "delivery": _deliveryMetrics(runs)}
         rescues = _rerunRescues(runs, now)
         if len(rescues) >= RESCUE_ESCALATE:
             entry["rescues"] = rescues
@@ -1119,12 +1168,15 @@ def _writeSummary(statuses: list[dict], alerting: list[dict], retried: list[dict
 
     with open(summaryPath, "a", encoding="utf-8") as f:
         f.write("## Pipeline Health\n\n")
-        f.write("| 워크플로우 | 상태 | 원인 |\n|-----------|------|------|\n")
+        f.write(f"워크플로별 최근 최대 {RECENT_N}건의 최종 결과. 성공·실패·시간 초과만 표본에 포함한다. ")
+        f.write("복구는 연속 실패의 최초 갱신부터 다음 성공 갱신까지의 관측 간격이다.\n\n")
+        f.write("| 워크플로우 | 상태 | 원인 | 성공/표본 | 제외 | 평균 복구 간격 |\n|---|---|---|---|---|---|\n")
         for s in statuses:
             icon = {"ok": ":white_check_mark:", "persistent": ":x:", "stale": ":fast_forward:"}.get(
                 s["state"], ":warning:"
             )
-            f.write(f"| {s['name']} | {icon} {s['conclusion']} | {s.get('classification', '-')} |\n")
+            delivery = _deliveryCells(s["delivery"]) if "delivery" in s else "- | - | -"
+            f.write(f"| {s['name']} | {icon} {s['conclusion']} | {s.get('classification', '-')} | {delivery} |\n")
 
         if alerting:
             reasons = ", ".join(f"{s['name']}({_alertReason(s)})" for s in alerting)

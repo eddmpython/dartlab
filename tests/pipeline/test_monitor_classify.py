@@ -959,3 +959,33 @@ def test_main_update_keeps_workflows_already_in_open_issue(monkeypatch):
     assert edits[0][edits[0].index("--title") + 1] == "Pipeline failure: Search Index Build, Data Sync"
     body = edits[0][edits[0].index("--body") + 1]
     assert mod._issueNames(body) == ["Search Index Build", "Data Sync"]
+
+
+def testDeliveryWindowUsesFinalResultsAndWholeIncidents(tmp_path, monkeypatch):
+    monitor = _loadMonitor()
+    runs = [
+        {"status": "completed", "conclusion": conclusion, "updatedAt": f"2026-12-28T{hour:02}:00:00Z"}
+        for hour, conclusion in enumerate(["success", "failure", "timed_out", "cancelled", "success", "failure"])
+    ]
+    runs.append({"status": "in_progress", "conclusion": ""})
+    result = monitor._deliveryMetrics(runs[::-1])
+    assert result == {"success": 2, "samples": 5, "excluded": 2, "recoveryMinutes": [180], "unresolved": True}
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    monitor._writeSummary(
+        [{"name": "sample", "state": "transient", "conclusion": "failure", "delivery": result}], [], []
+    )
+    text = summary.read_text(encoding="utf-8")
+    assert "2/5 (40.0%)" in text
+    assert "180.0분 (1회)" in text and "미복구 1건" in text
+
+
+def testRecoveryWithholdsUnorderedOrMissingTimes():
+    monitor = _loadMonitor()
+    cells = monitor._deliveryCells
+    assert "자료 없음" in cells(monitor._deliveryMetrics([]))
+    failure = {"status": "completed", "conclusion": "failure", "updatedAt": "2026-12-28T01:00:00Z"}
+    for end in (failure["updatedAt"], None, "invalid", "2026-12-28T01:01:00"):
+        runs = [failure, dict(failure, conclusion="success", updatedAt=end)]
+        result = cells(monitor._deliveryMetrics(runs))
+        assert "1/2 (50.0%)" in result and "확인 불가" in result
