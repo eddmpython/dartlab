@@ -1,6 +1,8 @@
 // 정량재무제표 순수 로직 — SQL 빌더 + pivot + era-drift 병합. duckdb import 0(순수, parity 테스트 가능).
 // financeQuery.ts(IO)가 본 모듈의 buildSql/pivot 을 DuckDB 결과에 적용.
 
+import { dartCashFlows, type CashEvidence, type RawFinanceRow } from '@dartlab/ui-runtime/data/finance/statements';
+export type { RawFinanceRow } from '@dartlab/ui-runtime/data/finance/statements';
 import type {
 	FinanceFreq,
 	FinanceKind,
@@ -43,23 +45,7 @@ export interface QueryRow {
 }
 
 
-// ── 원시행 → QueryRow (buildSql 의 JS 등가물) ───────────────────────────────────────────────
-// DuckDB-WASM 제거: 회사 parquet 은 차트(hyparquet)가 이미 받아 캐시한 raw 행을 재사용해 JS 로 집계.
-// SQL(buildSql) 과 비트단위 동등: 분기단독(Q4=연간−Q3누적)·freqClause(연간/누적/BS분기)·ROW_NUMBER 중복제거.
-export interface RawFinanceRow {
-	sj_div?: unknown;
-	fs_div?: unknown;
-	reprt_code?: unknown;
-	rcept_no?: unknown;
-	currency?: unknown;
-	bsns_year?: unknown;
-	account_id?: unknown;
-	account_nm?: unknown;
-	account_detail?: unknown;
-	thstrm_amount?: unknown;
-	thstrm_add_amount?: unknown;
-	ord?: unknown;
-}
+
 const _s = (v: unknown): string => (v == null ? '' : String(v));
 // 숫자 파싱 — SQL num() 동등(콤마 제거 후 DOUBLE, 실패 null).
 function _num(v: unknown): number | null {
@@ -83,61 +69,6 @@ const _detailOk = (d: unknown): boolean => d === '-' || d == null; // (account_d
 // ·유효이자율 이자수익 등)이 같은 값을 공유하므로 계정 식별자로 쓸 수 없다(비식별).
 const _UNSTANDARD_ID = '-표준계정코드 미사용-';
 
-// pivotStandalone.repairCfQuarterAmounts와 동일하게 해당 공시의 손익 3개월 금액이
-// 현금흐름표에 혼입된 경우만 보정한다. 손익계산서와 포괄손익계산서가 충돌하면 보정하지 않는다.
-function _incomeCorrections(rows: RawFinanceRow[], scope: FinanceScope) {
-	type Pair = { quarter: number; cumulative: number };
-	const pairs = new Map<string, Pair | null>();
-	const key = (r: RawFinanceRow) => JSON.stringify([r.bsns_year, r.reprt_code, r.account_id, r.rcept_no, r.currency].map(_s));
-	for (const r of rows) {
-		if (_s(r.fs_div) !== scope || !['IS', 'CIS'].includes(_s(r.sj_div))) continue;
-		if (!['11012', '11014'].includes(_s(r.reprt_code))) continue;
-		const id = _s(r.account_id);
-		if (!id || id === _UNSTANDARD_ID) continue;
-		const quarter = _num(r.thstrm_amount), cumulative = _num(r.thstrm_add_amount);
-		if (quarter == null || quarter === 0 || cumulative == null || quarter === cumulative) continue;
-		const k = key(r), prev = pairs.get(k);
-		if (prev === undefined) pairs.set(k, { quarter, cumulative });
-		else if (prev && (prev.quarter !== quarter || prev.cumulative !== cumulative)) pairs.set(k, null);
-	}
-	return (r: RawFinanceRow, amount: number): number => {
-		const pair = pairs.get(key(r));
-		return pair?.quarter === amount ? pair.cumulative : amount;
-	};
-}
-
-// DART 현금흐름표의 당기 열은 연초부터의 누적액이다. 분기 단독액은 동일 연도·계정의
-// 직전 분기 누적액이 확인될 때만 계산한다. 보고 순서, 표기명 차이, 0과 결측을 구분한다.
-function _cashFlowRows(rows: RawFinanceRow[], freq: FinanceFreq, scope: FinanceScope): QueryRow[] {
-	const correct = _incomeCorrections(rows, scope);
-	const totals = new Map<string, QueryRow | null>();
-	for (const r of rows) {
-		if (_s(r.sj_div) !== 'CF' || _s(r.fs_div) !== scope || !_detailOk(r.account_detail)) continue;
-		const q = _Q[_s(r.reprt_code)], year = _s(r.bsns_year), label = _s(r.account_nm);
-		const amount = _num(r.thstrm_amount);
-		if (!q || !year || !label || amount == null || (freq === 'annual' && q !== 'Q4')) continue;
-		const acct = r.account_id === _UNSTANDARD_ID ? label : _acct(r);
-		const period = freq === 'annual' ? year : year + q;
-		const key = period + ' ' + acct;
-		const val = correct(r, amount), ord = _int(r.ord);
-		const prev = totals.get(key);
-		if (prev === null) continue;
-		if (prev && prev.val !== val) totals.set(key, null);
-		else if (!prev || _ordCmp(ord, prev.ord) < 0) totals.set(key, { period, acct, label, val, ord });
-	}
-	const out: QueryRow[] = [];
-	for (const row of totals.values()) {
-		if (row?.val == null) continue;
-		if (freq !== 'quarter' || row.period.endsWith('Q1')) {
-			out.push(row);
-			continue;
-		}
-		const previous = row.period.slice(0, -1) + (Number(row.period.slice(-1)) - 1);
-		const prior = totals.get(previous + ' ' + row.acct)?.val;
-		if (prior != null) out.push({ ...row, val: row.val - prior });
-	}
-	return _sortQ(out);
-}
 
 // 손익 분기 단독 (IS/CIS) · Q1~Q3 당기 3개월, Q4 연간 금액에서 3분기 누적액 차감.
 function _quarterStandalone(rows: RawFinanceRow[], kind: FinanceKind, scope: FinanceScope): QueryRow[] {
@@ -209,8 +140,20 @@ function _freqPivot(rows: RawFinanceRow[], kind: FinanceKind, freq: FinanceFreq,
 }
 
 /** raw 행 → QueryRow[] (buildSql 의 JS 등가물). 분기단독은 BS 제외(BS 분기는 시점잔액이라 freqClause). */
-export function queryRowsFromRaw(rows: RawFinanceRow[], kind: FinanceKind, freq: FinanceFreq, scope: FinanceScope): QueryRow[] {
-	if (kind === 'CF') return _cashFlowRows(rows, freq, scope);
+export function queryRowsFromRaw(
+	rows: RawFinanceRow[], kind: FinanceKind, freq: FinanceFreq, scope: FinanceScope, evidence?: Map<string, CashEvidence>
+): QueryRow[] {
+	if (kind === 'CF') {
+		const out: QueryRow[] = [];
+		for (const point of dartCashFlows(rows, scope, evidence)) {
+			if (freq === 'annual' && point.q !== 4) continue;
+			const val = freq === 'quarter' ? point.cashQuarter : point.amt;
+			if (val == null) continue;
+			const period = freq === 'annual' ? String(point.year) : `${point.year}Q${point.q}`;
+			out.push({ period, acct: point.id, label: point.nm, val, ord: point.ord });
+		}
+		return _sortQ(out);
+	}
 	if (freq === 'quarter' && kind !== 'BS') return _quarterStandalone(rows, kind, scope);
 	return _freqPivot(rows, kind, freq, scope);
 }
@@ -355,8 +298,13 @@ export function mergeDriftVariants(rawRows: FinanceStmtRow[]): FinanceStmtRow[] 
 	return out.sort((a, b) => a.ord - b.ord || a.label.localeCompare(b.label, 'ko-KR'));
 }
 
-export function pivot(rows: QueryRow[], kind: FinanceKind, scope: FinanceScope, freq: FinanceFreq): FinanceStatement {
-	const periods = sortPeriodsDesc([...new Set(rows.map((r) => r.period))]);
+export function pivot(
+	rows: QueryRow[], kind: FinanceKind, scope: FinanceScope, freq: FinanceFreq, cashEvidence?: Map<string, CashEvidence>
+): FinanceStatement {
+	const observed = new Set(rows.map((r) => r.period));
+	// 비교가 보류된 분기도 해당 공시의 기간 열을 유지한다.
+	if (cashEvidence) for (const key of cashEvidence.keys()) observed.add(key.split(' ', 1)[0]!);
+	const periods = sortPeriodsDesc([...observed]);
 	const byAcct = new Map<string, FinanceStmtRow>();
 	for (const r of rows) {
 		let row = byAcct.get(r.acct);
@@ -375,7 +323,9 @@ export function pivot(rows: QueryRow[], kind: FinanceKind, scope: FinanceScope, 
 		row.ord = Math.min(row.ord, displayOrd);
 		row.values[r.period] = r.val;
 	}
-	return { kind, scope, freq, periods, rows: mergeDriftVariants([...byAcct.values()]), unit: 'KRW' };
+	const result: FinanceStatement = { kind, scope, freq, periods, rows: mergeDriftVariants([...byAcct.values()]), unit: 'KRW' };
+	if (cashEvidence?.size) result.cashEvidence = cashEvidence;
+	return result;
 }
 
 // ── 자본변동표(SCE) matrix ── 변동유형(행) × 자본구성요소(열), 기간별. account_detail 경로 끝 = 자본구성요소.

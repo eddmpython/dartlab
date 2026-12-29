@@ -60,7 +60,7 @@ export const STD_BY_KEY: Record<string, StdAcct> = Object.fromEntries(STD.map((s
 export const isStock = (k: string): boolean => STD_BY_KEY[k]?.sj === 'BS';
 
 // thstrm_add_amount = 누적(YTD) · 정량재무 표(분기 standalone)가 쓴다. 표·차트 1회 다운로드 공유 위해 컬럼셋 통일.
-export const FINANCE_COLUMNS = ['sj_div', 'fs_div', 'reprt_code', 'rcept_no', 'bsns_year', 'account_id', 'account_nm', 'account_detail', 'thstrm_amount', 'thstrm_add_amount', 'ord'];
+export const FINANCE_COLUMNS = ['sj_div', 'fs_div', 'reprt_code', 'rcept_no', 'rcept_dt', 'currency', 'bsns_year', 'account_id', 'account_nm', 'account_detail', 'thstrm_amount', 'thstrm_add_amount', 'ord'];
 
 export const Q_BY_CODE: Record<string, number> = { '11013': 1, '11012': 2, '11014': 3, '11011': 4 };
 
@@ -69,6 +69,8 @@ export interface RawRow extends Record<string, unknown> {
 	fs_div?: string | null;
 	reprt_code?: string | null;
 	rcept_no?: string | null;
+	rcept_dt?: string | null;
+	currency?: string | null;
 	bsns_year?: string | number | null;
 	account_id?: string | null;
 	account_nm?: string | null;
@@ -111,6 +113,8 @@ export interface Parsed {
 	nm: string;
 	detail: string;
 	ord: number;
+	currency?: string;
+	cashQuarter?: number | null; // DART 분기 단독액. null은 비교 보류
 	amt: number; // 누적(YTD) for IS/CF, 시점 for BS
 }
 

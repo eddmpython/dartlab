@@ -5,6 +5,7 @@
 // 타입 정본 = contracts (옛 로컬 재정의는 contracts 로 승격 완료 · 중복 정의 금지).
 import type { FinCard, FinMode, FinScope, FinSeries, Num, StmtKind, StmtRow, TerminalFinance, TerminalFinanceBundle } from '@dartlab/ui-contracts';
 import { resolveMarket } from '@dartlab/ui-contracts';
+import { parseScope } from '../../../data/finance/statements';
 import { moduleFallbackCore, type DataCore } from '../../../data/fetch/request';
 // 28 표준계정·계정매칭·파싱 primitive 는 data/finance/accounts.ts 단일 SSOT (블로그 annual.ts 와 공유).
 import {
@@ -16,7 +17,6 @@ import {
 	Q_BY_CODE,
 	selectFreshestFinanceScope,
 	STD_BY_KEY,
-	type Parsed,
 	type RawRow
 } from '../../../data/finance/accounts';
 
@@ -111,7 +111,11 @@ export function bundleFromRows(rows: RawRow[], scope?: FinScope, currency?: 'KRW
 	const fallback = selectFreshestFinanceScope(rows);
 	if (!fallback) return null;
 	const useScope: FinScope = scope && avail.includes(scope) ? scope : fallback;
-	const bundle = buildBundle(rows, useScope, avail);
+	// 로더가 시장을 지정한다. 시장 정보가 없는 기존 호출은 공시 형식으로 판별한다.
+	const dart = currency ? currency === 'KRW' : rows.some((r) =>
+		/^\d{14}$/.test(r.rcept_no ?? '') || r.currency === 'KRW' ||
+		((r.sj_div === 'IS' || r.sj_div === 'CIS') && num(r.thstrm_add_amount) != null));
+	const bundle = buildBundle(rows, useScope, avail, dart);
 	if (bundle && currency) bundle.currency = currency;
 	return bundle;
 }
@@ -193,48 +197,17 @@ function buildSceBridge(rows: RawRow[], fs: string, ociFromCis: (year: number) =
 	return { key: 'sceBridge', title: `자본변동 브리지 · FY${String(year).slice(2)}`, unit: '조', kind: 'waterfall', steps, series: [] };
 }
 
-function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[]): TerminalFinanceBundle | null {
-	// 손익 출처: IS(별도 손익계산서) 있으면 IS, 없으면 CIS(단일 포괄손익계산서·카카오류) 를 IS 로 채택.
-	const incomeSrc = rows.some((r) => (r.fs_div || '') === fs && r.sj_div === 'IS') ? 'IS' : 'CIS';
-	const parsed: Parsed[] = [];
-	const filedDates: Record<string, string> = {}; // (year,q) → 최초 접수일 · 실적 발표 마커용
-	// DART 규약: 반기·3분기 손익은 3개월(thstrm_amount)과 누계(thstrm_add_amount)를 따로 싣고,
-	// 현금흐름표는 누계 한 칸만 싣는다. 손익 행에 누계 칸이 있으면 이 파일의 분기 현금흐름은 누계다.
-	// EDGAR 는 누계 칸이 없고 현금흐름도 분기 단독이라 아래 합계 판정을 쓴다.
-	let dualColumn = false;
+function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart: boolean): TerminalFinanceBundle | null {
+	const parsed = parseScope(rows, fs, dart);
+	const filedDates: Record<string, string> = {}; // 실적 발표 마커는 정정일과 구분해 최초 접수일 사용
 	for (const r of rows) {
-		{
-			const q0 = Q_BY_CODE[String(r.reprt_code || '')];
-			const y0 = Number(r.bsns_year);
-			const rc = String(r.rcept_no || '').replace(/\D/g, '').slice(0, 8);
-			if (q0 && Number.isFinite(y0) && rc.length === 8) {
-				const k = `${y0}-${q0}`;
-				if (!filedDates[k] || rc < filedDates[k]) filedDates[k] = rc;
-			}
+		const q0 = Q_BY_CODE[String(r.reprt_code || '')];
+		const y0 = Number(r.bsns_year);
+		const rc = String(r.rcept_no || '').replace(/\D/g, '').slice(0, 8);
+		if (q0 && Number.isFinite(y0) && rc.length === 8) {
+			const k = `${y0}-${q0}`;
+			if (!filedDates[k] || rc < filedDates[k]) filedDates[k] = rc;
 		}
-		if ((r.fs_div || '') !== fs) continue;
-		const q = Q_BY_CODE[String(r.reprt_code || '')];
-		const year = Number(r.bsns_year);
-		const amt = num(r.thstrm_amount);
-		if (!q || !Number.isFinite(year) || amt == null) continue;
-		const sjRaw = String(r.sj_div || '');
-		if (!dualColumn && (sjRaw === 'IS' || sjRaw === 'CIS') && (q === 2 || q === 3) && num(r.thstrm_add_amount) != null) dualColumn = true;
-		const mk = (sj: string): Parsed => ({
-			sj,
-			year,
-			q,
-			id: String(r.account_id || ''),
-			nm: String(r.account_nm || ''),
-			detail: String(r.account_detail || ''),
-			ord: num(r.ord) ?? Number.MAX_SAFE_INTEGER,
-			amt
-		});
-		// CIS 원본 레인 · 포괄손익 격차 카드·SCE 브리지 OCI 폴백 전용 (IS 정규화와 독립)
-		if (sjRaw === 'CIS') parsed.push(mk('CIS'));
-		if (sjRaw === 'IS' || sjRaw === 'CIS') {
-			if (sjRaw !== incomeSrc) continue; // 채택 안 한 손익표는 IS 정규화 스킵 (CIS 레인은 위에서 보존)
-			parsed.push(mk('IS'));
-		} else parsed.push(mk(sjRaw)); // BS · CF · SCE
 	}
 	if (parsed.length === 0) return null;
 
@@ -268,12 +241,9 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[]): Ter
 		if (q1 == null || q2 == null || q3 == null || a == null) return null;
 		return q1 + q2 + q3 > a * 1.05;
 	};
-	// DART 현금흐름은 규약으로 누계다. 합계 판정은 1분기가 작은 해(Σ 가 연간×1.05 에 못 미침)와
-	// 사업보고서가 아직 없는 해에 standalone 으로 틀려, 누계 영업CF 가 분기 값처럼 보이고 이익품질이 몇 배로 부풀었다.
-	// 그 밖에는 합계 판정, 연간이 없는 해는 같은 계정의 직전 3년 판정을 이어 쓴다.
+	// 손익과 단독 분기를 제공하는 해외 자료에만 합계 판정을 적용한다.
 	const ytdCache = new Map<string, boolean>();
 	const isYtd = (key: string, y: number): boolean => {
-		if (dualColumn && STD_BY_KEY[key]?.sj === 'CF') return true;
 		const ck = `${key}|${y}`;
 		const hit = ytdCache.get(ck);
 		if (hit !== undefined) return hit;
@@ -287,6 +257,7 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[]): Ter
 	};
 	const stdCache = new Map<string, Num>();
 	const standalone = (key: string, y: number, q: number): Num => {
+		if (dart && STD_BY_KEY[key]?.sj === 'CF') return grid[key]?.get(`${y}-${q}`)?.cashQuarter ?? null;
 		const ck = `${key}|${y}|${q}`;
 		const hit = stdCache.get(ck);
 		if (hit !== undefined) return hit;
@@ -378,7 +349,7 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[]): Ter
 				const gi = p.gi - k;
 				if (gi < 0) return null;
 				const a = allPk[gi];
-				if (!a) return null;
+				if (!a || 4 * (p.y - a.y) + p.q - a.q !== k) return null;
 				const v = standalone(key, a.y, a.q);
 				if (v == null) return null;
 				s += v;
@@ -445,7 +416,7 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[]): Ter
 		const C = { rev: '#5b9bf0', op: '#fb923c', net: '#34d399', good: '#34d399', warn: '#fbbf24', purple: '#a78bfa', red: '#f0616f', blue: '#60a5fa', cyan: '#22d3ee', dim: '#64748b' };
 
 		// FCF (원 단위) + raw 시리즈 분모 비율 (CF 마진용)
-		const fcfRaw = used.map((_, i) => { const op = valAtIdx('cfOperating', i); const cx = valAtIdx('capex', i); return op != null ? op - (cx ?? 0) : null; });
+		const fcfRaw = used.map((_, i) => { const op = valAtIdx('cfOperating', i); const cx = valAtIdx('capex', i); return op != null && cx != null ? op - cx : null; });
 		const ratioOfSeries = (numRaw: Num[], denKey: string, scale = 100): Num[] => { const d = raw(denKey); return used.map((_, i) => (numRaw[i] != null && d[i] ? +((numRaw[i]! / d[i]!) * scale).toFixed(1) : null)); };
 
 		// 현금전환주기 · DSO·DPO 필수, DIO 결측(재고 미계상)은 0 처리. 분기=91일, 연간/TTM=365일.
@@ -565,7 +536,7 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[]): Ter
 				{ name: 'FCF/매출', data: ratioOfSeries(fcfRaw, 'revenue'), color: C.warn, type: 'line' }
 			] },
 			{ key: 'fcfTrend', title: 'FCF', unit: '조', series: [
-				{ name: 'FCF', data: compose(['cfOperating', 1], ['capex', -1]), color: C.warn, type: 'line' },
+				{ name: 'FCF', data: fcfRaw.map((v) => v == null ? null : +(v / TRILLION).toFixed(6)), color: C.warn, type: 'line' },
 				{ name: '영업CF', data: ser('cfOperating'), color: C.good, type: 'line' },
 				{ name: 'CAPEX', data: compose(['capex', -1]), color: C.dim, type: 'line' }
 			] },
@@ -655,11 +626,11 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[]): Ter
 			const cfo = tn('cfOperating', i)!;
 			const cx = tn('capex', i);
 			const divRaw = tn('dividendsPaid', i);
-			if (cx == null && divRaw == null) return null; // 구성 단계 전무 · 브리지 무의미
+			if (cx == null) return null;
 			const divOut = divRaw != null ? Math.abs(divRaw) : null; // 일부 공시 음수 표기 방어 (배당지급 = 항상 유출)
-			const fcf = +(cfo - (cx ?? 0)).toFixed(3);
+			const fcf = +(cfo - cx).toFixed(3);
 			const steps: NonNullable<FinCard['steps']> = [{ name: '영업CF', value: cfo }];
-			if (cx != null) steps.push({ name: 'CAPEX', value: -cx });
+			steps.push({ name: 'CAPEX', value: -cx });
 			steps.push({ name: 'FCF', value: fcf, total: true });
 			if (divOut != null) steps.push({ name: '배당지급', value: -divOut });
 			steps.push({ name: '잔여', value: +(fcf - (divOut ?? 0)).toFixed(3), total: true });

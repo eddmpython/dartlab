@@ -8,14 +8,13 @@
 //
 // 윈도 정책: 연간(reprt_code 11011 = q4)만, 최신 maxYears 개 회계연도. 옛 bake 의 버그(최신 부분분기
 // 2026Q1 혼입·"최근 5개년" 표에 분기 섞임)를 구조적으로 배제.
+import { parseScope } from './statements';
 import { isKrStockCode, normalizeKrCode } from '@dartlab/ui-contracts';
 import { readParquetWholeFile, type FetchLike } from '../parquet/hfRange';
 import {
 	buildGrid,
 	FINANCE_COLUMNS,
 	isStock,
-	num,
-	Q_BY_CODE,
 	selectFreshestFinanceScope,
 	type Parsed,
 	type RawRow
@@ -58,35 +57,6 @@ export interface CompanyAnnualFinance {
 	charts: { is: AnnualChartISPoint[]; bs: AnnualChartBSPoint[]; cf: AnnualChartCFPoint[] };
 }
 
-// 한 scope(연결/별도)의 행을 Parsed[] 로 · financeSource buildBundle 의 IS/CIS 채택 규약과 동일.
-function parseScope(rows: RawRow[], fs: string): Parsed[] {
-	const incomeSrc = rows.some((r) => (r.fs_div || '') === fs && r.sj_div === 'IS') ? 'IS' : 'CIS';
-	const out: Parsed[] = [];
-	for (const r of rows) {
-		if ((r.fs_div || '') !== fs) continue;
-		const q = Q_BY_CODE[String(r.reprt_code || '')];
-		const year = Number(r.bsns_year);
-		const amt = num(r.thstrm_amount);
-		if (!q || !Number.isFinite(year) || amt == null) continue;
-		const sjRaw = String(r.sj_div || '');
-		const mk = (sj: string): Parsed => ({
-			sj,
-			year,
-			q,
-			id: String(r.account_id || ''),
-			nm: String(r.account_nm || ''),
-			detail: String(r.account_detail || ''),
-			ord: num(r.ord) ?? Number.MAX_SAFE_INTEGER,
-			amt
-		});
-		if (sjRaw === 'CIS') out.push(mk('CIS'));
-		if (sjRaw === 'IS' || sjRaw === 'CIS') {
-			if (sjRaw !== incomeSrc) continue;
-			out.push(mk('IS'));
-		} else out.push(mk(sjRaw)); // BS · CF · SCE
-	}
-	return out;
-}
 
 // raw 행 → 연간 5개년 표준화 결과 (순수·테스트 가능, 네트워크 없음).
 export function buildAnnualFromRows(code: string, rows: RawRow[], maxYears = 5): CompanyAnnualFinance | null {
@@ -221,6 +191,8 @@ export interface CompanyQuarterlyFinance {
 
 // flow 단일분기 환산 · financeSource `standalone` 과 라인 대 라인 동일(검증된 SSOT 미러).
 function quarterStandalone(grid: Record<string, Map<string, Parsed>>, key: string, y: number, q: number): number | null {
+	const cash = grid[key]?.get(`${y}-${q}`)?.cashQuarter;
+	if (cash !== undefined) return cash;
 	const rawV = (k: string, yy: number, qq: number): number | null => grid[k]?.get(`${yy}-${qq}`)?.amt ?? null;
 	const q1 = rawV(key, y, 1),
 		q2 = rawV(key, y, 2),

@@ -3,6 +3,7 @@
 // 행 로더(런타임 hyparquet, 차트와 캐시 공유)를 주입한다. 순수 SQL등가 로직(queryRowsFromRaw·pivot·
 // buildSceMatrix)은 financePivot.ts · 테스트 가능. 미주입(또는 행 미가용) = 정직 빈 재무(throw 금지).
 
+import type { CashEvidence } from '@dartlab/ui-runtime/data/finance/statements';
 import { buildSceMatrix, pivot, queryRowsFromRaw, sceComponent, type RawFinanceRow, type SceQueryRow } from './financePivot';
 import type { FinanceFreq, FinanceKind, FinanceScope, FinanceStatement, SceMatrixData } from './types';
 
@@ -83,7 +84,7 @@ export async function loadFinanceStatement(
 	if (market !== 'KR') return null; // EDGAR companyfacts → statement 매핑은 후속(별도 스키마)
 	const rows = await loadRows(stockCode);
 	if (!rows) return null; // 행 미가용 · 호출측이 안내
-	const qrows = queryRowsFromRaw(rows, kind, freq, scope);
-	if (qrows.length === 0) return { kind, scope, freq, periods: [], rows: [], unit: 'KRW' };
-	return pivot(qrows, kind, scope, freq);
+	const evidence = kind === 'CF' && freq === 'quarter' ? new Map<string, CashEvidence>() : undefined;
+	const qrows = queryRowsFromRaw(rows, kind, freq, scope, evidence);
+	return pivot(qrows, kind, scope, freq, evidence);
 }

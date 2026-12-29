@@ -1,5 +1,8 @@
 """공시 시트 선택부터 분기 차분까지 값과 근거를 함께 검산한다."""
 
+import json
+from pathlib import Path
+
 import polars as pl
 import pytest
 
@@ -255,3 +258,31 @@ def testSameScopeQuarterSumRetainsBothReceipts():
     total = cumulative.aggregateEvidence["IS", "sales", "2025-Q2"]
     assert total.value == 100 and total.method == "quarter_sum"
     assert [row.rceptNo for row in total.sources] == _RECEIPTS[:2]
+
+
+_WEB = json.loads(Path("tests/fixtures/cashFlow.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("case", _WEB["cases"], ids=lambda case: case["name"])
+def testWebCashFlowContract(case):
+    """현금흐름 상세표, 터미널, 기업 분기 재무표와 동일한 입력과 보류 기준을 사용한다."""
+    rows = [
+        {
+            **_WEB["base"],
+            **_WEB["quarters"][q - 1],
+            "thstrm_amount": str(amount) if amount is not None else None,
+            **(extra[0] if extra else {}),
+        }
+        for q, amount, *extra in case["rows"]
+    ]
+    frame = pl.DataFrame(rows)
+    for source in (frame, frame.reverse()):
+        series, periods = buildTimeseriesFromFrame(source)
+        values = dict(zip(periods, series["CF"].get(_CF, [])))
+        assert [values.get(f"2025-Q{q}") for q in range(1, 5)] == case["expected"]
+        assert _CAPEX not in series["CF"]
+        for quarter, expected in case.get("check", {}).items():
+            if quarter == "prior":
+                assert series.flowEvidence["2025-Q2"][_CF]["operands"][1]["rceptNo"] == expected
+            else:
+                assert series.flowEvidence[f"2025-Q{quarter}"][_CF]["reason"] == expected

@@ -1,4 +1,5 @@
-// 정량재무제표 다이얼로그 데이터 계약 · dart/finance(공식 OpenDART) parquet 을 DuckDB-WASM 으로 pivot 한 결과.
+// 정량재무제표 다이얼로그의 조회 결과와 단위
+import type { CashEvidence } from '@dartlab/ui-runtime/data/finance/statements';
 
 export type FinanceKind = 'IS' | 'BS' | 'CF' | 'CIS' | 'SCE'; // 손익·재무상태·현금흐름·포괄손익·자본변동
 export type FinanceFreq = 'annual' | 'quarter' | 'cumulative'; // 연간 / 분기(단독) / 누적(YTD)
@@ -19,6 +20,7 @@ export interface FinanceStatement {
 	freq: FinanceFreq;
 	periods: string[]; // 최신좌측 (YYYY 또는 YYYYQn)
 	rows: FinanceStmtRow[];
+	cashEvidence?: Map<string, CashEvidence>; // 분기 현금흐름의 접수번호와 보류 사유
 	unit: string; // 'KRW'(원) / 'USD'
 }
 

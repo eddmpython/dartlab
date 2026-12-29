@@ -6,6 +6,19 @@
 
 	const nf = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 0 });
 	const fmt = (v: number | null | undefined): string => (v == null ? '-' : nf.format(Math.round(v / divisor)));
+	const reasons = {
+		ambiguous_filing: '공시 판본 또는 금액 미확정',
+		missing_amount: '공시 금액 누락',
+		missing_comparable_prior: '같은 기준의 직전 누적액 미확인',
+		foreign_currency: '원화 환산 근거 미확인'
+	};
+	function source(period: string, id: string, value: number | null | undefined) {
+		const item = statement.cashEvidence?.get(`${period} ${id}`);
+		if (!item || (value == null) !== (item.reason != null)) return undefined;
+		const parts = item.reason ? [`계산 보류 · ${reasons[item.reason]}`] : [];
+		if (item.receipts.length) parts.push(`접수번호 ${item.receipts.join(' / ')}`);
+		return parts.join(' · ') || undefined;
+	}
 </script>
 
 <div class="ftable-scroll">
@@ -22,7 +35,7 @@
 					<th class="acct-c" style="padding-left: {10 + row.depth * 16}px" title={row.label}>{row.label}</th>
 					{#each statement.periods as p (p)}
 						{const v = $derived(row.values[p])}
-						<td class={['val', { neg: v != null && v < 0, nil: v == null }]}>{fmt(v)}</td>
+						<td title={source(p, row.accountId, v)} class={['val', { neg: v != null && v < 0, nil: v == null }]}>{fmt(v)}</td>
 					{/each}
 				</tr>
 			{/each}

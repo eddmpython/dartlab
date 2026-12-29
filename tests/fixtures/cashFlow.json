@@ -1,0 +1,78 @@
+{
+  "base": {
+    "bsns_year": "2025", "fs_div": "CFS", "sj_div": "CF", "currency": "KRW",
+    "account_id": "ifrs-full_CashFlowsFromUsedInOperatingActivities",
+    "account_nm": "영업활동현금흐름", "account_detail": "-", "ord": 1, "thstrm_add_amount": null
+  },
+  "quarters": [
+    {"reprt_nm": "1분기", "reprt_code": "11013", "rcept_no": "20250515000001"},
+    {"reprt_nm": "2분기", "reprt_code": "11012", "rcept_no": "20250814000001"},
+    {"reprt_nm": "3분기", "reprt_code": "11014", "rcept_no": "20251114000001"},
+    {"reprt_nm": "4분기", "reprt_code": "11011", "rcept_no": "20260310000001"}
+  ],
+  "cases": [
+    {
+      "name": "일반",
+      "rows": [[1, 100], [2, 200], [3, 300], [4, 400]],
+      "expected": [100, 100, 100, 100]
+    },
+    {
+      "name": "실제 0과 음수",
+      "rows": [[1, 100], [2, 100], [3, 80]],
+      "expected": [100, 0, -20, null]
+    },
+    {
+      "name": "직전 분기 누락",
+      "rows": [[1, 100], [3, 300], [4, 400]],
+      "check": {"3": "missing_comparable_prior"},
+      "expected": [100, null, null, 100]
+    },
+    {
+      "name": "별도 혼입",
+      "rows": [[1, 100], [2, 70, {"fs_div": "OFS"}], [3, 300], [4, 400]],
+      "check": {"3": "missing_comparable_prior"},
+      "expected": [100, null, null, 100]
+    },
+    {
+      "name": "통화 변경",
+      "rows": [[1, 100], [2, 70, {"currency": "USD"}], [3, 300], [4, 400]],
+      "check": {"2": "missing_comparable_prior", "3": "missing_comparable_prior"},
+      "expected": [100, null, null, 100]
+    },
+    {
+      "name": "정정 시트에서 유형자산 취득 삭제",
+      "rows": [
+        [1, 100],
+        [1, 20, {"account_id": "ifrs-full_PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities", "account_nm": "유형자산의 취득"}],
+        [1, 105, {"rcept_no": "20250601000002"}],
+        [2, 220]
+      ],
+      "check": {"prior": "20250601000002"},
+      "expected": [105, 115, null, null]
+    },
+    {
+      "name": "최종 접수일 동률",
+      "rows": [[1, 100], [1, 105, {"rcept_no": "20250515000002"}], [2, 220]],
+      "check": {"1": "ambiguous_filing", "2": "missing_comparable_prior"},
+      "expected": [null, null, null, null]
+    },
+    {
+      "name": "별도 접수일 우선",
+      "rows": [[1, 100], [1, 125, {"rcept_no": "20250515000002", "rcept_dt": "2025-05-16"}], [2, 220]],
+      "check": {"prior": "20250515000002"},
+      "expected": [125, 95, null, null]
+    },
+    {
+      "name": "동일 판본 금액 충돌",
+      "rows": [[1, 100], [1, 120], [2, 300], [3, 400]],
+      "check": {"1": "ambiguous_filing", "2": "missing_comparable_prior"},
+      "expected": [null, null, 100, null]
+    },
+    {
+      "name": "최신 판본의 누락 금액",
+      "rows": [[1, 100], [1, null, {"rcept_no": "20250601000002"}], [2, 300], [3, 400]],
+      "check": {"1": "missing_amount", "2": "missing_comparable_prior"},
+      "expected": [null, null, 100, null]
+    }
+  ]
+}

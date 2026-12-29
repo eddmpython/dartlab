@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { buildQuarterlyFromRows } from '../../../data/finance/annual';
 import { describe, expect, it } from 'vitest';
 import { bundleFromRows } from './financeSource';
 import type { RawRow } from '../../../data/finance/accounts';
@@ -133,4 +135,27 @@ describe('분기 단독 값 환산', () => {
 		expect(sga.at(-1)).not.toBeNull();
 		expect(sga.at(-1)).toBe(stmt(rev, 'IS', 'sga').at(-1));
 	});
+});
+
+
+const fixture = JSON.parse(readFileSync(new URL('../../../../../../../tests/fixtures/cashFlow.json', import.meta.url), 'utf8')) as {
+	base: RawRow;
+	quarters: RawRow[];
+	cases: { name: string; rows: [number, number | null, RawRow?][]; expected: (number | null)[] }[];
+};
+
+it.each(fixture.cases)('터미널과 기업 재무표의 분기 금액 및 보류 일치 $name', ({ rows, expected }) => {
+	// 원본 시험 금액을 억원 단위로 확대해 화면 표시 정밀도에 의한 반올림을 방지한다.
+	const cash = rows.map(([q, amount, extra]) => ({
+		...fixture.base, ...fixture.quarters[q - 1], thstrm_amount: amount == null ? null : amount * 1e8, ...extra
+	}));
+	const assets = [1, 2, 3, 4].map((q) => asset('CFS', 2025, codeOf(q), 1e10));
+	for (const input of [cash, [...cash].reverse()]) {
+		const full = [...assets, ...input];
+		const bundle = bundleFromRows(full, 'CFS', 'KRW');
+		const company = buildQuarterlyFromRows('005930', full);
+		expect(stmt(bundle, 'CF', 'cfOperating')).toEqual(expected.map((v) => v == null ? null : v / 1e4));
+		expect(stmt(bundle, 'CF', 'capex')).toEqual([null, null, null, null]);
+		expect(company?.cf.find((r) => r.key === 'cfOperating')?.values).toEqual(expected);
+	}
 });
