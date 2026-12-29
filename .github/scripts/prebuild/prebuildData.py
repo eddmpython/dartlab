@@ -186,7 +186,13 @@ def _verifiedBaseline(dataDir: str, revision: str) -> bool:
     rel = f"{prefix}/_scanRelease.json"
     if downloadCategoryFiles("scan", [rel], dataDir=dataDir, revision=revision) != (1, 0):
         return False
-    outputs = json.loads((Path(dataDir) / rel).read_text(encoding="utf-8"))["outputs"]
+    try:
+        record = json.loads((Path(dataDir) / rel).read_text(encoding="utf-8"))
+    except (UnicodeError, json.JSONDecodeError):
+        return False
+    if not isinstance(record, dict) or not isinstance(record.get("outputs"), dict):
+        return False
+    outputs = record["outputs"]
     for name in [SCAN_BUILD_STATE_FILE, *(name for name, _ in SCAN_OUTPUT_KEYS)]:
         path = Path(dataDir) / prefix / name
         if not path.is_file():
@@ -544,16 +550,18 @@ def main():
 
         # 4단계: HF 업로드
         _uploadScan(dataDir, panel.revision)
-        _writeSummary(counts, results, elapsed)
+        _writeSummary(counts, results, elapsed, fullMode=fullMode)
     else:
         print("[prebuild] scan이 targets에 없음 → 스킵")
-        _writeSummary(counts, None, 0)
+        _writeSummary(counts, None, 0, fullMode=fullMode)
 
 
 def _writeSummary(
     counts: dict[str, int],
     results: dict | None,
     elapsed: float,
+    *,
+    fullMode: bool,
 ) -> None:
     """GitHub Actions step summary 작성."""
     summaryPath = os.environ.get("GITHUB_STEP_SUMMARY")
@@ -564,9 +572,9 @@ def _writeSummary(
 
     with open(summaryPath, "a", encoding="utf-8") as f:
         f.write("## Scan Prebuild\n\n")
-        f.write(f"| 모드 | {'full' if _isFullMode() else 'incremental'} |\n|------|----|\n")
+        f.write(f"| 모드 | {'full' if fullMode else 'incremental'} |\n|------|----|\n")
         for cat, n in counts.items():
-            label = f"{cat} 캐시" if cat != "panel" or _isFullMode() else "panel 변경분"
+            label = f"{cat} 캐시" if cat != "panel" or fullMode else "panel 변경분"
             f.write(f"| {label} | {n}개 |\n")
         f.write(f"| 소요 시간 | {elapsed:.0f}초 |\n")
 

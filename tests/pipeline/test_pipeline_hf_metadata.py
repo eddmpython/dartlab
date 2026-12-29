@@ -266,6 +266,9 @@ def testIncrementalBaselineRejectsMixedVersions(monkeypatch, tmp_path):
     (folder / "_scanRelease.json").write_text(json.dumps({"outputs": outputs}))
     monkeypatch.setattr(seed, "downloadCategoryFiles", lambda *a, **kw: (1, 0))
     assert mod._verifiedBaseline(str(tmp_path), "a" * 40)
+    (folder / "_scanRelease.json").write_text("{")
+    assert not mod._verifiedBaseline(str(tmp_path), "a" * 40)
+    (folder / "_scanRelease.json").write_text(json.dumps({"outputs": outputs}))
     (folder / "docsIndex.parquet").write_bytes(b"old")
     assert not mod._verifiedBaseline(str(tmp_path), "a" * 40)
     monkeypatch.setattr(seed, "downloadCategoryFiles", lambda *a, **kw: (0, 1))
@@ -308,7 +311,7 @@ def testMissingControlOrPartialListingBlocksDeletion(paths):
         mod.confirmRemovals(api, "repo", panel, ("b",))
 
 
-@pytest.mark.parametrize("outcome", ["published", "superseded", "unknown"])
+@pytest.mark.parametrize("outcome", ["published", "superseded", "unknown", "unavailable"])
 def testLostUploadResponseNeverRepublishes(tmp_path, monkeypatch, outcome):
     import huggingface_hub
 
@@ -326,6 +329,8 @@ def testLostUploadResponseNeverRepublishes(tmp_path, monkeypatch, outcome):
         raise TimeoutError("lost response")
 
     def history(*args, **kwargs):
+        if outcome == "unavailable":
+            raise PermissionError("history unavailable")
         return [] if outcome == "unknown" else [SimpleNamespace(title=titles[0], commit_id="published")]
 
     api = SimpleNamespace(
@@ -336,10 +341,64 @@ def testLostUploadResponseNeverRepublishes(tmp_path, monkeypatch, outcome):
     monkeypatch.setattr(huggingface_hub, "HfApi", lambda **kw: api)
     if outcome == "published":
         mod._uploadScan(str(tmp_path), "a" * 40)
+    elif outcome == "unavailable":
+        with pytest.raises(PermissionError):
+            mod._uploadScan(str(tmp_path), "a" * 40)
     else:
         with pytest.raises(TimeoutError if outcome == "unknown" else RuntimeError):
             mod._uploadScan(str(tmp_path), "a" * 40)
     assert len(titles) == 1
+
+
+def testMissingRunAndReceiverRecovery():
+    from datetime import datetime, timedelta, timezone
+
+    watch = _loadScript(".github/scripts/ops/dartWatch.py")
+    now = datetime(2026, 12, 29, 19, tzinfo=timezone.utc)
+    assert ("error", "sync", "missing", "2026-12-29T18:00:00+00:00") in watch.observe(now, [], [])
+    assert watch.signal(now, []) == "error"
+    run = dict(
+        id=7,
+        event="schedule",
+        status="completed",
+        conclusion="success",
+        created_at="2026-12-29T18:00:00Z",
+        run_started_at="2026-12-29T18:01:00Z",
+        updated_at="2026-12-29T18:10:00Z",
+    )
+    assert watch.signal(now, [run]) == "error"
+    assert watch.signal(now, [{**run, "updated_at": now.isoformat()}]) is None
+    child = {
+        **run,
+        "id": 8,
+        "event": "workflow_run",
+        "display_title": "DART prebuild 7",
+        "created_at": "2026-12-29T18:11:00Z",
+        "run_started_at": "2026-12-29T18:12:00Z",
+        "updated_at": "2026-12-29T18:30:00Z",
+    }
+    assert (None, "incremental/7", "success") in [e[:3] for e in watch.observe(now, [run], [child])]
+    unrelated = dict(child, display_title="DART prebuild 9")
+    assert ("warning", "incremental/7", "missing") in [e[:3] for e in watch.observe(now, [run], [unrelated])]
+    assert ("error", "sync", "failure") in [
+        e[:3] for e in watch.observe(now, [dict(run, conclusion="failure")], [child])
+    ]
+    for minutes, expected in [(14, None), (15, "warning"), (30, "error")]:
+        live = dict(
+            run, status="in_progress", conclusion=None, updated_at=(now - timedelta(minutes=minutes)).isoformat()
+        )
+        assert watch._inspect(now, now, live, "sync")[0] == expected
+
+
+def testStalePublicCacheRequiresFreshRelease():
+    watch = _loadScript(".github/scripts/ops/dartWatch.py")
+    run = {"id": 7, "run_attempt": 2}
+    current = {"run": "7.2", "revision": "a" * 40, "outputs": {"docsIndex.parquet": "x", "_scanBuildState.json": "y"}}
+    old = dict(current, run="7.1")
+    for cached in [old, current]:
+        with pytest.raises(RuntimeError, match="불일치"):
+            watch.checkRelease(run, lambda path, fresh: old if fresh else cached)
+    assert watch.checkRelease(run, lambda path, fresh: current) == ("a" * 40, "7.2")
 
 
 def test_data_prebuild_workflow_keeps_long_runs_observable():

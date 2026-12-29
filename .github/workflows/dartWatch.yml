@@ -1,0 +1,24 @@
+name: DART release watch
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Data Prebuild (DART)"]
+    types: [completed]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  watch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/scripts/ops
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - run: python3 .github/scripts/ops/dartWatch.py
+        env:
+          GH_TOKEN: ${{ github.token }}

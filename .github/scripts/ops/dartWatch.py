@@ -1,0 +1,128 @@
+"""DART 실행과 독립적으로 예정 작업, 상위 실행, 공개 발행 기록을 대조한다."""
+
+import json
+import os
+import subprocess
+from datetime import datetime, timedelta, timezone
+from urllib.request import Request, urlopen
+
+
+def _time(value):
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+def _delay(now, when, warn, fail):
+    minutes = (now - when).total_seconds() / 60
+    return "error" if minutes >= fail else "warning" if minutes >= warn else None
+
+
+def _runs(name):
+    path = f"repos/{{owner}}/{{repo}}/actions/workflows/{name}.yml/runs?per_page=50"
+    return json.loads(subprocess.check_output(["gh", "api", path]))["workflow_runs"]
+
+
+def _scheduled(now, hour, weekday=None):
+    slot = now.replace(hour=hour, minute=0, second=0, microsecond=0)
+    if slot > now:
+        slot -= timedelta(days=1)
+    return slot if weekday is None else slot - timedelta(days=(slot.weekday() - weekday) % 7)
+
+
+def _inspect(now, due, run, label):
+    if run is None:
+        return _delay(now, due, 30, 60), label, "missing", due.isoformat()
+    start = _time(run["run_started_at"] or run["created_at"])
+    if run["status"] == "completed":
+        state = run["conclusion"]
+        severity = None if state == "success" else "error"
+    elif run["status"] == "in_progress":
+        limit = 300 if label == "sync" and run["event"] == "workflow_dispatch" else 180
+        state = "timeout" if now - start >= timedelta(minutes=limit) else "progress_unconfirmed"
+        severity = "error" if state == "timeout" else _delay(now, _time(run["updated_at"]), 15, 30)
+    else:
+        state = run["status"]
+        severity = _delay(now, due, 30, 60)
+    return severity, label, state, run["id"], due.isoformat(), start.isoformat(), run["updated_at"]
+
+
+def observe(now, sync, builds):
+    """매일 두 동기화와 주간 전체 작업, 성공한 상위 실행별 증분을 독립 판정한다."""
+    observations = []
+    for due, runs, label, hours in (
+        (_scheduled(now, 6), sync, "sync", 12),
+        (_scheduled(now, 18), sync, "sync", 12),
+        (_scheduled(now, 17, 6), builds, "full", 168),
+    ):
+        matches = [
+            r for r in runs if r["event"] == "schedule" and due <= _time(r["created_at"]) < due + timedelta(hours=hours)
+        ]
+        run = max(matches, key=lambda r: r["created_at"], default=None)
+        observations.append(_inspect(now, due, run, label))
+        if run and label == "sync" and run.get("conclusion") == "success":
+            child = next(
+                (
+                    b
+                    for b in builds
+                    if b["event"] == "workflow_run" and b["display_title"] == f"DART prebuild {run['id']}"
+                ),
+                None,
+            )
+            end = _time(run["updated_at"])
+            if child is None and any(
+                b["event"] == "workflow_run"
+                and b["display_title"] == "Data Prebuild (DART)"
+                and end <= _time(b["created_at"]) < end + timedelta(hours=1)
+                for b in builds
+            ):
+                observations.append(("warning", "incremental", "parent_unconfirmed", run["id"]))
+            else:
+                observations.append(_inspect(now, end, child, f"incremental/{run['id']}"))
+    return observations
+
+
+def signal(now, runs):
+    """완료한 감시 실행의 수신 기록을 확인한다. 장애 판정도 감시 신호에 포함한다."""
+    last = max((_time(r["updated_at"]) for r in runs if r.get("conclusion") in {"success", "failure"}), default=None)
+    return "error" if not last or now - last >= timedelta(minutes=10) else None
+
+
+def _read(path, fresh):
+    url = "https://huggingface.co/datasets/eddmpython/dartlab-data/resolve/" + path
+    headers = {"Cache-Control": "no-cache"} if fresh else {}
+    with urlopen(Request(url, headers=headers), timeout=20) as response:
+        return json.load(response)
+
+
+def checkRelease(run, read=_read):
+    """공개 기본 경로와 재검증 조회를 독립적인 성공 실행 번호와 대조한다."""
+    path = "main/dart/scan/_scanRelease.json"
+    cached = read(path, False)
+    fresh = read(path, True)
+    expected = f"{run['id']}.{run['run_attempt']}"
+    if cached != fresh or fresh.get("run") != expected:
+        raise RuntimeError("공개 캐시 또는 최신 성공 실행 불일치")
+    if not {"docsIndex.parquet", "_scanBuildState.json"} <= fresh["outputs"].keys():
+        raise RuntimeError("필수 발행 항목 누락")
+    return fresh["revision"], expected
+
+
+def main():
+    now = datetime.now(timezone.utc)
+    if os.getenv("DART_WATCH_RECEIVER") == "1":
+        if signal(now, _runs("dartWatch")):
+            raise SystemExit("DART 감시 신호 2회 이상 미수신")
+        return
+    builds = _runs("dataPrebuild")
+    observations = observe(now, _runs("dataSync"), builds)
+    for entry in observations:
+        print(json.dumps(entry))
+    completed = [b for b in builds if b["conclusion"] == "success"]
+    if not completed:
+        raise SystemExit("성공한 발행 기록 미확인")
+    print(checkRelease(max(completed, key=lambda b: b["updated_at"])))
+    if any(entry[0] == "error" for entry in observations):
+        raise SystemExit("DART 예정 작업 확인 필요")
+
+
+if __name__ == "__main__":
+    main()

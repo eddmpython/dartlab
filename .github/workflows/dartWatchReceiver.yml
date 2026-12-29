@@ -1,0 +1,22 @@
+name: DART watch receiver
+on:
+  schedule:
+    - cron: '3-58/5 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  receive:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/scripts/ops
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - run: python3 .github/scripts/ops/dartWatch.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DART_WATCH_RECEIVER: '1'
