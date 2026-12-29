@@ -16,34 +16,6 @@ from dartlab.core import logger as _loggerMod
 pytestmark = pytest.mark.unit
 
 
-@pytest.fixture
-def _resetRichInstalled():
-    """installRichHandler idempotent 플래그 초기화 — 테스트 간 격리.
-
-    dartlab root 와 외부 logger (huggingface_hub, urllib3 등) 의 handlers /
-    propagate / level 까지 원복해 RichHandler 가 후속 테스트의 stdout 으로 새는
-    회귀 (test_emit_prints_hint) 를 차단한다.
-    """
-    saved = _loggerMod._RICH_INSTALLED
-    targets = ("dartlab", *_loggerMod._EXTERNAL_LOGGERS)
-    snapshots = {
-        name: (
-            logging.getLogger(name).handlers[:],
-            logging.getLogger(name).propagate,
-            logging.getLogger(name).level,
-        )
-        for name in targets
-    }
-    _loggerMod._RICH_INSTALLED = False
-    yield
-    _loggerMod._RICH_INSTALLED = saved
-    for name, (handlers, propagate, level) in snapshots.items():
-        lg = logging.getLogger(name)
-        lg.handlers = handlers
-        lg.propagate = propagate
-        lg.setLevel(level)
-
-
 def test_getConsole_returnsSingleton() -> None:
     """getConsole 은 같은 Console 인스턴스를 반복 반환한다."""
     c1 = _loggerMod.getConsole()

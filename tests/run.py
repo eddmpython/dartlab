@@ -936,7 +936,7 @@ def runImpactedPytest(*, pythonVersion: str, base: str | None, forceFull: bool, 
             *targets,
             # 대상 파일이 적으면 워커를 띄우는 시간이 테스트 시간보다 길다.
             "-n",
-            "2" if len(targets) > QUICK_SERIAL_TARGETS else "0",
+            "2" if len(targets) > QUICK_SERIAL_TARGETS or "tests" in targets else "0",
             "--dist",
             "loadfile",
             "--tb=short",
@@ -950,7 +950,8 @@ def runImpactedPytest(*, pythonVersion: str, base: str | None, forceFull: bool, 
         # CI 의 test-fast 와 같은 데이터 폴더(fixtures)·메모리 한계·할당자 설정으로 실행한다.
         quickEnv = os.environ.copy()
         quickEnv["PYTHONUTF8"] = "1"
-        quickEnv.update(resolveGateEnv(GATES["test-fast"].env))
+        workspace = quickEnv.get("GITHUB_WORKSPACE") or str(REPO_ROOT)
+        quickEnv.update(resolveGateEnv(GATES["test-fast"].env, {"GITHUB_WORKSPACE": workspace}))
         rc = subprocess.run(quickArgs, cwd=REPO_ROOT, env=quickEnv, check=False).returncode
         if rc == PYTEST_NO_TESTS_COLLECTED:
             # 영향 테스트가 모두 test-fast 마커 밖(integration 등)이면 로컬에서 실행할 것이 없다.

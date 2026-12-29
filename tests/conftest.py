@@ -83,6 +83,24 @@ def pytest_configure(config):
         )
 
 
+@pytest.fixture
+def _resetRichInstalled(monkeypatch):
+    """CLI 시험이 설치한 로그 처리기를 복원해 후속 시험의 표준 출력을 보호한다."""
+    import logging
+
+    from dartlab.core import logger
+
+    monkeypatch.setattr(logger, "_RICH_INSTALLED", False)
+    for name in ("dartlab", *logger._EXTERNAL_LOGGERS):
+        target = logging.getLogger(name)
+        monkeypatch.setattr(target, "handlers", target.handlers[:])
+        monkeypatch.setattr(target, "propagate", target.propagate)
+    levels = {name: logging.getLogger(name).level for name in ("dartlab", *logger._EXTERNAL_LOGGERS)}
+    yield
+    for name, level in levels.items():
+        logging.getLogger(name).setLevel(level)
+
+
 @pytest.fixture(autouse=True)
 def _no_stdin_prompt(monkeypatch):
     """테스트에서 API 키 stdin prompt 방지."""

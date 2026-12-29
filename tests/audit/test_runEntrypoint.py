@@ -437,6 +437,30 @@ def testQuickImpactedPytestTreatsNoMatchingMarkerAsPass(monkeypatch):
 
 
 @pytest.mark.unit
+def testQuickRootUsesParallelWorkersAndLocalFixtures(monkeypatch):
+    """시험 루트가 단일 대상으로 선택돼도 전체 시험 부하와 자료 경로를 반영한다."""
+    from types import ModuleType, SimpleNamespace
+
+    import run
+
+    indexer = ModuleType("guard.indexer")
+    indexer.selectImpactedTestTargets = lambda root, changed: {"mode": "selected", "targets": ["tests"]}
+    monkeypatch.setitem(sys.modules, "guard.indexer", indexer)
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    monkeypatch.setattr(run, "_changedFilesForImpact", lambda base: ["src/dartlab/x.py"])
+    monkeypatch.delenv("GITHUB_WORKSPACE", raising=False)
+    monkeypatch.delenv("DARTLAB_DATA_DIR", raising=False)
+
+    def check(args, *, env, **kwargs):
+        assert args[args.index("-n") + 1] == "2"
+        assert run.Path(env["DARTLAB_DATA_DIR"]) == run.REPO_ROOT / "tests" / "fixtures"
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(run.subprocess, "run", check)
+    assert run.runImpactedPytest(pythonVersion="3.12", base="origin/master", forceFull=False, quick=True) == 0
+
+
+@pytest.mark.unit
 def test_totalGateCountFrozen():
     """32 게이트 동결. 의도 없는 추가와 삭제를 방지한다."""
     assert len(GATES) == 32, f"게이트 수 변경: {len(GATES)} (의도된 변경이면 본 테스트도 수정)"
