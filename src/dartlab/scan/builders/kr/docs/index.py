@@ -201,7 +201,7 @@ def buildDocsIndex(
         if not parts:
             raise RuntimeError("docs 인덱스 추출 결과 0 건")
 
-        rows = pl.scan_parquet(parts, low_memory=True, rechunk=False)
+        rows = pl.scan_parquet(parts, low_memory=True)
         if incremental and outputPath.exists():
             totalRows = mergeIncremental(outputPath, rows)
         else:
