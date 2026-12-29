@@ -34,7 +34,7 @@ permissions:
 jobs:
   # ── 증분: Data Sync 직후 / dispatch(full=false). panel 변경분만 ──
   prebuild-scan:
-    if: ${{ (github.event_name == 'workflow_run' && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure')) || (github.event_name == 'workflow_dispatch' && github.event.inputs.full != 'true') }}
+    if: ${{ (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') || (github.event_name == 'workflow_dispatch' && github.event.inputs.full != 'true') }}
     runs-on: ubuntu-24.04  # 무인 파이프라인 OS 고정. ubuntu-latest 는 2026-10-19 부터 Ubuntu 26 (CI 가 먼저 검증)
     timeout-minutes: 180
     # job 레벨 concurrency 를 쓴다. 워크플로 레벨은 run 생성 즉시 큐를 점유하고, GitHub 은 그룹당
@@ -88,8 +88,8 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: data/dart/scan
-          key: dartlab-data-scan-prebuild-never-match
-          restore-keys: dartlab-data-scan-
+          key: dartlab-verified-scan-prebuild-never-match
+          restore-keys: dartlab-verified-scan-
 
       # KIND/dartList/corpProfile seed 는 prebuildData.py 가 retryHfCall SSOT 로 자체 수행
       # (offline 가드 아래 HF 다운로드 — buildScan 의 KIND OfflineViolation 회피).
@@ -130,11 +130,11 @@ jobs:
           DARTLAB_HF_RETRY_MAX_SINGLE_WAIT_SECONDS: '120'
 
       - name: Save DART scan cache
-        if: always()
+        if: success()
         uses: actions/cache/save@v5
         with:
           path: data/dart/scan
-          key: dartlab-data-scan-${{ github.run_id }}
+          key: dartlab-verified-scan-${{ github.run_id }}-${{ github.run_attempt }}
 
   # ── full: 주간 / dispatch(full=true). 전 종목 panel seed (디스크 확보) ──
   prebuild-full:
@@ -219,8 +219,8 @@ jobs:
           DARTLAB_HF_RETRY_MAX_SINGLE_WAIT_SECONDS: '120'
 
       - name: Save DART scan cache
-        if: always()
+        if: success()
         uses: actions/cache/save@v5
         with:
           path: data/dart/scan
-          key: dartlab-data-scan-${{ github.run_id }}
+          key: dartlab-verified-scan-${{ github.run_id }}-${{ github.run_attempt }}

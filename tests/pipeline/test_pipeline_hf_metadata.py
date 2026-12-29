@@ -179,8 +179,8 @@ def test_prebuild_base_seed_skips_hf_listing_for_cached_finance_report(monkeypat
     assert scanSeeded == [str(tmp_path)]
 
 
-def test_prebuild_incremental_panel_listing_429_uses_prior_ledger(monkeypatch):
-    """HF panel tree listing 이 429 로 막히면 기존 ledger 를 보존하고 no-change 로 진행한다."""
+def testPanelListingFailureBlocksPublication(monkeypatch):
+    """목록 조회 실패를 원본 무변경으로 오판하지 않는다."""
     from dartlab.pipeline import seed
     from dartlab.scan.builders.kr import common
 
@@ -194,16 +194,52 @@ def test_prebuild_incremental_panel_listing_429_uses_prior_ledger(monkeypatch):
     monkeypatch.setattr(seed, "listRemoteFiles", fakeListRemoteFiles)
     monkeypatch.setattr(common, "loadScanBuildState", lambda: prior)
 
-    changed, removed, newState = mod._prepareIncrementalPanel("unused")
+    with pytest.raises(RuntimeError, match="simulated HF 429"):
+        mod._prepareIncrementalPanel("unused")
 
-    assert changed == []
-    assert removed == []
-    assert newState == prior
+
+@pytest.mark.parametrize("download", [(1, 1), (1, 0), (2, 0)])
+def testPartialPanelDownloadCannotAdvanceState(monkeypatch, tmp_path, download):
+    """404, 다운로드 수 부족, 실제 파일 누락 모두 갱신을 중단한다."""
+    from dartlab.pipeline import seed
+    from dartlab.scan.builders.kr import common
+
+    mod = _loadScript(".github/scripts/prebuild/prebuildData.py")
+    prior = {"dart/panel/005930.parquet": 1}
+    remote = {"dart/panel/005930.parquet": 2, "dart/panel/000660.parquet": 3}
+    monkeypatch.setattr(common, "loadScanBuildState", lambda: prior)
+    monkeypatch.setattr(seed, "listRemoteFiles", lambda _: remote)
+    monkeypatch.setattr(seed, "downloadCategoryFiles", lambda *a, **kw: download)
+    with pytest.raises(RuntimeError, match="panel (다운로드 불완전|입력 불일치)"):
+        mod._prepareIncrementalPanel(str(tmp_path))
+    assert prior == {"dart/panel/005930.parquet": 1}
+    for rel, size in remote.items():
+        path = tmp_path / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(bytes(size))
+    monkeypatch.setattr(seed, "downloadCategoryFiles", lambda *a, **kw: (2, 0))
+    assert mod._prepareIncrementalPanel(str(tmp_path)) == (["000660", "005930"], [], remote)
+
+
+@pytest.mark.parametrize("prior,remote", [({}, {"a": 1}), ({"a": 1}, {}), ({"a": 1}, {"a": 2, "b": 3})])
+def testUnverifiedPanelPlanStopsBeforeDownload(monkeypatch, prior, remote):
+    from dartlab.pipeline import seed
+    from dartlab.scan.builders.kr import common
+
+    mod = _loadScript(".github/scripts/prebuild/prebuildData.py")
+    monkeypatch.setattr(mod, "INCREMENTAL_DOWNLOAD_CAP", 1)
+    monkeypatch.setattr(common, "loadScanBuildState", lambda: prior)
+    monkeypatch.setattr(seed, "listRemoteFiles", lambda _: remote)
+    monkeypatch.setattr(seed, "downloadCategoryFiles", lambda *a, **kw: pytest.fail("부분 처리 시도"))
+    with pytest.raises(RuntimeError, match="panel"):
+        mod._prepareIncrementalPanel("unused")
 
 
 def test_data_prebuild_workflow_keeps_long_runs_observable():
     """prebuild 장기 실행은 버퍼링/무로그 실패 없이 heartbeat 와 HF retry cap 을 갖는다."""
     text = (ROOT / ".github/workflows/dataPrebuild.yml").read_text(encoding="utf-8")
+    assert "github.event.workflow_run.conclusion == 'failure'" not in text
+    assert text.count("Save DART scan cache\n        if: success()") == 2
 
     assert text.count("timeout-minutes: 180") == 2
     assert text.count("Free disk space") == 2
