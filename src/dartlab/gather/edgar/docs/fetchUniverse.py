@@ -18,6 +18,69 @@ from dartlab.core.logger import getLogger
 from dartlab.gather.edgar.docs._const import SINCE_YEAR
 
 _log = getLogger(__name__)
+SUPPORTED_REGULAR_FORMS = ("10-K", "10-Q", "20-F", "40-F")
+
+
+def _tickerSortKey(ticker: str) -> tuple[int, int, str]:
+    hasSuffix = 1 if "-" in ticker else 0
+    return hasSuffix, len(ticker), ticker
+
+
+def _dedupeIssuerUniverse(df: pl.DataFrame) -> pl.DataFrame:
+    rows: list[dict[str, object]] = []
+    for cik, group in df.group_by("cik", maintain_order=True):
+        records = group.sort("ticker").to_dicts()
+        records.sort(key=lambda row: _tickerSortKey(str(row["ticker"])))
+        rows.append(records[0])
+    return pl.DataFrame(rows).sort("ticker")
+
+
+def _tickerBucketKey(ticker: str) -> str:
+    ticker = ticker.upper()
+    if not ticker:
+        return "#"
+    first = ticker[0]
+    if first.isalnum():
+        return first
+    return "#"
+
+
+def _interleaveIssuerUniverse(df: pl.DataFrame) -> pl.DataFrame:
+    if df.is_empty():
+        return df
+
+    buckets: dict[str, list[dict[str, object]]] = {}
+    for row in df.sort("ticker").to_dicts():
+        buckets.setdefault(_tickerBucketKey(str(row["ticker"])), []).append(row)
+
+    ordered: list[dict[str, object]] = []
+    bucketKeys = sorted(buckets)
+    while True:
+        progressed = False
+        for key in bucketKeys:
+            bucket = buckets[key]
+            if not bucket:
+                continue
+            ordered.append(bucket.pop(0))
+            progressed = True
+        if not progressed:
+            break
+
+    return pl.DataFrame(ordered)
+
+
+def _supportedRegularForms(submissions: dict, sinceYear: int) -> list[str]:
+    merged = _mergeFilingArrays(submissions, sinceYear)
+    forms: list[str] = []
+    for i, formType in enumerate(merged["form"]):
+        if formType not in SUPPORTED_REGULAR_FORMS:
+            continue
+        filingDate = merged["filingDate"][i]
+        if int(filingDate[:4]) < sinceYear:
+            continue
+        if formType not in forms:
+            forms.append(formType)
+    return forms
 
 
 def buildEdgarCollectibleUniverse(
@@ -278,11 +341,3 @@ def _findFilings(submissions: dict, sinceYear: int) -> list[dict]:
             }
         )
     return converted
-
-
-# ── fetch 상수/헬퍼 (순환 회피: fetch 가 본 모듈을 bottom re-export 하므로 본 import 를 끝으로) ──
-from dartlab.gather.edgar.docs.fetch import (
-    _dedupeIssuerUniverse,
-    _interleaveIssuerUniverse,
-    _supportedRegularForms,
-)

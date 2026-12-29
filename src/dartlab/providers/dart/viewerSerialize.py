@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any
 import polars as pl
 
 if TYPE_CHECKING:
-    from dartlab.providers.dart.viewer import (
+    from dartlab.providers.dart.viewerModel import (
         PeriodRef,
         ViewerBlock,
         ViewerTextDocument,

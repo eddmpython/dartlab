@@ -36,8 +36,8 @@ class MemoryBudgetUse:
 
 
 PUBLIC_MEMORY_FUNCTIONS: dict[tuple[str, str], list[str]] = {
-    ("src/dartlab/providers/dart/finance/scanAccount.py", "scanAccount"): ["scan.account.sales"],
-    ("src/dartlab/providers/dart/finance/scanAccount.py", "scanRatio"): ["scan.ratio.roe"],
+    ("src/dartlab/providers/dart/finance/scanAccountQuery.py", "scanAccount"): ["scan.account.sales"],
+    ("src/dartlab/providers/dart/finance/scanRatio.py", "scanRatio"): ["scan.ratio.roe"],
 }
 
 

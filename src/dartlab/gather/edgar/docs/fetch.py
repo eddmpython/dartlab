@@ -6,76 +6,94 @@
 
 from __future__ import annotations
 
-import json
 import re
 import signal
 import threading
 import time
-import warnings
 from pathlib import Path
 from typing import Callable
 
+import httpx
+import polars as pl
+from rich.progress import BarColumn, MofNCompleteColumn, Progress, SpinnerColumn, TextColumn
+
 from dartlab.core.logger import getLogger
+from dartlab.gather.edgar.docs import _const
+from dartlab.gather.edgar.docs import fetchHtmlParse as _fetchHtmlParse
+from dartlab.gather.edgar.docs import fetchUniverse as _fetchUniverse
+
+# 기존 호출 경로에서도 분리된 모듈과 동일한 객체를 제공한다.
+BASE_URL = _const.BASE_URL
+DATA_URL = _const.DATA_URL
+HEADERS = _const.HEADERS
+REQUEST_INTERVAL = _const.REQUEST_INTERVAL
+SINCE_YEAR = _const.SINCE_YEAR
+
+_ITEM_HEADER_EXACT_RE = _fetchHtmlParse._ITEM_HEADER_EXACT_RE
+_ITEM_HEADER_RE = _fetchHtmlParse._ITEM_HEADER_RE
+_IX_DECOMPOSE_RE = _fetchHtmlParse._IX_DECOMPOSE_RE
+_IX_UNWRAP_RE = _fetchHtmlParse._IX_UNWRAP_RE
+_MULTI_NEWLINE_RE = _fetchHtmlParse._MULTI_NEWLINE_RE
+_WHITESPACE_RE = _fetchHtmlParse._WHITESPACE_RE
+FALLBACK_FULL_DOCUMENT_FORMS = _fetchHtmlParse.FALLBACK_FULL_DOCUMENT_FORMS
+FORTY_F_HEADINGS = _fetchHtmlParse.FORTY_F_HEADINGS
+ITEM_LINE_PATTERN = _fetchHtmlParse.ITEM_LINE_PATTERN
+ITEM_NAMES_10K = _fetchHtmlParse.ITEM_NAMES_10K
+ITEM_NAMES_10Q = _fetchHtmlParse.ITEM_NAMES_10Q
+ITEM_NAMES_20F = _fetchHtmlParse.ITEM_NAMES_20F
+ITEM_NUMBER_TITLE_PATTERN = _fetchHtmlParse.ITEM_NUMBER_TITLE_PATTERN
+ITEM_PATTERN = _fetchHtmlParse.ITEM_PATTERN
+ITEM_TABLE_LINE_PATTERN = _fetchHtmlParse.ITEM_TABLE_LINE_PATTERN
+PART_PATTERN = _fetchHtmlParse.PART_PATTERN
+PART_TABLE_LINE_PATTERN = _fetchHtmlParse.PART_TABLE_LINE_PATTERN
+_classify40FDocumentName = _fetchHtmlParse._classify40FDocumentName
+_cleanQuarterlySectionText = _fetchHtmlParse._cleanQuarterlySectionText
+_downloadFilingSource = _fetchHtmlParse._downloadFilingSource
+_downloadHtml = _fetchHtmlParse._downloadHtml
+_extractItemHeaders = _fetchHtmlParse._extractItemHeaders
+_filingDirectoryUrl = _fetchHtmlParse._filingDirectoryUrl
+_filingIndexJsonUrl = _fetchHtmlParse._filingIndexJsonUrl
+_htmlToText = _fetchHtmlParse._htmlToText
+_isLowQualityText = _fetchHtmlParse._isLowQualityText
+_listFilingHtmlDocuments = _fetchHtmlParse._listFilingHtmlDocuments
+_quarterlyBodyText = _fetchHtmlParse._quarterlyBodyText
+_split40FPrimaryText = _fetchHtmlParse._split40FPrimaryText
+_split40FSections = _fetchHtmlParse._split40FSections
+_splitItems = _fetchHtmlParse._splitItems
+_splitQuarterlyItems = _fetchHtmlParse._splitQuarterlyItems
+_splitTableStructuredItems = _fetchHtmlParse._splitTableStructuredItems
+_submissionTextUrl = _fetchHtmlParse._submissionTextUrl
+_tableToMarkdown = _fetchHtmlParse._tableToMarkdown
+
+SUPPORTED_REGULAR_FORMS = _fetchUniverse.SUPPORTED_REGULAR_FORMS
+_appendJsonl = _fetchUniverse._appendJsonl
+_dedupeIssuerUniverse = _fetchUniverse._dedupeIssuerUniverse
+_emptyCollectibleUniverseCache = _fetchUniverse._emptyCollectibleUniverseCache
+_findFilings = _fetchUniverse._findFilings
+_getSubmissions = _fetchUniverse._getSubmissions
+_interleaveIssuerUniverse = _fetchUniverse._interleaveIssuerUniverse
+_loadCollectibleUniverseCache = _fetchUniverse._loadCollectibleUniverseCache
+_mergeCollectibleUniverseCache = _fetchUniverse._mergeCollectibleUniverseCache
+_mergeFilingArrays = _fetchUniverse._mergeFilingArrays
+_resolveTickerMeta = _fetchUniverse._resolveTickerMeta
+_supportedRegularForms = _fetchUniverse._supportedRegularForms
+_tickerBucketKey = _fetchUniverse._tickerBucketKey
+_tickerSortKey = _fetchUniverse._tickerSortKey
+buildEdgarCollectibleUniverse = _fetchUniverse.buildEdgarCollectibleUniverse
+prepareEdgarCollectibleUniverse = _fetchUniverse.prepareEdgarCollectibleUniverse
 
 _log = getLogger(__name__)
 
-
-import httpx
-import polars as pl
-from bs4 import BeautifulSoup, XMLParsedAsHTMLWarning
-from bs4.element import NavigableString
-from rich.progress import BarColumn, MofNCompleteColumn, Progress, SpinnerColumn, TextColumn
-
-warnings.filterwarnings("ignore", category=XMLParsedAsHTMLWarning)
-
-from dartlab.gather.edgar.docs._const import (  # noqa: E402,F401
-    BASE_URL,
-    DATA_URL,
-    HEADERS,
-    REQUEST_INTERVAL,
-    SINCE_YEAR,
-)
-
 FILING_TIMEOUT_SECONDS = 45
 BATCH_SIZE = 25
+BATCH_COOLDOWN_SECONDS = 8.0
+SUPPORTED_ANNUAL_FORMS = ("10-K", "20-F", "40-F")
+QUALITY_GATED_FORMS = ("10-K", "10-Q", "20-F")
 
 
 def filingTimeoutSeconds() -> int:
     """공시 fetch 타임아웃(초) — providers 소비자가 core.edgarClient seam 으로 접근."""
     return FILING_TIMEOUT_SECONDS
-
-
-_ITEM_HEADER_RE = re.compile(r"Item\s+\d+[A-K]?\.\s*\S", re.IGNORECASE)
-_ITEM_HEADER_EXACT_RE = re.compile(r"Item\s+\d+[A-K]?\.\s*$", re.IGNORECASE)
-_IX_DECOMPOSE_RE = re.compile(r"^(ix:header|ix:hidden|ix:references|ix:resources|xbrli:|dei:|link:)")
-_IX_UNWRAP_RE = re.compile(r"^ix:")
-_WHITESPACE_RE = re.compile(r"\s+")
-_MULTI_NEWLINE_RE = re.compile(r"\n{3,}")
-BATCH_COOLDOWN_SECONDS = 8.0
-SUPPORTED_REGULAR_FORMS = ("10-K", "10-Q", "20-F", "40-F")
-SUPPORTED_ANNUAL_FORMS = ("10-K", "20-F", "40-F")
-FALLBACK_FULL_DOCUMENT_FORMS = ("40-F",)
-QUALITY_GATED_FORMS = ("10-K", "10-Q", "20-F")
-FORTY_F_HEADINGS = {
-    "NOTE TO UNITED STATES READERS - DIFFERENCES",
-    "ANNUAL INFORMATION FORM",
-    "AUDITED ANNUAL FINANCIAL STATEMENTS",
-    "MANAGEMENT'S DISCUSSION AND ANALYSIS",
-    "DISCLOSURE CONTROLS AND PROCEDURES",
-    "AUDIT COMMITTEE",
-    "CODE OF ETHICS",
-    "PRINCIPAL ACCOUNTANT FEES AND SERVICES",
-    "AUDIT COMMITTEE PRE-APPROVAL POLICIES AND PROCEDURES",
-    "OFF-BALANCE SHEET ARRANGEMENTS",
-    "CASH REQUIREMENTS",
-    "MINE SAFETY DISCLOSURE",
-    "DISCLOSURE REGARDING FOREIGN JURISDICTIONS THAT PREVENT INSPECTIONS",
-    "RECOVERY OF ERRONEOUSLY AWARDED COMPENSATION",
-    "NEW YORK STOCK EXCHANGE DISCLOSURE",
-    "UNDERTAKINGS",
-    "CONSENT TO SERVICE OF PROCESS",
-    "EXHIBIT INDEX",
-}
 
 
 def _makeProgress(total: int, title: str, *, disable: bool = False):
@@ -150,101 +168,6 @@ def _makeProgress(total: int, title: str, *, disable: bool = False):
             p.advance(tid)
 
     return p, _Bar()
-
-
-ITEM_NAMES_10K = {
-    "1": "Business",
-    "1A": "Risk Factors",
-    "1B": "Unresolved Staff Comments",
-    "1C": "Cybersecurity",
-    "2": "Properties",
-    "3": "Legal Proceedings",
-    "4": "Mine Safety Disclosures",
-    "5": "Market for Common Equity",
-    "6": "Reserved",
-    "7": "MD&A",
-    "7A": "Market Risk Disclosures",
-    "8": "Financial Statements",
-    "9": "Changes in Accountants",
-    "9A": "Controls and Procedures",
-    "9B": "Other Information",
-    "9C": "Foreign Jurisdiction Disclosures",
-    "10": "Directors & Corporate Governance",
-    "11": "Executive Compensation",
-    "12": "Security Ownership",
-    "13": "Related Transactions",
-    "14": "Principal Accountant Fees",
-    "15": "Exhibits & Schedules",
-    "16": "Form 10-K Summary",
-}
-
-ITEM_NAMES_20F = {
-    "1": "Identity of Directors & Senior Management",
-    "2": "Offer Statistics and Expected Timetable",
-    "3": "Key Information",
-    "4": "Information on the Company",
-    "4A": "Unresolved Staff Comments",
-    "5": "Operating and Financial Review",
-    "6": "Directors & Senior Management",
-    "7": "Major Shareholders",
-    "8": "Financial Information",
-    "9": "The Offer and Listing",
-    "10": "Additional Information",
-    "11": "Quantitative and Qualitative Disclosures",
-    "12": "Description of Securities",
-    "13": "Defaults & Arrears",
-    "14": "Material Modifications",
-    "15": "Controls and Procedures",
-    "16": "Reserved",
-    "16A": "Audit Committee Financial Expert",
-    "16B": "Code of Ethics",
-    "16C": "Principal Accountant Fees",
-    "16D": "Exemptions from Listing Standards",
-    "16E": "Purchases of Equity Securities",
-    "16F": "Change in Registrant's Certifying Accountant",
-    "16G": "Corporate Governance",
-    "16H": "Mine Safety Disclosure",
-    "16I": "Disclosure Regarding Foreign Jurisdictions",
-    "16J": "Insider Trading Policies",
-    "16K": "Cybersecurity",
-    "17": "Financial Statements",
-    "18": "Financial Statements",
-    "19": "Exhibits",
-}
-
-ITEM_NAMES_10Q = {
-    "I:1": "Financial Statements",
-    "I:2": "Management's Discussion and Analysis of Financial Condition and Results of Operations",
-    "I:3": "Quantitative and Qualitative Disclosures About Market Risk",
-    "I:4": "Controls and Procedures",
-    "II:1": "Legal Proceedings",
-    "II:1A": "Risk Factors",
-    "II:2": "Unregistered Sales of Equity Securities and Use of Proceeds",
-    "II:3": "Defaults Upon Senior Securities",
-    "II:4": "Mine Safety Disclosures",
-    "II:5": "Other Information",
-    "II:6": "Exhibits",
-}
-
-ITEM_PATTERN = re.compile(
-    r"(?:^|\n)\s*"
-    r"(?:ITEM|Item)\s+"
-    r"(\d+[A-K]?)"
-    r"[\.\:\s\—\-]+"
-    r"([^\n]{3,80})",
-    re.MULTILINE,
-)
-PART_PATTERN = re.compile(r"^\s*PART\s+(II|I)\b", re.IGNORECASE | re.MULTILINE)
-ITEM_LINE_PATTERN = re.compile(r"^\s*Item\s+(\d+[A-K]?)\s*[\.\:\-\u2013\u2014]?\s*(.*)$", re.IGNORECASE)
-ITEM_NUMBER_TITLE_PATTERN = re.compile(r"^\s*(\d+[A-K]?)\s*[\.\:\-\u2013\u2014]\s*(.*)$", re.IGNORECASE)
-ITEM_TABLE_LINE_PATTERN = re.compile(
-    r"^\|\s*Item\s+(\d+[A-K]?)\s*[\.\:\-\u2013\u2014]?\s*\|\s*(.*?)\s*\|",
-    re.IGNORECASE,
-)
-PART_TABLE_LINE_PATTERN = re.compile(
-    r"^\|\s*PART\s+(II|I)\.?\s*(.*?)\|",
-    re.IGNORECASE,
-)
 
 
 class EdgarDocsNotApplicableError(ValueError):
@@ -646,7 +569,7 @@ class _FilingTimeout:
             self._timer.start()
         return self
 
-    def __exit__(self, _excType, exc, tb):
+    def __exit__(self, _excType, _exc, _tb):
         if self.seconds > 0:
             if self._alarmSignal is not None and self._setAlarm is not None:
                 self._setAlarm(0)
@@ -660,7 +583,7 @@ class _FilingTimeout:
         self.timedOut = True
 
     @staticmethod
-    def _handle(_signum, frame):
+    def _handle(_signum, _frame):
         raise TimeoutError("filing fetch timed out")
 
 
@@ -766,68 +689,6 @@ def _periodKey(formType: str, periodEnd: str | None, year: str) -> str | None:
     return None
 
 
-def _tickerSortKey(ticker: str) -> tuple[int, int, str]:
-    hasSuffix = 1 if "-" in ticker else 0
-    return hasSuffix, len(ticker), ticker
-
-
-def _dedupeIssuerUniverse(df: pl.DataFrame) -> pl.DataFrame:
-    rows: list[dict[str, object]] = []
-    for cik, group in df.group_by("cik", maintain_order=True):
-        records = group.sort("ticker").to_dicts()
-        records.sort(key=lambda row: _tickerSortKey(str(row["ticker"])))
-        rows.append(records[0])
-    return pl.DataFrame(rows).sort("ticker")
-
-
-def _tickerBucketKey(ticker: str) -> str:
-    ticker = ticker.upper()
-    if not ticker:
-        return "#"
-    first = ticker[0]
-    if first.isalnum():
-        return first
-    return "#"
-
-
-def _interleaveIssuerUniverse(df: pl.DataFrame) -> pl.DataFrame:
-    if df.is_empty():
-        return df
-
-    buckets: dict[str, list[dict[str, object]]] = {}
-    for row in df.sort("ticker").to_dicts():
-        buckets.setdefault(_tickerBucketKey(str(row["ticker"])), []).append(row)
-
-    ordered: list[dict[str, object]] = []
-    bucketKeys = sorted(buckets)
-    while True:
-        progressed = False
-        for key in bucketKeys:
-            bucket = buckets[key]
-            if not bucket:
-                continue
-            ordered.append(bucket.pop(0))
-            progressed = True
-        if not progressed:
-            break
-
-    return pl.DataFrame(ordered)
-
-
-def _supportedRegularForms(submissions: dict, sinceYear: int) -> list[str]:
-    merged = _mergeFilingArrays(submissions, sinceYear)
-    forms: list[str] = []
-    for i, formType in enumerate(merged["form"]):
-        if formType not in SUPPORTED_REGULAR_FORMS:
-            continue
-        filingDate = merged["filingDate"][i]
-        if int(filingDate[:4]) < sinceYear:
-            continue
-        if formType not in forms:
-            forms.append(formType)
-    return forms
-
-
 def iterEdgarDocs(
     ticker: str,
     outPath: Path,
@@ -878,38 +739,3 @@ def iterEdgarDocs(
         return
     df = pl.read_parquet(outPath)
     yield from df.iter_rows(named=True)
-
-
-# ── 재내보내기 (분리: fetchHtmlParse.py · fetchUniverse.py) ──────
-from dartlab.gather.edgar.docs.fetchHtmlParse import (  # noqa: E402  re-export
-    _classify40FDocumentName,
-    _cleanQuarterlySectionText,
-    _downloadFilingSource,
-    _downloadHtml,
-    _extractItemHeaders,
-    _filingDirectoryUrl,
-    _filingIndexJsonUrl,
-    _htmlToText,
-    _isLowQualityText,
-    _listFilingHtmlDocuments,
-    _quarterlyBodyText,
-    _split40FPrimaryText,
-    _split40FSections,
-    _splitItems,
-    _splitQuarterlyItems,
-    _splitTableStructuredItems,
-    _submissionTextUrl,
-    _tableToMarkdown,
-)
-from dartlab.gather.edgar.docs.fetchUniverse import (  # noqa: E402  re-export
-    _appendJsonl,
-    _emptyCollectibleUniverseCache,
-    _findFilings,
-    _getSubmissions,
-    _loadCollectibleUniverseCache,
-    _mergeCollectibleUniverseCache,
-    _mergeFilingArrays,
-    _resolveTickerMeta,
-    buildEdgarCollectibleUniverse,
-    prepareEdgarCollectibleUniverse,
-)

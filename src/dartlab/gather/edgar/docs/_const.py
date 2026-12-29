@@ -1,8 +1,4 @@
-"""gather EDGAR docs 공유 상수 — fetch/fetchHtmlParse/fetchUniverse 순환 회피용 base.
-
-default-arg·module-level 로 쓰이는 단순 상수만 둔다(regex/dict 류는 fetch 에 잔존,
-function-body 사용이라 bottom re-export 로 충분).
-"""
+"""EDGAR 원문 요청에 사용하는 통신 상수와 기본 수집 시작 연도."""
 
 HEADERS = {"User-Agent": "DartLab eddmpython@gmail.com"}
 BASE_URL = "https://www.sec.gov"

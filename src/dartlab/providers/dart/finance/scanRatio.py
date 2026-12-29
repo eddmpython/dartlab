@@ -1,15 +1,10 @@
-"""전종목 재무비율 시계열 — scanAccount.py 분할 (규칙 3 LoC).
-
-`scanAccount.py` 1082 LoC 가 규칙 3 임계 (>800) 위반. scanRatio / scanRatioList /
-`_calcSimpleRatio` / `_calcYoyRatio` 와 `_RATIO_DEFS` 카탈로그 (~480 줄) 를 본 모듈로
-분리. 호출자 호환 — scanAccount.py 가 `_RATIO_DEFS` · scanRatio · scanRatioList 재내보내기.
-"""
+"""단일 계정 조회 결과에서 전종목 재무비율을 계산한다."""
 
 from __future__ import annotations
 
 import polars as pl
 
-from dartlab.providers.dart.finance.scanAccount import scanAccount
+from dartlab.providers.dart.finance.scanAccountQuery import scanAccount
 
 _RATIO_DEFS: dict[str, dict] = {
     "roe": {"numer": "net_income", "denom": "total_stockholders_equity", "pct": True, "label": "ROE"},

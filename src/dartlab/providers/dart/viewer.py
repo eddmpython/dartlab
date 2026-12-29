@@ -12,34 +12,61 @@ sections 원본 데이터를 프론트엔드가 바로 렌더링할 수 있는 �
 
 from __future__ import annotations
 
-import html
-import re
-from dataclasses import dataclass, field
-from typing import Any, Literal, Protocol, runtime_checkable
+from typing import Protocol, runtime_checkable
 
 import polars as pl
 
+from dartlab.providers.dart import viewerModel as _viewerModel
+from dartlab.providers.dart import viewerSerialize as _viewerSerialize
+from dartlab.providers.dart import viewerTable as _viewerTable
+from dartlab.providers.dart import viewerTextSection as _viewerTextSection
 
-class _PanelSource(Protocol):
-    """공시 본문은 수평화된 패널만 있으면 표시할 수 있다."""
+# 기존 호출 경로에서도 분리된 모듈과 동일한 객체를 제공한다.
+_PERIOD_RE = _viewerModel._PERIOD_RE
+BlockKind = _viewerModel.BlockKind
+BlockMeta = _viewerModel.BlockMeta
+PeriodKind = _viewerModel.PeriodKind
+PeriodRef = _viewerModel.PeriodRef
+TextSectionStatus = _viewerModel.TextSectionStatus
+TextViewStatus = _viewerModel.TextViewStatus
+ViewerBlock = _viewerModel.ViewerBlock
+ViewerDocumentEntry = _viewerModel.ViewerDocumentEntry
+ViewerTextDocument = _viewerModel.ViewerTextDocument
+ViewerTextHeading = _viewerModel.ViewerTextHeading
+ViewerTextSection = _viewerModel.ViewerTextSection
+ViewerTextTimelineEntry = _viewerModel.ViewerTextTimelineEntry
+ViewerTextView = _viewerModel.ViewerTextView
+_isPeriod = _viewerModel._isPeriod
+_PanelSource = _viewerModel._PanelSource
+_periodCols = _viewerModel._periodCols
+_periodSortKey = _viewerModel._periodSortKey
 
-    @property
-    def panel(self) -> pl.DataFrame | None:
-        """뷰어에서 공시 항목별 본문과 표를 찾을 패널을 제공한다.
+_serializeDf = _viewerSerialize._serializeDf
+_serializePeriodRef = _viewerSerialize._serializePeriodRef
+_serializeViewerTextView = _viewerSerialize._serializeViewerTextView
+serializeViewerBlock = _viewerSerialize.serializeViewerBlock
+serializeViewerTextDocument = _viewerSerialize.serializeViewerTextDocument
 
-        Returns:
-            ``sectionLeaf``로 항목을 식별하고 기간별 내용을 열로 둔 데이터프레임.
-            자료가 없으면 ``None`` 또는 빈 데이터프레임을 반환할 수 있다.
+_buildRawMarkdownBlock = _viewerTable._buildRawMarkdownBlock
+_buildTableBlock = _viewerTable._buildTableBlock
+_cleanStructuredTable = _viewerTable._cleanStructuredTable
+_detectScale = _viewerTable._detectScale
+_hasPipeCells = _viewerTable._hasPipeCells
+_isRawMarkdown = _viewerTable._isRawMarkdown
 
-        Raises:
-            패널을 읽는 구현에서 발생한 예외는 호출자에게 전달된다.
+_buildTextSection = _viewerTextSection._buildTextSection
+_buildTextView = _viewerTextSection._buildTextView
+_extractInlineHeadingLines = _viewerTextSection._extractInlineHeadingLines
+_headingLevel = _viewerTextSection._headingLevel
+_isStructuralHeadingLine = _viewerTextSection._isStructuralHeadingLine
+_normalizeTextLine = _viewerTextSection._normalizeTextLine
+_periodRef = _viewerTextSection._periodRef
+_previewText = _viewerTextSection._previewText
+_selectNearestPeriodText = _viewerTextSection._selectNearestPeriodText
+_splitSentences = _viewerTextSection._splitSentences
+_textPeriodMap = _viewerTextSection._textPeriodMap
 
-        Example:
-            >>> panel = company.panel
-            >>> if panel is not None and "sectionLeaf" in panel.columns:
-            ...     rows = panel.filter(pl.col("sectionLeaf") == topic)
-        """
-        ...
+_FINANCE_TOPICS = frozenset({"BS", "IS", "CIS", "CF", "SCE", "ratios"})
 
 
 @runtime_checkable
@@ -56,157 +83,6 @@ class _ReportSource(Protocol):
     """정형 보고서 조회를 지원하는 공급자."""
 
     def _showReportTopic(self, topic: str) -> pl.DataFrame | None: ...
-
-
-_PERIOD_RE = re.compile(r"^\d{4}(Q[1-4])?$")
-_FINANCE_TOPICS = frozenset({"BS", "IS", "CIS", "CF", "SCE", "ratios"})
-# Phase B 슬림화 — _MAX_DIFF_PAIRS / _MAX_ANNOTATE_PERIODS 폐기 (changeSummary 의존).
-
-
-def _isPeriod(name: str) -> bool:
-    return bool(_PERIOD_RE.fullmatch(name))
-
-
-def _periodCols(df: pl.DataFrame) -> list[str]:
-    return [c for c in df.columns if _isPeriod(c)]
-
-
-BlockKind = Literal["text", "structured", "raw_markdown", "finance", "report"]
-TextSectionStatus = Literal["stable", "updated", "new", "stale"]
-TextViewStatus = Literal["stable", "updated", "new"]
-PeriodKind = Literal["annual", "quarterly"]
-# Phase B 슬림화 — DiffChunkKind 폐기 (ViewerDiffChunk 의존).
-
-
-@dataclass
-class BlockMeta:
-    """블록 표시 메타데이터."""
-
-    unit: str | None = None
-    scale: str | None = None
-    scaleDivisor: float = 1.0
-    periods: list[str] = field(default_factory=list)
-    rowCount: int = 0
-    colCount: int = 0
-
-
-# Phase B 슬림화 — InlineDiff/AnnotatedLine/ChangeDigest/ChangeDigestItem/ChangeSummary/
-# ViewerDiffChunk dataclass 일괄 폐기. frontend 가 모두 미사용 (sections cell value 그대로
-# 소비). 관련 함수 (_buildChangeSummary / _computeInlineDiff / _buildDigest /
-# _buildAnnotatedBlame / _serializeChangeDigest / _serializeViewerDiffChunk) 도 동시 폐기.
-
-
-@dataclass
-class ViewerBlock:
-    """프론트엔드가 소비하는 블록 단위."""
-
-    block: int
-    kind: BlockKind
-    source: str
-    data: pl.DataFrame | None = None
-    meta: BlockMeta = field(default_factory=BlockMeta)
-    rawMarkdown: dict[str, str] | None = None
-    textType: str | None = None  # "heading" | "body" | None (non-text)
-    textLevel: int | None = None  # sections textLevel (heading 계층 1~4)
-
-
-@dataclass
-class PeriodRef:
-    """절대 기간 라벨의 canonical 표현."""
-
-    label: str
-    year: int
-    quarter: int | None = None
-    kind: PeriodKind = "annual"
-    sortKey: int = 0
-
-
-@dataclass
-class ViewerTextHeading:
-    """body section을 위한 구조 anchor heading."""
-
-    block: int
-    text: str
-    period: PeriodRef
-    level: int = 0  # heading 계층 (1~4, 0=unknown)
-
-
-@dataclass
-class ViewerTextView:
-    """특정 period snapshot — sections row cell value 그대로 (Phase B 슬림화).
-
-    이전 diff (ViewerDiffChunk list) / digest (ChangeDigest) 폐기 — frontend SectionRow
-    가 body 만 사용, position-anchored diff / 변경 요약 카드 미사용.
-    """
-
-    period: PeriodRef
-    prevPeriod: PeriodRef | None = None
-    body: str = ""
-    status: TextViewStatus = "stable"
-
-
-@dataclass
-class ViewerTextTimelineEntry:
-    """section 상단 timeline item."""
-
-    period: PeriodRef
-    prevPeriod: PeriodRef | None = None
-    status: TextViewStatus = "stable"
-
-
-@dataclass
-class ViewerTextSection:
-    """텍스트 전용 보고서의 본문 섹션."""
-
-    id: str
-    order: int
-    bodyBlock: int
-    headingPath: list[ViewerTextHeading] = field(default_factory=list)
-    latest: ViewerTextView | None = None
-    latestPeriod: PeriodRef | None = None
-    firstPeriod: PeriodRef | None = None
-    periodCount: int = 0
-    status: TextSectionStatus = "stable"
-    latestChange: str | None = None
-    preview: str | None = None
-    timeline: list[ViewerTextTimelineEntry] = field(default_factory=list)
-
-
-@dataclass
-class ViewerDocumentEntry:
-    """textDocument의 통합 항목 — text section 또는 non-text block 참조."""
-
-    kind: str  # "section" | "block_ref"
-    order: int  # blockOrder 기반 정렬 키
-    sectionId: str | None = None  # kind="section"일 때 — sections[].id
-    blockRef: int | None = None  # kind="block_ref"일 때 — blocks[].block 번호
-    blockKind: str | None = None  # "structured" | "finance" | "raw_markdown" 등
-    headingPath: list[ViewerTextHeading] = field(default_factory=list)
-    # 본 entry 가 어느 heading 들 아래 박혀야 하는지의 ancestor list.
-    # text body 의 ViewerTextSection.headingPath 와 동등 — 표/structured/finance
-    # block 위에도 동일 heading 계층 표시할 수 있게 SSOT. viewer.py 의
-    # pendingHeadings level-pop 누적에서 snapshot.
-
-
-@dataclass
-class ViewerTextDocument:
-    """인터리브 문서 — text section과 non-text block을 원본 순서대로."""
-
-    topic: str
-    mode: str = "timeline_text"
-    periods: list[PeriodRef] = field(default_factory=list)
-    latestPeriod: PeriodRef | None = None
-    firstPeriod: PeriodRef | None = None
-    sectionCount: int = 0
-    updatedCount: int = 0
-    newCount: int = 0
-    staleCount: int = 0
-    stableCount: int = 0
-    sections: list[ViewerTextSection] = field(default_factory=list)
-    entries: list[ViewerDocumentEntry] = field(default_factory=list)
-
-
-# ── 메인 진입점 ──
 
 
 def viewerBlocks(company: _PanelSource, topic: str) -> list[ViewerBlock]:
@@ -563,144 +439,3 @@ def _buildTextBlock(boRows: pl.DataFrame, bo: int, periodCols: list[str]) -> Vie
         textType=textType,
         textLevel=textLevel,
     )
-
-
-def _textPeriodMap(block: ViewerBlock) -> dict[str, str]:
-    """text block의 period -> text 매핑.
-
-    DART raw 본문에 섞인 비표준 `&cr;` 를 줄바꿈으로, 표준 HTML entity
-    (`&amp;` 등) 를 디코드 — 본문 그대로 사람이 읽는 prose 가 되도록.
-    """
-    if block.data is None or block.data.is_empty():
-        return {}
-    row = block.data.row(0, named=True)
-    result: dict[str, str] = {}
-    for key, value in row.items():
-        if not _isPeriod(str(key)):
-            continue
-        if value is None:
-            continue
-        text = str(value).strip()
-        if not text:
-            continue
-        text = text.replace("&cr;", "\n").replace("&CR;", "\n")
-        text = html.unescape(text)
-        result[str(key)] = text
-    return result
-
-
-def _periodRef(period: str) -> PeriodRef:
-    """기간 문자열을 canonical ref로 변환."""
-    year, quarter = _periodSortKey(period)
-    quarterVal = quarter if quarter < 5 else None
-    return PeriodRef(
-        label=period,
-        year=year,
-        quarter=quarterVal,
-        kind="quarterly" if quarterVal is not None else "annual",
-        sortKey=(year * 10) + quarter,
-    )
-
-
-def _selectNearestPeriodText(
-    periodMap: dict[str, str], targetPeriod: str | None = None
-) -> tuple[str | None, str | None]:
-    """targetPeriod 에 정확히 매치되는 cell value 반환. 매치 없으면 (None, None).
-
-    이전 nearest fallback (이전 period 또는 전체 최신 으로 추측) 폐기. 그 fallback
-    이 원문에 없는 텍스트를 다른 period 의 cell value 로 흘려보내 사용자 화면에
-    "본문에 없는 heading 표시" 회귀를 만들었음. sections SSOT 원칙 — 그 period 에
-    cell value 없으면 표시 X. fallback 0.
-
-    targetPeriod=None 일 때만 전체 latest 반환 — 기간 무관 단순 "가장 최신 값"
-    필요할 때 (예 sections preview, 기본 cell choose).
-    """
-    if not periodMap:
-        return (None, None)
-
-    if targetPeriod is None:
-        periods = sorted(periodMap.keys(), key=_periodSortKey)
-        chosen = periods[-1]
-        return (chosen, periodMap[chosen])
-
-    if targetPeriod in periodMap:
-        return (targetPeriod, periodMap[targetPeriod])
-
-    # strict — fallback 0. 그 period 에 진짜 값 없으면 None.
-    return (None, None)
-
-
-def _headingLevel(line: str) -> int:
-    """한글 공시 heading 패턴에서 계층 레벨 추출. 0=unknown."""
-    import re
-
-    if re.match(r"^[IVX]+\.\s", line):
-        return 1
-    if re.match(r"^[가나다라마바사아자차카타파하]\.\s", line):
-        return 1
-    if re.match(r"^\[.+\]$", line) or re.match(r"^【.+】$", line):
-        return 1
-    if re.match(r"^\d+\.\s", line):
-        return 2
-    if re.match(r"^\(\d+\)\s", line) or re.match(r"^\([가-힣]\)\s", line):
-        return 3
-    if re.match(r"^[①②③④⑤⑥⑦⑧⑨⑩]\s", line):
-        return 4
-    return 0
-
-
-_HEADING_RE = re.compile(r"^\[.+\]$|^【.+】$|^[가-힣]\.\s|^\d+\.\s|^\(\d+\)\s|^\([가-힣]\)\s")
-
-
-def _extractInlineHeadingLines(text: str) -> tuple[list[str], str]:
-    """body 앞머리의 짧은 heading line을 구조 anchor로 분리한다."""
-    if not text or not text.strip():
-        return ([], "")
-
-    headings: list[str] = []
-    bodyLines: list[str] = []
-    bodyStarted = False
-
-    for rawLine in text.splitlines():
-        line = rawLine.strip()
-        if not line:
-            if bodyStarted:
-                bodyLines.append("")
-            continue
-        if not bodyStarted and len(line) <= 72 and _HEADING_RE.match(line):
-            headings.append(line)
-            continue
-        bodyStarted = True
-        bodyLines.append(line)
-
-    bodyText = "\n".join(bodyLines).strip()
-    if not bodyText:
-        return ([], text.strip())
-    return (headings, bodyText)
-
-
-# ── 재내보내기 (분리: viewerSerialize.py · viewerTable.py · viewerTextSection.py) ──
-from dartlab.providers.dart.viewerSerialize import (  # noqa: E402  re-export
-    _serializeDf,
-    _serializePeriodRef,
-    _serializeViewerTextView,
-    serializeViewerBlock,
-    serializeViewerTextDocument,
-)
-from dartlab.providers.dart.viewerTable import (  # noqa: E402  re-export
-    _buildRawMarkdownBlock,
-    _buildTableBlock,
-    _cleanStructuredTable,
-    _detectScale,
-    _hasPipeCells,
-    _isRawMarkdown,
-    _periodSortKey,
-)
-from dartlab.providers.dart.viewerTextSection import (  # noqa: E402  re-export
-    _buildTextSection,
-    _buildTextView,
-    _isStructuralHeadingLine,
-    _normalizeTextLine,
-    _previewText,
-    _splitSentences,
-)

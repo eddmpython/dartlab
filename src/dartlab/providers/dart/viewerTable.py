@@ -6,18 +6,17 @@ structured / raw_markdown 테이블 블록 빌더 + 헬퍼.
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import polars as pl
 
-from dartlab.providers.dart.viewer import (
+from dartlab.providers.dart.viewerModel import (
     BlockMeta,
     ViewerBlock,
+    _PanelSource,
     _periodCols,
+    _periodSortKey,
 )
-
-if TYPE_CHECKING:
-    from dartlab.providers.dart.viewer import _PanelSource
 
 
 def _buildTableBlock(
@@ -115,19 +114,6 @@ def _buildRawMarkdownBlock(result: pl.DataFrame, bo: int, resPeriods: list[str],
         ),
         rawMarkdown=rawMd,
     )
-
-
-# ── Structured 테이블 정리 ──
-
-
-def _periodSortKey(p: str) -> tuple[int, int]:
-    """기간 컬럼 정렬키: 2021Q1→(2021,1), 2021→(2021,5), 2021Q4→(2021,4)."""
-    m = re.fullmatch(r"(\d{4})(Q([1-4]))?", p)
-    if not m:
-        return (9999, 0)
-    year = int(m.group(1))
-    q = int(m.group(3)) if m.group(3) else 5  # 연간은 Q4 뒤
-    return (year, q)
 
 
 def _cleanStructuredTable(df: pl.DataFrame, periodCols: list[str], firstCol: str) -> pl.DataFrame:

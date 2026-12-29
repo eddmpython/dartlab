@@ -19,6 +19,129 @@ from dartlab.gather.edgar.docs._const import HEADERS, REQUEST_INTERVAL
 warnings.filterwarnings("ignore", category=XMLParsedAsHTMLWarning)
 
 
+_ITEM_HEADER_RE = re.compile(r"Item\s+\d+[A-K]?\.\s*\S", re.IGNORECASE)
+_ITEM_HEADER_EXACT_RE = re.compile(r"Item\s+\d+[A-K]?\.\s*$", re.IGNORECASE)
+_IX_DECOMPOSE_RE = re.compile(r"^(ix:header|ix:hidden|ix:references|ix:resources|xbrli:|dei:|link:)")
+_IX_UNWRAP_RE = re.compile(r"^ix:")
+_WHITESPACE_RE = re.compile(r"\s+")
+_MULTI_NEWLINE_RE = re.compile(r"\n{3,}")
+FALLBACK_FULL_DOCUMENT_FORMS = ("40-F",)
+FORTY_F_HEADINGS = {
+    "NOTE TO UNITED STATES READERS - DIFFERENCES",
+    "ANNUAL INFORMATION FORM",
+    "AUDITED ANNUAL FINANCIAL STATEMENTS",
+    "MANAGEMENT'S DISCUSSION AND ANALYSIS",
+    "DISCLOSURE CONTROLS AND PROCEDURES",
+    "AUDIT COMMITTEE",
+    "CODE OF ETHICS",
+    "PRINCIPAL ACCOUNTANT FEES AND SERVICES",
+    "AUDIT COMMITTEE PRE-APPROVAL POLICIES AND PROCEDURES",
+    "OFF-BALANCE SHEET ARRANGEMENTS",
+    "CASH REQUIREMENTS",
+    "MINE SAFETY DISCLOSURE",
+    "DISCLOSURE REGARDING FOREIGN JURISDICTIONS THAT PREVENT INSPECTIONS",
+    "RECOVERY OF ERRONEOUSLY AWARDED COMPENSATION",
+    "NEW YORK STOCK EXCHANGE DISCLOSURE",
+    "UNDERTAKINGS",
+    "CONSENT TO SERVICE OF PROCESS",
+    "EXHIBIT INDEX",
+}
+
+ITEM_NAMES_10K = {
+    "1": "Business",
+    "1A": "Risk Factors",
+    "1B": "Unresolved Staff Comments",
+    "1C": "Cybersecurity",
+    "2": "Properties",
+    "3": "Legal Proceedings",
+    "4": "Mine Safety Disclosures",
+    "5": "Market for Common Equity",
+    "6": "Reserved",
+    "7": "MD&A",
+    "7A": "Market Risk Disclosures",
+    "8": "Financial Statements",
+    "9": "Changes in Accountants",
+    "9A": "Controls and Procedures",
+    "9B": "Other Information",
+    "9C": "Foreign Jurisdiction Disclosures",
+    "10": "Directors & Corporate Governance",
+    "11": "Executive Compensation",
+    "12": "Security Ownership",
+    "13": "Related Transactions",
+    "14": "Principal Accountant Fees",
+    "15": "Exhibits & Schedules",
+    "16": "Form 10-K Summary",
+}
+
+ITEM_NAMES_20F = {
+    "1": "Identity of Directors & Senior Management",
+    "2": "Offer Statistics and Expected Timetable",
+    "3": "Key Information",
+    "4": "Information on the Company",
+    "4A": "Unresolved Staff Comments",
+    "5": "Operating and Financial Review",
+    "6": "Directors & Senior Management",
+    "7": "Major Shareholders",
+    "8": "Financial Information",
+    "9": "The Offer and Listing",
+    "10": "Additional Information",
+    "11": "Quantitative and Qualitative Disclosures",
+    "12": "Description of Securities",
+    "13": "Defaults & Arrears",
+    "14": "Material Modifications",
+    "15": "Controls and Procedures",
+    "16": "Reserved",
+    "16A": "Audit Committee Financial Expert",
+    "16B": "Code of Ethics",
+    "16C": "Principal Accountant Fees",
+    "16D": "Exemptions from Listing Standards",
+    "16E": "Purchases of Equity Securities",
+    "16F": "Change in Registrant's Certifying Accountant",
+    "16G": "Corporate Governance",
+    "16H": "Mine Safety Disclosure",
+    "16I": "Disclosure Regarding Foreign Jurisdictions",
+    "16J": "Insider Trading Policies",
+    "16K": "Cybersecurity",
+    "17": "Financial Statements",
+    "18": "Financial Statements",
+    "19": "Exhibits",
+}
+
+ITEM_NAMES_10Q = {
+    "I:1": "Financial Statements",
+    "I:2": "Management's Discussion and Analysis of Financial Condition and Results of Operations",
+    "I:3": "Quantitative and Qualitative Disclosures About Market Risk",
+    "I:4": "Controls and Procedures",
+    "II:1": "Legal Proceedings",
+    "II:1A": "Risk Factors",
+    "II:2": "Unregistered Sales of Equity Securities and Use of Proceeds",
+    "II:3": "Defaults Upon Senior Securities",
+    "II:4": "Mine Safety Disclosures",
+    "II:5": "Other Information",
+    "II:6": "Exhibits",
+}
+
+ITEM_PATTERN = re.compile(
+    r"(?:^|\n)\s*"
+    r"(?:ITEM|Item)\s+"
+    r"(\d+[A-K]?)"
+    r"[\.\:\s\u2014\-]+"
+    r"([^\n]{3,80})",
+    re.MULTILINE,
+)
+PART_PATTERN = re.compile(r"^\s*PART\s+(II|I)\b", re.IGNORECASE | re.MULTILINE)
+ITEM_LINE_PATTERN = re.compile(r"^\s*Item\s+(\d+[A-K]?)\s*[\.\:\-\u2013\u2014]?\s*(.*)$", re.IGNORECASE)
+ITEM_NUMBER_TITLE_PATTERN = re.compile(r"^\s*(\d+[A-K]?)\s*[\.\:\-\u2013\u2014]\s*(.*)$", re.IGNORECASE)
+ITEM_TABLE_LINE_PATTERN = re.compile(
+    r"^\|\s*Item\s+(\d+[A-K]?)\s*[\.\:\-\u2013\u2014]?\s*\|\s*(.*?)\s*\|",
+    re.IGNORECASE,
+)
+PART_TABLE_LINE_PATTERN = re.compile(
+    r"^\|\s*PART\s+(II|I)\.?\s*(.*?)\|",
+    re.IGNORECASE,
+)
+
+
 def _downloadHtml(url: str, *, maxRetries: int = 3) -> str:
     """HTML 다운로드 (재시도 포함)."""
     lastErr: Exception | None = None
@@ -434,25 +557,3 @@ def _cleanQuarterlySectionText(text: str) -> str:
             continue
         cleaned.append(stripped)
     return "\n".join(cleaned).strip()
-
-
-# ── fetch 상수/헬퍼 (순환 회피: fetch 가 본 모듈을 bottom re-export 하므로 본 import 를 끝으로) ──
-from dartlab.gather.edgar.docs.fetch import (
-    _ITEM_HEADER_EXACT_RE,
-    _ITEM_HEADER_RE,
-    _IX_DECOMPOSE_RE,
-    _IX_UNWRAP_RE,
-    _MULTI_NEWLINE_RE,
-    _WHITESPACE_RE,
-    FALLBACK_FULL_DOCUMENT_FORMS,
-    FORTY_F_HEADINGS,
-    ITEM_LINE_PATTERN,
-    ITEM_NAMES_10K,
-    ITEM_NAMES_10Q,
-    ITEM_NAMES_20F,
-    ITEM_NUMBER_TITLE_PATTERN,
-    ITEM_PATTERN,
-    ITEM_TABLE_LINE_PATTERN,
-    PART_PATTERN,
-    PART_TABLE_LINE_PATTERN,
-)
