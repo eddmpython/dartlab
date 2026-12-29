@@ -397,7 +397,12 @@ def testMissingRunAndReceiverRecovery():
         updated_at="2026-12-29T18:10:00Z",
     )
     assert watch.signal(now, [run]) == "error"
-    assert watch.signal(now, [{**run, "updated_at": now.isoformat()}]) is None
+    recent = [{**run, "updated_at": now.isoformat()}]
+    assert watch.signal(now, recent, lambda _: True) is None
+    assert watch.signal(now, recent, lambda _: False) == "error"
+    recent[0]["conclusion"] = "failure"
+    assert watch.signal(now, recent, lambda _: True) is None
+    assert watch.signal(now, recent, lambda _: False) == "error"
     child = {
         **run,
         "id": 8,

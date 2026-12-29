@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 from datetime import datetime, timedelta, timezone
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 
@@ -80,10 +81,24 @@ def observe(now, sync, builds):
     return observations
 
 
-def signal(now, runs):
+def _recorded(run):
+    path = f"repos/{{owner}}/{{repo}}/actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs"
+    jobs = json.loads(subprocess.check_output(["gh", "api", path]))["jobs"]
+    return any(
+        step["name"] == "DART observations recorded" and step["conclusion"] == "success"
+        for job in jobs
+        for step in job["steps"]
+    )
+
+
+def signal(now, runs, recorded=_recorded):
     """완료한 감시 실행의 수신 기록을 확인한다. 장애 판정도 감시 신호에 포함한다."""
-    last = max((_time(r["updated_at"]) for r in runs if r.get("conclusion") in {"success", "failure"}), default=None)
-    return "error" if not last or now - last >= timedelta(minutes=10) else None
+    for run in runs:
+        if run.get("conclusion") not in {"success", "failure"}:
+            continue
+        if timedelta() <= now - _time(run["updated_at"]) < timedelta(minutes=10) and recorded(run):
+            return None
+    return "error"
 
 
 def _read(path, fresh):
@@ -101,7 +116,7 @@ def checkRelease(run, read=_read):
     expected = f"{run['id']}.{run['run_attempt']}"
     if cached != fresh or fresh.get("run") != expected:
         raise RuntimeError("공개 캐시 또는 최신 성공 실행 불일치")
-    if not {"docsIndex.parquet", "_scanBuildState.json"} <= fresh["outputs"].keys():
+    if not {"docsIndex.parquet", "_scanBuildState.json"} <= fresh.get("outputs", {}).keys():
         raise RuntimeError("필수 발행 항목 누락")
     return fresh["revision"], expected
 
@@ -110,16 +125,29 @@ def main():
     now = datetime.now(timezone.utc)
     if os.getenv("DART_WATCH_RECEIVER") == "1":
         if signal(now, _runs("dartWatch")):
+            print("::error::DART 감시 신호 2회 이상 미수신")
             raise SystemExit("DART 감시 신호 2회 이상 미수신")
+        print(f"::notice::DART 감시 실행 수신 {now.isoformat()}")
         return
     builds = _runs("dataPrebuild")
     observations = observe(now, _runs("dataSync"), builds)
     for entry in observations:
-        print(json.dumps(entry))
+        level = entry[0] or "notice"
+        print(f"::{level}::{json.dumps(entry[1:])}")
+    if path := os.getenv("GITHUB_OUTPUT"):
+        with open(path, "a", encoding="utf-8") as stream:
+            print("recorded=true", file=stream)
     completed = [b for b in builds if b["conclusion"] == "success"]
     if not completed:
         raise SystemExit("성공한 발행 기록 미확인")
-    print(checkRelease(max(completed, key=lambda b: b["updated_at"])))
+    latest = max(completed, key=lambda b: b["updated_at"])
+    try:
+        revision, runId = checkRelease(latest)
+    except (URLError, RuntimeError, ValueError, KeyError, TimeoutError) as exc:
+        reason = f"HTTP {exc.code}" if isinstance(exc, HTTPError) else type(exc).__name__
+        print(f"::error::공개 판본 검증 실패 run={latest['id']} {reason}")
+        raise
+    print(f"::notice::공개 판본 확인 run={runId} source={revision}")
     if any(entry[0] == "error" for entry in observations):
         raise SystemExit("DART 예정 작업 확인 필요")
 

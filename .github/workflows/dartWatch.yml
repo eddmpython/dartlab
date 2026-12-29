@@ -4,7 +4,8 @@ on:
     - cron: '*/5 * * * *'
   workflow_dispatch:
   workflow_run:
-    workflows: ["Data Prebuild (DART)"]
+    workflows: ["Data Prebuild (DART)", "CI Full", "Deploy Landing"]
+    branches: [master]
     types: [completed]
 permissions:
   contents: read
@@ -16,9 +17,13 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          sparse-checkout: .github/scripts/ops
+          sparse-checkout: /.github/scripts/ops/dartWatch.py
           sparse-checkout-cone-mode: false
           persist-credentials: false
-      - run: python3 .github/scripts/ops/dartWatch.py
+      - id: observe
+        run: python3 .github/scripts/ops/dartWatch.py
         env:
           GH_TOKEN: ${{ github.token }}
+      - name: DART observations recorded
+        if: always() && steps.observe.outputs.recorded == 'true'
+        run: echo "DART 일정 대조 기록 완료"

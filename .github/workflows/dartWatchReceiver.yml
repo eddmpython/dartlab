@@ -3,6 +3,10 @@ on:
   schedule:
     - cron: '3-58/5 * * * *'
   workflow_dispatch:
+  workflow_run:
+    workflows: ["DART release watch"]
+    branches: [master]
+    types: [completed]
 permissions:
   contents: read
   actions: read
@@ -13,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          sparse-checkout: .github/scripts/ops
+          sparse-checkout: /.github/scripts/ops/dartWatch.py
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - run: python3 .github/scripts/ops/dartWatch.py
