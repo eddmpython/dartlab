@@ -167,7 +167,7 @@ def buildDocsIndex(
         frames: list[pl.DataFrame] = []
         batchRows = 0
 
-        def flushBatch() -> None:
+        def _flushBatch() -> None:
             """누적한 색인 행을 임시 파일에 기록하고 다음 배치의 메모리를 확보한다."""
             part = Path(scratch) / f"batch_{len(parts):06}.parquet"
             pl.concat(frames, how="vertical_relaxed").write_parquet(part, compression="zstd", row_group_size=50_000)
@@ -193,11 +193,11 @@ def buildDocsIndex(
             totalRows += metadata.height
             batchRows += metadata.height
             if len(frames) >= batchSize or batchRows >= _BATCH_ROWS:
-                flushBatch()
+                _flushBatch()
                 batchRows = 0
 
         if frames:
-            flushBatch()
+            _flushBatch()
         if not parts:
             raise RuntimeError("docs 인덱스 추출 결과 0 건")
 
