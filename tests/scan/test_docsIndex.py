@@ -295,3 +295,35 @@ def testInterruptedWritePreservesIndex(docsFixture, tmp_path, monkeypatch, incre
         buildDocsIndex(docsDir=docsFixture, outputPath=dest, batchSize=1, incremental=incremental)
     assert dest.read_bytes() == original
     assert set(tmp_path.iterdir()) == before
+
+
+def testLargePanelsReleaseTextAndFlushBeforeCompanyLimit(docsFixture, tmp_path, monkeypatch):
+    import weakref
+
+    from dartlab.providers.dart.panel import text
+    from dartlab.scan.builders.kr.docs import index
+
+    original = text.panelTextRows
+    previous = None
+
+    def load(code):
+        nonlocal previous
+        assert previous is None or previous() is None
+        frame = original(code)
+        previous = weakref.ref(frame)
+        return frame
+
+    batches = []
+    write = pl.DataFrame.write_parquet
+
+    def record(frame, path, *args, **kwargs):
+        batches.append(frame.height)
+        return write(frame, path, *args, **kwargs)
+
+    monkeypatch.setattr(text, "panelTextRows", load)
+    monkeypatch.setattr(index, "_BATCH_ROWS", 2)
+    monkeypatch.setattr(pl.DataFrame, "write_parquet", record)
+    dest = tmp_path / "docsIndex.parquet"
+    index.buildDocsIndex(docsDir=docsFixture, outputPath=dest, batchSize=100)
+    assert batches == [2, 2, 1]
+    assert pl.read_parquet(dest)["stockCode"].to_list() == ["000660", "000660", "005930", "005930", "035420"]

@@ -53,10 +53,8 @@ _OUTPUT_SCHEMA: dict[str, type[pl.DataType]] = {
 }
 
 
-def _chunked(iterable: list, n: int):
-    """list 를 n 단위로 chunk."""
-    for i in range(0, len(iterable), n):
-        yield iterable[i : i + n]
+# 100개 종목만으로 688만 행에 도달할 수 있다. 종목 경계에서 누적 행 수도 확인한다.
+_BATCH_ROWS = 500_000
 
 
 def _periodKey(year: int, reportType: str) -> str:
@@ -85,7 +83,7 @@ def buildDocsIndex(
 
     Args:
         sinceYear: 시작 연도. 이전 보고서 제외 (volume 축소).
-        batchSize: 한 번에 concat 할 parquet 파일 수. 메모리 압박 시 줄임.
+        batchSize: 한 배치의 최대 종목 수. 메타데이터가 50만 행에 도달하면 먼저 기록한다.
         docsDir: 본문 source 디렉토리 override. None 이면 KR 기본 = ``data/dart/panel/`` (panel 섹션).
         outputPath: 산출 parquet 경로. None 이면 ``data/dart/scan/docsIndex.parquet``.
         verbose: 진행 로그 출력 여부.
@@ -143,6 +141,8 @@ def buildDocsIndex(
 
     # providers.dart.panel.text(panel 섹션) SSOT. docsDir override 는 테스트/디버그용이며
     # 미지정 시 panel dir glob 으로 종목 enum.
+    if batchSize < 1:
+        raise ValueError("batchSize는 1 이상이어야 합니다.")
     panelRoot = Path(docsDir) if docsDir else Path(_dataDir("panel"))
     if not panelRoot.exists():
         raise FileNotFoundError(f"panel 디렉토리 부재: {panelRoot}")
@@ -164,30 +164,40 @@ def buildDocsIndex(
 
     with TemporaryDirectory(dir=outputPath.parent) as scratch:
         parts: list[Path] = []
-        for batchIdx, batch in enumerate(_chunked(codes, batchSize)):
-            frames: list[pl.DataFrame] = []
-            for code in batch:
-                try:
-                    src = panelTextRows(code)
-                except (pl.exceptions.PolarsError, OSError):
-                    failedFiles += 1
-                    continue
-                if src is None or src.is_empty():
-                    continue
-                corpName = (resolver.codeToName(code) if resolver else None) or ""
-                metadata = _sectionMetadata(src, code, corpName, sinceYear)
-                if not metadata.is_empty():
-                    frames.append(metadata)
-                    totalRows += metadata.height
+        frames: list[pl.DataFrame] = []
+        batchRows = 0
 
-            if frames:
-                part = Path(scratch) / f"batch_{batchIdx:06}.parquet"
-                pl.concat(frames, how="vertical_relaxed").write_parquet(part, compression="zstd", row_group_size=50_000)
-                parts.append(part)
-                frames.clear()
-                if verbose:
-                    log.info("[docsIndex] batch %d 완료 (누적 row=%d)", batchIdx + 1, totalRows)
+        def flushBatch() -> None:
+            """누적한 색인 행을 임시 파일에 기록하고 다음 배치의 메모리를 확보한다."""
+            part = Path(scratch) / f"batch_{len(parts):06}.parquet"
+            pl.concat(frames, how="vertical_relaxed").write_parquet(part, compression="zstd", row_group_size=50_000)
+            parts.append(part)
+            frames.clear()
+            if verbose:
+                log.info("[docsIndex] batch %d 완료 (누적 row=%d)", len(parts), totalRows)
 
+        for code in codes:
+            try:
+                src = panelTextRows(code)
+            except (pl.exceptions.PolarsError, OSError):
+                failedFiles += 1
+                continue
+            if src is None or src.is_empty():
+                continue
+            corpName = (resolver.codeToName(code) if resolver else None) or ""
+            metadata = _sectionMetadata(src, code, corpName, sinceYear)
+            del src  # 다음 회사의 본문을 조회하기 전에 이전 본문을 해제한다.
+            if metadata.is_empty():
+                continue
+            frames.append(metadata)
+            totalRows += metadata.height
+            batchRows += metadata.height
+            if len(frames) >= batchSize or batchRows >= _BATCH_ROWS:
+                flushBatch()
+                batchRows = 0
+
+        if frames:
+            flushBatch()
         if not parts:
             raise RuntimeError("docs 인덱스 추출 결과 0 건")
 
