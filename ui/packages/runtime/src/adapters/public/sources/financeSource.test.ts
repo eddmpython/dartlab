@@ -139,10 +139,25 @@ describe('분기 단독 값 환산', () => {
 
 
 const fixture = JSON.parse(readFileSync(new URL('../../../../../../../tests/fixtures/cashFlow.json', import.meta.url), 'utf8')) as {
+	dartCfsMillions: { code: string; year: string; receipts: string[]; operating: number[] }[];
 	base: RawRow;
 	quarters: RawRow[];
 	cases: { name: string; rows: [number, number | null, RawRow?][]; expected: (number | null)[] }[];
 };
+
+it.each(fixture.dartCfsMillions)('공시 원문 연결 당기 누적액과 터미널 및 분기 재무표 대조 $code $year', ({ code, year, receipts, operating }) => {
+	const cash = receipts.map((rcept_no, i) => ({
+		...fixture.base, ...fixture.quarters[i + 1], bsns_year: year, rcept_no, thstrm_amount: operating[i]! * 1e6
+	}));
+	const assets = [1, 2, 3].map(q => asset('CFS', Number(year), codeOf(q), 1e10));
+	for (const input of [cash, [...cash].reverse()]) {
+		const rows = [...assets, ...input];
+		const bundle = bundleFromRows(rows, 'CFS', 'KRW');
+		const report = buildQuarterlyFromRows(code, rows);
+		expect(stmt(bundle, 'CF', 'cfOperating').at(-1)).toBeCloseTo(operating[2]! / 1e6, 8);
+		expect(report?.cf.find(r => r.key === 'cfOperating')?.values.at(-1)).toBe(Number((operating[2]! / 100).toFixed(1)));
+	}
+});
 
 it.each(fixture.cases)('터미널과 기업 재무표의 분기 금액 및 보류 일치 $name', ({ rows, expected }) => {
 	// 원본 시험 금액을 억원 단위로 확대해 화면 표시 정밀도에 의한 반올림을 방지한다.

@@ -2,6 +2,8 @@
 import { num, Q_BY_CODE, type Parsed, type RawRow } from './accounts';
 
 export interface RawFinanceRow {
+	amendment_scope?: unknown;
+	original_rcept_no?: unknown;
 	sj_div?: unknown;
 	fs_div?: unknown;
 	reprt_code?: unknown;
@@ -73,7 +75,20 @@ function currentSheets(rows: RawFinanceRow[], scope: string, evidence?: Evidence
 			}
 			continue;
 		}
-		for (const row of latest.rows) selected.push(row);
+		let active: RawFinanceRow[] = [];
+		let prior = '';
+		for (const batch of batches.reverse()) {
+			const full = batch.rows.every(r => !r.amendment_scope || r.amendment_scope === 'full');
+			if (full) active = batch.rows;
+			else if (active.length && prior && batch.day && batches.filter(b => b.day === batch.day).length === 1 &&
+				batch.rows.every(r => r.amendment_scope === 'partial' && r.original_rcept_no === prior && r.account_id && r.currency === 'KRW')) {
+				const key = (r: RawFinanceRow) => JSON.stringify([account(r), r.account_detail]);
+				const changed = new Set(batch.rows.map(key));
+				active = [...active.filter(r => !changed.has(key(r))), ...batch.rows];
+			} else active = [];
+			prior = receipt(batch.rows[0]!);
+		}
+		selected.push(...active);
 	}
 	return selected;
 }

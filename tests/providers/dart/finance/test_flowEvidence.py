@@ -273,6 +273,52 @@ def testMissingFilingCurrencyColumnPreservesReceipts():
 _WEB = json.loads(Path("tests/fixtures/cashFlow.json").read_text(encoding="utf-8"))
 
 
+@pytest.mark.parametrize("proof", _WEB["dartCfsMillions"])
+def testDartOriginalAndTool(proof):
+    """연결 현금흐름표 당기 누적 열과 분기 결과의 원 단위 값, 접수번호를 대조한다."""
+    from urllib.parse import parse_qs, urlparse
+
+    from dartlab.ai.tools.engineCall import _summarizeStatement
+
+    year = proof["year"]
+    receipts = proof["receipts"]
+    assert [parse_qs(urlparse(url).query)["rcpNo"][0] for url in proof["urls"]] == receipts
+    first, second, expected = proof["operating"]
+    assert second - first == expected
+    if year == "2019":
+        source = pl.read_parquet(Path("tests/fixtures/dart/finance") / (proof["code"] + ".parquet"))
+        actual = source.filter(
+            (pl.col("bsns_year") == year)
+            & pl.col("reprt_code").is_in(["11012", "11014"])
+            & (pl.col("fs_div") == "CFS")
+            & (pl.col("sj_div") == "CF")
+            & pl.col("account_id").str.ends_with("_CashFlowsFromUsedInOperatingActivities")
+        ).sort("reprt_code")
+        assert actual["rcept_no"].to_list() == receipts
+        assert actual["currency"].to_list() == ["KRW", "KRW"]
+        assert actual["thstrm_amount"].cast(pl.Int64).to_list() == [first * 10**6, second * 10**6]
+    rows = [
+        _row(q, amount * 10**6, bsns_year=year, rcept_no=receipt, stock_code=proof["code"])
+        for q, amount, receipt in zip((2, 3), (first, second), receipts, strict=True)
+    ]
+    for source in (rows, rows[::-1]):
+        series, periods = buildTimeseriesFromFrame(pl.DataFrame(source), stockCode=proof["code"])
+        values = series["CF"][_CF]
+        assert values[periods.index(f"{year}-Q3")] == expected * 10**6
+        trace = series.flowEvidence[f"{year}-Q3"][_CF]["operands"]
+        assert [item["rceptNo"] for item in trace] == receipts[::-1]
+        table = pl.DataFrame(
+            {
+                "항목": ["영업활동현금흐름"],
+                "snakeId": [_CF],
+                **{p.replace("-", ""): [v] for p, v in zip(periods, values, strict=True)},
+            }
+        )
+        result = _summarizeStatement("CF", table, selectedPeriod=year + "Q3")
+        assert result["currency"] == "KRW"
+        assert result["rows"][0]["value"] == expected * 10**6
+
+
 @pytest.mark.parametrize("case", _WEB["cases"], ids=lambda case: case["name"])
 def testWebCashFlowContract(case):
     """현금흐름 상세표, 터미널, 기업 분기 재무표와 동일한 입력과 보류 기준을 사용한다."""

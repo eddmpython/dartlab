@@ -42,6 +42,48 @@ def _sourceRevision(stockCode: str) -> tuple:
     return tuple(revisions)
 
 
+def _explicitChanges(df: pl.DataFrame, keys: list[str]) -> pl.DataFrame:
+    """명시적 부분 정정은 동일 시트의 직전 접수번호와 일치하는 경우에만 적용한다."""
+    output = []
+    for sheet in df.partition_by(keys):
+        batches = sheet.sort("_availableAt", nulls_last=True).partition_by(["_availableAt", "rcept_no"])
+        current = {}
+        prior = None
+        dates = [batch["_availableAt"][0] for batch in batches]
+        valid = False
+        for batch, day in zip(batches, dates, strict=True):
+            rows = batch.to_dicts()
+            scopes = {row.get("amendment_scope") or "full" for row in rows}
+            partial = scopes == {"partial"}
+            if not partial:
+                current.clear()
+            linked = prior and all(row.get("original_rcept_no") == prior for row in rows)
+            valid = bool(day and dates.count(day) == 1 and (scopes == {"full"} or (partial and valid and linked)))
+            if partial:
+                valid = valid and all(row.get("account_id") and row.get("currency") == "KRW" for row in rows)
+            if valid:
+                for row in rows:
+                    row["_priorRceptNo"] = prior
+                for key in {_changeKey(row) for row in rows}:
+                    current[key] = [row for row in rows if _changeKey(row) == key]
+            prior = rows[0]["rcept_no"]
+        if valid:
+            output.extend(row for group in current.values() for row in group)
+        else:
+            for row in sheet.to_dicts():
+                row.update(dict.fromkeys(("rcept_no", "thstrm_amount", "thstrm_add_amount", "_availableAt")))
+                row["_ambiguousVersion"] = True
+                output.append(row)
+    return pl.DataFrame(output, schema={**df.schema, "_priorRceptNo": pl.String, "_ambiguousVersion": pl.Boolean})
+
+
+def _changeKey(row: dict) -> tuple:
+    account = row.get("account_id")
+    if not account or account == "-표준계정코드 미사용-":
+        account = row.get("account_nm")
+    return account, row.get("account_detail")
+
+
 def _selectFilingVersions(df: pl.DataFrame, asOf: str | None) -> pl.DataFrame:
     """분석일 종료 시점까지 공개된 시트 중 최종 판본 전체를 선택한다.
 
@@ -64,6 +106,10 @@ def _selectFilingVersions(df: pl.DataFrame, asOf: str | None) -> pl.DataFrame:
     keys = ["bsns_year", "reprt_nm", "sj_div"]
     if "fs_div" in df.columns:
         keys.append("fs_div")
+    if "stock_code" in df.columns:
+        keys.append("stock_code")
+    if "amendment_scope" in df.columns and df["amendment_scope"].drop_nulls().len():
+        return _explicitChanges(df, keys)
     # 시트별 판본 목록만 정렬하므로 계정 행의 기존 우선순위는 보존한다.
     versions = df.select(*keys, "rcept_no", "_availableAt").unique()
     if versions.height == versions.n_unique(subset=keys):

@@ -10,7 +10,34 @@
     {"reprt_nm": "3분기", "reprt_code": "11014", "rcept_no": "20251114000001"},
     {"reprt_nm": "4분기", "reprt_code": "11011", "rcept_no": "20260310000001"}
   ],
+  "dartCfsMillions": [
+    {"code":"005930","year":"2019","urls":["https://dart.fss.or.kr/report/viewer.do?rcpNo=20190814002218&dcmNo=6846651&eleId=13&offset=615073&length=85300&dtd=dart3.xsd","https://dart.fss.or.kr/report/viewer.do?rcpNo=20191114001273&dcmNo=6958001&eleId=13&offset=621477&length=85372&dtd=dart3.xsd"],"receipts":["20190814002218","20191114001273"],"operating":[11839176,25665775,13826599]},
+    {"code":"000660","year":"2019","urls":["https://dart.fss.or.kr/report/viewer.do?rcpNo=20190814002432&dcmNo=6847399&eleId=13&offset=359085&length=65642&dtd=dart3.xsd","https://dart.fss.or.kr/report/viewer.do?rcpNo=20191114002661&dcmNo=6961541&eleId=13&offset=364752&length=67564&dtd=dart3.xsd"],"receipts":["20190814002432","20191114002661"],"operating":[1402561,3899615,2497054]},
+    {"code":"005930","year":"2026","urls":["https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814003699&dcmNo=11538146&eleId=24&offset=458179&length=33022&dtd=dart4.xsd","https://dart.fss.or.kr/report/viewer.do?rcpNo=20261116001482&dcmNo=11660641&eleId=24&offset=339476&length=33050&dtd=dart4.xsd"],"receipts":["20260814003699","20261116001482"],"operating":[145355192,243942116,98586924]},
+    {"code":"000660","year":"2026","urls":["https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814003509&dcmNo=11537406&eleId=23&offset=465233&length=32017&dtd=dart4.xsd","https://dart.fss.or.kr/report/viewer.do?rcpNo=20261116001715&dcmNo=11661287&eleId=23&offset=411700&length=32791&dtd=dart4.xsd"],"receipts":["20260814003509","20261116001715"],"operating":[91742501,145634314,53891813]}
+  ],
   "cases": [
+    {
+      "name": "동일 금액 부분 정정도 새 접수번호 적용",
+      "rows": [[1, 100], [1, 100, {"rcept_no": "20250601000002", "amendment_scope": "partial", "original_rcept_no": "20250515000001"}], [2, 220]],
+      "check": {"prior": "20250601000002"},
+      "expected": [100, 120, null, null]
+    },
+    {
+      "name": "부분 정정에서 기존 영업활동현금흐름 유지",
+      "rows": [[1, 100], [1, 20, {"account_id": "ifrs-full_CashFlowsFromUsedInInvestingActivities", "account_nm": "투자활동현금흐름", "rcept_no": "20250601000002", "amendment_scope": "partial", "original_rcept_no": "20250515000001"}], [2, 220]],
+      "expected": [100, 120, null, null]
+    },
+    {
+      "name": "원공시 불일치로 부분 정정 보류",
+      "rows": [[1, 100], [1, 105, {"rcept_no": "20250601000002", "amendment_scope": "partial", "original_rcept_no": "20250515009999"}], [2, 220]],
+      "expected": [null, null, null, null]
+    },
+    {
+      "name": "철회 후 유효본 미확인",
+      "rows": [[1, 100], [1, 105, {"rcept_no": "20250601000002", "amendment_scope": "withdrawn"}], [2, 220]],
+      "expected": [null, null, null, null]
+    },
     {
       "name": "통화 미확인 누적액과 원화 복귀",
       "rows": [[1, 100, {"currency": null}], [2, 170, {"currency": " "}], [3, 200], [4, 200]],
