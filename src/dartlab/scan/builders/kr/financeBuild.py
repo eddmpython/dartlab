@@ -38,7 +38,7 @@ LLM Specifications:
 
 from __future__ import annotations
 
-import shutil
+import tempfile
 import time
 from datetime import date
 from pathlib import Path
@@ -134,8 +134,7 @@ def buildFinance(*, sinceYear: int = 2021, verbose: bool = True) -> Path | None:
     How:
         ``buildScan`` 의 두 번째 단계 (``buildChanges`` 직후). 종목당 파이프라인 = read_parquet →
         stockCode 컬럼 보강 → bsns_year 필터 → ``_calendarizeFiscalColumns`` → account_id_std 추가 →
-        200 단위 배치 임시 청크 → ``_mergeBatchFiles`` (diagonal_relaxed). 매 종목 실패는 silent
-        skip — `sink_parquet` segfault 가드를 위해 청크 파일 + diagonal merge 강행.
+        실행별 임시 파일로 분할 저장 후 병합한다. 읽기 실패 또는 행 수 불일치 시 기존 결과를 보존한다.
 
     Requires:
         - 로컬 ``data/dart/finance/{stockCode}.parquet`` (Data Sync 가 채움)
@@ -152,8 +151,6 @@ def buildFinance(*, sinceYear: int = 2021, verbose: bool = True) -> Path | None:
     outDir = _scanDir()
     outDir.mkdir(parents=True, exist_ok=True)
     outputPath = outDir / "finance.parquet"
-    batchDir = outDir / "_tmp_finance"
-    batchDir.mkdir(parents=True, exist_ok=True)
 
     allFiles = sorted(finDir.glob("*.parquet"))
     if not allFiles:
@@ -178,58 +175,66 @@ def buildFinance(*, sinceYear: int = 2021, verbose: bool = True) -> Path | None:
     success = 0
     totalRows = 0
     batchIdx = 0
+    with tempfile.TemporaryDirectory(dir=outDir, prefix="_tmp_finance_") as tmp:
+        batchDir = Path(tmp)
 
-    for i, pf in enumerate(allFiles):
-        try:
+        def flush() -> None:
+            """누적한 재무 자료를 현재 실행의 임시 파일에 저장한다."""
+            nonlocal batchIdx
+            batch = pl.concat(batchChunks, how="diagonal_relaxed")
+            batch.write_parquet(batchDir / f"batch_{batchIdx:03d}.parquet", compression="zstd")
+            batchChunks.clear()
+            batchIdx += 1
+            del batch
+            _releaseNativeMemory()
+
+        for i, pf in enumerate(allFiles):
             df = pl.read_parquet(str(pf))
-        except (pl.exceptions.PolarsError, OSError):
-            continue
 
-        if "stockCode" not in df.columns and "stock_code" not in df.columns:
-            df = df.with_columns(pl.lit(pf.stem).alias("stockCode"))
-        elif "stock_code" in df.columns and "stockCode" not in df.columns:
-            df = df.rename({"stock_code": "stockCode"})
+            if "stockCode" not in df.columns and "stock_code" not in df.columns:
+                df = df.with_columns(pl.lit(pf.stem).alias("stockCode"))
+            elif "stock_code" in df.columns and "stockCode" not in df.columns:
+                df = df.rename({"stock_code": "stockCode"})
 
-        if "bsns_year" in df.columns:
-            df = df.filter(pl.col("bsns_year").cast(pl.Utf8).str.to_integer(strict=False) >= sinceYear)
+            if "bsns_year" in df.columns:
+                df = df.filter(pl.col("bsns_year").cast(pl.Utf8).str.to_integer(strict=False) >= sinceYear)
 
-        if df.height == 0:
-            continue
+            if df.height == 0:
+                continue
 
-        code = pf.stem
-        fm = fmMap.get(code, 12)
-        if "bsns_year" in df.columns and "reprt_nm" in df.columns:
-            df = _calendarizeFiscalColumns(df, fm)
+            code = pf.stem
+            fm = fmMap.get(code, 12)
+            if "bsns_year" in df.columns and "reprt_nm" in df.columns:
+                df = _calendarizeFiscalColumns(df, fm)
 
-        if acctMap and "account_nm" in df.columns:
-            df = df.with_columns(
-                pl.col("account_nm").replace_strict(acctMap, default=None, return_dtype=pl.Utf8).alias("account_id_std")
-            )
+            if acctMap and "account_nm" in df.columns:
+                df = df.with_columns(
+                    pl.col("account_nm")
+                    .replace_strict(acctMap, default=None, return_dtype=pl.Utf8)
+                    .alias("account_id_std")
+                )
 
-        batchChunks.append(df)
-        totalRows += df.height
-        success += 1
+            batchChunks.append(df)
+            totalRows += df.height
+            success += 1
 
-        if len(batchChunks) >= _BATCH or i == len(allFiles) - 1:
-            if batchChunks:
-                batch = pl.concat(batchChunks, how="diagonal_relaxed")
-                batch.write_parquet(str(batchDir / f"batch_{batchIdx:03d}.parquet"), compression="zstd")
-                del batch
-                batchChunks = []
-                batchIdx += 1
-                _releaseNativeMemory()
+            if len(batchChunks) >= _BATCH:
+                flush()
 
-        if verbose and (i + 1) % 500 == 0:
-            _say(f"  [{i + 1}/{len(allFiles)}] {success}ok {totalRows:,}rows {time.perf_counter() - t0:.0f}s")
+            if verbose and (i + 1) % 500 == 0:
+                _say(f"  [{i + 1}/{len(allFiles)}] {success}ok {totalRows:,}rows {time.perf_counter() - t0:.0f}s")
 
-    if batchIdx == 0:
-        if verbose:
-            _say("  finance 결과 없음")
-        shutil.rmtree(batchDir, ignore_errors=True)
-        return None
+        if batchChunks:
+            flush()
+        if not batchIdx:
+            if verbose:
+                _say("finance 결과 없음")
+            return None
 
-    _mergeBatchFiles(batchDir, outputPath, how="diagonal_relaxed")
-    shutil.rmtree(batchDir, ignore_errors=True)
+        staged = batchDir / "finance.parquet"
+        if _mergeBatchFiles(batchDir, staged, how="diagonal_relaxed") != totalRows:
+            raise RuntimeError("재무 입력과 병합 결과 행 수 불일치")
+        staged.replace(outputPath)
     _releaseNativeMemory()
 
     elapsed = time.perf_counter() - t0
