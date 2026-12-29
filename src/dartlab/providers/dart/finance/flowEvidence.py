@@ -64,8 +64,10 @@ def _explicitChanges(df: pl.DataFrame, keys: list[str]) -> pl.DataFrame:
             if valid:
                 for row in rows:
                     row["_priorRceptNo"] = prior
-                for key in {_changeKey(row) for row in rows}:
-                    current[key] = [row for row in rows if _changeKey(row) == key]
+                changes: dict[tuple, list[dict]] = {}
+                for row in rows:
+                    changes.setdefault(_changeKey(row), []).append(row)
+                current.update(changes)
             prior = rows[0]["rcept_no"]
         if valid:
             output.extend(row for group in current.values() for row in group)
@@ -81,6 +83,8 @@ def _changeKey(row: dict) -> tuple:
     account = row.get("account_id")
     if not account or account == "-표준계정코드 미사용-":
         account = row.get("account_nm")
+    elif account.startswith("ifrs_"):
+        account = "ifrs-full_" + account[5:]
     return account, row.get("account_detail")
 
 

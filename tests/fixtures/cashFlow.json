@@ -18,6 +18,12 @@
   ],
   "cases": [
     {
+      "name": "IFRS 접두어가 변경된 명시적 부분 정정",
+      "rows": [[1, 100, {"account_id": "ifrs_CashFlowsFromUsedInOperatingActivities"}], [1, 105, {"rcept_no": "20250601000002", "amendment_scope": "partial", "original_rcept_no": "20250515000001"}], [2, 220]],
+      "check": {"prior": "20250601000002"},
+      "expected": [105, 115, null, null]
+    },
+    {
       "name": "동일 금액 부분 정정도 새 접수번호 적용",
       "rows": [[1, 100], [1, 100, {"rcept_no": "20250601000002", "amendment_scope": "partial", "original_rcept_no": "20250515000001"}], [2, 220]],
       "check": {"prior": "20250601000002"},
@@ -31,11 +37,13 @@
     {
       "name": "원공시 불일치로 부분 정정 보류",
       "rows": [[1, 100], [1, 105, {"rcept_no": "20250601000002", "amendment_scope": "partial", "original_rcept_no": "20250515009999"}], [2, 220]],
+      "check": {"1": "ambiguous_filing"},
       "expected": [null, null, null, null]
     },
     {
       "name": "철회 후 유효본 미확인",
       "rows": [[1, 100], [1, 105, {"rcept_no": "20250601000002", "amendment_scope": "withdrawn"}], [2, 220]],
+      "check": {"1": "ambiguous_filing"},
       "expected": [null, null, null, null]
     },
     {

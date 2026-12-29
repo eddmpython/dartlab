@@ -67,26 +67,25 @@ function currentSheets(rows: RawFinanceRow[], scope: string, evidence?: Evidence
 		batches.sort((a, b) => (b.day ?? '').localeCompare(a.day ?? ''));
 		const latest = batches[0];
 		if (!latest) continue;
-		if (batches.length > 1 && (batches.some((b) => !b.day) || latest.day === batches[1]?.day)) {
-			if (evidence) for (const batch of batches) for (const row of batch.rows) {
-				if (row.sj_div !== 'CF') continue;
-				const q = Q_BY_CODE[text(row.reprt_code)];
-				if (q) evidence.set(`${row.bsns_year}Q${q} ${account(row)}`, { reason: 'ambiguous_filing', receipts: [] });
-			}
-			continue;
-		}
+		const undated = batches.length > 1 && batches.some(b => !b.day);
 		let active: RawFinanceRow[] = [];
 		let prior = '';
 		for (const batch of batches.reverse()) {
 			const full = batch.rows.every(r => !r.amendment_scope || r.amendment_scope === 'full');
-			if (full) active = batch.rows;
-			else if (active.length && prior && batch.day && batches.filter(b => b.day === batch.day).length === 1 &&
+			if (undated || batches.filter(b => b.day === batch.day).length > 1) active = [];
+			else if (full) active = batch.rows;
+			else if (active.length && prior && batch.day &&
 				batch.rows.every(r => r.amendment_scope === 'partial' && r.original_rcept_no === prior && r.account_id && r.currency === 'KRW')) {
 				const key = (r: RawFinanceRow) => JSON.stringify([account(r), r.account_detail]);
 				const changed = new Set(batch.rows.map(key));
 				active = [...active.filter(r => !changed.has(key(r))), ...batch.rows];
 			} else active = [];
 			prior = receipt(batch.rows[0]!);
+		}
+		if (!active.length && evidence) for (const batch of batches) for (const row of batch.rows) {
+			if (row.sj_div !== 'CF') continue;
+			const q = Q_BY_CODE[text(row.reprt_code)];
+			if (q) evidence.set(`${row.bsns_year}Q${q} ${account(row)}`, { reason: 'ambiguous_filing', receipts: [] });
 		}
 		selected.push(...active);
 	}
