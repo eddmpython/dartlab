@@ -28,6 +28,7 @@ from __future__ import annotations
 import logging
 import time
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import polars as pl
 
@@ -107,8 +108,7 @@ def buildDocsIndex(
     Capabilities:
         - 종목별 source parquet (panel 섹션, 수십~수백 MB) → 단일 슬림 parquet (~수십 MB) 으로 통합.
           ``_OUTPUT_SCHEMA`` 11 컬럼 — 본문 글자수 + 테이블 존재 여부만 보유.
-        - ``withMemoryBudget(1000MB)`` 데코레이터로 RSS 한도 가드. ``batchSize`` 단위 chunked
-          concat → 전체 단일 sink.
+        - 한 배치의 메타데이터만 메모리에 유지한다. 최종 결과의 기록이 완료되면 기존 파일을 교체한다.
 
     AIContext:
         ``Scan.docsSections(market, sections, ...)`` 의 1 차 source. 사용자가 "이 섹션 가진
@@ -126,8 +126,7 @@ def buildDocsIndex(
         가 panel 캐시 있을 때만 호출. 로컬 직접 호출은 디버깅 / cross-company 분석 prototype 용.
 
     How:
-        source 종목별 parquet 정렬 → `batchSize` 단위 chunk → 각 chunk read + 메타만 select →
-        polars concat → 최종 sink_parquet (single output). 빈 결과는 RuntimeError 로 fail-fast.
+        종목 코드 순서로 메타데이터를 배치별 임시 파일에 기록한다. 기존 자료와 병합 시 변경 종목만 교체한다.
 
     Requires:
         - 로컬 ``data/dart/panel/{stockCode}.parquet`` 들 (panel 섹션 본문, KR 기본 source)
@@ -155,95 +154,87 @@ def buildDocsIndex(
     if verbose:
         log.info("[docsIndex] %d 종목 스캔 시작 (batchSize=%d, sinceYear=%d)", len(codes), batchSize, sinceYear)
 
+    from dartlab.scan.builders.kr.common import _replaceParquet, mergeIncremental
+
+    outputPath = Path(outputPath) if outputPath is not None else Path(_dataDir("scan")) / "docsIndex.parquet"
+    outputPath.parent.mkdir(parents=True, exist_ok=True)
     resolver = getListingResolver()
     t0 = time.time()
-    chunks: list[pl.DataFrame] = []
-    failedFiles = 0
-    totalRows = 0
+    totalRows = failedFiles = 0
 
-    for batchIdx, batch in enumerate(_chunked(codes, batchSize)):
-        batch_dfs: list[pl.DataFrame] = []
-        for code in batch:
-            try:
-                src = panelTextRows(code)
-            except (pl.exceptions.PolarsError, OSError):
-                failedFiles += 1
-                continue
-            if src is None or src.is_empty():
-                continue
-            corpName = (resolver.codeToName(code) if resolver else None) or ""
-            # panel period(YYYYQn) → year + reportType(Q4=annual). blockOrder=sectionOrder,
-            # rceptNo=docId. panel 은 section_url 없음(빈 문자열). hasTable=raw XML <TABLE>.
-            df = src.with_columns(
-                pl.col("period").str.slice(0, 4).cast(pl.Int32, strict=False).alias("year"),
-                pl.when(pl.col("period").str.slice(4) == "Q4")
-                .then(pl.lit("annual"))
-                .otherwise(pl.col("period").str.slice(4))
-                .alias("reportType"),
-            )
-            df = df.filter(pl.col("year") >= sinceYear)
-            if df.is_empty():
-                continue
-            df = df.with_columns(
-                pl.lit(code).alias("stockCode"),
-                pl.lit(corpName).alias("corpName"),
-                pl.when(pl.col("reportType") == "annual")
-                .then(pl.col("year").cast(pl.Utf8))
-                .otherwise(pl.col("year").cast(pl.Utf8) + pl.col("reportType"))
-                .alias("periodKey"),
-                pl.col("blockOrder").cast(pl.Int32).alias("sectionOrder"),
-                pl.col("sectionLeaf").alias("sectionTitle"),
-                pl.lit("").alias("sectionUrl"),
-                pl.col("contentRaw").str.len_chars().cast(pl.UInt32).alias("contentLength"),
-                pl.col("contentRaw").str.contains("<TABLE", literal=True).alias("hasTable"),
-                pl.col("rceptNo").alias("docId"),
-            )
-            df = df.select(list(_OUTPUT_SCHEMA.keys()))
-            batch_dfs.append(df)
-            totalRows += df.height
+    with TemporaryDirectory(dir=outputPath.parent) as scratch:
+        parts: list[Path] = []
+        for batchIdx, batch in enumerate(_chunked(codes, batchSize)):
+            frames: list[pl.DataFrame] = []
+            for code in batch:
+                try:
+                    src = panelTextRows(code)
+                except (pl.exceptions.PolarsError, OSError):
+                    failedFiles += 1
+                    continue
+                if src is None or src.is_empty():
+                    continue
+                corpName = (resolver.codeToName(code) if resolver else None) or ""
+                metadata = _sectionMetadata(src, code, corpName, sinceYear)
+                if not metadata.is_empty():
+                    frames.append(metadata)
+                    totalRows += metadata.height
 
-        if batch_dfs:
-            chunks.append(pl.concat(batch_dfs, how="diagonal_relaxed"))
-            if verbose:
-                log.info("[docsIndex] batch %d 완료 (누적 row=%d)", batchIdx + 1, totalRows)
+            if frames:
+                part = Path(scratch) / f"batch_{batchIdx:06}.parquet"
+                pl.concat(frames, how="vertical_relaxed").write_parquet(part, compression="zstd", row_group_size=50_000)
+                parts.append(part)
+                frames.clear()
+                if verbose:
+                    log.info("[docsIndex] batch %d 완료 (누적 row=%d)", batchIdx + 1, totalRows)
 
-    if not chunks:
-        raise RuntimeError("docs 인덱스 추출 결과 0 건")
+        if not parts:
+            raise RuntimeError("docs 인덱스 추출 결과 0 건")
 
-    result = pl.concat(chunks, how="diagonal_relaxed")
-    # reportType → Categorical (저장 size 절감)
-    result = result.with_columns(pl.col("reportType").cast(pl.Categorical))
+        rows = pl.scan_parquet(parts, low_memory=True, rechunk=False)
+        if incremental and outputPath.exists():
+            totalRows = mergeIncremental(outputPath, rows)
+        else:
+            _replaceParquet(outputPath, rows.with_columns(pl.col("reportType").cast(pl.Categorical)))
 
-    if outputPath is None:
-        scanDir = Path(_dataDir("scan"))
-        scanDir.mkdir(parents=True, exist_ok=True)
-        outputPath = scanDir / "docsIndex.parquet"
-    outputPath = Path(outputPath)
-    outputPath.parent.mkdir(parents=True, exist_ok=True)
-    # 증분: 로컬 panel dir(=변경 종목만 seed)에서 재계산한 result 를 기존 docsIndex 에
-    # stockCode 단위로 갈아끼운다. 전 종목 panel seed 없이 prebuild OOM/디스크 고갈 회피.
-    if incremental and outputPath.exists():
-        from dartlab.scan.builders.kr.common import mergeIncremental
-
-        finalRows = mergeIncremental(outputPath, result, key="stockCode")
-        if verbose:
-            log.info("[docsIndex] 증분 머지 완료 → 총 %d rows → %s", finalRows, outputPath)
-        return outputPath
-    result.write_parquet(str(outputPath), compression="zstd", row_group_size=50_000)
-
-    elapsed = time.time() - t0
     if verbose:
-        sizeMb = outputPath.stat().st_size / 1024 / 1024
         log.info(
             "[docsIndex] %d rows · %d failedFiles · %.1f MB · %.1fs → %s",
-            result.height,
+            totalRows,
             failedFiles,
-            sizeMb,
-            elapsed,
+            outputPath.stat().st_size / 1024 / 1024,
+            time.time() - t0,
             outputPath,
         )
-
     return outputPath
+
+
+def _sectionMetadata(src: pl.DataFrame, code: str, corpName: str, sinceYear: int) -> pl.DataFrame:
+    """본문을 제외한 공시 색인 열만 유지한다."""
+    df = src.with_columns(
+        pl.col("period").str.slice(0, 4).cast(pl.Int32, strict=False).alias("year"),
+        pl.when(pl.col("period").str.slice(4) == "Q4")
+        .then(pl.lit("annual"))
+        .otherwise(pl.col("period").str.slice(4))
+        .alias("reportType"),
+    )
+    df = df.filter(pl.col("year") >= sinceYear)
+    return df.select(
+        pl.lit(code).alias("stockCode"),
+        pl.lit(corpName).alias("corpName"),
+        "year",
+        "reportType",
+        pl.when(pl.col("reportType") == "annual")
+        .then(pl.col("year").cast(pl.Utf8))
+        .otherwise(pl.col("year").cast(pl.Utf8) + pl.col("reportType"))
+        .alias("periodKey"),
+        pl.col("blockOrder").cast(pl.Int32).alias("sectionOrder"),
+        pl.col("sectionLeaf").alias("sectionTitle"),
+        pl.lit("").alias("sectionUrl"),
+        pl.col("contentRaw").str.len_chars().cast(pl.UInt32).alias("contentLength"),
+        pl.col("contentRaw").str.contains("<TABLE", literal=True).alias("hasTable"),
+        pl.col("rceptNo").alias("docId"),
+    ).cast(pl.Schema(_OUTPUT_SCHEMA))
 
 
 # ─── P3.5: EDGAR / EDINET 빌더 (동일 schema, 다른 docs 디렉토리) ──────

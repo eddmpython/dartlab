@@ -247,3 +247,51 @@ def test_iterDocsSections_yields_dicts(docsFixture: Path, tmp_path: Path, monkey
     assert len(rows) == 2
     assert all(isinstance(r, dict) for r in rows)
     assert all("stockCode" in r and "contentLength" in r for r in rows)
+
+
+def testIncrementalBatchesKeepOtherCompaniesAndReplaceChanged(docsFixture, tmp_path, monkeypatch):
+    from dartlab.scan.builders.kr.docsIndex import buildDocsIndex
+
+    dest = tmp_path / "docsIndex.parquet"
+    buildDocsIndex(docsDir=docsFixture, outputPath=dest, batchSize=1)
+    original = pl.read_parquet(dest)
+    changed = next(iter(_FIXTURE_SECTIONS))
+    delta = tmp_path / "delta"
+    delta.mkdir()
+    (delta / f"{changed}.parquet").touch()
+    monkeypatch.setitem(_FIXTURE_SECTIONS, changed, [("정정", "새 본문")])
+
+    def rejectFullRead(*args, **kwargs):
+        raise AssertionError("기존 색인 전체를 메모리에 적재했습니다.")
+
+    with monkeypatch.context() as guard:
+        guard.setattr(pl, "read_parquet", rejectFullRead)
+        buildDocsIndex(docsDir=delta, outputPath=dest, incremental=True)
+    current = pl.read_parquet(dest)
+    assert current.filter(pl.col("stockCode") == changed)["sectionTitle"].to_list() == ["정정"]
+    same = pl.col("stockCode") != changed
+    assert current.filter(same).equals(original.filter(same).with_columns(pl.col("reportType").cast(pl.String)))
+
+
+@pytest.mark.parametrize("incremental", [False, True])
+def testInterruptedWritePreservesIndex(docsFixture, tmp_path, monkeypatch, incremental):
+    from dartlab.scan.builders.kr.docsIndex import buildDocsIndex
+
+    dest = tmp_path / "docsIndex.parquet"
+    buildDocsIndex(docsDir=docsFixture, outputPath=dest)
+    original = dest.read_bytes()
+    before = set(tmp_path.iterdir())
+
+    sink = pl.LazyFrame.sink_parquet
+
+    def fail(self, path, *args, **kwargs):
+        if Path(path).name != dest.name:
+            return sink(self, path, *args, **kwargs)
+        Path(path).write_bytes(b"partial")
+        raise OSError("기록 중단")
+
+    monkeypatch.setattr(pl.LazyFrame, "sink_parquet", fail)
+    with pytest.raises(OSError, match="기록 중단"):
+        buildDocsIndex(docsDir=docsFixture, outputPath=dest, batchSize=1, incremental=incremental)
+    assert dest.read_bytes() == original
+    assert set(tmp_path.iterdir()) == before

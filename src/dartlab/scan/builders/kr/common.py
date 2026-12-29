@@ -41,6 +41,7 @@ import gc
 import json
 import os
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
 
 import polars as pl
@@ -390,16 +391,25 @@ def saveScanBuildState(state: dict[str, int]) -> Path:
     return statePath
 
 
-def mergeIncremental(existingPath: Path, rebuilt: pl.DataFrame, *, key: str = "stockCode") -> int:
-    """재계산 행(rebuilt)을 기존 scan parquet 에 종목 단위로 갈아끼운다.
+def _replaceParquet(path: Path, rows: pl.LazyFrame) -> int:
+    """기존 파일을 입력으로 사용하므로 같은 볼륨의 임시 파일에 완료한 후 교체한다."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=path.parent) as scratch:
+        staged = Path(scratch) / path.name
+        rows.sink_parquet(staged, compression="zstd", row_group_size=50_000)
+        count = pl.scan_parquet(staged).select(pl.len()).collect().item()
+        staged.replace(path)
+        return count
 
-    기존 parquet 에서 ``rebuilt[key]`` 에 속한 종목 행을 드롭하고 rebuilt 를 append 한 뒤
-    ``existingPath`` 에 zstd 로 다시 쓴다. 증분 빌더가 변경 종목만 재계산했을 때, 전 종목
-    parquet 을 재생성하지 않고 해당 종목 슬라이스만 교체하는 단일 진입점이다.
+
+def mergeIncremental(existingPath: Path, rebuilt: pl.DataFrame | pl.LazyFrame, *, key: str = "stockCode") -> int:
+    """종목별 새 행과 기존 파일에서 유지할 행을 순서대로 병합한다.
+
+    메모리에 유지할 비교 대상은 변경 종목의 고유 키다. 기존 산출물과 새 행은 스트리밍으로 처리한다.
 
     Args:
         existingPath: 직전 사이클 산출 parquet (HF 에서 seed 된 것). 없으면 rebuilt 그대로 기록.
-        rebuilt: 변경 종목만 재계산한 DataFrame. 빈 DataFrame 이면 기존 보존(no-op write).
+        rebuilt: 변경 종목의 DataFrame 또는 LazyFrame. 비어 있으면 기존 산출물을 유지한다.
         key: 종목 식별 컬럼 (changes/docsIndex=``stockCode``, shares=``stock_code``).
 
     Returns:
@@ -413,27 +423,16 @@ def mergeIncremental(existingPath: Path, rebuilt: pl.DataFrame, *, key: str = "s
         >>> n = mergeIncremental(Path("/tmp/x.parquet"), pl.DataFrame({"stockCode": ["1"]}))  # doctest: +SKIP
     """
     existingPath = Path(existingPath)
-    if rebuilt.is_empty() and existingPath.exists():
-        return pl.scan_parquet(str(existingPath)).select(pl.len()).collect().item()
+    replacement = rebuilt.lazy().with_columns(pl.col(pl.Categorical).cast(pl.String))
+    if not existingPath.exists():
+        return _replaceParquet(existingPath, replacement)
 
-    if existingPath.exists():
-        changedKeys = rebuilt.get_column(key).unique().to_list()
-        prior = pl.read_parquet(str(existingPath)).filter(~pl.col(key).is_in(changedKeys))
-        # 서로 다른 parquet 소스의 Categorical 은 string-cache 가 달라 concat 시 충돌 →
-        # 방어적으로 Utf8 로 풀어 합친다(Categorical 은 저장 size 최적화일 뿐, 의미 동일).
-        combined = pl.concat([_decategorize(prior), _decategorize(rebuilt)], how="diagonal_relaxed")
-    else:
-        combined = _decategorize(rebuilt)
-
-    existingPath.parent.mkdir(parents=True, exist_ok=True)
-    combined.write_parquet(str(existingPath), compression="zstd")
-    return combined.height
-
-
-def _decategorize(df: pl.DataFrame) -> pl.DataFrame:
-    """Categorical 컬럼을 Utf8 로 캐스팅 (cross-source concat string-cache 충돌 회피)."""
-    catCols = [c for c, dt in zip(df.columns, df.dtypes, strict=False) if dt == pl.Categorical]
-    return df.with_columns([pl.col(c).cast(pl.Utf8) for c in catCols]) if catCols else df
+    changed = replacement.select(pl.col(key).unique()).collect(engine="streaming").get_column(key).to_list()
+    prior = pl.scan_parquet(existingPath)
+    if not changed:
+        return prior.select(pl.len()).collect().item()
+    kept = prior.filter(~pl.col(key).is_in(changed)).with_columns(pl.col(pl.Categorical).cast(pl.String))
+    return _replaceParquet(existingPath, pl.concat([kept, replacement], how="diagonal_relaxed", parallel=False))
 
 
 def pruneScanCodes(existingPath: Path, removedCodes: list[str], *, key: str = "stockCode") -> int:
@@ -461,10 +460,9 @@ def pruneScanCodes(existingPath: Path, removedCodes: list[str], *, key: str = "s
     existingPath = Path(existingPath)
     if not removedCodes or not existingPath.exists():
         return 0
-    df = pl.read_parquet(str(existingPath))
-    before = df.height
-    df = df.filter(~pl.col(key).is_in(removedCodes))
-    removed = before - df.height
+    df = pl.scan_parquet(existingPath)
+    match = pl.col(key).is_in(removedCodes)
+    removed = df.select(match.sum()).collect(engine="streaming").item()
     if removed:
-        df.write_parquet(str(existingPath), compression="zstd")
+        _replaceParquet(existingPath, df.filter(~match.fill_null(False)))
     return removed
