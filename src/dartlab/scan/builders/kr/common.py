@@ -340,7 +340,7 @@ def mergeBatchFiles(batchDir: Path, outputPath: Path, *, how: ConcatMethod = "ve
     lazyParts = [pl.scan_parquet(str(f)) for f in batchFiles]
     merged = pl.concat(lazyParts, how=how)
     merged.sink_parquet(str(outputPath), compression="zstd")
-    return pl.scan_parquet(str(outputPath)).select(pl.len()).collect().item()
+    return pl.scan_parquet(str(outputPath)).select(pl.len()).collect(engine="streaming").item()
 
 
 def loadScanBuildState() -> dict[str, int]:
@@ -397,7 +397,7 @@ def _replaceParquet(path: Path, rows: pl.LazyFrame) -> int:
     with TemporaryDirectory(dir=path.parent) as scratch:
         staged = Path(scratch) / path.name
         rows.sink_parquet(staged, compression="zstd", row_group_size=50_000)
-        count = pl.scan_parquet(staged).select(pl.len()).collect().item()
+        count = pl.scan_parquet(staged).select(pl.len()).collect(engine="streaming").item()
         staged.replace(path)
         return count
 
@@ -430,7 +430,7 @@ def mergeIncremental(existingPath: Path, rebuilt: pl.DataFrame | pl.LazyFrame, *
     changed = replacement.select(pl.col(key).unique()).collect(engine="streaming").get_column(key).to_list()
     prior = pl.scan_parquet(existingPath)
     if not changed:
-        return prior.select(pl.len()).collect().item()
+        return prior.select(pl.len()).collect(engine="streaming").item()
     kept = prior.filter(~pl.col(key).is_in(changed)).with_columns(pl.col(pl.Categorical).cast(pl.String))
     return _replaceParquet(existingPath, pl.concat([kept, replacement], how="diagonal_relaxed", parallel=False))
 
