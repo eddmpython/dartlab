@@ -181,6 +181,7 @@ def testIndexFailureStopsLedgerAndPublication(tmp_path, monkeypatch, error):
     monkeypatch.setattr(offlineGuard, "enforceOffline", lambda: None)
     monkeypatch.setattr(mod, "_isFullMode", lambda: False)
     monkeypatch.setattr(mod, "_verifiedBaseline", lambda *a: True)
+    monkeypatch.setattr(mod, "_alignInputs", lambda *a: None)
     monkeypatch.setattr(mod, "_requiresAffiliateDocsBootstrap", lambda *a, **kw: False)
     for name in (
         "_seedBaseInputs",

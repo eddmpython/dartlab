@@ -253,6 +253,36 @@ def testReceiptCoverageRejectsSameTotalWithMissingFiling(tmp_path):
         mod._verifyReceiptCoverage(tmp_path, panel, [])
 
 
+@pytest.mark.parametrize("category", ["finance", "report"])
+def testPinnedInputCacheRepair(category, monkeypatch, tmp_path):
+    from dartlab.pipeline import seed
+
+    mod = _loadScript(".github/scripts/prebuild/prebuildData.py")
+    rel = f"dart/{category}/005930.parquet"
+    path = tmp_path / rel
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"old")
+    revision = "b" * 40
+    panel = mod.PanelSnapshot(revision, {rel: 3}, {rel: "sha256:" + hashlib.sha256(b"new").hexdigest()})
+    monkeypatch.setattr(mod, "snapshot", lambda *_: panel)
+    calls = []
+
+    def fetch(name, paths, **kwargs):
+        calls.append((name, paths, kwargs["revision"]))
+        path.write_bytes(b"new")
+        return 1, 0
+
+    monkeypatch.setattr(seed, "downloadCategoryFiles", fetch)
+    mod._alignInputs(str(tmp_path), category, revision)
+    mod._alignInputs(str(tmp_path), category, revision)
+    assert calls == [(category, [rel], revision)]
+    extra = path.with_name("000660.parquet")
+    extra.write_bytes(b"old")
+    with pytest.raises(RuntimeError, match="목록에 없는"):
+        mod._alignInputs(str(tmp_path), category, revision)
+    assert extra.is_file()
+
+
 def testIncrementalBaselineRejectsMixedVersions(monkeypatch, tmp_path):
     from dartlab.pipeline import seed
 

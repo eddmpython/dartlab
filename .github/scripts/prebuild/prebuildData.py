@@ -108,6 +108,36 @@ def _seedKnownScanArtifacts(dataDir: str) -> tuple[int, int, float]:
     return total, downloaded, downloadedBytes / 1024 / 1024
 
 
+def _alignInputs(dataDir: str, category: str, revision: str) -> None:
+    """재무와 정기보고서 캐시도 공시와 동일한 판본으로 검증한다."""
+    from huggingface_hub import HfApi
+
+    from dartlab.core.dataConfig import DATA_RELEASES, HF_REPO, repoFor
+    from dartlab.pipeline.seed import downloadCategoryFiles
+
+    if repoFor(category) != HF_REPO:
+        raise RuntimeError(f"{category} 원본 저장소 불일치")
+    root = Path(dataDir)
+    directory = DATA_RELEASES[category]["dir"]
+    remote = snapshot(HfApi(token=os.environ.get("HF_TOKEN") or None), HF_REPO, directory, revision)
+    cached = {path.relative_to(root).as_posix() for path in (root / directory).glob("*.parquet")}
+    extra = cached - remote.identities.keys()
+    if extra:
+        raise RuntimeError(f"{category} 목록에 없는 캐시 {len(extra)}개: 검증 전 사용 중단")
+    needed = []
+    for rel in remote.identities:
+        try:
+            verifyContent(root, remote, [rel])
+        except (FileNotFoundError, RuntimeError):
+            needed.append(rel)
+    if needed:
+        result = downloadCategoryFiles(category, needed, dataDir=dataDir, revision=revision)
+        if result != (len(needed), 0):
+            raise RuntimeError(f"{category} 고정 판본 다운로드 불완전")
+        verifyContent(root, remote, needed)
+    print(f"[prebuild] {category} revision={revision} verified={len(remote.identities)} refreshed={len(needed)}")
+
+
 def _seedBaseInputs(dataDir: str) -> None:
     """finance/report full inputs cache-first + scan known artifacts direct seed."""
     from dartlab.pipeline.seed import seedCategoriesFromHf
@@ -486,6 +516,8 @@ def main():
 
     # 1단계: base seed (finance/report full + scan 직전 산출물/ledger) + KIND/corpProfile 메타
     panel = _panelSnapshot()
+    for category in ("finance", "report"):
+        _alignInputs(dataDir, category, panel.revision)
     _seedBaseInputs(dataDir)
     if _requiresAffiliateDocsBootstrap(dataDir, DATA_RELEASES["scan"]["dir"], incremental=incremental) or (
         incremental and not _verifiedBaseline(dataDir, panel.revision)
