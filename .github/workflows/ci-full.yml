@@ -48,7 +48,8 @@ jobs:
           - gate: cross-os-smoke
             runner: windows-latest
           - gate: cross-os-smoke
-            runner: macos-latest
+            # ARM64 장비 미배정으로 설치 검사 3회 취소. 동일한 wheel 검사를 Intel macOS에서 실행한다.
+            runner: macos-15-intel
           - gate: product-smoke-wheel
             timeout: 30
             artifact_name: product-smoke-wheel-release
