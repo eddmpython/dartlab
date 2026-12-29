@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import polars as pl
 import pytest
 
@@ -40,6 +43,33 @@ class TestAnalysisEngine:
             samsungRealData.analysis("definitely_not_an_axis_xyz")
 
 
+def _checkOriginal(code, raw, series):
+    """독립 검산표로 공개 합본의 공통 누락과 중복, 오계산을 검사한다."""
+    from dartlab.ai.tools.engineCall import _summarizeStatement
+
+    fixture = Path(__file__).parents[1] / "fixtures" / "cashFlow.json"
+    sources = json.loads(fixture.read_text(encoding="utf-8"))["dartCfsMillions"]
+    proof = next(item for item in sources if item["code"] == code and item["year"] == "2026")
+    actual = raw.filter(
+        (pl.col("bsns_year").cast(pl.String) == proof["year"])
+        & pl.col("reprt_code").is_in(["11012", "11014"])
+        & (pl.col("sj_div") == "CF")
+        & (pl.col("fs_div") == "CFS")
+        & pl.col("account_id").str.ends_with("_CashFlowsFromUsedInOperatingActivities")
+    ).sort("reprt_code")
+    half, nine, quarter = [n * 10**6 for n in proof["operating"]]
+    assert actual["rcept_no"].to_list() == proof["receipts"]
+    assert actual["currency"].to_list() == ["KRW", "KRW"]
+    assert actual["thstrm_amount"].cast(pl.Int64).to_list() == [half, nine]
+    key = "operating_cashflow"
+    record = series.flowEvidence["2026-Q3"][key]
+    assert [op["rceptNo"] for op in record["operands"]] == proof["receipts"][::-1]
+    assert record["value"] == quarter == nine - half
+    table = pl.DataFrame({"항목": ["영업활동현금흐름"], "snakeId": [key], "2026Q3": [record["value"]]})
+    summary = _summarizeStatement("CF", table, selectedPeriod="2026Q3")
+    assert summary["currency"] == "KRW" and summary["rows"][0]["value"] == quarter
+
+
 @pytest.mark.realData
 @pytest.mark.integration
 @pytest.mark.parametrize("code", ["005930", "000660"])
@@ -57,6 +87,7 @@ def testCashFlowReceipts(code, source, tmp_path):
         _download(code, path, "finance")
         raw = pl.read_parquet(path)
         series, periods = buildTimeseriesFromFrame(raw, stockCode=code)
+        _checkOriginal(code, raw, series)
         required = ("2025-Q4", "2026-Q1", "2026-Q2", "2026-Q3")
     else:
         series, periods = buildTimeseries(code)
