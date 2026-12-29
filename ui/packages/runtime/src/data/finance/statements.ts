@@ -27,8 +27,11 @@ export interface CashEvidence {
 
 type Evidence = Map<string, CashEvidence>;
 
-const account = (row: RawFinanceRow) => row.account_id === unstandard
-	? text(row.account_nm) : text(row.account_id) || text(row.account_nm);
+// 2019년 중 변경된 IFRS 접두어만 통일한다. dart, ifrs-smes와 비표준 명칭은 구분한다.
+function account(row: RawFinanceRow): string {
+	const id = text(row.account_id);
+	return id && id !== unstandard ? id.replace(/^ifrs_/, 'ifrs-full_') : text(row.account_nm);
+}
 const receipt = (row: RawFinanceRow) => text(row.rcept_no).match(/^\d{14}$/)?.[0] ?? '';
 
 function filingDate(row: RawFinanceRow): string | null {
@@ -80,7 +83,7 @@ function currentSheets(rows: RawFinanceRow[], scope: string, evidence?: Evidence
 function incomeCorrections(rows: RawFinanceRow[]) {
 	type Pair = { quarter: number; cumulative: number };
 	const pairs = new Map<string, Pair | null>();
-	const key = (r: RawFinanceRow) => JSON.stringify([r.bsns_year, r.reprt_code, r.account_id, r.rcept_no, r.currency].map(text));
+	const key = (r: RawFinanceRow) => JSON.stringify([r.bsns_year, r.reprt_code, account(r), r.rcept_no, r.currency].map(text));
 	for (const r of rows) {
 		if (!['IS', 'CIS'].includes(text(r.sj_div))) continue;
 		if (!['11012', '11014'].includes(text(r.reprt_code))) continue;

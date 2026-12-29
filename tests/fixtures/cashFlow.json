@@ -17,6 +17,16 @@
       "expected": [100, 100, 100, 100]
     },
     {
+      "name": "동일 IFRS 계정의 접두어 전환",
+      "rows": [
+        [1, 50, {"account_id": "ifrs_CashFlowsFromUsedInOperatingActivities"}],
+        [2, 120, {"account_id": "ifrs_CashFlowsFromUsedInOperatingActivities"}],
+        [3, 250],
+        [4, 400]
+      ],
+      "expected": [50, 70, 130, 150]
+    },
+    {
       "name": "실제 0과 음수",
       "rows": [[1, 100], [2, 100], [3, 80]],
       "expected": [100, 0, -20, null]
