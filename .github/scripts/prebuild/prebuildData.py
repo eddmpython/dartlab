@@ -435,8 +435,12 @@ def _uploadScan(dataDir: str, revision: str) -> None:
     for path in [*parquets, scanDir / SCAN_BUILD_STATE_FILE]:
         with path.open("rb") as stream:
             outputs[path.relative_to(scanDir).as_posix()] = hashlib.file_digest(stream, "sha256").hexdigest()
-    record = json.dumps({"run": run, "revision": revision, "outputs": outputs}, sort_keys=True)
-    (scanDir / "_scanRelease.json").write_text(record, encoding="utf-8")
+    manifest = scanDir / "_scanRelease.json"
+    baseline = run if _isFullMode() else None
+    if not baseline and manifest.exists():
+        baseline = json.loads(manifest.read_text(encoding="utf-8")).get("fullRun")
+    record = json.dumps({"run": run, "revision": revision, "outputs": outputs, "fullRun": baseline}, sort_keys=True)
+    manifest.write_text(record, encoding="utf-8")
     title = f"prebuild scan {run} {hashlib.sha256(record.encode()).hexdigest()}"
     try:
         result = api.upload_folder(
@@ -457,6 +461,8 @@ def _uploadScan(dataDir: str, revision: str) -> None:
     if retryHfCall(api.dataset_info, HF_REPO, expand=["sha"]).sha != published:
         raise RuntimeError("후속 판본 확인 필요: 현재 작업의 캐시 승격 중단")
     print(f"[prebuild] HF 발행 확인: {published}")
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        print(f"::notice::DART 발행 run={run} full={baseline} source={revision} published={published}")
 
 
 def _validateFinanceParquet(dataDir: str, sourceFileCount: int) -> None:
@@ -622,4 +628,12 @@ def _writeSummary(
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as exc:
+        # 외부 예외 메시지에는 서명된 주소가 포함될 수 있어 단계와 형식만 노출한다.
+        import traceback
+
+        frames = [frame.name for frame in traceback.extract_tb(exc.__traceback__) if frame.filename == __file__]
+        print(f"::error::DART 사전 계산 실패 {'/'.join(frames)} {type(exc).__name__}", flush=True)
+        raise

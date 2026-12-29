@@ -428,12 +428,32 @@ def testMissingRunAndReceiverRecovery():
 def testStalePublicCacheRequiresFreshRelease():
     watch = _loadScript(".github/scripts/ops/dartWatch.py")
     run = {"id": 7, "run_attempt": 2}
-    current = {"run": "7.2", "revision": "a" * 40, "outputs": {"docsIndex.parquet": "x", "_scanBuildState.json": "y"}}
-    old = dict(current, run="7.1")
-    for cached in [old, current]:
+    ledger = b'{"a":"v2"}'
+    outputs = {"docsIndex.parquet": "x", "_scanBuildState.json": hashlib.sha256(ledger).hexdigest()}
+    current = {"run": "7.2", "revision": "a" * 40, "outputs": outputs, "fullRun": "7.2"}
+    old = json.dumps(dict(current, run="7.1"))
+    release = json.dumps(current)
+    for cached in [old, release]:
         with pytest.raises(RuntimeError, match="불일치"):
             watch.checkRelease(run, lambda path, fresh: old if fresh else cached)
-    assert watch.checkRelease(run, lambda path, fresh: current) == ("a" * 40, "7.2")
+    with pytest.raises(RuntimeError, match="불일치"):
+        watch.checkRelease(run, lambda path, fresh: release if "Release" in path else ledger if fresh else b"old")
+    assert watch.checkRelease(run, lambda path, fresh: release if "Release" in path else ledger) == current
+
+
+def testVerifiedFullRecoveryDoesNotHideSyncFailure():
+    watch = _loadScript(".github/scripts/ops/dartWatch.py")
+    failed = ("error", "full", "failure", 1, "2026-12-27T22:00:00Z")
+    sync = ("error", "sync", "missing", "2026-12-29T06:00:00Z")
+    builds = [{"id": 7, "run_attempt": 2, "conclusion": "success", "created_at": "2026-12-28T00:00:00Z"}]
+    for release in ({}, {"fullRun": "7.1"}):
+        assert watch._reconcileFull([failed, sync], builds, release) == [failed, sync]
+    assert watch._reconcileFull([failed, sync], builds, {"fullRun": "7.2"}) == [
+        ("warning", "full", "recovered", 1, 7),
+        sync,
+    ]
+    builds[0]["created_at"] = "2026-12-26T18:00:00Z"
+    assert watch._reconcileFull([failed], builds, {"fullRun": "7.2"}) == [failed]
 
 
 def test_data_prebuild_workflow_keeps_long_runs_observable():
