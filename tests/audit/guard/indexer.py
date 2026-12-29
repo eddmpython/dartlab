@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import ast
+import tomllib
 from dataclasses import asdict, dataclass
+from fnmatch import fnmatchcase
 from functools import lru_cache
 from importlib.util import resolve_name
 from pathlib import Path
@@ -632,6 +634,7 @@ def selectImpactedTestTargets(
         }
 
     targets: set[str] = set()
+    patterns = _pytestFilePatterns(repoRoot)
     changedModules = {_sourceModuleForPath(path) for path in normalized}
     changedModules.discard(None)
     impactedModules: set[str] = set()
@@ -642,12 +645,12 @@ def selectImpactedTestTargets(
             if _isTopPackageFacade(module) and module not in changedModules:
                 continue
             _addMirrorTarget(repoRoot, targets, module)
-        targets.update(_testFilesImportingModules(repoRoot, impactedModules))
+        targets.update(_testFilesImportingModules(repoRoot, impactedModules, patterns))
 
     for path in normalized:
         candidate = repoRoot / path
         if path.startswith("tests/") and path.endswith(".py") and candidate.is_file():
-            targets.add(path)
+            targets.add(_pytestTarget(repoRoot, candidate, patterns))
         elif path.startswith(".github/scripts/search/"):
             _addExistingTarget(repoRoot, targets, "tests/search")
         elif path.startswith(".github/scripts/ops/"):
@@ -708,7 +711,20 @@ def _isTopPackageFacade(module: str) -> bool:
     return len(parts) == 2 and parts[0] == "dartlab"
 
 
-def _testFilesImportingModules(repoRoot: Path, impactedModules: set[str]) -> set[str]:
+def _pytestFilePatterns(repoRoot: Path) -> list[str]:
+    config = repoRoot / "pyproject.toml"
+    data = tomllib.loads(config.read_text(encoding="utf-8")) if config.exists() else {}
+    options = data.get("tool", {}).get("pytest", {}).get("ini_options", {})
+    return options.get("python_files", ["test_*.py", "*_test.py"])
+
+
+def _pytestTarget(repoRoot: Path, path: Path, patterns: list[str]) -> str:
+    """일반 스크립트를 직접 지정하면 pytest가 파일명 규칙을 무시하므로 상위 폴더를 검사한다."""
+    target = path if any(fnmatchcase(path.name, pattern) for pattern in patterns) else path.parent
+    return target.relative_to(repoRoot).as_posix()
+
+
+def _testFilesImportingModules(repoRoot: Path, impactedModules: set[str], patterns: list[str]) -> set[str]:
     targets: set[str] = set()
     testsRoot = repoRoot / "tests"
     for path in testsRoot.rglob("*.py"):
@@ -720,7 +736,7 @@ def _testFilesImportingModules(repoRoot: Path, impactedModules: set[str]) -> set
             continue
         imports = {item.module for item in extractImports(tree) if item.module != "dartlab"}
         if any(_modulePathsOverlap(importName, impacted) for importName in imports for impacted in impactedModules):
-            targets.add(path.relative_to(repoRoot).as_posix())
+            targets.add(_pytestTarget(repoRoot, path, patterns))
     return targets
 
 

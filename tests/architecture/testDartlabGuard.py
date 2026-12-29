@@ -276,6 +276,19 @@ def testGuardIndexTestSelectionUsesMirrorDirectoriesAndFailsClosed(tmp_path: Pat
     assert full["targets"] == ["tests/"]
 
 
+def testImpactSelectionRespectsPytestCollection(tmp_path: Path) -> None:
+    """평가용 실행 파일은 직접 로드하지 않고 같은 폴더의 시험은 계속 검사한다."""
+    (tmp_path / "pyproject.toml").write_text('[tool.pytest.ini_options]\npython_files = ["test*.py", "bench*.py"]')
+    for rel in ("eval/ab_eval.py", "other/testCalc.py", "perf/benchCalc.py"):
+        path = tmp_path / "tests" / rel
+        path.parent.mkdir(parents=True)
+        path.write_text("import dartlab.analysis.calc\n")
+    records = [ModuleRecord("src/dartlab/analysis/calc.py", "dartlab.analysis.calc", "analysis", 2.0, ())]
+    selected = selectImpactedTestTargets(tmp_path, ["src/dartlab/analysis/calc.py"], records=records)
+    assert selected["targets"] == ["tests/eval", "tests/other/testCalc.py", "tests/perf/benchCalc.py"]
+    assert selectImpactedTestTargets(tmp_path, ["tests/eval/ab_eval.py"])["targets"] == ["tests/eval"]
+
+
 def testActualCoreHasNoConcreteUpperImport() -> None:
     """실제 L0 graph에 정적·동적 concrete 상향 edge가 없어야 한다."""
     violations = checkCoreImportBoundary(buildIndex(REPO_ROOT))
