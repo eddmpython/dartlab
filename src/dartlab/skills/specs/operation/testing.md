@@ -76,7 +76,7 @@ source:
   type: absorbed_skills
   absorbedKey: testing
   format: markdown
-lastUpdated: '2026-12-27'
+lastUpdated: '2026-12-29'
 testUniverse:
   market: KR
   stockCodes:
@@ -267,12 +267,14 @@ Unit marker 테스트는 fixture setup 이전부터 strict offline guard를 적�
 `uv run --no-sync python -X utf8 tests/run.py gate architecture-pilot`으로 실행한다.
 비교 기준은 로컬 `origin/master` 또는 CI에서 고정한 `DARTLAB_ARCH_BASE`다. Node 22와 LikeC4 1.46.0을 사용한다.
 
-- 최초 실행 전에 저장소 루트에서 `npm ci --workspace landing --ignore-scripts --no-audit --no-fund`로 화면 검사 의존성을 설치한다.
+- 최초 실행 전에 저장소 루트에서 `npm ci --workspace landing --workspace @dartlab/ui-local --workspace @dartlab/ui-runtime --ignore-scripts --no-audit --no-fund`로 화면 검사 의존성을 설치한다.
 - `tests/audit/guard/project.py`의 소스 범위에서 누락·중복·빈 담당을 차단한다. Git 추적 파일과 로컬 미추적 소스를 포함하고 무시 파일은 제외한다.
 - 라이브러리 전체의 상향·격리 대상 참조와 미해결 동적 호출을 파일, 호출자, 대상, 심볼, 방식과 실행 시점으로 비교한다. 비교 기준에 동일한 참조가 남아 있어도 위반이 하나 이상이면 실패한다. 허용 패키지는 실제 경로 검증 함수에 전달된 문자열 상수로 확인하며, 가변 허용 목록과 동명 함수로 대체한 검증은 인정하지 않는다.
-- `ui`와 `landing/src`의 모듈 의존 및 모델에 선언한 Svelte 호출을 구문 분석으로 대조한다. 소스 담당 범위와 실제 호출 검증 범위를 구분한다.
+- 모델에서 기존 현재 전달의 삭제, 역전, 계획 상태 전환을 차단한다. `ui`와 `landing/src`의 패키지 의존과 모델이 지정한 TypeScript·Svelte 호출 대상을 대조한다. 실행 결과는 별도로 검증한다.
+- 보고서의 `initialization`에서 Python 모듈 및 클래스 본문의 직접 import 순환을 차단하고 변경 모듈의 직간접 참조 범위를 확인한다. 조건부·함수 내부 호출과 삭제한 모듈의 과거 영향은 이 수치에 포함하지 않는다.
+- `tests/fixtures/cashFlow.json`의 분기 금액과 보류를 Python, 웹 상세표, 터미널, 기업 재무표에서 같은 기준으로 검증한다. 원본과 역순 모두 확인한다. 상세표와 Python은 보류 사유와 정정 후 차감에 사용한 접수번호도 대조한다.
+- 운영 점검 요약은 실행별 최종 성공률, 제외 수, 연속 실패부터 다음 성공까지의 평균 관측 간격과 미복구 여부를 구분한다. 취소·진행 중인 실행은 분모에서 제외한다. 재시도별 성공률과 서비스 가동률은 이 표본으로 추정하지 않는다.
 - 영향 시험 선택 결과와 무관하게 필수 표본을 실행한다. 기준 검사기나 시험이 변경되면 기존 검사도 후보 구현에서 확인한다. 생략과 근거 누락은 실패다.
 - 독립 검산의 허용 오차는 해당 합성 표본에서만 적용한다. 최초 차이가 유지돼도 다른 연도의 오차 증가를 허용하지 않는다. 수치가 일부 개선돼도 허용 오차를 초과하면 실패다.
 - `tests/architecture/test_productBindings.py`는 설치된 자료 공급자의 계층과 등록된 실행 대상을 대조한다. `tests/architecture/test_import_direction_layers.py`는 동일한 Guard 규칙으로 공개 호환 경로도 검사한다.
 - 정기 검사는 Guard 전수 검사와 모델을 대조한다. 실제 자료 검산은 `tests/realData/test_analysis.py`에서 수집한 공시의 접수번호·원금액과 분기 차분 결과를 확인한다.
-

@@ -82,7 +82,8 @@ views {
 
   view sourceReview {
     title '09  공시 판본과 분기 실적의 검증'
-    description '국내 공시의 누적액 차감 전 양쪽 원문의 연결·별도 구분을 확인한다. 최근 4분기는 계정별 분기까지 대조한다.'
+    description '공시 판본을 선택하고 연도·계정·연결 범위·통화를 대조한다. Python과 웹은 동일한 현금흐름 시험 자료로 검증한다.'
+    include webCash, webStatement, webBundle, webQuarter
     include filings, sheetChoice, quarterDiff, finance, selectedFacts, matchedFlows, periodTotals, annual
     include annual with { navigateTo valuationTarget }
     autoLayout TopBottom

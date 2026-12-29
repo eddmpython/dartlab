@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 from collections import Counter
+from importlib.util import resolve_name
 from pathlib import Path
 
 from guard.indexer import (
@@ -89,11 +90,47 @@ def restricted(owner: str, target: str | None) -> bool:
     )
 
 
+def initialization(graph: dict[str, set[str]], files: set[str]) -> dict:
+    """초기화 순환과 변경 모듈을 직간접으로 참조하는 나머지 모듈을 산출한다."""
+    import networkx as nx
+
+    imports = nx.DiGraph(graph)
+    changed = {module for path in files if (module := pythonModule(path)) in graph}
+    affected = set()
+    for module in changed:
+        affected.update(nx.ancestors(imports, module))
+    return {
+        "edges": imports.number_of_edges(),
+        "cycles": sorted(sorted(group) for group in nx.strongly_connected_components(imports) if len(group) > 1),
+        "changed": sorted(changed),
+        "dependents": sorted(affected - changed),
+    }
+
+
+def _eagerImports(tree: ast.Module | ast.ClassDef, package: str, graph: dict[str, set[str]]) -> set[str]:
+    """초기화 시 실행되는 모듈과 클래스 본문의 무조건 import만 포함한다. 하위 모듈과 심볼을 구분한다."""
+    targets = set()
+    for node in tree.body:
+        if isinstance(node, ast.ClassDef):
+            targets.update(_eagerImports(node, package, graph))
+        elif isinstance(node, ast.Import):
+            targets.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            base = node.module or ""
+            if node.level:
+                base = resolve_name("." * node.level + base, package)
+            for alias in node.names:
+                child = f"{base}.{alias.name}"
+                targets.add(child if child in graph else base)
+    return {name for name in targets if name in graph}
+
+
 def boundaries(
     path: str,
     source: str,
     edges: Counter | None = None,
     hooks: list[dict] | None = None,
+    graph: dict[str, set[str]] | None = None,
 ) -> Counter:
     """행 이동은 허용한다. 함수, 호출 대상, 방식 또는 실행 단계가 달라지면 새 참조다."""
     module = pythonModule(path)
@@ -102,6 +139,8 @@ def boundaries(
     package = packageFor(module, Path(path))
     owner = component(module)
     tree = ast.parse(source, filename=path)
+    if graph is not None:
+        graph[module] = _eagerImports(tree, package, graph) - {module}
     foundHooks: list[RuntimeHook] = []
     imports = extractImports(tree, package=package, hooks=foundHooks)
     if hooks is not None:

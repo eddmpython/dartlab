@@ -9,7 +9,7 @@ import pytest
 
 ROOT = Path.cwd()
 sys.path.insert(0, str(ROOT / "tests/audit"))
-from architecturePilot import boundaries, changes, checkModel  # noqa: E402
+from architecturePilot import boundaries, changes, checkModel, initialization  # noqa: E402
 
 pytestmark = pytest.mark.unit
 
@@ -78,3 +78,34 @@ def testDetectLaterRegression():
     ]:
         assert changes(actual, prior, proposed)[year] == state
     assert changes(actual, actual, prior)[2] == "신규"
+
+
+def testCurrentDirectedFlow(tmp_path):
+    def model(source, target, kind="data", title="금액"):
+        edge = {"source": {"model": source}, "target": {"model": target}, "kind": kind, "title": title}
+        return {"elements": {}, "views": {}, "relations": {title: edge}}
+
+    prior = model("filing", "report")
+    assert not checkModel(tmp_path, model("filing", "report", title="관측 금액"), prior)
+    for candidate in [
+        dict(prior, relations={}),
+        model("report", "filing"),
+        model("filing", "report", "planned"),
+    ]:
+        assert any("filing -> report" in msg for msg in checkModel(tmp_path, candidate, prior))
+
+
+def testModuleInitialization():
+    graph = {f"dartlab.core{suffix}": set() for suffix in ("", ".a", ".b", ".c")}
+    for name, source in [
+        ("a", "from . import b\nif TYPE_CHECKING:\n    import dartlab.core.c"),
+        ("b", "def later():\n    from .a import helper"),
+        ("c", "class Client:\n    import dartlab.core.a"),
+    ]:
+        boundaries(f"src/dartlab/core/{name}.py", source, graph=graph)
+    assert graph["dartlab.core.a"] == {"dartlab.core.b"}
+    assert not initialization(graph, {"src/dartlab/core/b.py"})["cycles"]
+    boundaries("src/dartlab/core/b.py", "from .a import helper", graph=graph)
+    result = initialization(graph, {"src/dartlab/core/b.py"})
+    assert result["cycles"] == [["dartlab.core.a", "dartlab.core.b"]]
+    assert result["dependents"] == ["dartlab.core.a", "dartlab.core.c"]

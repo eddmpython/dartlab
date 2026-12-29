@@ -74,7 +74,7 @@ source:
   type: absorbed_skills
   absorbedKey: architecture
   format: markdown
-lastUpdated: '2026-12-27'
+lastUpdated: '2026-12-29'
 testUniverse:
   market: KR
   stockCodes:
@@ -327,7 +327,11 @@ Skill 은 운영자·사용자·사용자가 명시적으로 위임한 AI 가 �
 모든 검사 대상 소스는 한 구성 단위에 속한다. Python 계층은 Guard Index, 화면 패키지 간 의존은 각 패키지의 선언을 따른다.
 구성 단위 내부의 계산·조회 함수는 `code`로 파일 담당을 한 번 지정한다. 이 필드의 폴더는 탐색 시작점이다.
 같은 파일의 다른 함수는 `implementedBy`로 직접 연결한다. `targetOwner`는 호출 대상이고 실제 호출의 증거는 실행 시험이다.
-모델의 자료 전달 관계와 Guard의 참조 허용 관계는 별개다. 동적 조회는 호출 범위의 재할당과 매개변수를 고려해 대상을 검증한다.
+기준 모델의 현재 전달(`data`)은 출발·도착 구성 단위와 방향별로 대조한다. 명칭과 자동 식별자는 비교에서 제외한다. 모델의 전달 방향과 코드의 참조 허용 방향은 구분한다.
+국내 현금흐름은 재무제표·연결 범위·연도·보고 기간별로 시트 판본 전체를 선택한다. 최종 접수일 동률이나 복수 판본의 순서 미확정 시 보류한다. 정정본에서 삭제한 계정은 이전 판본으로 보완하지 않는다.
+분기 금액은 같은 연도·계정·범위·통화에서 직전 누적액을 차감한다. 실제 0은 유지하고, 비교 근거가 없으면 해당 차분만 보류한다. 원화 표에는 명시된 외화 금액을 표시하지 않는다.
+웹의 상세표와 차트는 `statements.ts`에서 이 규칙을 공유한다. 원문에 기재된 연간 금액과 비교 가능한 분기의 합계는 산출 근거를 구분한다.
+동적 조회는 호출 범위의 재할당과 매개변수를 고려해 대상을 검증한다.
 실행 중 모듈 로드를 중계하는 함수는 등록·정책 호출을 확인하고 보고서의 `runtimeHooks`에서 담당과 적용 시점을 검토한다. 검사 방법은 [테스트 운영](/skills/operation.testing)을 따른다.
 
 ## 계약 소유자
@@ -347,4 +351,3 @@ Skill 은 운영자·사용자·사용자가 명시적으로 위임한 AI 가 �
 | 제품 outcome | `src/dartlab/productOutcome.py`, `ai/runtime/evidenceStore.py` | `operation.productDirection` | outcome API·evidence verification tests |
 
 - 서버용 비동기 API 는 import 시 무거운 엔진을 적재하지 않는다.
-

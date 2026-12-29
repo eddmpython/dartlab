@@ -15,7 +15,7 @@ from collections import Counter
 from pathlib import Path
 
 from guard.indexer import DYNAMIC_UNKNOWN
-from guard.project import boundaries, ownership, pythonModule
+from guard.project import boundaries, initialization, ownership, pythonModule
 
 ROOT = Path.cwd()
 MODEL = "infra/architecture"
@@ -81,6 +81,15 @@ def callsTarget(root: Path, path: Path, entry: str, target: str, owner: str) -> 
     return False
 
 
+def flows(model: dict) -> Counter:
+    """현재 전달 관계를 방향별로 대조한다. 자동 ID와 표시 문구는 제외한다."""
+    return Counter(
+        (edge["source"]["model"], edge["target"]["model"])
+        for edge in model.get("relations", {}).values()
+        if edge.get("kind") == "data"
+    )
+
+
 def checkModel(root: Path, model: dict, prior: dict) -> list[str]:
     """파일 이관은 허용하되 이전 담당·검사 대상은 조용히 삭제할 수 없다."""
     errors = []
@@ -98,6 +107,9 @@ def checkModel(root: Path, model: dict, prior: dict) -> list[str]:
             errors.append(f"{key} 파일 담당을 탐색 경로로 변경")
     for key in prior["views"].keys() - model["views"].keys():
         errors.append(f"구조도 누락: {key}")
+
+    for (source, target), missing in sorted((flows(prior) - flows(model)).items()):
+        errors.append(f"현재 전달 관계 누락: {source} -> {target} ({missing}개)")
 
     def concrete(key: str) -> str:
         code = entries.get(key, {}).get("code", "")
@@ -189,15 +201,18 @@ def projectReport(base: str, files: set[str], model: dict, modelPath: Path) -> t
     prior, candidate, edges = Counter(), Counter(), Counter()
     hooks: list[dict] = []
     sources = {path for path in candidates if pythonModule(path)}
+    graph: dict[str, set[str]] = {name: set() for path in sources if (name := pythonModule(path))}
     for path in sorted(sources | (files & tracked)):
         if not pythonModule(path):
             continue
         current = Counter()
         if path in sources:
-            current = boundaries(path, (ROOT / path).read_text(encoding="utf-8"), edges, hooks)
+            current = boundaries(path, (ROOT / path).read_text(encoding="utf-8"), edges, hooks, graph)
             candidate.update(current)
         if path in tracked:
             prior.update(current if path not in files else boundaries(path, git("show", f"{base}:{path}")))
+    imports = initialization(graph, files)
+    errors.extend("초기화 순환: " + ", ".join(group) for group in imports["cycles"])
     keys = prior.keys() | candidate.keys()
     states = changes(dict.fromkeys(keys, 0), {k: prior[k] for k in keys}, {k: candidate[k] for k in keys})
     errors.extend(f"{states[key]} {key}" for key in candidate)
@@ -208,6 +223,7 @@ def projectReport(base: str, files: set[str], model: dict, modelPath: Path) -> t
         errors.append(f"화면 의존 검사 실패: {web['violations']} {web['unknowns']}")
     summary = (
         f"담당 {len(set(owners.values()))}개, 소스 {len(owners)}개, Python {len(sources)}개, "
+        f"초기화 순환 {len(imports['cycles'])}개, 변경 모듈 참조 {len(imports['dependents'])}개, "
         f"화면 {web['files']}개, Python 경계 {dict(Counter(states.values()))}, "
         f"동적 대상 미확정 {sum(key[2] == DYNAMIC_UNKNOWN for key in candidate)}개, 실행 훅 {len(hooks)}개"
     )
@@ -220,6 +236,8 @@ def projectReport(base: str, files: set[str], model: dict, modelPath: Path) -> t
         "candidate": git("rev-parse", "HEAD").strip(),
         "components": Counter(owners.values()),
         "owners": owners,
+        "initialization": imports,
+        "dataFlows": flows(model).total(),
         "runtimeHooks": [{"component": owners.get(h["path"]), **h} for h in hooks],
         "pythonImports": [{"from": a, "to": b, "count": n} for (a, b), n in sorted(edges.items())],
         "boundaries": [
