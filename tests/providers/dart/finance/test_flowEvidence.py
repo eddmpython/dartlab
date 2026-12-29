@@ -260,6 +260,16 @@ def testSameScopeQuarterSumRetainsBothReceipts():
     assert [row.rceptNo for row in total.sources] == _RECEIPTS[:2]
 
 
+def testMissingFilingCurrencyColumnPreservesReceipts():
+    rows = pl.DataFrame([_row(1, 100), _row(2, 170)]).drop("currency")
+    series, periods = buildTimeseriesFromFrame(rows)
+    assert series["CF"][_CF] == [None, None]
+    for period, receipt in zip(periods, _RECEIPTS[:2], strict=True):
+        result = series.flowEvidence[period][_CF]
+        assert result["reason"] == "missing_currency"
+        assert result["operands"][0]["rceptNo"] == receipt
+
+
 _WEB = json.loads(Path("tests/fixtures/cashFlow.json").read_text(encoding="utf-8"))
 
 

@@ -21,7 +21,7 @@ const text = (v: unknown) => String(v ?? '').trim();
 const unstandard = '-표준계정코드 미사용-';
 
 export interface CashEvidence {
-	reason: 'ambiguous_filing' | 'missing_amount' | 'missing_comparable_prior' | 'foreign_currency' | null;
+	reason: 'ambiguous_filing' | 'missing_amount' | 'missing_comparable_prior' | 'foreign_currency' | 'missing_currency' | null;
 	receipts: string[];
 }
 
@@ -130,6 +130,10 @@ export function dartCashFlows(rows: RawFinanceRow[], scope: string, evidence?: E
 	const result: Parsed[] = [];
 	for (const [key, point] of totals) {
 		if (!point) continue;
+		if (!point.currency) {
+			evidence?.set(key, { reason: 'missing_currency', receipts: [point.receipt].filter(Boolean) });
+			continue;
+		}
 		const prior = totals.get(`${point.year}Q${point.q - 1} ${point.id}`);
 		const comparable = prior && prior.currency === point.currency ? prior : null;
 		const foreign = point.currency && point.currency !== 'KRW';

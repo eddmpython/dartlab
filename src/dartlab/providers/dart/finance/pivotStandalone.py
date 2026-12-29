@@ -306,6 +306,10 @@ def _normalizeQ4(df: pl.DataFrame) -> pl.DataFrame:
         df = df.with_columns(accountId.alias("_accountIdentity"))
 
     df = _linkRenamedAccounts(df)
+    if "currency" in df.columns:
+        df = df.with_columns(pl.col("currency").cast(pl.String).str.strip_chars())
+    elif "rcept_no" in df.columns:
+        df = df.with_columns(pl.lit(None, dtype=pl.String).alias("currency"))
     # 연결이 없는 분기에 별도를 표시하더라도 두 기준의 누적액을 차감할 수 없다.
     groupKey = ["bsns_year", "sj_div", "_accountIdentity"]
     groupKey.extend(col for col in ("fs_div", "currency") if col in df.columns)
@@ -353,7 +357,9 @@ def _normalizeQ4(df: pl.DataFrame) -> pl.DataFrame:
         # CF: Q1 그대로, Q2~Q4 전분기 차분
         .when(pl.col("sj_div") == "CF")
         .then(
-            pl.when(pl.col("_qOrd") == 1)
+            pl.when((pl.col("currency").fill_null("") != "KRW") if "currency" in df.columns else pl.lit(False))
+            .then(None)
+            .when(pl.col("_qOrd") == 1)
             .then(pl.col("thstrm_amount"))
             .when(pl.col("_prevAmount").is_null())
             .then(None)

@@ -12,6 +12,18 @@
   ],
   "cases": [
     {
+      "name": "통화 미확인 누적액과 원화 복귀",
+      "rows": [[1, 100, {"currency": null}], [2, 170, {"currency": " "}], [3, 200], [4, 200]],
+      "check": {"1": "missing_currency", "2": "missing_currency", "3": "missing_comparable_prior"},
+      "expected": [null, null, null, 0]
+    },
+    {
+      "name": "동일 외화 누적액의 원화 표시 보류",
+      "rows": [[1, 100, {"currency": "USD"}], [2, 170, {"currency": "USD"}], [3, 200], [4, 250]],
+      "check": {"1": "foreign_currency", "2": "foreign_currency", "3": "missing_comparable_prior"},
+      "expected": [null, null, null, 50]
+    },
+    {
       "name": "일반",
       "rows": [[1, 100], [2, 200], [3, 300], [4, 400]],
       "expected": [100, 100, 100, 100]

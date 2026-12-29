@@ -25,6 +25,7 @@ function row(
 ): RawFinanceRow {
 	return {
 		sj_div: 'CIS',
+		currency: 'KRW',
 		fs_div: 'CFS',
 		reprt_code,
 		bsns_year: '2025',

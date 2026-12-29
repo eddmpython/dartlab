@@ -53,8 +53,8 @@ describe('bundleFromRows scope freshness', () => {
 const CODE_BY_Q = ['', '11013', '11012', '11014', '11011'];
 const codeOf = (q: number): string => CODE_BY_Q[q] ?? '';
 
-function flow(sj: 'IS' | 'CF', id: string, nm: string, year: number, q: number, amount: number): RawRow {
-	return { fs_div: 'CFS', sj_div: sj, reprt_code: codeOf(q), bsns_year: year, account_id: id, account_nm: nm, account_detail: '-', thstrm_amount: amount, ord: 1 };
+function flow(sj: 'IS' | 'CF', id: string, nm: string, year: number, q: number, amount: number, currency = 'KRW'): RawRow {
+	return { fs_div: 'CFS', sj_div: sj, reprt_code: codeOf(q), bsns_year: year, account_id: id, account_nm: nm, account_detail: '-', thstrm_amount: amount, currency, ord: 1 };
 }
 
 function stmt(bundle: ReturnType<typeof bundleFromRows>, sj: 'IS' | 'CF', key: string): (number | null)[] {
@@ -111,8 +111,8 @@ describe('분기 단독 값 환산', () => {
 		const rows: RawRow[] = [];
 		for (const q of [1, 2, 3, 4]) rows.push(asset('CFS', 2025, codeOf(q), 100));
 		for (const q of [1, 2]) rows.push(asset('CFS', 2026, codeOf(q), 100));
-		[30, 24, 28, 111].forEach((v, i) => rows.push(flow('CF', CFO, 'Operating cash flow', 2025, i + 1, v * 1e8)));
-		[54, 29].forEach((v, i) => rows.push(flow('CF', CFO, 'Operating cash flow', 2026, i + 1, v * 1e8)));
+		[30, 24, 28, 111].forEach((v, i) => rows.push(flow('CF', CFO, 'Operating cash flow', 2025, i + 1, v * 1e8, 'USD')));
+		[54, 29].forEach((v, i) => rows.push(flow('CF', CFO, 'Operating cash flow', 2026, i + 1, v * 1e8, 'USD')));
 
 		const bundle = bundleFromRows(rows);
 		const periods = bundle?.views.quarter?.periods ?? [];

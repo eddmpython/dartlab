@@ -5,7 +5,7 @@ import type { RawRow } from './accounts';
 // 합성 픽스처 · 분기 뷰(단일분기 환산) 헤르메틱 단위테스트. 네트워크 없음.
 // 검증: ① CFS 우선 ② 기간 오래된→최신 ③ flow YTD 누적 자동판정→차분 ④ BS 시점 스냅샷 ⑤ 차트 프리셋.
 function row(p: Partial<RawRow>): RawRow {
-	return { account_detail: '-', ord: 1, ...p } as RawRow;
+	return { account_detail: '-', ord: 1, currency: 'KRW', ...p } as RawRow;
 }
 const won = (eok: number) => String(eok * 1e8); // 억원 → 원 문자열
 

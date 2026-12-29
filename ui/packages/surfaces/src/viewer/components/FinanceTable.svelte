@@ -9,6 +9,7 @@
 	const reasons = {
 		ambiguous_filing: '공시 판본 또는 금액 미확정',
 		missing_amount: '공시 금액 누락',
+		missing_currency: '공시 통화 미확인',
 		missing_comparable_prior: '같은 기준의 직전 누적액 미확인',
 		foreign_currency: '원화 환산 근거 미확인'
 	};

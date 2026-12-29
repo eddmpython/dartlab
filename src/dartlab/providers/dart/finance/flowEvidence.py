@@ -235,4 +235,8 @@ def _missingReason(row: dict) -> str:
         return "ambiguous_filing"
     if row.get("thstrm_amount") is None:
         return "missing_amount"
+    if "currency" in row and not row["currency"]:
+        return "missing_currency"
+    if row.get("currency") not in (None, "KRW") and (row.get("reprt_nm") == "1분기" or row.get("_hasPrior")):
+        return "foreign_currency"
     return "missing_comparable_prior"

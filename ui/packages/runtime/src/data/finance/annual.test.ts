@@ -6,7 +6,7 @@ import type { RawRow } from './accounts';
 // 검증: ① CFS 우선(OFS 무시) ② 부분분기(2026 q1) 제외 ③ id·kw 매칭 ④ 파생(매출총이익·비유동)
 // ⑤ 회계항등식(자산=부채+자본·매총=매출−원가).
 function row(p: Partial<RawRow>): RawRow {
-	return { account_detail: '-', ord: 1, ...p } as RawRow;
+	return { account_detail: '-', ord: 1, currency: 'KRW', ...p } as RawRow;
 }
 const won = (eok: number) => String(eok * 1e8); // 억원 → 원 문자열
 
