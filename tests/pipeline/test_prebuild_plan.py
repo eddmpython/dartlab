@@ -180,6 +180,7 @@ def testIndexFailureStopsLedgerAndPublication(tmp_path, monkeypatch, error):
     monkeypatch.setenv("PREBUILD_TARGETS", "scan")
     monkeypatch.setattr(offlineGuard, "enforceOffline", lambda: None)
     monkeypatch.setattr(mod, "_isFullMode", lambda: False)
+    monkeypatch.setattr(mod, "_verifiedBaseline", lambda *a: True)
     monkeypatch.setattr(mod, "_requiresAffiliateDocsBootstrap", lambda *a, **kw: False)
     for name in (
         "_seedBaseInputs",
@@ -188,7 +189,8 @@ def testIndexFailureStopsLedgerAndPublication(tmp_path, monkeypatch, error):
         "_validateInputCoverage",
     ):
         monkeypatch.setattr(mod, name, lambda *a, **kw: None)
-    monkeypatch.setattr(mod, "_prepareIncrementalPanel", lambda _: (["005930"], [], {"dart/panel/005930.parquet": 10}))
+    monkeypatch.setattr(mod, "_panelSnapshot", lambda: mod.PanelSnapshot("a" * 40, {}, {}))
+    monkeypatch.setattr(mod, "_prepareIncrementalPanel", lambda *_: (["005930"], [], {"dart/panel/005930.parquet": 10}))
     monkeypatch.setattr(mod, "_checkDataReady", lambda _: {"finance": 1, "panel": 1})
     monkeypatch.setattr(mod, "_buildScan", lambda *a, **kw: {})
 

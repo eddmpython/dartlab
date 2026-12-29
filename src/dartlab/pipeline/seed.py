@@ -240,6 +240,7 @@ def downloadCategoryFiles(
     *,
     dataDir: str | None = None,
     token: str | None = None,
+    revision: str = "main",
 ) -> tuple[int, int]:
     """카테고리의 *지정 파일만* 로컬로 받는다(전량 seed 회피) — 증분 prebuild 의 변경분 충전.
 
@@ -250,6 +251,7 @@ def downloadCategoryFiles(
     Args:
         category: ``DATA_RELEASES`` 카테고리 키.
         relPaths: 받을 repo-상대 경로 목록 (``listRemoteFiles`` 키와 동형).
+        revision: 원격 목록을 조회한 커밋. 미지정 시 main.
         dataDir: 데이터 루트. None 이면 env/``./data``.
         token: HF 토큰. None 이면 ``HF_TOKEN`` env.
 
@@ -271,7 +273,7 @@ def downloadCategoryFiles(
         return 0, 0
     root = Path(dataDir or os.environ.get("DARTLAB_DATA_DIR") or "./data").resolve()
     tok = token or os.environ.get("HF_TOKEN") or None
-    baseUrl = f"https://huggingface.co/datasets/{repoFor(category)}/resolve/main"
+    baseUrl = f"https://huggingface.co/datasets/{repoFor(category)}/resolve/{revision}"
 
     downloaded = 0
     skipped404 = 0

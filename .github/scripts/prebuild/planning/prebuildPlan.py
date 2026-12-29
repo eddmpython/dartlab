@@ -26,7 +26,7 @@ class PanelDeltaPlan:
     removedRel: tuple[str, ...]
     changedCodes: tuple[str, ...]
     removedCodes: tuple[str, ...]
-    newState: dict[str, int]
+    newState: dict[str, int | str]
     bootstrap: bool
     capped: bool
 
@@ -48,8 +48,8 @@ def planBaseSeed(
 
 
 def planPanelDelta(
-    prior: Mapping[str, int],
-    remote: Mapping[str, int],
+    prior: Mapping[str, int | str],
+    remote: Mapping[str, int | str],
     *,
     cap: int = DEFAULT_INCREMENTAL_DOWNLOAD_CAP,
 ) -> PanelDeltaPlan:
@@ -72,7 +72,7 @@ def planPanelDelta(
         )
 
     safeCap = max(0, int(cap))
-    changedRel = tuple(sorted(rel for rel, size in remote.items() if prior.get(rel) != size))
+    changedRel = tuple(sorted(rel for rel, identity in remote.items() if prior.get(rel) != identity))
     removedRel = tuple(sorted(rel for rel in prior if rel not in remote))
     processRel = changedRel[:safeCap]
     deferredRel = changedRel[safeCap:]

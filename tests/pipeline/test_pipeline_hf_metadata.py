@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -181,21 +183,14 @@ def test_prebuild_base_seed_skips_hf_listing_for_cached_finance_report(monkeypat
 
 def testPanelListingFailureBlocksPublication(monkeypatch):
     """목록 조회 실패를 원본 무변경으로 오판하지 않는다."""
-    from dartlab.pipeline import seed
-    from dartlab.scan.builders.kr import common
-
     mod = _loadScript(".github/scripts/prebuild/prebuildData.py")
-    prior = {"dart/panel/005930.parquet": 123}
 
-    def fakeListRemoteFiles(category, *, token=None):
-        assert category == "panel"
+    def fakeListRemoteFiles(**kwargs):
+        assert kwargs["revision"] == "a" * 40
         raise RuntimeError("simulated HF 429")
 
-    monkeypatch.setattr(seed, "listRemoteFiles", fakeListRemoteFiles)
-    monkeypatch.setattr(common, "loadScanBuildState", lambda: prior)
-
     with pytest.raises(RuntimeError, match="simulated HF 429"):
-        mod._prepareIncrementalPanel("unused")
+        mod.snapshot(SimpleNamespace(list_repo_tree=fakeListRemoteFiles), "repo", "dart/panel", "a" * 40)
 
 
 @pytest.mark.parametrize("download", [(1, 1), (1, 0), (2, 0)])
@@ -208,17 +203,18 @@ def testPartialPanelDownloadCannotAdvanceState(monkeypatch, tmp_path, download):
     prior = {"dart/panel/005930.parquet": 1}
     remote = {"dart/panel/005930.parquet": 2, "dart/panel/000660.parquet": 3}
     monkeypatch.setattr(common, "loadScanBuildState", lambda: prior)
-    monkeypatch.setattr(seed, "listRemoteFiles", lambda _: remote)
+    identities = {rel: "sha256:" + hashlib.sha256(bytes(n)).hexdigest() for rel, n in remote.items()}
+    panel = mod.PanelSnapshot("a" * 40, remote, identities)
     monkeypatch.setattr(seed, "downloadCategoryFiles", lambda *a, **kw: download)
     with pytest.raises(RuntimeError, match="panel (다운로드 불완전|입력 불일치)"):
-        mod._prepareIncrementalPanel(str(tmp_path))
+        mod._prepareIncrementalPanel(str(tmp_path), panel)
     assert prior == {"dart/panel/005930.parquet": 1}
     for rel, size in remote.items():
         path = tmp_path / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(bytes(size))
     monkeypatch.setattr(seed, "downloadCategoryFiles", lambda *a, **kw: (2, 0))
-    assert mod._prepareIncrementalPanel(str(tmp_path)) == (["000660", "005930"], [], remote)
+    assert mod._prepareIncrementalPanel(str(tmp_path), panel) == (["000660", "005930"], [], identities)
 
 
 @pytest.mark.parametrize("prior,remote", [({}, {"a": 1}), ({"a": 1}, {}), ({"a": 1}, {"a": 2, "b": 3})])
@@ -229,10 +225,121 @@ def testUnverifiedPanelPlanStopsBeforeDownload(monkeypatch, prior, remote):
     mod = _loadScript(".github/scripts/prebuild/prebuildData.py")
     monkeypatch.setattr(mod, "INCREMENTAL_DOWNLOAD_CAP", 1)
     monkeypatch.setattr(common, "loadScanBuildState", lambda: prior)
-    monkeypatch.setattr(seed, "listRemoteFiles", lambda _: remote)
+    panel = mod.PanelSnapshot("a" * 40, remote, {k: str(v) for k, v in remote.items()})
     monkeypatch.setattr(seed, "downloadCategoryFiles", lambda *a, **kw: pytest.fail("부분 처리 시도"))
     with pytest.raises(RuntimeError, match="panel"):
-        mod._prepareIncrementalPanel("unused")
+        mod._prepareIncrementalPanel("unused", panel)
+
+
+def testReceiptCoverageRejectsSameTotalWithMissingFiling(tmp_path):
+    import polars as pl
+
+    mod = _loadScript(".github/scripts/prebuild/prebuildData.py")
+    rel = "dart/panel/005930.parquet"
+    panel = mod.PanelSnapshot("a" * 40, {rel: 1}, {})
+    source = tmp_path / rel
+    source.parent.mkdir(parents=True)
+    index = tmp_path / "dart/scan/docsIndex.parquet"
+    index.parent.mkdir()
+    pl.DataFrame({"rceptNo": ["a", "b", "c"], "period": ["2015Q4", "2025Q1", "2025Q2"]}).write_parquet(source)
+    data = pl.DataFrame({"stockCode": ["005930", "005930"], "docId": ["b", "c"]})
+    data.write_parquet(index)
+    mod._verifyReceiptCoverage(tmp_path, panel, ["005930"])
+    data.with_columns(pl.lit("b").alias("docId")).write_parquet(index)
+    with pytest.raises(RuntimeError, match="접수번호"):
+        mod._verifyReceiptCoverage(tmp_path, panel, ["005930"])
+    data.with_columns(pl.lit("000660").alias("stockCode")).write_parquet(index)
+    with pytest.raises(RuntimeError, match="종목 누락"):
+        mod._verifyReceiptCoverage(tmp_path, panel, [])
+
+
+def testIncrementalBaselineRejectsMixedVersions(monkeypatch, tmp_path):
+    from dartlab.pipeline import seed
+
+    mod = _loadScript(".github/scripts/prebuild/prebuildData.py")
+    folder = tmp_path / "dart/scan"
+    folder.mkdir(parents=True)
+    files = ["_scanBuildState.json", *(name for name, _ in mod.SCAN_OUTPUT_KEYS)]
+    for name in files:
+        (folder / name).write_bytes(b"current")
+    outputs = {name: hashlib.sha256(b"current").hexdigest() for name in files}
+    (folder / "_scanRelease.json").write_text(json.dumps({"outputs": outputs}))
+    monkeypatch.setattr(seed, "downloadCategoryFiles", lambda *a, **kw: (1, 0))
+    assert mod._verifiedBaseline(str(tmp_path), "a" * 40)
+    (folder / "docsIndex.parquet").write_bytes(b"old")
+    assert not mod._verifiedBaseline(str(tmp_path), "a" * 40)
+    monkeypatch.setattr(seed, "downloadCategoryFiles", lambda *a, **kw: (0, 1))
+    assert not mod._verifiedBaseline(str(tmp_path), "a" * 40)
+
+
+def testSameSizeCorrectionRequiresPinnedAndVerifiedContent(monkeypatch, tmp_path):
+    from dartlab.pipeline import seed
+    from dartlab.scan.builders.kr import common
+
+    mod = _loadScript(".github/scripts/prebuild/prebuildData.py")
+    rel = "dart/panel/005930.parquet"
+    revision = "b" * 40
+    entry = SimpleNamespace(path=rel, size=3, lfs=SimpleNamespace(sha256=hashlib.sha256(b"new").hexdigest()))
+    api = SimpleNamespace(list_repo_tree=lambda **kw: [entry])
+    panel = mod.snapshot(api, "repo", "dart/panel", revision)
+    prior = {rel: "sha256:" + hashlib.sha256(b"old").hexdigest()}
+    monkeypatch.setattr(common, "loadScanBuildState", lambda: prior)
+    content = b"old"
+
+    def download(url, dest, token):
+        assert f"/resolve/{revision}/{rel}" in url
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        return dest.write_bytes(content)
+
+    monkeypatch.setattr(seed, "_download", download)
+    with pytest.raises(RuntimeError, match="내용 불일치"):
+        mod._prepareIncrementalPanel(str(tmp_path), panel)
+    content = b"new"
+    assert mod._prepareIncrementalPanel(str(tmp_path), panel) == (["005930"], [], panel.identities)
+    assert prior != panel.identities
+
+
+@pytest.mark.parametrize("paths", [[], ["a", "b"]])
+def testMissingControlOrPartialListingBlocksDeletion(paths):
+    mod = _loadScript(".github/scripts/prebuild/prebuildData.py")
+    api = SimpleNamespace(get_paths_info=lambda **kw: [SimpleNamespace(path=p) for p in paths])
+    panel = mod.PanelSnapshot("a" * 40, {"a": 1}, {"a": "x"})
+    with pytest.raises(RuntimeError, match="삭제 근거"):
+        mod.confirmRemovals(api, "repo", panel, ("b",))
+
+
+@pytest.mark.parametrize("outcome", ["published", "superseded", "unknown"])
+def testLostUploadResponseNeverRepublishes(tmp_path, monkeypatch, outcome):
+    import huggingface_hub
+
+    mod = _loadScript(".github/scripts/prebuild/prebuildData.py")
+    folder = tmp_path / "dart/scan"
+    folder.mkdir(parents=True)
+    (folder / "_scanBuildState.json").write_text("{}")
+    (folder / "docsIndex.parquet").write_bytes(b"sample")
+    monkeypatch.setenv("HF_TOKEN", "test-only")
+    titles = []
+
+    def upload(**kwargs):
+        assert kwargs["parent_commit"] == "a" * 40
+        titles.append(kwargs["commit_message"])
+        raise TimeoutError("lost response")
+
+    def history(*args, **kwargs):
+        return [] if outcome == "unknown" else [SimpleNamespace(title=titles[0], commit_id="published")]
+
+    api = SimpleNamespace(
+        upload_folder=upload,
+        list_repo_commits=history,
+        dataset_info=lambda *a, **kw: SimpleNamespace(sha=outcome),
+    )
+    monkeypatch.setattr(huggingface_hub, "HfApi", lambda **kw: api)
+    if outcome == "published":
+        mod._uploadScan(str(tmp_path), "a" * 40)
+    else:
+        with pytest.raises(TimeoutError if outcome == "unknown" else RuntimeError):
+            mod._uploadScan(str(tmp_path), "a" * 40)
+    assert len(titles) == 1
 
 
 def test_data_prebuild_workflow_keeps_long_runs_observable():

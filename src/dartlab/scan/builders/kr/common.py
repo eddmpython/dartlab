@@ -343,14 +343,14 @@ def mergeBatchFiles(batchDir: Path, outputPath: Path, *, how: ConcatMethod = "ve
     return pl.scan_parquet(str(outputPath)).select(pl.len()).collect(engine="streaming").item()
 
 
-def loadScanBuildState() -> dict[str, int]:
+def loadScanBuildState() -> dict[str, int | str]:
     """직전 prebuild 가 남긴 panel 변경 감지 ledger 를 읽는다.
 
     Args:
         없음.
 
     Returns:
-        ``{panelFilename: sizeBytes}`` dict. ledger 부재/파손 시 빈 dict.
+        파일별 내용 식별자 또는 이전 버전의 바이트 크기. 기록 부재·파손 시 빈 dict.
 
     Raises:
         없음 — 파일 부재·JSON 파손은 빈 dict 로 흡수(증분 대신 full 로 안전 폴백).
@@ -366,14 +366,16 @@ def loadScanBuildState() -> dict[str, int]:
         raw = json.loads(statePath.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, OSError):
         return {}
-    return {str(k): int(v) for k, v in raw.items() if isinstance(v, (int, float))}
+    if not isinstance(raw, dict) or not all(type(v) in (str, int) for v in raw.values()):
+        return {}
+    return raw
 
 
-def saveScanBuildState(state: dict[str, int]) -> Path:
+def saveScanBuildState(state: dict[str, int | str]) -> Path:
     """panel 변경 감지 ledger 를 scanDir 에 기록한다 (다음 사이클 변경 가림용).
 
     Args:
-        state: ``{panelFilename: sizeBytes}`` — 보통 ``hfGateway.hfList("panel")`` 결과.
+        state: 공시 파일별 내용 식별자. 구형 크기 기록은 다음 실행에서 다시 검증한다.
 
     Returns:
         기록된 ledger 경로.

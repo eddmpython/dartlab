@@ -21,6 +21,8 @@
   PREBUILD_FULL: "1"/"true" 면 전 종목 full 재생성 (주간 cron)
 """
 
+import hashlib
+import json
 import os
 import shutil
 import sys
@@ -31,6 +33,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 sys.path.insert(0, str(SCRIPT_DIR.parent))
 from _hfRetry import retryHfCall  # noqa: E402
+from planning.panelSnapshot import PanelSnapshot, confirmRemovals, snapshot, verifyContent  # noqa: E402
 from planning.prebuildManifest import categoryFileCount, scanArtifactRelPaths  # noqa: E402
 from planning.prebuildPlan import DEFAULT_INCREMENTAL_DOWNLOAD_CAP, planBaseSeed, planPanelDelta  # noqa: E402
 
@@ -173,56 +176,70 @@ def _verifyPanelFiles(dataDir: str, expected: dict[str, int]) -> None:
         raise RuntimeError(f"panel 입력 불일치: 대상 {len(expected)}, 로컬 {len(actual)}")
 
 
-def _seedFullPanel(dataDir: str) -> dict[str, int]:
-    """(full 모드) 전 종목 panel seed — 디스크 확보된 주간 job 전용. ledger 용 remote state 반환."""
-    from dartlab.pipeline.seed import listRemoteFiles, seedCategoriesFromHf
+def _verifiedBaseline(dataDir: str, revision: str) -> bool:
+    """직전 발행의 갱신 기록과 증분 병합 대상이 일치할 때만 캐시를 재사용한다."""
+    from dartlab.core.dataConfig import DATA_RELEASES
+    from dartlab.pipeline.seed import downloadCategoryFiles
+    from dartlab.scan.builders.kr.common import SCAN_BUILD_STATE_FILE
 
-    summary = seedCategoriesFromHf(["panel"], dataDir=dataDir)
-    for cat, (total, new, mb) in summary.items():
-        print(f"[prebuild] full panel seed {cat}: 로컬 {total}개 (신규 {new} / {mb:.1f}MB)")
-    remote = listRemoteFiles("panel")
-    _verifyPanelFiles(dataDir, remote)
-    return remote
+    prefix = DATA_RELEASES["scan"]["dir"]
+    rel = f"{prefix}/_scanRelease.json"
+    if downloadCategoryFiles("scan", [rel], dataDir=dataDir, revision=revision) != (1, 0):
+        return False
+    outputs = json.loads((Path(dataDir) / rel).read_text(encoding="utf-8"))["outputs"]
+    for name in [SCAN_BUILD_STATE_FILE, *(name for name, _ in SCAN_OUTPUT_KEYS)]:
+        path = Path(dataDir) / prefix / name
+        if not path.is_file():
+            return False
+        with path.open("rb") as stream:
+            if hashlib.file_digest(stream, "sha256").hexdigest() != outputs.get(name):
+                return False
+    return True
 
 
-def _prepareIncrementalPanel(dataDir: str) -> tuple[list[str], list[str], dict[str, int]]:
-    """panel listing(다운로드 0) → 직전 ledger 대비 변경/삭제 가림 → 변경분만 다운로드.
+def _panelSnapshot() -> PanelSnapshot:
+    """발행과 공시 입력이 공유하는 저장소에서 하나의 원본 판본을 선택한다."""
+    from huggingface_hub import HfApi
 
-    기준 기록이 없거나 변경량이 증분 한도를 초과하면 전체 재구축을 요청한다.
-    변경 파일을 전부 확보한 경우에만 다음 갱신 기준을 반환한다.
+    from dartlab.core.dataConfig import DATA_RELEASES, HF_REPO, repoFor
 
-    Returns:
-        (changedCodes, removedCodes, newState) — newState 는 다음 사이클 ledger(처리분만 반영).
-    """
-    from dartlab.pipeline.seed import downloadCategoryFiles, listRemoteFiles
+    api = HfApi(token=os.environ.get("HF_TOKEN") or None)
+    if repoFor("panel") != HF_REPO:
+        raise RuntimeError("panel 전용 저장소는 별도 판본 확인 필요")
+    revision = retryHfCall(api.dataset_info, HF_REPO, expand=["sha"]).sha
+    return snapshot(api, HF_REPO, DATA_RELEASES["panel"]["dir"], revision)
+
+
+def _downloadPanels(dataDir: str, panel: PanelSnapshot, paths: list[str]) -> None:
+    """고정 판본에서 지정한 파일을 조회하고 파일명, 크기와 실제 내용을 모두 확인한다."""
+    from dartlab.pipeline.seed import downloadCategoryFiles
+
+    downloaded, skipped = downloadCategoryFiles("panel", paths, dataDir=dataDir, revision=panel.revision)
+    if skipped or downloaded != len(paths):
+        raise RuntimeError(f"panel 다운로드 불완전: 대상 {len(paths)}, 완료 {downloaded}, 404 {skipped}")
+    _verifyPanelFiles(dataDir, {rel: panel.sizes[rel] for rel in paths})
+    verifyContent(Path(dataDir), panel, paths)
+
+
+def _prepareIncrementalPanel(dataDir: str, panel: PanelSnapshot) -> tuple[list[str], list[str], dict[str, int | str]]:
+    """크기만 있는 구형 기록은 모든 항목을 재검증하고 완전한 판본만 반환한다."""
+    from huggingface_hub import HfApi
+
+    from dartlab.core.dataConfig import HF_REPO
     from dartlab.scan.builders.kr.common import loadScanBuildState
 
     prior = loadScanBuildState()
-    remote = listRemoteFiles("panel")
-    if not remote:
-        raise RuntimeError("원격 panel 목록이 비어 있어 삭제 여부를 확인할 수 없습니다.")
-    print(f"[prebuild] panel listing: 원격 {len(remote)}개, 직전 ledger {len(prior)}개")
-
-    panelPlan = planPanelDelta(prior, remote, cap=INCREMENTAL_DOWNLOAD_CAP)
-    if panelPlan.bootstrap:
-        raise RuntimeError("panel 갱신 기준 부재: 전체 재구축 필요")
-
-    processRel = list(panelPlan.processRel)
-    if panelPlan.capped:
-        totalChanged = len(panelPlan.processRel) + len(panelPlan.deferredRel)
-        raise RuntimeError(f"panel 변경 {totalChanged}개가 증분 한도를 초과해 전체 재구축 필요")
-
-    if processRel:
-        print(f"[prebuild] 변경 종목 {len(processRel)}개 panel 다운로드")
-        downloaded, skipped404 = downloadCategoryFiles("panel", processRel, dataDir=dataDir)
-        if skipped404 or downloaded != len(processRel):
-            raise RuntimeError(f"panel 다운로드 불완전: 대상 {len(processRel)}, 완료 {downloaded}, 404 {skipped404}")
-        _verifyPanelFiles(dataDir, {rel: remote[rel] for rel in processRel})
-        print(f"[prebuild] panel 다운로드 완료: {downloaded}개")
-    else:
-        print("[prebuild] 변경 종목 없음 — panel 다운로드 skip")
-
-    return list(panelPlan.changedCodes), list(panelPlan.removedCodes), dict(panelPlan.newState)
+    if not panel.identities:
+        raise RuntimeError("원격 panel 목록 미확인")
+    plan = planPanelDelta(prior, panel.identities, cap=INCREMENTAL_DOWNLOAD_CAP)
+    if plan.bootstrap or plan.capped:
+        raise RuntimeError("panel 갱신 기준 부재 또는 증분 한도 초과: 전체 재구축 필요")
+    if plan.removedRel:
+        api = HfApi(token=os.environ.get("HF_TOKEN") or None)
+        confirmRemovals(api, HF_REPO, panel, plan.removedRel)
+    if plan.processRel:
+        _downloadPanels(dataDir, panel, list(plan.processRel))
+    return list(plan.changedCodes), list(plan.removedCodes), plan.newState
 
 
 def _checkDataReady(dataDir: str) -> dict[str, int]:
@@ -325,7 +342,36 @@ def _pruneRemovedCodes(removedCodes: list[str]) -> None:
             print(f"[prebuild] prune {fname}: {removed}행 제거 ({len(removedCodes)}종목 삭제)")
 
 
-def _uploadScan(dataDir: str) -> None:
+def _verifyReceiptCoverage(root: Path, panel: PanelSnapshot, changed: list[str]) -> None:
+    """발행 전 종목 집합과 재처리한 종목별 접수번호·행 수를 원본과 양방향 대조한다."""
+    import polars as pl
+
+    from dartlab.core.dataConfig import DATA_RELEASES
+
+    index = root / DATA_RELEASES["scan"]["dir"] / "docsIndex.parquet"
+    counts = pl.scan_parquet(index).group_by("stockCode", "docId").len().collect(engine="streaming")
+    expected = {Path(rel).stem for rel in panel.sizes}
+    observed = set(counts["stockCode"].unique())
+    if observed != expected:
+        raise RuntimeError(f"색인 종목 누락 {len(expected - observed)}, 추가 {len(observed - expected)}")
+    if not changed:
+        return
+    byCode = counts.partition_by("stockCode", as_dict=True)
+    for code in changed:
+        source = root / DATA_RELEASES["panel"]["dir"] / f"{code}.parquet"
+        original = (
+            pl.scan_parquet(source)
+            .filter(pl.col("period").str.slice(0, 4).cast(pl.Int32, strict=False) >= 2016)
+            .group_by("rceptNo")
+            .len()
+            .collect(engine="streaming")
+        )
+        indexed = byCode[(code,)].select("docId", "len")
+        if dict(original.iter_rows()) != dict(indexed.iter_rows()):
+            raise RuntimeError(f"색인 접수번호별 행 수 불일치: {code}")
+
+
+def _uploadScan(dataDir: str, revision: str) -> None:
     """scan 결과를 HuggingFace에 업로드 (_scanBuildState.json 포함)."""
     token = os.environ.get("HF_TOKEN", "")
     if not token:
@@ -337,6 +383,7 @@ def _uploadScan(dataDir: str) -> None:
     from huggingface_hub import HfApi
 
     from dartlab.core.dataConfig import DATA_RELEASES, HF_REPO
+    from dartlab.scan.builders.kr.common import SCAN_BUILD_STATE_FILE
 
     scanDir = Path(dataDir) / DATA_RELEASES["scan"]["dir"]
     parquets = list(scanDir.rglob("*.parquet"))
@@ -347,15 +394,33 @@ def _uploadScan(dataDir: str) -> None:
     dirPath = DATA_RELEASES["scan"]["dir"]
 
     print(f"[prebuild] HF 업로드: {len(parquets)}개 parquet (+ledger) → {HF_REPO}/{dirPath}/")
-    retryHfCall(
-        api.upload_folder,
-        repo_id=HF_REPO,
-        repo_type="dataset",
-        folder_path=str(scanDir),
-        path_in_repo=dirPath,
-        commit_message=f"prebuild scan: {len(parquets)} files",
-    )
-    print("[prebuild] HF 업로드 완료")
+    run = os.environ.get("GITHUB_RUN_ID", "local") + "." + os.environ.get("GITHUB_RUN_ATTEMPT", "1")
+    outputs = {}
+    for path in [*parquets, scanDir / SCAN_BUILD_STATE_FILE]:
+        with path.open("rb") as stream:
+            outputs[path.relative_to(scanDir).as_posix()] = hashlib.file_digest(stream, "sha256").hexdigest()
+    record = json.dumps({"run": run, "revision": revision, "outputs": outputs}, sort_keys=True)
+    (scanDir / "_scanRelease.json").write_text(record, encoding="utf-8")
+    title = f"prebuild scan {run} {hashlib.sha256(record.encode()).hexdigest()}"
+    try:
+        result = api.upload_folder(
+            repo_id=HF_REPO,
+            repo_type="dataset",
+            folder_path=str(scanDir),
+            path_in_repo=dirPath,
+            commit_message=title,
+            parent_commit=revision,
+        )
+        published = result.oid
+    except Exception:  # noqa: BLE001
+        history = retryHfCall(api.list_repo_commits, HF_REPO, repo_type="dataset")
+        matches = [item.commit_id for item in history if item.title == title]
+        if len(matches) != 1:
+            raise
+        published = matches[0]
+    if retryHfCall(api.dataset_info, HF_REPO, expand=["sha"]).sha != published:
+        raise RuntimeError("후속 판본 확인 필요: 현재 작업의 캐시 승격 중단")
+    print(f"[prebuild] HF 발행 확인: {published}")
 
 
 def _validateFinanceParquet(dataDir: str, sourceFileCount: int) -> None:
@@ -414,22 +479,36 @@ def main():
     (Path(dataDir) / DATA_RELEASES["panel"]["dir"]).mkdir(parents=True, exist_ok=True)
 
     # 1단계: base seed (finance/report full + scan 직전 산출물/ledger) + KIND/corpProfile 메타
+    panel = _panelSnapshot()
     _seedBaseInputs(dataDir)
-    if _requiresAffiliateDocsBootstrap(dataDir, DATA_RELEASES["scan"]["dir"], incremental=incremental):
+    if _requiresAffiliateDocsBootstrap(dataDir, DATA_RELEASES["scan"]["dir"], incremental=incremental) or (
+        incremental and not _verifiedBaseline(dataDir, panel.revision)
+    ):
         fullMode = True
         incremental = False
         os.environ["PREBUILD_FULL"] = "1"
-        print("[prebuild] network baseline 부재: 이번 사이클을 full bootstrap으로 승격")
+        print("[prebuild] 증분 기준 미확인: 전체 재구축 실행")
     _seedKindAndCorpProfile(dataDir)
     if "scan" in targets:
         _validateCorpProfileIdentity(dataDir)
 
     # 2단계: panel 변경 감지 (증분) 또는 전량 seed (full)
     if fullMode:
-        remoteState = _seedFullPanel(dataDir)
+        from dartlab.scan.builders.kr.common import loadScanBuildState
+
+        prior = loadScanBuildState()
+        removed = tuple(sorted(prior.keys() - panel.identities.keys()))
+        if removed:
+            from huggingface_hub import HfApi
+
+            from dartlab.core.dataConfig import HF_REPO
+
+            confirmRemovals(HfApi(token=os.environ.get("HF_TOKEN") or None), HF_REPO, panel, removed)
+        _downloadPanels(dataDir, panel, sorted(panel.identities))
+        remoteState: dict[str, int | str] = dict(panel.identities)
         changedCodes, removedCodes = [], []
     else:
-        changedCodes, removedCodes, remoteState = _prepareIncrementalPanel(dataDir)
+        changedCodes, removedCodes, remoteState = _prepareIncrementalPanel(dataDir, panel)
         print(f"[prebuild] 증분: 변경 {len(changedCodes)}종목 · 삭제 {len(removedCodes)}종목")
 
     counts = _checkDataReady(dataDir)
@@ -456,13 +535,15 @@ def main():
         # 3.6단계: 삭제 종목 prune (증분 전용)
         _pruneRemovedCodes(removedCodes)
 
+        rebuilt = [Path(rel).stem for rel in panel.sizes] if fullMode else changedCodes
+        _verifyReceiptCoverage(Path(dataDir), panel, rebuilt)
         # 재무 자료 검증 실패 시 다음 실행의 갱신 기준을 유지한다.
         _validateFinanceParquet(dataDir, counts["finance"])
         saveScanBuildState(remoteState)
         print(f"[prebuild] ledger 갱신: panel {len(remoteState)}개")
 
         # 4단계: HF 업로드
-        _uploadScan(dataDir)
+        _uploadScan(dataDir, panel.revision)
         _writeSummary(counts, results, elapsed)
     else:
         print("[prebuild] scan이 targets에 없음 → 스킵")
