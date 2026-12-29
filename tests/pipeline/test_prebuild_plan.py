@@ -166,3 +166,38 @@ def test_prebuild_validates_profile_identity_before_panel_seed(tmp_path: Path):
     pl.DataFrame(row, schema=CORP_PROFILE_SCHEMA).write_parquet(profile)
     with pytest.raises(CorpProfileIdentityError, match="backfill 미완료"):
         mod._validateCorpProfileIdentity(str(tmp_path))
+
+
+@pytest.mark.parametrize("error", [FileNotFoundError, RuntimeError])
+def testIndexFailureStopsLedgerAndPublication(tmp_path, monkeypatch, error):
+    """변경분을 처리하지 못한 경우 이전 발행본과 다음 실행의 갱신 기준을 유지한다."""
+    from dartlab.core import offlineGuard
+    from dartlab.scan.builders.kr import common
+    from dartlab.scan.builders.kr.docs import index
+
+    mod = _loadScript(".github/scripts/prebuild/prebuildData.py")
+    monkeypatch.setenv("DARTLAB_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("PREBUILD_TARGETS", "scan")
+    monkeypatch.setattr(offlineGuard, "enforceOffline", lambda: None)
+    monkeypatch.setattr(mod, "_isFullMode", lambda: False)
+    monkeypatch.setattr(mod, "_requiresAffiliateDocsBootstrap", lambda *a, **kw: False)
+    for name in (
+        "_seedBaseInputs",
+        "_seedKindAndCorpProfile",
+        "_validateCorpProfileIdentity",
+        "_validateInputCoverage",
+    ):
+        monkeypatch.setattr(mod, name, lambda *a, **kw: None)
+    monkeypatch.setattr(mod, "_prepareIncrementalPanel", lambda _: (["005930"], [], {"dart/panel/005930.parquet": 10}))
+    monkeypatch.setattr(mod, "_checkDataReady", lambda _: {"finance": 1, "panel": 1})
+    monkeypatch.setattr(mod, "_buildScan", lambda *a, **kw: {})
+
+    def fail(**kwargs):
+        assert kwargs["incremental"]
+        raise error("색인 생성 실패")
+
+    monkeypatch.setattr(index, "buildDocsIndex", fail)
+    monkeypatch.setattr(common, "saveScanBuildState", lambda *_: pytest.fail("갱신 기준 변경"))
+    monkeypatch.setattr(mod, "_uploadScan", lambda *_: pytest.fail("발행 시도"))
+    with pytest.raises(error, match="색인 생성 실패"):
+        mod.main()

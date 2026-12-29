@@ -2,8 +2,7 @@
 
 전 종목 raw parquet 일괄 lazy scan 사고 (STATUS_STACK_BUFFER_OVERRUN) 재발 방지.
 
-buildDocsIndex 는 panel SSOT(``panelTextRows(code)``)에서 본문을 회수한다. fixture 는
-panel dir 의 종목 parquet(코드 enum 용)과 ``panelTextRows`` monkeypatch(본문 주입)로 합성한다.
+buildDocsIndex는 패널 파일에서 본문 길이와 표 유무를 계산한다.
 """
 
 from __future__ import annotations
@@ -16,7 +15,7 @@ import pytest
 pytestmark = pytest.mark.unit
 
 
-# code → [(sectionLeaf, contentRaw), ...] — panelTextRows monkeypatch 가 반환할 합성 본문.
+# code → [(sectionLeaf, contentRaw), ...]
 _FIXTURE_SECTIONS: dict[str, list[tuple[str, str]]] = {
     "005930": [
         ("사업의 개요", "반도체와 모바일이 주력 사업이다. " * 30),
@@ -32,20 +31,9 @@ _FIXTURE_SECTIONS: dict[str, list[tuple[str, str]]] = {
 }
 
 
-@pytest.fixture
-def docsFixture(tmp_path: Path, monkeypatch) -> Path:
-    """3 회사 panel fixture — 종목 parquet(코드 enum) + panelTextRows 본문 주입."""
-    panelDir = tmp_path / "panel"
-    panelDir.mkdir()
-    for code in _FIXTURE_SECTIONS:
-        # 코드 enum 용 placeholder — buildDocsIndex 는 glob 으로 종목만 발견, 본문은 panelTextRows.
-        pl.DataFrame({"_": [1]}).write_parquet(str(panelDir / f"{code}.parquet"))
-
-    def _fakepanelTextRows(code: str, *args, **kwargs):
-        secs = _FIXTURE_SECTIONS.get(code)
-        if not secs:
-            return None
-        rows = [
+def _writePanel(path: Path, sections: list[tuple[str, str]]) -> None:
+    pl.DataFrame(
+        [
             {
                 "period": "2024Q4",
                 "sectionLeaf": title,
@@ -53,11 +41,22 @@ def docsFixture(tmp_path: Path, monkeypatch) -> Path:
                 "blockOrder": i,
                 "rceptNo": "20240328000001",
             }
-            for i, (title, content) in enumerate(secs)
+            for i, (title, content) in enumerate(sections)
         ]
-        return pl.DataFrame(rows)
+    ).write_parquet(path)
 
-    monkeypatch.setattr("dartlab.providers.dart.panel.text.panelTextRows", _fakepanelTextRows)
+
+@pytest.fixture
+def docsFixture(tmp_path: Path, monkeypatch) -> Path:
+    """공시 패널의 원격 조회를 차단하고 실제 Parquet 입출력을 검증한다."""
+    from dartlab.providers.dart.panel import read
+
+    panelDir = tmp_path / "panel"
+    panelDir.mkdir()
+    for code, sections in _FIXTURE_SECTIONS.items():
+        _writePanel(panelDir / f"{code}.parquet", sections)
+    monkeypatch.setattr(read, "ensurePanelFromHf", lambda *_: True)
+    monkeypatch.setattr(read, "_panelDir", lambda code, marketNs: panelDir / code)
     return panelDir
 
 
@@ -66,7 +65,7 @@ def docsFixture(tmp_path: Path, monkeypatch) -> Path:
 
 def test_buildDocsIndex_minimal_fixture(docsFixture: Path, tmp_path: Path) -> None:
     """3 회사 docs 로 빌드 → schema · row 수 검증."""
-    from dartlab.scan.builders.kr.docsIndex import buildDocsIndex
+    from dartlab.scan.builders.kr.docs.index import buildDocsIndex
 
     outPath = tmp_path / "docsIndex.parquet"
     result = buildDocsIndex(docsDir=docsFixture, outputPath=outPath, batchSize=2, sinceYear=2016)
@@ -93,7 +92,7 @@ def test_buildDocsIndex_minimal_fixture(docsFixture: Path, tmp_path: Path) -> No
 
 def test_buildDocsIndex_no_content_column(docsFixture: Path, tmp_path: Path) -> None:
     """산출 parquet 에 본문 컬럼이 들어가지 않음 (회귀 가드)."""
-    from dartlab.scan.builders.kr.docsIndex import buildDocsIndex
+    from dartlab.scan.builders.kr.docs.index import buildDocsIndex
 
     outPath = tmp_path / "docsIndex.parquet"
     buildDocsIndex(docsDir=docsFixture, outputPath=outPath, sinceYear=2016)
@@ -105,7 +104,7 @@ def test_buildDocsIndex_no_content_column(docsFixture: Path, tmp_path: Path) -> 
 
 def test_buildDocsIndex_content_length_zero_for_placeholder(docsFixture: Path, tmp_path: Path) -> None:
     """헤더-only 섹션 (`contentRaw=""`) 은 contentLength=0."""
-    from dartlab.scan.builders.kr.docsIndex import buildDocsIndex
+    from dartlab.scan.builders.kr.docs.index import buildDocsIndex
 
     outPath = tmp_path / "docsIndex.parquet"
     buildDocsIndex(docsDir=docsFixture, outputPath=outPath, sinceYear=2016)
@@ -117,7 +116,7 @@ def test_buildDocsIndex_content_length_zero_for_placeholder(docsFixture: Path, t
 
 def test_buildDocsIndex_has_table_detection(docsFixture: Path, tmp_path: Path) -> None:
     """본문에 `<TABLE` 포함 시 hasTable=True (raw XML 테이블 감지)."""
-    from dartlab.scan.builders.kr.docsIndex import buildDocsIndex
+    from dartlab.scan.builders.kr.docs.index import buildDocsIndex
 
     outPath = tmp_path / "docsIndex.parquet"
     buildDocsIndex(docsDir=docsFixture, outputPath=outPath, sinceYear=2016)
@@ -129,12 +128,59 @@ def test_buildDocsIndex_has_table_detection(docsFixture: Path, tmp_path: Path) -
 
 def test_buildDocsIndex_empty_docs_dir(tmp_path: Path) -> None:
     """parquet 0 건 시 FileNotFoundError."""
-    from dartlab.scan.builders.kr.docsIndex import buildDocsIndex
+    from dartlab.scan.builders.kr.docs.index import buildDocsIndex
 
     emptyDir = tmp_path / "empty"
     emptyDir.mkdir()
     with pytest.raises(FileNotFoundError, match="parquet"):
         buildDocsIndex(docsDir=emptyDir, outputPath=tmp_path / "out.parquet")
+
+
+def testPanelBatchesPreserveTextAndPeriodSemantics(docsFixture, tmp_path, monkeypatch):
+    """배치 경계와 이전 기간별 파일 형식에서도 본문 글자 수, 표 유무, 순서를 보존한다."""
+    import pyarrow.parquet as pq
+
+    from dartlab.providers.dart.panel import text
+    from dartlab.scan.builders.kr.docs.index import buildDocsIndex
+
+    monkeypatch.setattr(text, "_TEXT_BATCH_ROWS", 1)
+    panel = pl.DataFrame(
+        {
+            "sectionLeaf": ["이전", "한글", "빈 값", "빈 본문", "표"],
+            "period": ["2015Q4", "2025Q1", "2025Q1", "2025Q4", "2025Q4"],
+            "contentRaw": ["이전 공시", "한글💡<table>", None, "", "<TABLE ID='1'>"],
+            "blockOrder": [0, 1, 2, 3, 4],
+            "rceptNo": ["20260301000001"] * 5,
+            "unused": ["본문 이외의 열"] * 5,
+        }
+    )
+    shards = docsFixture / "100001"
+    shards.mkdir()
+    panel.slice(3).write_parquet(shards / "2025Q4.parquet")
+    panel.head(3).write_parquet(shards / "2025Q1.parquet")
+    selected = tmp_path / "selected"
+    selected.mkdir()
+    (selected / "100001.parquet").touch()
+    batches = []
+    read = pq.ParquetFile.iter_batches
+
+    def record(self, *args, **kwargs):
+        for batch in read(self, *args, **kwargs):
+            assert "unused" not in batch.schema.names
+            batches.append(batch.num_rows)
+            yield batch
+
+    monkeypatch.setattr(pq.ParquetFile, "iter_batches", record)
+    dest = tmp_path / "docsIndex.parquet"
+    buildDocsIndex(docsDir=selected, outputPath=dest, sinceYear=2016)
+    assert batches == [1] * 5
+    result = pl.read_parquet(dest)
+    assert result.select("periodKey", "sectionOrder", "contentLength", "hasTable").rows() == [
+        ("2025Q1", 1, len("한글💡<table>"), False),
+        ("2025Q1", 2, None, None),
+        ("2025", 3, 0, False),
+        ("2025", 4, len("<TABLE ID='1'>"), True),
+    ]
 
 
 # ─── Scan.docsSections ───────────────────────────────────────────────
@@ -153,7 +199,7 @@ def test_docsSections_missing_index_clear_error(monkeypatch, tmp_path: Path) -> 
 def test_docsSections_filter_by_section_title(docsFixture: Path, tmp_path: Path, monkeypatch) -> None:
     """sectionTitle="신용평가" 키워드 부분 매칭."""
     from dartlab.scan import Scan
-    from dartlab.scan.builders.kr.docsIndex import buildDocsIndex
+    from dartlab.scan.builders.kr.docs.index import buildDocsIndex
 
     scanDir = tmp_path / "scan"
     scanDir.mkdir()
@@ -171,7 +217,7 @@ def test_docsSections_filter_by_section_title(docsFixture: Path, tmp_path: Path,
 def test_docsSections_only_with_content(docsFixture: Path, tmp_path: Path, monkeypatch) -> None:
     """onlyWithContent=True 는 contentLength=0 placeholder 제외."""
     from dartlab.scan import Scan
-    from dartlab.scan.builders.kr.docsIndex import buildDocsIndex
+    from dartlab.scan.builders.kr.docs.index import buildDocsIndex
 
     scanDir = tmp_path / "scan"
     scanDir.mkdir()
@@ -188,7 +234,7 @@ def test_docsSections_only_with_content(docsFixture: Path, tmp_path: Path, monke
 def test_docsSections_limit_enforced(docsFixture: Path, tmp_path: Path, monkeypatch) -> None:
     """limit 기본값 100 → 5 row 모두 반환. limit=2 → 2 row."""
     from dartlab.scan import Scan
-    from dartlab.scan.builders.kr.docsIndex import buildDocsIndex
+    from dartlab.scan.builders.kr.docs.index import buildDocsIndex
 
     scanDir = tmp_path / "scan"
     scanDir.mkdir()
@@ -234,7 +280,7 @@ def test_docsSections_market_jp_routes_to_edinet(tmp_path: Path, monkeypatch) ->
 def test_iterDocsSections_yields_dicts(docsFixture: Path, tmp_path: Path, monkeypatch) -> None:
     """iterDocsSections 가 dict yield (룰 10 pair)."""
     from dartlab.scan import Scan
-    from dartlab.scan.builders.kr.docsIndex import buildDocsIndex
+    from dartlab.scan.builders.kr.docs.index import buildDocsIndex
 
     scanDir = tmp_path / "scan"
     scanDir.mkdir()
@@ -250,7 +296,7 @@ def test_iterDocsSections_yields_dicts(docsFixture: Path, tmp_path: Path, monkey
 
 
 def testIncrementalBatchesKeepOtherCompaniesAndReplaceChanged(docsFixture, tmp_path, monkeypatch):
-    from dartlab.scan.builders.kr.docsIndex import buildDocsIndex
+    from dartlab.scan.builders.kr.docs.index import buildDocsIndex
 
     dest = tmp_path / "docsIndex.parquet"
     buildDocsIndex(docsDir=docsFixture, outputPath=dest, batchSize=1)
@@ -259,15 +305,21 @@ def testIncrementalBatchesKeepOtherCompaniesAndReplaceChanged(docsFixture, tmp_p
     delta = tmp_path / "delta"
     delta.mkdir()
     (delta / f"{changed}.parquet").touch()
-    monkeypatch.setitem(_FIXTURE_SECTIONS, changed, [("정정", "새 본문")])
+    _writePanel(docsFixture / f"{changed}.parquet", [("정정", "새 본문")])
 
     def rejectFullRead(*args, **kwargs):
         raise AssertionError("기존 색인 전체를 메모리에 적재했습니다.")
 
     with monkeypatch.context() as guard:
+        import pyarrow.parquet as pq
+
         guard.setattr(pl, "read_parquet", rejectFullRead)
+        guard.setattr(pq, "read_table", rejectFullRead)
+        guard.setattr(pq.ParquetFile, "read", rejectFullRead)
         buildDocsIndex(docsDir=delta, outputPath=dest, incremental=True)
     current = pl.read_parquet(dest)
+    assert original.schema["reportType"] == pl.Categorical
+    assert current.schema["reportType"] == pl.String
     assert current.filter(pl.col("stockCode") == changed)["sectionTitle"].to_list() == ["정정"]
     same = pl.col("stockCode") != changed
     assert current.filter(same).equals(original.filter(same).with_columns(pl.col("reportType").cast(pl.String)))
@@ -275,22 +327,23 @@ def testIncrementalBatchesKeepOtherCompaniesAndReplaceChanged(docsFixture, tmp_p
 
 @pytest.mark.parametrize("incremental", [False, True])
 def testInterruptedWritePreservesIndex(docsFixture, tmp_path, monkeypatch, incremental):
-    from dartlab.scan.builders.kr.docsIndex import buildDocsIndex
+    import pyarrow.parquet as pq
+
+    from dartlab.scan.builders.kr.docs.index import buildDocsIndex
 
     dest = tmp_path / "docsIndex.parquet"
     buildDocsIndex(docsDir=docsFixture, outputPath=dest)
     original = dest.read_bytes()
     before = set(tmp_path.iterdir())
 
-    sink = pl.LazyFrame.sink_parquet
+    write = pq.ParquetWriter.write_table
 
-    def fail(self, path, *args, **kwargs):
-        if Path(path).name != dest.name:
-            return sink(self, path, *args, **kwargs)
-        Path(path).write_bytes(b"partial")
-        raise OSError("기록 중단")
+    def fail(self, table, *args, **kwargs):
+        write(self, table, *args, **kwargs)
+        if Path(self.where).name == ("merged.parquet" if incremental else "rebuilt.parquet"):
+            raise OSError("기록 중단")
 
-    monkeypatch.setattr(pl.LazyFrame, "sink_parquet", fail)
+    monkeypatch.setattr(pq.ParquetWriter, "write_table", fail)
     with pytest.raises(OSError, match="기록 중단"):
         buildDocsIndex(docsDir=docsFixture, outputPath=dest, batchSize=1, incremental=incremental)
     assert dest.read_bytes() == original
@@ -300,10 +353,12 @@ def testInterruptedWritePreservesIndex(docsFixture, tmp_path, monkeypatch, incre
 def testLargePanelsReleaseTextAndFlushBeforeCompanyLimit(docsFixture, tmp_path, monkeypatch):
     import weakref
 
+    import pyarrow.parquet as pq
+
     from dartlab.providers.dart.panel import text
     from dartlab.scan.builders.kr.docs import index
 
-    original = text.panelTextRows
+    original = text._panelTextMetadata
     previous = None
 
     def load(code):
@@ -314,15 +369,15 @@ def testLargePanelsReleaseTextAndFlushBeforeCompanyLimit(docsFixture, tmp_path, 
         return frame
 
     batches = []
-    write = pl.DataFrame.write_parquet
+    write = pq.ParquetWriter.write_table
 
-    def record(frame, path, *args, **kwargs):
-        batches.append(frame.height)
-        return write(frame, path, *args, **kwargs)
+    def record(self, table, *args, **kwargs):
+        batches.append(table.num_rows)
+        return write(self, table, *args, **kwargs)
 
-    monkeypatch.setattr(text, "panelTextRows", load)
+    monkeypatch.setattr(text, "_panelTextMetadata", load)
     monkeypatch.setattr(index, "_BATCH_ROWS", 2)
-    monkeypatch.setattr(pl.DataFrame, "write_parquet", record)
+    monkeypatch.setattr(pq.ParquetWriter, "write_table", record)
     dest = tmp_path / "docsIndex.parquet"
     index.buildDocsIndex(docsDir=docsFixture, outputPath=dest, batchSize=100)
     assert batches == [2, 2, 1]

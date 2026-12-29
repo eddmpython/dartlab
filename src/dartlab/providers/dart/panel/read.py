@@ -940,6 +940,14 @@ def anchorNarrativeToSpine(df: pl.DataFrame) -> pl.DataFrame:
     return df.with_columns(sectionLeafConvergeExpr())
 
 
+def _panelFiles(code: str, marketNs: str = "kr") -> list[Path]:
+    """메타데이터 조회에 사용할 회사 단일 파일 또는 이전 기간별 파일을 순서대로 반환한다."""
+    ensurePanelFromHf(code, marketNs)
+    directory = _panelDir(code, marketNs)
+    flat = directory.parent / f"{code}.parquet"
+    return [flat] if flat.exists() else sorted(directory.glob("*.parquet"))
+
+
 def readFilingMetadata(code: str, *, marketNs: str = "kr") -> pl.DataFrame | None:
     """공시 목록용 메타데이터 두 열만 읽는다.
 
@@ -955,10 +963,7 @@ def readFilingMetadata(code: str, *, marketNs: str = "kr") -> pl.DataFrame | Non
     """
     from dartlab.core.dataLoader import readParquetSafe
 
-    ensurePanelFromHf(code, marketNs)
-    directory = _panelDir(code, marketNs)
-    flat = directory.parent / f"{code}.parquet"
-    paths = [flat] if flat.exists() else sorted(directory.glob("*.parquet"))
+    paths = _panelFiles(code, marketNs)
     if not paths:
         return None
     return readParquetSafe([str(path) for path in paths], columns=["period", "rceptNo"]).unique()

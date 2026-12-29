@@ -287,29 +287,26 @@ def _buildScan(
     )
 
 
-def _buildDocsIndex(dataDir: str, *, incremental: bool) -> Path | None:
-    """docsIndex 슬림 인덱스 빌드 — panel 섹션 메타에서 생성 (실패는 silent → summary 표기).
+def _buildDocsIndex(dataDir: str, *, incremental: bool) -> Path:
+    """공시 색인을 생성한다. 실패하면 변경 이력 저장과 발행을 중단한다.
 
     Args:
         dataDir: 데이터 디렉토리.
         incremental: True 면 변경 종목 행을 기존 docsIndex 에 머지.
 
     Returns:
-        산출 parquet 경로 또는 None (실패 시).
+        산출 parquet 경로.
 
     Raises:
-        없음 (실패는 silent → summary 에 표기).
+        FileNotFoundError: 입력 패널이 없는 경우.
+        RuntimeError: 추출 결과가 없거나 메모리 한도를 초과한 경우.
 
     Example:
         >>> _buildDocsIndex("./data", incremental=False)  # doctest: +SKIP
     """
-    try:
-        from dartlab.scan.builders.kr.docs.index import buildDocsIndex
+    from dartlab.scan.builders.kr.docs.index import buildDocsIndex
 
-        return buildDocsIndex(sinceYear=2016, batchSize=100, verbose=True, incremental=incremental)
-    except (FileNotFoundError, RuntimeError) as exc:
-        print(f"[prebuild] docsIndex 빌드 실패 (스킵): {exc}")
-        return None
+    return buildDocsIndex(sinceYear=2016, batchSize=100, verbose=True, incremental=incremental)
 
 
 def _pruneRemovedCodes(removedCodes: list[str]) -> None:

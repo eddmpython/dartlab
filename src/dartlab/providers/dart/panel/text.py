@@ -14,6 +14,39 @@ import polars as pl
 
 _CELL_TAGS = frozenset({"TD", "TH", "TE", "TU"})
 _WS_RE = re.compile(r"\s+")
+_TEXT_BATCH_ROWS = 2_048
+
+
+def _panelTextMetadata(code: str) -> pl.DataFrame | None:
+    """색인용 본문 길이와 표 유무를 배치별로 계산해 회사 단위 메타데이터만 반환한다."""
+    import pyarrow as pa
+    import pyarrow.compute as pc
+    import pyarrow.parquet as pq
+
+    from dartlab.providers.dart.panel.read import _panelFiles
+
+    columns = ["sectionLeaf", "period", "blockOrder", "rceptNo"]
+    tableTag = pc.MatchSubstringOptions("<TABLE")
+    parts = []
+    for path in _panelFiles(code):
+        with pq.ParquetFile(path) as panel:
+            for batch in panel.iter_batches(
+                columns=[*columns, "contentRaw"], batch_size=_TEXT_BATCH_ROWS, use_threads=False
+            ):
+                content = batch.column("contentRaw")
+                parts.append(
+                    pa.record_batch(
+                        {
+                            **{name: batch.column(name) for name in columns},
+                            "contentLength": pc.call_function("utf8_length", [content]),
+                            "hasTable": pc.call_function("match_substring", [content], tableTag),
+                        }
+                    )
+                )
+                del content, batch
+    if not parts:
+        return None
+    return pl.DataFrame(pa.Table.from_batches(parts))
 
 
 def panelTextRows(

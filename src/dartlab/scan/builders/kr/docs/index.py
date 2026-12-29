@@ -54,7 +54,8 @@ _OUTPUT_SCHEMA: dict[str, type[pl.DataType]] = {
 
 
 # 100개 종목만으로 688만 행에 도달할 수 있다. 종목 경계에서 누적 행 수도 확인한다.
-_BATCH_ROWS = 500_000
+_BATCH_ROWS = 100_000
+_ROW_GROUP_ROWS = 50_000
 
 
 def _periodKey(year: int, reportType: str) -> str:
@@ -83,7 +84,7 @@ def buildDocsIndex(
 
     Args:
         sinceYear: 시작 연도. 이전 보고서 제외 (volume 축소).
-        batchSize: 한 배치의 최대 종목 수. 메타데이터가 50만 행에 도달하면 먼저 기록한다.
+        batchSize: 한 배치의 최대 종목 수. 메타데이터가 10만 행에 도달하면 먼저 기록한다.
         docsDir: 본문 source 디렉토리 override. None 이면 KR 기본 = ``data/dart/panel/`` (panel 섹션).
         outputPath: 산출 parquet 경로. None 이면 ``data/dart/scan/docsIndex.parquet``.
         verbose: 진행 로그 출력 여부.
@@ -124,7 +125,7 @@ def buildDocsIndex(
         가 panel 캐시 있을 때만 호출. 로컬 직접 호출은 디버깅 / cross-company 분석 prototype 용.
 
     How:
-        종목 코드 순서로 메타데이터를 배치별 임시 파일에 기록한다. 기존 자료와 병합 시 변경 종목만 교체한다.
+        종목 코드 순서로 메타데이터를 임시 파일에 순차 기록한다. 기존 자료와 병합 시 변경 종목만 교체한다.
 
     Requires:
         - 로컬 ``data/dart/panel/{stockCode}.parquet`` 들 (panel 섹션 본문, KR 기본 source)
@@ -135,9 +136,9 @@ def buildDocsIndex(
         - :func:`dartlab.scan.scanClass.Scan.docsSections` — 본 인덱스 소비자
         - :data:`_OUTPUT_SCHEMA` — 컬럼 contract
     """
+    import pyarrow.parquet as pq
+
     from dartlab.core.dataLoader import _dataDir
-    from dartlab.core.listingResolver import getListingResolver
-    from dartlab.providers.dart.panel.text import panelTextRows
 
     # providers.dart.panel.text(panel 섹션) SSOT. docsDir override 는 테스트/디버그용이며
     # 미지정 시 panel dir glob 으로 종목 enum.
@@ -154,69 +155,101 @@ def buildDocsIndex(
     if verbose:
         log.info("[docsIndex] %d 종목 스캔 시작 (batchSize=%d, sinceYear=%d)", len(codes), batchSize, sinceYear)
 
-    from dartlab.scan.builders.kr.common import _replaceParquet, mergeIncremental
-
     outputPath = Path(outputPath) if outputPath is not None else Path(_dataDir("scan")) / "docsIndex.parquet"
     outputPath.parent.mkdir(parents=True, exist_ok=True)
-    resolver = getListingResolver()
     t0 = time.time()
-    totalRows = failedFiles = 0
+    merging = incremental and outputPath.exists()
 
     with TemporaryDirectory(dir=outputPath.parent) as scratch:
-        parts: list[Path] = []
-        frames: list[pl.DataFrame] = []
-        batchRows = 0
-
-        def _flushBatch() -> None:
-            """누적한 색인 행을 임시 파일에 기록하고 다음 배치의 메모리를 확보한다."""
-            part = Path(scratch) / f"batch_{len(parts):06}.parquet"
-            pl.concat(frames, how="vertical_relaxed").write_parquet(part, compression="zstd", row_group_size=50_000)
-            parts.append(part)
-            frames.clear()
-            if verbose:
-                log.info("[docsIndex] batch %d 완료 (누적 row=%d)", len(parts), totalRows)
-
-        for code in codes:
-            try:
-                src = panelTextRows(code)
-            except (pl.exceptions.PolarsError, OSError):
-                failedFiles += 1
-                continue
-            if src is None or src.is_empty():
-                continue
-            corpName = (resolver.codeToName(code) if resolver else None) or ""
-            metadata = _sectionMetadata(src, code, corpName, sinceYear)
-            del src  # 다음 회사의 본문을 조회하기 전에 이전 본문을 해제한다.
-            if metadata.is_empty():
-                continue
-            frames.append(metadata)
-            totalRows += metadata.height
-            batchRows += metadata.height
-            if len(frames) >= batchSize or batchRows >= _BATCH_ROWS:
-                _flushBatch()
-                batchRows = 0
-
-        if frames:
-            _flushBatch()
-        if not parts:
+        staged = Path(scratch) / "rebuilt.parquet"
+        changed, totalRows = _writeIndexBatches(staged, codes, sinceYear, batchSize, merging, verbose)
+        if not changed:
             raise RuntimeError("docs 인덱스 추출 결과 0 건")
-
-        rows = pl.scan_parquet(parts, low_memory=True)
-        if incremental and outputPath.exists():
-            totalRows = mergeIncremental(outputPath, rows)
-        else:
-            _replaceParquet(outputPath, rows.with_columns(pl.col("reportType").cast(pl.Categorical)))
+        if merging:
+            merged = Path(scratch) / "merged.parquet"
+            totalRows += _mergeIndex(outputPath, staged, merged, changed)
+            staged = merged
+        if pq.read_metadata(staged).num_rows != totalRows:
+            raise RuntimeError("docs 인덱스 기록 행 수 불일치")
+        staged.replace(outputPath)
 
     if verbose:
         log.info(
-            "[docsIndex] %d rows · %d failedFiles · %.1f MB · %.1fs → %s",
+            "[docsIndex] %d rows · %.1f MB · %.1fs → %s",
             totalRows,
-            failedFiles,
             outputPath.stat().st_size / 1024 / 1024,
             time.time() - t0,
             outputPath,
         )
     return outputPath
+
+
+def _writeIndexBatches(
+    staged: Path, codes: list[str], sinceYear: int, batchSize: int, merging: bool, verbose: bool
+) -> tuple[list[str], int]:
+    """종목별 메타데이터만 순차 기록하고 실제로 기록한 종목과 행 수를 반환한다."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from dartlab.core.listingResolver import getListingResolver
+    from dartlab.providers.dart.panel.text import _panelTextMetadata
+
+    resolver = getListingResolver()
+    # 기존 파일 계약에 따라 전체 색인은 Categorical, 증분 병합 결과는 문자열로 기록한다.
+    template = pl.DataFrame(schema=_OUTPUT_SCHEMA)
+    if not merging:
+        template = template.with_columns(pl.col("reportType").cast(pl.Categorical))
+    schema = template.to_arrow().schema
+    changed: list[str] = []
+    totalRows = 0
+    with pq.ParquetWriter(staged, schema, compression="zstd") as writer:
+        frames = []
+        batchRows = 0
+        for code in codes:
+            src = _panelTextMetadata(code)
+            if src is None:
+                continue
+            corpName = (resolver.codeToName(code) if resolver else None) or ""
+            metadata = _sectionMetadata(src, code, corpName, sinceYear)
+            del src
+            if metadata.is_empty():
+                continue
+            changed.append(code)
+            frames.append(metadata.to_arrow())
+            totalRows += metadata.height
+            batchRows += metadata.height
+            if len(frames) >= batchSize or batchRows >= _BATCH_ROWS:
+                writer.write_table(pa.concat_tables(frames).cast(schema), row_group_size=_ROW_GROUP_ROWS)
+                frames.clear()
+                batchRows = 0
+                if verbose:
+                    log.info("[docsIndex] %d 종목 완료 (누적 row=%d)", len(changed), totalRows)
+        if frames:
+            writer.write_table(pa.concat_tables(frames).cast(schema), row_group_size=_ROW_GROUP_ROWS)
+    return changed, totalRows
+
+
+def _mergeIndex(prior: Path, rebuilt: Path, merged: Path, changed: list[str]) -> int:
+    """기존 미변경 종목과 갱신분을 순차 기록하고 유지한 행 수를 반환한다."""
+    import pyarrow as pa
+    import pyarrow.compute as pc
+    import pyarrow.parquet as pq
+
+    schema = pq.read_schema(rebuilt)
+    lookup = pc.SetLookupOptions(pa.array(changed, type=schema.field("stockCode").type))
+    kept = 0
+    with pq.ParquetWriter(merged, schema, compression="zstd") as writer:
+        for path in (prior, rebuilt):
+            with pq.ParquetFile(path) as source:
+                for batch in source.iter_batches(batch_size=_ROW_GROUP_ROWS, use_threads=False):
+                    table = pa.Table.from_batches([batch]).cast(schema)
+                    if path == prior:
+                        replaced = pc.call_function("is_in", [table.column("stockCode")], lookup)
+                        table = table.filter(pc.call_function("invert", [replaced]))
+                        kept += table.num_rows
+                    if table.num_rows:
+                        writer.write_table(table)
+    return kept
 
 
 def _sectionMetadata(src: pl.DataFrame, code: str, corpName: str, sinceYear: int) -> pl.DataFrame:
@@ -241,8 +274,8 @@ def _sectionMetadata(src: pl.DataFrame, code: str, corpName: str, sinceYear: int
         pl.col("blockOrder").cast(pl.Int32).alias("sectionOrder"),
         pl.col("sectionLeaf").alias("sectionTitle"),
         pl.lit("").alias("sectionUrl"),
-        pl.col("contentRaw").str.len_chars().cast(pl.UInt32).alias("contentLength"),
-        pl.col("contentRaw").str.contains("<TABLE", literal=True).alias("hasTable"),
+        "contentLength",
+        "hasTable",
         pl.col("rceptNo").alias("docId"),
     ).cast(pl.Schema(_OUTPUT_SCHEMA))
 
