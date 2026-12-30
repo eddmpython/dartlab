@@ -1,4 +1,4 @@
-import fixture from '../../../../../../../tests/fixtures/cashFlowFixture';
+import fixture from '../../../../../../shared/testing/cashFlowFixture';
 import { expect, it } from 'vitest';
 import { FINANCE_COLUMNS, type RawRow } from '@dartlab/ui-runtime/data/finance/accounts';
 import { loadFinanceStatement, provideFinanceRows } from './financeQuery';

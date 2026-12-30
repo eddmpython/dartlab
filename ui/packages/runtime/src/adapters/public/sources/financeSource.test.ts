@@ -1,4 +1,4 @@
-import fixture from '../../../../../../../tests/fixtures/cashFlowFixture';
+import fixture from '../../../../../../shared/testing/cashFlowFixture';
 import { buildQuarterlyFromRows } from '../../../data/finance/annual';
 import { describe, expect, it } from 'vitest';
 import { bundleFromRows } from './financeSource';

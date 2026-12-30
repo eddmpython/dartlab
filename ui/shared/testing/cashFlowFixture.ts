@@ -1,4 +1,4 @@
-import cashFlow from './cashFlow.json';
+import cashFlow from '../../../tests/fixtures/cashFlow.json';
 
 // Python과 공유하는 JSON 배열에서 분기와 금액, 선택적인 정정 정보를 검증한다.
 function parseRow([quarter, amount, extra]: unknown[]): [number, number | null, Record<string, unknown>?] {
