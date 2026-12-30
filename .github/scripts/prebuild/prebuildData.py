@@ -410,7 +410,7 @@ def _verifyReceiptCoverage(root: Path, panel: PanelSnapshot, changed: list[str])
 
 
 def _publicationParent(api, repo: str, revision: str) -> str:
-    """검색 색인 등 별도 발행과 경합하면 입력과 기존 산출물의 트리 전체를 대조한다."""
+    """발행 전후에 다른 작업이 진행되면 입력과 산출물의 트리 전체를 대조한다."""
     from dartlab.core.dataConfig import DATA_RELEASES
 
     head = retryHfCall(api.dataset_info, repo, expand=["sha"]).sha
@@ -422,12 +422,12 @@ def _publicationParent(api, repo: str, revision: str) -> str:
         entries = retryHfCall(api.get_paths_info, repo, paths=paths, repo_type="dataset", revision=ref)
         ids = {entry.path: entry.tree_id for entry in entries}
         if set(ids) != set(paths) or len(entries) != len(paths) or not all(ids.values()):
-            raise RuntimeError("발행 전 원본 목록 불완전")
+            raise RuntimeError("발행 판본의 원본 목록 불완전")
         return ids
 
     if not head or trees(revision) != trees(head):
-        raise RuntimeError("계산 중 원본 또는 scan 변경: 발행 중단")
-    print(f"::notice::DART 원본과 scan 트리 일치 source={revision} parent={head}")
+        raise RuntimeError("원본 또는 scan 변경: 발행 판본 확인 필요")
+    print(f"::notice::DART 원본과 scan 트리 일치 base={revision} head={head}")
     return head
 
 
@@ -483,8 +483,9 @@ def _uploadScan(dataDir: str, revision: str) -> None:
         if len(matches) != 1:
             raise
         published = matches[0]
-    if retryHfCall(api.dataset_info, HF_REPO, expand=["sha"]).sha != published:
-        raise RuntimeError("후속 판본 확인 필요: 현재 작업의 캐시 승격 중단")
+    if not published:
+        raise RuntimeError("발행 판본 부재: 현재 작업의 캐시 승격 중단")
+    _publicationParent(api, HF_REPO, published)
     print(f"[prebuild] HF 발행 확인: {published}")
     if os.environ.get("GITHUB_ACTIONS") == "true":
         print(f"::notice::DART 발행 run={run} full={baseline} source={revision} published={published}")

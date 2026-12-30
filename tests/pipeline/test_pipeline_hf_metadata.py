@@ -361,7 +361,7 @@ def testPublicationParentRequiresUnchangedTrees(change):
             mod._publicationParent(api, "repo", "old")
 
 
-@pytest.mark.parametrize("outcome", ["published", "superseded", "unknown", "unavailable"])
+@pytest.mark.parametrize("outcome", ["published", "superseded", "unknown", "unavailable", "unrelated", "acknowledged"])
 def testLostUploadResponseNeverRepublishes(tmp_path, monkeypatch, outcome):
     import huggingface_hub
 
@@ -376,20 +376,31 @@ def testLostUploadResponseNeverRepublishes(tmp_path, monkeypatch, outcome):
     def upload(**kwargs):
         assert kwargs["parent_commit"] == "a" * 40
         titles.append(kwargs["commit_message"])
+        if outcome == "acknowledged":
+            return SimpleNamespace(oid="published")
         raise TimeoutError("lost response")
 
     def history(*args, **kwargs):
+        assert outcome != "acknowledged"
         if outcome == "unavailable":
             raise PermissionError("history unavailable")
         return [] if outcome == "unknown" else [SimpleNamespace(title=titles[0], commit_id="published")]
+
+    def entries(repo, paths, revision, **kwargs):
+        assert revision in {"published", outcome}
+        return [
+            SimpleNamespace(path=p, tree_id=revision if outcome == "superseded" and p == "dart/scan" else "same")
+            for p in paths
+        ]
 
     api = SimpleNamespace(
         upload_folder=upload,
         list_repo_commits=history,
         dataset_info=lambda *a, **kw: SimpleNamespace(sha=outcome if titles else "a" * 40),
+        get_paths_info=entries,
     )
     monkeypatch.setattr(huggingface_hub, "HfApi", lambda **kw: api)
-    if outcome == "published":
+    if outcome in {"published", "unrelated", "acknowledged"}:
         mod._uploadScan(str(tmp_path), "a" * 40)
     elif outcome == "unavailable":
         with pytest.raises(PermissionError):
@@ -481,6 +492,103 @@ def testVerifiedFullRecoveryDoesNotHideSyncFailure():
     builds[0]["created_at"] = "2026-12-26T18:00:00Z"
     assert watch._reconcileFull([child], builds, {"fullRun": "7.2"}) == [child]
     assert watch._reconcileFull([failed], builds, {"fullRun": "7.2"}) == [failed]
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        None,
+        "run",
+        "date",
+        "title",
+        "record",
+        "missing",
+        "index",
+        "ledger",
+        "tree",
+        "source",
+        "metadata",
+        "extra",
+        "new",
+    ],
+)
+def testFailedFullRequiresIndependentPublicationEvidence(fault):
+    watch = _loadScript(".github/scripts/ops/dartWatch.py")
+    run = dict(id=7, run_attempt=2, run_started_at="2026-12-30T12:00:00Z", updated_at="2026-12-30T12:15:00Z")
+    source, published = "a" * 40, "b" * 40
+    ledger = b'{"company":"verified"}'
+    outputs = {"docsIndex.parquet": "index", "_scanBuildState.json": hashlib.sha256(ledger).hexdigest()}
+    release = dict(run="7.2", fullRun="7.2", revision=source, outputs=outputs)
+    record = json.dumps(release).encode()
+    title = "prebuild scan 7.2 " + hashlib.sha256(record).hexdigest()
+    commit = dict(id=published, title=title, date="2026-12-30T12:14:00Z")
+    if fault == "run":
+        run["run_attempt"] = 3
+    elif fault == "date":
+        commit["date"] = "2026-12-30T12:16:00Z"
+    elif fault == "title":
+        commit["title"] = "old"
+    elif fault == "record":
+        release["revision"] = "c" * 40
+
+    def read(path, fresh):
+        assert fresh and path.startswith(published + "/dart/scan/")
+        if path.endswith("_scanRelease.json"):
+            return record
+        return b"other" if fault == "ledger" else ledger
+
+    def tree(path):
+        if "expand" in path:
+            return {"dart/scan/_scanRelease.json": {"lastCommit": commit}}
+        if "recursive" in path:
+            files = {"dart/scan/_scanBuildState.json": {"type": "file"}}
+            files["dart/scan/other.parquet"] = {"type": "file", "oid": path if fault == "extra" else "prior"}
+            if fault != "missing":
+                files["dart/scan/docsIndex.parquet"] = {
+                    "type": "file",
+                    "lfs": {"oid": "other" if fault == "index" else "index"},
+                }
+            return files
+        if path.endswith("/dart"):
+            return {
+                "dart/scan": {"oid": "other" if fault == "tree" and path == "main/dart" else "scan"},
+                "dart/panel": {"oid": "other" if fault == "source" and path.startswith(source) else "panel"},
+                "dart/finance": {"oid": "other" if fault == "new" and path == "main/dart" else "finance"},
+                "dart/report": {"oid": "report"},
+            }
+        return {"metadata": {"oid": "other" if fault == "metadata" and path == published else "same"}}
+
+    if fault:
+        with pytest.raises(RuntimeError):
+            watch._confirmPublication(run, release, tree=tree, read=read)
+    else:
+        watch._confirmPublication(run, release, tree=tree, read=read)
+
+
+def testVerifiedPublicationPreservesFailedJobAndNewerAlerts(monkeypatch):
+    watch = _loadScript(".github/scripts/ops/dartWatch.py")
+    full = dict(id=7, run_attempt=2, conclusion="failure", created_at="2026-12-30T12:00:00Z")
+    release = dict(run="7.2", fullRun="7.2")
+    prior = ("error", "full", "failure", 1, "2026-12-30T11:00:00Z")
+    current = ("error", "incremental/6", "failure", 7, "2026-12-30T12:15:00Z")
+    later = ("error", "incremental/8", "failure", 9, "2026-12-30T13:00:00Z")
+    upstream = ("error", "sync", "failure", 4, "2026-12-30T10:00:00Z")
+    alerts = [prior, current, later, upstream]
+    calls = []
+    monkeypatch.setattr(watch, "_confirmPublication", lambda *args: calls.append(args))
+    expected = [("warning", "full", "recovered", 1, 7), ("warning", "incremental/6", "published_after_error", 7)]
+    assert watch._reconcileFull(alerts, [full], release) == [*expected, later, upstream]
+    assert calls == [(full, release, "main")]
+    assert full["conclusion"] == "failure"
+    inherited = dict(run="8.1", fullRun="7.2", revision="a" * 40)
+    monkeypatch.setattr(watch, "_readBytes", lambda *args: json.dumps(release))
+    assert watch._reconcileFull(
+        alerts, [inherited | {"conclusion": "success", "id": 8, "run_attempt": 1}, full], inherited
+    ) == [*expected, later, upstream]
+    assert calls[-1] == (full, release, inherited["revision"])
+    monkeypatch.setattr(watch, "_readBytes", lambda *args: '{"fullRun":"7.1"}')
+    with pytest.raises(RuntimeError, match="이력"):
+        watch._reconcileFull(alerts, [full], inherited)
 
 
 def test_data_prebuild_workflow_keeps_long_runs_observable():

@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import re
 import subprocess
 from datetime import datetime, timedelta, timezone
 from urllib.error import HTTPError, URLError
@@ -110,13 +111,13 @@ def _readBytes(path, fresh):
 
 
 def checkRelease(run, read=_readBytes):
-    """공개 기본 경로와 재검증 조회를 독립적인 성공 실행 번호와 대조한다."""
+    """공개 기본 경로와 재검증 조회를 독립적인 실행 번호와 대조한다."""
     path = "main/dart/scan/_scanRelease.json"
     cached = json.loads(read(path, False))
     fresh = json.loads(read(path, True))
     expected = f"{run['id']}.{run['run_attempt']}"
     if cached != fresh or fresh.get("run") != expected:
-        raise RuntimeError("공개 캐시 또는 최신 성공 실행 불일치")
+        raise RuntimeError("공개 캐시 또는 최신 실행 불일치")
     if not {"docsIndex.parquet", "_scanBuildState.json"} <= fresh.get("outputs", {}).keys():
         raise RuntimeError("필수 발행 항목 누락")
     ledger = "main/dart/scan/_scanBuildState.json"
@@ -129,23 +130,101 @@ def checkRelease(run, read=_readBytes):
     return fresh
 
 
+def _tree(path):
+    url = "https://huggingface.co/api/datasets/eddmpython/dartlab-data/tree/" + path
+    with urlopen(Request(url, headers={"Cache-Control": "no-cache"}), timeout=15) as response:
+        if 'rel="next"' in response.headers.get("Link", ""):
+            raise RuntimeError("발행 검증 목록 불완전")
+        return {entry["path"]: entry for entry in json.load(response)}
+
+
+def _confirmPublication(run, release, ref="main", *, tree=_tree, read=_readBytes):
+    """작업 실패 시 공개 기록과 실제 커밋, 발행 시각, 파일별 내용이 모두 일치해야 인정한다."""
+    path = "dart/scan/_scanRelease.json"
+    commit = tree(f"{ref}/dart/scan?expand=true&limit=100")[path]["lastCommit"]
+    published = commit["id"]
+    stamp = _time(commit["date"])
+    identity = f"{run['id']}.{run['run_attempt']}"
+    if not re.fullmatch("[0-9a-f]{40}", published) or release["run"] != identity:
+        raise RuntimeError("발행 판본 또는 실행 번호 불일치")
+    if not _time(run["run_started_at"]) <= stamp <= _time(run["updated_at"]):
+        raise RuntimeError("발행 시각 불일치")
+    record = read(f"{published}/{path}", True)
+    digest = hashlib.sha256(record).hexdigest()
+    if commit["title"] != f"prebuild scan {identity} {digest}" or json.loads(record) != release:
+        raise RuntimeError("발행 커밋과 기록 불일치")
+    revision = release["revision"]
+    if not re.fullmatch("[0-9a-f]{40}", revision):
+        raise RuntimeError("원본 판본 불일치")
+    items = {f"dart/scan/{name}" for name in release["outputs"]}
+
+    def otherFiles(entries):
+        return {p: f["oid"] for p, f in entries.items() if f["type"] == "file" and p != path and p not in items}
+
+    suffix = "/dart/scan?recursive=true&limit=1000"
+    files = tree(published + suffix)
+    if not items <= files.keys() or otherFiles(files) != otherFiles(tree(revision + suffix)):
+        raise RuntimeError("발행 파일 목록 또는 대상 외 파일 변경")
+    for name, expected in release["outputs"].items():
+        rel = "dart/scan/" + name
+        entry = files[rel]
+        if name == "_scanBuildState.json":
+            actual = hashlib.sha256(read(f"{published}/{rel}", True)).hexdigest()
+        else:
+            actual = entry["lfs"]["oid"]
+        if not actual or actual != expected:
+            raise RuntimeError("발행 산출물 불일치")
+    source, output, current = (tree(f"{refId}/dart") for refId in (revision, published, ref))
+
+    def inputs(refId, entries):
+        return (tree(refId)["metadata"]["oid"], *(entries[f"dart/{k}"]["oid"] for k in ("panel", "finance", "report")))
+
+    original = inputs(revision, source)
+    if not all(original) or inputs(published, output) != original:
+        raise RuntimeError("발행 전 원본 변경")
+    if ref == "main" and inputs(ref, current) != original:
+        raise RuntimeError("발행 이후 원본 변경")
+    origin = output["dart/scan"]["oid"]
+    if not origin or current["dart/scan"]["oid"] != origin:
+        raise RuntimeError("발행 이후 scan 변경")
+    print(f"::warning::DART 실행 실패 후 공개본 검증 run={identity} published={published}")
+
+
 def _reconcileFull(observations, builds, release):
     """실패한 사전 계산 이후 전체 재구축이 공개 검증을 통과한 경우 복구 이력을 표시한다."""
     recovery = next(
         (
             b
             for b in builds
-            if b["conclusion"] == "success" and f"{b['id']}.{b['run_attempt']}" == release.get("fullRun")
+            if b["conclusion"] in {"success", "failure"} and f"{b['id']}.{b['run_attempt']}" == release.get("fullRun")
         ),
         None,
     )
     if not recovery:
         return observations
+    if recovery["conclusion"] == "failure":
+        # 성공한 증분이 인계한 전체 판본은 그 입력 판본을 따라가며 검증한다.
+        ref, baseline = "main", release
+        for _ in builds:
+            if baseline["run"] == release["fullRun"]:
+                _confirmPublication(recovery, baseline, ref)
+                break
+            ref = baseline["revision"]
+            if not re.fullmatch("[0-9a-f]{40}", ref):
+                raise RuntimeError("전체 재구축 입력 판본 불일치")
+            baseline = json.loads(_readBytes(f"{ref}/dart/scan/_scanRelease.json", True))
+            if baseline.get("fullRun") != release["fullRun"]:
+                raise RuntimeError("전체 재구축 이력 불일치")
+        else:
+            raise RuntimeError("전체 재구축 이력 미확인")
     result = []
     for entry in observations:
         prebuild = entry[1] == "full" or entry[1].startswith("incremental/")
-        if prebuild and entry[2] == "failure" and _time(recovery["created_at"]) > _time(entry[-1]):
-            entry = ("warning", entry[1], "recovered", entry[3], recovery["id"])
+        if prebuild and entry[2] == "failure":
+            if entry[3] == recovery["id"]:
+                entry = ("warning", entry[1], "published_after_error", entry[3])
+            elif _time(recovery["created_at"]) > _time(entry[-1]):
+                entry = ("warning", entry[1], "recovered", entry[3], recovery["id"])
         result.append(entry)
     return result
 
@@ -163,12 +242,14 @@ def main():
     if path := os.getenv("GITHUB_OUTPUT"):
         with open(path, "a", encoding="utf-8") as stream:
             print("recorded=true", file=stream)
-    completed = [b for b in builds if b["conclusion"] == "success"]
+    completed = [b for b in builds if b["conclusion"] in {"success", "failure"}]
     if not completed:
-        raise SystemExit("성공한 발행 기록 미확인")
+        raise SystemExit("발행 실행 기록 미확인")
     latest = max(completed, key=lambda b: b["updated_at"])
     try:
         release = checkRelease(latest)
+        if latest["conclusion"] == "failure" and release["run"] != release.get("fullRun"):
+            raise RuntimeError("실패한 증분 발행의 전체 복구 미확인")
         observations = _reconcileFull(observations, builds, release)
     except (URLError, RuntimeError, ValueError, KeyError, TimeoutError) as exc:
         reason = f"HTTP {exc.code}" if isinstance(exc, HTTPError) else type(exc).__name__
