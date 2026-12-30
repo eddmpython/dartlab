@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import fixture from '../../../../../../../tests/fixtures/cashFlowFixture';
 import { buildQuarterlyFromRows } from '../../../data/finance/annual';
 import { describe, expect, it } from 'vitest';
 import { bundleFromRows } from './financeSource';
@@ -137,13 +137,6 @@ describe('분기 단독 값 환산', () => {
 	});
 });
 
-
-const fixture = JSON.parse(readFileSync(new URL('../../../../../../../tests/fixtures/cashFlow.json', import.meta.url), 'utf8')) as {
-	dartCfsMillions: { code: string; year: string; receipts: string[]; operating: number[] }[];
-	base: RawRow;
-	quarters: RawRow[];
-	cases: { name: string; rows: [number, number | null, RawRow?][]; expected: (number | null)[] }[];
-};
 
 it.each(fixture.dartCfsMillions)('공시 원문 연결 당기 누적액과 터미널 및 분기 재무표 대조 $code $year', ({ code, year, receipts, operating }) => {
 	const cash = receipts.map((rcept_no, i) => ({

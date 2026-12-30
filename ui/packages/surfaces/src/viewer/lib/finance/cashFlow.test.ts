@@ -1,14 +1,7 @@
-import { readFileSync } from 'node:fs';
+import fixture from '../../../../../../../tests/fixtures/cashFlowFixture';
 import { expect, it } from 'vitest';
 import { FINANCE_COLUMNS, type RawRow } from '@dartlab/ui-runtime/data/finance/accounts';
 import { loadFinanceStatement, provideFinanceRows } from './financeQuery';
-
-const fixture = JSON.parse(readFileSync(new URL('../../../../../../../tests/fixtures/cashFlow.json', import.meta.url), 'utf8')) as {
-	dartCfsMillions: { code: string; year: string; receipts: string[]; operating: number[] }[];
-	base: RawRow;
-	quarters: RawRow[];
-	cases: { name: string; rows: [number, number | null, RawRow?][]; check?: Record<string, string>; expected: (number | null)[] }[];
-};
 
 it.each(fixture.dartCfsMillions)('공시뷰어 당기 원문과 분기 원화 및 차감 접수번호 대조 $code $year', async ({ code, year, receipts, operating }) => {
 	const rows = receipts.map((rcept_no, i) => ({
