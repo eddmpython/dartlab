@@ -154,7 +154,7 @@ def _seedBaseInputs(dataDir: str) -> None:
     _seedKnownScanArtifacts(dataDir)
 
 
-def _seedKindAndCorpProfile(dataDir: str) -> None:
+def _seedKindAndCorpProfile(dataDir: str, revision: str) -> None:
     """KIND/dartList/corpProfile 메타를 HF 에서 로컬 캐시 위치로 seed (retryHfCall SSOT 경유).
 
     buildScan 이 KIND HTTP 호출 시 OfflineViolation 이므로 kindlist.yml 이 HF push 한 결과를
@@ -174,7 +174,9 @@ def _seedKindAndCorpProfile(dataDir: str) -> None:
     token = os.environ.get("HF_TOKEN") or None
     for src, dst, required in seeds:
         try:
-            cached = retryHfCall(hf_hub_download, repo_id=HF_REPO, repo_type="dataset", filename=src, token=token)
+            cached = retryHfCall(
+                hf_hub_download, repo_id=HF_REPO, repo_type="dataset", filename=src, token=token, revision=revision
+            )
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(cached, dst)
             print(f"[prebuild] KIND seed: {src} -> {dst}")
@@ -407,6 +409,28 @@ def _verifyReceiptCoverage(root: Path, panel: PanelSnapshot, changed: list[str])
             raise RuntimeError(f"색인 접수번호별 행 수 불일치: {code}")
 
 
+def _publicationParent(api, repo: str, revision: str) -> str:
+    """검색 색인 등 별도 발행과 경합하면 입력과 기존 산출물의 트리 전체를 대조한다."""
+    from dartlab.core.dataConfig import DATA_RELEASES
+
+    head = retryHfCall(api.dataset_info, repo, expand=["sha"]).sha
+    if head == revision:
+        return revision
+    paths = ["metadata", *(DATA_RELEASES[key]["dir"] for key in ("panel", "finance", "report", "scan"))]
+
+    def trees(ref):
+        entries = retryHfCall(api.get_paths_info, repo, paths=paths, repo_type="dataset", revision=ref)
+        ids = {entry.path: entry.tree_id for entry in entries}
+        if set(ids) != set(paths) or len(entries) != len(paths) or not all(ids.values()):
+            raise RuntimeError("발행 전 원본 목록 불완전")
+        return ids
+
+    if not head or trees(revision) != trees(head):
+        raise RuntimeError("계산 중 원본 또는 scan 변경: 발행 중단")
+    print(f"::notice::DART 원본과 scan 트리 일치 source={revision} parent={head}")
+    return head
+
+
 def _uploadScan(dataDir: str, revision: str) -> None:
     """scan 결과를 HuggingFace에 업로드 (_scanBuildState.json 포함)."""
     token = os.environ.get("HF_TOKEN", "")
@@ -442,6 +466,7 @@ def _uploadScan(dataDir: str, revision: str) -> None:
     record = json.dumps({"run": run, "revision": revision, "outputs": outputs, "fullRun": baseline}, sort_keys=True)
     manifest.write_text(record, encoding="utf-8")
     title = f"prebuild scan {run} {hashlib.sha256(record.encode()).hexdigest()}"
+    parent = _publicationParent(api, HF_REPO, revision)
     try:
         result = api.upload_folder(
             repo_id=HF_REPO,
@@ -449,7 +474,7 @@ def _uploadScan(dataDir: str, revision: str) -> None:
             folder_path=str(scanDir),
             path_in_repo=dirPath,
             commit_message=title,
-            parent_commit=revision,
+            parent_commit=parent,
         )
         published = result.oid
     except Exception:  # noqa: BLE001
@@ -532,7 +557,7 @@ def main():
         incremental = False
         os.environ["PREBUILD_FULL"] = "1"
         print("[prebuild] 증분 기준 미확인: 전체 재구축 실행")
-    _seedKindAndCorpProfile(dataDir)
+    _seedKindAndCorpProfile(dataDir, panel.revision)
     if "scan" in targets:
         _validateCorpProfileIdentity(dataDir)
 
@@ -635,5 +660,6 @@ if __name__ == "__main__":
         import traceback
 
         frames = [frame.name for frame in traceback.extract_tb(exc.__traceback__) if frame.filename == __file__]
-        print(f"::error::DART 사전 계산 실패 {'/'.join(frames)} {type(exc).__name__}", flush=True)
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        print(f"::error::DART 사전 계산 실패 {'/'.join(frames)} {type(exc).__name__} HTTP={status}", flush=True)
         raise

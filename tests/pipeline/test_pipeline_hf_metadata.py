@@ -341,6 +341,26 @@ def testMissingControlOrPartialListingBlocksDeletion(paths):
         mod.confirmRemovals(api, "repo", panel, ("b",))
 
 
+@pytest.mark.parametrize("change", ["unrelated", "missing", "metadata", "panel", "finance", "report", "scan"])
+def testPublicationParentRequiresUnchangedTrees(change):
+    mod = _loadScript(".github/scripts/prebuild/prebuildData.py")
+
+    def entries(repo, paths, revision, **kwargs):
+        assert set(paths) == {"metadata", "dart/panel", "dart/finance", "dart/report", "dart/scan"}
+        return [
+            SimpleNamespace(path=p, tree_id=revision if p.split("/")[-1] == change else "same")
+            for p in paths
+            if not (change == "missing" and p == "dart/report")
+        ]
+
+    api = SimpleNamespace(dataset_info=lambda *a, **kw: SimpleNamespace(sha="new"), get_paths_info=entries)
+    if change == "unrelated":
+        assert mod._publicationParent(api, "repo", "old") == "new"
+    else:
+        with pytest.raises(RuntimeError):
+            mod._publicationParent(api, "repo", "old")
+
+
 @pytest.mark.parametrize("outcome", ["published", "superseded", "unknown", "unavailable"])
 def testLostUploadResponseNeverRepublishes(tmp_path, monkeypatch, outcome):
     import huggingface_hub
@@ -366,7 +386,7 @@ def testLostUploadResponseNeverRepublishes(tmp_path, monkeypatch, outcome):
     api = SimpleNamespace(
         upload_folder=upload,
         list_repo_commits=history,
-        dataset_info=lambda *a, **kw: SimpleNamespace(sha=outcome),
+        dataset_info=lambda *a, **kw: SimpleNamespace(sha=outcome if titles else "a" * 40),
     )
     monkeypatch.setattr(huggingface_hub, "HfApi", lambda **kw: api)
     if outcome == "published":
@@ -452,7 +472,14 @@ def testVerifiedFullRecoveryDoesNotHideSyncFailure():
         ("warning", "full", "recovered", 1, 7),
         sync,
     ]
+    child = ("error", "incremental/4", "failure", 5, failed[-1])
+    upstream = ("error", "sync", "failure", 6, failed[-1])
+    assert watch._reconcileFull([child, upstream], builds, {"fullRun": "7.2"}) == [
+        ("warning", "incremental/4", "recovered", 5, 7),
+        upstream,
+    ]
     builds[0]["created_at"] = "2026-12-26T18:00:00Z"
+    assert watch._reconcileFull([child], builds, {"fullRun": "7.2"}) == [child]
     assert watch._reconcileFull([failed], builds, {"fullRun": "7.2"}) == [failed]
 
 

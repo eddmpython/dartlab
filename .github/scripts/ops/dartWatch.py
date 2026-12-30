@@ -130,7 +130,7 @@ def checkRelease(run, read=_readBytes):
 
 
 def _reconcileFull(observations, builds, release):
-    """주간 실패 후 전체 재구축으로 검증된 공개본이 복구된 경우에만 복구 이력을 표시한다."""
+    """실패한 사전 계산 이후 전체 재구축이 공개 검증을 통과한 경우 복구 이력을 표시한다."""
     recovery = next(
         (
             b
@@ -143,8 +143,9 @@ def _reconcileFull(observations, builds, release):
         return observations
     result = []
     for entry in observations:
-        if entry[:3] == ("error", "full", "failure") and _time(recovery["created_at"]) > _time(entry[-1]):
-            entry = ("warning", "full", "recovered", entry[3], recovery["id"])
+        prebuild = entry[1] == "full" or entry[1].startswith("incremental/")
+        if prebuild and entry[2] == "failure" and _time(recovery["created_at"]) > _time(entry[-1]):
+            entry = ("warning", entry[1], "recovered", entry[3], recovery["id"])
         result.append(entry)
     return result
 
