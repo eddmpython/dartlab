@@ -27,6 +27,7 @@ DARTLAB_DATA_DIR 환경변수 또는 dartlab.dataDir로 변경 가능.
 import gc
 import importlib.util
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -82,6 +83,22 @@ def pytest_configure(config):
             "  권장: bash tests/test-lock.sh tests/ -m unit -v",
             stacklevel=1,
         )
+
+
+def pytest_terminal_summary(terminalreporter):
+    """GitHub 검사 화면에 실패한 시험의 위치를 기록한다. 매개변수와 예외 본문은 제외한다."""
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return
+    reported = set()
+    for status in ("failed", "error"):
+        for report in terminalreporter.stats.get(status, ()):
+            case = report.nodeid.partition("[")[0]
+            path, _, name = case.partition("::")
+            if case in reported or not re.fullmatch(r"tests/[\w/-]+\.py", path) or not re.fullmatch(r"[\w:]+", name):
+                continue
+            reported.add(case)
+            line = (report.location[1] or 0) + 1
+            terminalreporter.write_line(f"::error file={path},line={line}::시험 실패 {name}")
 
 
 @pytest.fixture
