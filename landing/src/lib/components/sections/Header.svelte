@@ -8,9 +8,10 @@
 
 	interface Props {
 		context?: 'landing' | 'default' | 'blog' | 'skills';
+		companyLinks?: { viewer: string; terminal: string; scan: string; map: string };
 	}
 
-	let { context = 'landing' }: Props = $props();
+	let { context = 'landing', companyLinks }: Props = $props();
 	let scrolled = $state(false);
 	let mobileOpen = $state(false);
 
@@ -37,12 +38,12 @@
 		{ label: '카드뉴스', href: `${base}/cards`, match: /^\/cards(\/|$)/ },
 		{ label: '블로그', href: `${base}/blog`, match: /^\/blog(\/|$)/ }
 	];
-	const toolLinks: NavLink[] = [
-		{ label: '공시뷰어', href: `${base}/viewer`, match: /^\/viewer(\/|$)/ },
-		{ label: '터미널', href: `${base}/terminal`, match: /^\/terminal(\/|$)/ },
-		{ label: '스캔', href: `${base}/scan`, match: /^\/scan(\/|$)/ },
-		{ label: '산업지도', href: `${base}/map`, match: /^\/(map|industry)(\/|$)/ }
-	];
+	const toolLinks: NavLink[] = $derived([
+		{ label: '공시뷰어', href: companyLinks?.viewer ?? `${base}/viewer`, match: /^\/viewer(\/|$)/ },
+		{ label: '터미널', href: companyLinks?.terminal ?? `${base}/terminal`, match: /^\/terminal(\/|$)/ },
+		{ label: '스캔', href: companyLinks?.scan ?? `${base}/scan`, match: /^\/scan(\/|$)/ },
+		{ label: '산업지도', href: companyLinks?.map ?? `${base}/map`, match: /^\/(map|industry)(\/|$)/ }
+	]);
 
 	const path = $derived.by(() => {
 		const p = page.url.pathname;
@@ -89,7 +90,7 @@
 		<div class="right">
 			<button type="button" class="searchBox" onclick={openSearch}>
 				<Search size={16} />
-				<span>회사 이름 또는 종목코드</span>
+				<span>제품, 회사 이름, 종목코드</span>
 				<kbd>Ctrl K</kbd>
 			</button>
 			{#if $notifyReady}

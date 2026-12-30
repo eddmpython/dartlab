@@ -1,8 +1,8 @@
 <script lang="ts">
-	// 기업 페이지 · 회사 줄(탭) 아래에 이야기와 카드뉴스 표지, 핵심 숫자 4개, 5년 숫자와 최근 분기, 산업지도 공급사,
-	// 그 회사 콘텐츠, 그 회사를 연 채로 가는 화면을 한 페이지에 둔다. 숫자·글·카드뉴스 목록은 빌드할 때 HTML 에 들어가고,
-	// 카드뉴스 표지와 넘겨 보기, 분기 자료가 없는 회사의 짧은 보고서만 화면을 연 뒤 브라우저가 만든다.
+	// 공시 해설이 있는 기업은 공용 머리글에서 분석 조건을 전달하고 본문에 회사와 기간을 표시합니다.
 	import { base } from '$site';
+	import { encodeScanPayload } from '@dartlab/ui-surfaces/scan';
+	import StudyView from '$lib/companyStudy/StudyView.svelte';
 	import { onMount } from 'svelte';
 	import { ChevronRight, FileText, LayoutGrid, Terminal, Factory } from 'lucide-svelte';
 	import { setStaticBase } from '@dartlab/ui-runtime/data/dartlabData';
@@ -34,7 +34,7 @@
 	const rt = getPublicRuntime();
 
 	const pageUrl = $derived(buildAbsoluteUrl(`company/${data.code}`));
-	const title = $derived(`${data.corpName} 기업 페이지 · 이야기, 카드뉴스, 핵심 숫자 | DartLab`);
+	const title = $derived(data.study ? `${data.corpName} 기업 한눈에 · 공시 분석과 기업 비교 | DartLab` : `${data.corpName} 기업 페이지 · 이야기, 카드뉴스, 핵심 숫자 | DartLab`);
 	const description = $derived(
 		data.story?.description
 			? `${data.corpName}(${data.code}) · ${data.story.description}`
@@ -52,7 +52,14 @@
 
 	const sym = $derived(encodeURIComponent(data.code));
 	const condition = useCompanyCondition();
-	const hrefs = $derived(companyHrefs(base, data.code, condition.current));
+	const current = $derived({ ...condition.current, period: condition.current.period || data.study?.periods[0] || '' });
+	const hrefs = $derived(companyHrefs(base, data.code, current));
+	let scan = $state(`${base}/scan`);
+	$effect(() => {
+		if (!data.study) return;
+		const q = encodeScanPayload({ v: 2, i: [], c: [], s: [{ key: 'opMargin', dir: 'desc' }], cols: ['opMargin'], sel: data.code });
+		scan = `${base}/scan?` + new URLSearchParams({ q, period: current.period, vs: current.vs.join(',') });
+	});
 
 	// 맨 위 오른쪽은 가장 최근 카드뉴스 표지 한 장, 나머지 카드뉴스는 아래 콘텐츠 칸에 둔다. 인스타그램에 게시한
 	// 새 카드뉴스(다 그린 장 그림)가 있으면 그 편이 맨 위에 오고 지난 카드뉴스는 모두 콘텐츠 칸으로 간다.
@@ -165,16 +172,25 @@
 	{@html `<script type="application/ld+json">${jsonLd}</script>`}
 </svelte:head>
 
-<Header />
-<CompanyBar code={data.code} name={data.corpName} market={data.market} hasMap={!!data.place} />
+<Header companyLinks={data.study ? { ...hrefs, scan } : undefined} />
+{#if !data.study}
+	<CompanyBar code={data.code} name={data.corpName} market={data.market} hasMap={!!data.place} />
+{/if}
 
-<main class="company">
-	<div class="wrap">
+<main class={['company', { studied: !!data.study }]}>
+	{#if data.study}
+		<div class="wrap">
+			{#key data.code}
+				<StudyView study={data.study} market={data.market} condition={current} {scan} />
+			{/key}
+		</div>
+	{/if}
+	<div class="wrap" id="companyContent">
 		{#if hero}
 			<section class={['hero', { solo: !leadCard && !freshLead }]}>
 				<div class="heroText">
 					<p class="kicker">{hero.kicker}</p>
-					<h1>{data.corpName}</h1>
+					{#if !data.study}<h1>{data.corpName}</h1>{/if}
 					<h2 class="headline">{hero.headline}</h2>
 					{#if hero.desc}<p class="desc">{hero.desc}</p>{/if}
 					<div class="actions">
@@ -383,10 +399,15 @@
 
 <style>
 	.company {
-		overflow-x: hidden;
+		overflow-x: clip;
 		color: var(--dl-ink);
 		background: var(--dl-paper);
 	}
+	.studied {
+		background: var(--dl-mkt-bg);
+		padding-top: 56px;
+	}
+	#companyContent { scroll-margin-top: 66px; }
 	.wrap {
 		max-width: 1248px;
 		margin: 0 auto;
