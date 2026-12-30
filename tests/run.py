@@ -344,7 +344,9 @@ GATES: dict[str, Gate] = {
         name="security",
         tier="fast",
         deps=("pip-audit", "uv"),
-        install_pkg="editable",
+        # 출시 전 후보는 PyPI에 등록되지 않았다. 실제 설치 의존성 전체를 엄격 모드로 감사한다.
+        install_pkg="none",
+        setup=("python -m pip install --only-deps .",),
         # 새 설치판과 lockfile은 버전이 다를 수 있다. Python과 두 npm lock을 모두 검사한다.
         fetch_depth=0,
         cmd="python -X utf8 tests/audit/checkDiagnostics.py security",

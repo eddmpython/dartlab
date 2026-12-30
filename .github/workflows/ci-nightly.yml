@@ -98,7 +98,7 @@ jobs:
       - name: Upload realdata scan prebuild
         uses: actions/upload-artifact@v7
         with:
-          name: realdata-scan-prebuild
+          name: nightly-realdata-scan-prebuild
           path: tests/fixtures/dart/scan/
           if-no-files-found: error
 
@@ -143,6 +143,6 @@ jobs:
       - name: Download realdata scan prebuild
         uses: actions/download-artifact@v8
         with:
-          name: realdata-scan-prebuild
+          name: nightly-realdata-scan-prebuild
           path: tests/fixtures/dart/scan/
       - run: python -X utf8 tests/run.py gate realdata-suite-full --test ${{ matrix.test_file }}

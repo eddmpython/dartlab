@@ -151,6 +151,24 @@ def testPublishWorkflowUsesCanonicalCiFullGate():
 
 
 @pytest.mark.unit
+def testPublishRealdataArtifactsAreIndependent():
+    """동일한 배포 실행에서 각 실자료 검사는 자체 생성한 자료를 사용한다."""
+    import yaml
+
+    publish = yaml.safe_load((WORKFLOWS / "publish.yml").read_text(encoding="utf-8"))["jobs"]
+    uploads = set()
+    for gate in ("ci-full", "ci-nightly"):
+        workflow = REPO_ROOT / publish[gate]["uses"]
+        jobs = yaml.safe_load(workflow.read_text(encoding="utf-8"))["jobs"]
+        steps = [s for name, job in jobs.items() if name.startswith("realdata-") for s in job["steps"]]
+        written = [s["with"]["name"] for s in steps if s.get("uses", "").startswith("actions/upload-artifact@")]
+        read = [s["with"]["name"] for s in steps if s.get("uses", "").startswith("actions/download-artifact@")]
+        assert written and set(written) == set(read)
+        assert uploads.isdisjoint(written), f"배포 실행에서 실자료 파일 이름 중복 {uploads.intersection(written)}"
+        uploads.update(written)
+
+
+@pytest.mark.unit
 def testPublishPreservesDownloadedArtifactsAndRequiresReleaseAssets():
     """checkout 초기화가 검증된 배포 파일을 지우거나 빈 릴리즈를 성공으로 넘기지 않는다."""
     import yaml
