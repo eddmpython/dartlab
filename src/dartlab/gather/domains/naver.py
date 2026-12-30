@@ -28,8 +28,7 @@ _API_BASE = "https://m.stock.naver.com/api/stock"
 _FLOW_TREND_URL = "https://m.stock.naver.com/front-api/stock/domestic/trend"
 _FLOW_DEFAULT_LATEST_LIMIT = 5
 _FLOW_MAX_SERVER_PAGE_SIZE = 50
-# 네이버 차트 API (XML) — FDR 방식, 한번에 6000일
-_CHART_URL = "https://fchart.stock.naver.com/sise.nhn"
+_DAILY_URL = "https://api.stock.naver.com/chart/domestic/{kind}/{code}/day"
 # 네이버 분봉 API (JSON). 당일 + startDateTime/endDateTime 로 과거 세션도 조회.
 _INTRADAY_URL = "https://api.stock.naver.com/chart/domestic/item/{code}/minute"
 # 분봉 타임스탬프는 YYYYMMDDHHMM 12 자리만 인식 (8 자리 날짜만은 빈 응답).
@@ -1123,13 +1122,13 @@ async def fetchHistory(
     market: str = "KR",
     limit: int | None = None,
 ) -> list[dict]:
-    """네이버 차트 API — 한번에 6000일 수정주가 OHLCV (FDR 방식).
+    """네이버 국내 종목과 지수의 기간별 일봉을 조회한다.
 
-    Capabilities: KR Naver fchart 6000일 수정주가 일별 OHLCV bulk fetch.
-    AIContext: gather.history KR primary backend — backtest/timeseries 진입.
-    Guide: 단일 호출로 6000일 수정주가. fchart 의 adjustment 표준.
+    Capabilities: 국내 종목의 수정주가와 지수의 일별 OHLCV.
+    AIContext: 국내 주가 이력과 비교 지수의 조회 경로.
+    Guide: 조회 기간 양 끝을 포함하고 거래정지일은 종목 가격에서 제외한다.
     When: KR 종목의 장기 일별 OHLCV 필요 시 (백테스트, 추세 분석).
-    How: fchart.stock.naver.com sise.nhn → text parse → list[dict].
+    How: 일별 차트 JSON을 거래일 오름차순으로 정규화한다.
 
     Parameters
     ----------
@@ -1171,8 +1170,8 @@ async def fetchHistory(
 
     Requires
     --------
-    네트워크 (``fchart.stock.naver.com/sise.nhn``) + KR 6 자리 종목코드 또는 지수 심볼
-    (KOSPI/KOSDAQ/KPI200). 단일 호출 6000 일 수정주가.
+    네트워크 (``api.stock.naver.com``)와 국내 종목코드 또는 지수 심볼
+    (KOSPI/KOSDAQ/KPI200). 시작일 생략 시 최근 6000거래일 이내로 제한한다.
 
     See Also
     --------
@@ -1184,65 +1183,50 @@ async def fetchHistory(
         return []
     # KR 종목코드 검증 (지수 심볼 KOSPI/KOSDAQ 등도 허용)
     sc = stockCode.strip() if stockCode else ""
-    if not isKrStockCode(sc) and sc not in ("KOSPI", "KOSDAQ", "KPI200"):
+    isIndex = sc in ("KOSPI", "KOSDAQ", "KPI200")
+    if not isIndex and not isKrStockCode(sc):
         return []
-    import re
-
+    kind = "index" if isIndex else "item"
+    first = date.fromisoformat(start) if start else date(1900, 1, 1)
+    last = date.fromisoformat(end) if end else datetime.now(_KST).date()
+    if first > last:
+        raise ValueError("시작일이 종료일보다 늦습니다")
     try:
         resp = await client.get(
-            _CHART_URL,
-            params={
-                "timeframe": "day",
-                "count": "6000",
-                "requestType": "0",
-                "symbol": stockCode,
-            },
+            _DAILY_URL.format(kind=kind, code=sc),
+            params={"startDateTime": first.strftime("%Y%m%d"), "endDateTime": last.strftime("%Y%m%d")},
+            timeout=15,
         )
-        text = resp.text
-    except (SourceUnavailableError, OSError) as exc:
+        items = resp.json()
+    except (SourceUnavailableError, OSError, ValueError) as exc:
         raise SourceUnavailableError(f"Naver history 요청 실패: {stockCode}") from exc
-
-    if not isinstance(text, str) or not text.strip():
-        raise SourceUnavailableError("Naver history 응답 본문이 비어 있습니다")
-
-    items = re.findall(r'<item\s+data="(.*?)"\s*/>', text)
-    if not items:
-        if "<protocol" in text and "<chartdata" in text:
-            return []
-        raise SourceUnavailableError("Naver history 응답 schema를 확인할 수 없습니다")
+    if not isinstance(items, list):
+        raise SourceUnavailableError("Naver history 응답이 배열이 아닙니다")
 
     rows: list[dict] = []
     try:
         for item in items:
-            parts = item.split("|")
-            if len(parts) < 6:
-                raise ValueError("OHLCV 필드 수가 6개보다 적습니다")
-            d = parts[0]
-            if len(d) != 8 or not d.isdigit():
-                raise ValueError(f"거래일 형식이 올바르지 않습니다: {d!r}")
-            dt = f"{d[:4]}-{d[4:6]}-{d[6:8]}"
-            if start and dt < start:
+            day = date.fromisoformat(item["localDate"])
+            if not first <= day <= last:
                 continue
-            if end and dt > end:
+            opening = float(item["openPrice"])
+            if not isIndex and opening == 0:
                 continue
-            if not all(parts[index] for index in (1, 2, 3, 4)):
-                raise ValueError(f"OHLC 필드가 비어 있습니다: {d}")
-            o = float(parts[1])
-            # 거래정지일 (open=0) 건너뛰기
-            if o == 0.0:
-                continue
+            # 네이버 국내 지수의 거래량 단위는 천주, 종목의 단위는 주다.
+            volume = int(item["accumulatedTradingVolume"])
             rows.append(
                 {
-                    "date": dt,
-                    "open": o,
-                    "high": float(parts[2]),
-                    "low": float(parts[3]),
-                    "close": float(parts[4]),
-                    "volume": int(parts[5]) if parts[5] else 0,
+                    "date": day.isoformat(),
+                    "open": opening,
+                    "high": float(item["highPrice"]),
+                    "low": float(item["lowPrice"]),
+                    "close": float(item["closePrice"]),
+                    "volume": volume * 1000 if isIndex else volume,
                 }
             )
-    except (TypeError, ValueError) as exc:
+    except (KeyError, TypeError, ValueError, OverflowError) as exc:
         raise SourceUnavailableError("Naver history 행을 해석할 수 없습니다") from exc
-    if limit is not None and limit > 0:
-        return rows[-limit:]  # 날짜 오름차순 (수정주가)
-    return rows  # 날짜 오름차순 (수정주가)
+    rows.sort(key=lambda row: row["date"])
+    if not start:
+        rows = rows[-6000:]
+    return rows[-limit:] if limit is not None and limit > 0 else rows

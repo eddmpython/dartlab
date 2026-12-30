@@ -5,7 +5,6 @@ GatherEntry 클래스 (main.py) 가 의존하는 공유 데이터 + 헬퍼.
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING, Literal
@@ -305,7 +304,7 @@ AXIS_ALIASES: dict[str, str] = {
 
 
 # 시장 지수 심볼 매핑 (네이버 차트 API 직접 수집).
-# 정식 표기 = 네이버 fchart 가 받는 외부 API 심볼 (uppercase). 사용자는 정식 표기
+# 정식 표기 = 네이버 국내 지수 차트의 심볼 (uppercase). 사용자는 정식 표기
 # 또는 명시 한글 alias 만 사용한다. ``"kospi"`` 같은 case alias 는 인정하지 않음
 # (consistency_no_alias 원칙 — silent case-insensitive lookup 은 alias).
 INDEX_SYMBOLS: dict[str, str] = {
@@ -362,7 +361,9 @@ def _fetchNaverIndex(
         volume : int — 거래량 (주)
         데이터 없으면 빈 DataFrame. 네트워크·응답 파싱 오류는 호출자에게 전파한다.
     """
+    from dartlab.gather.domains.naver import fetchHistory
     from dartlab.gather.infra.http import GatherHttpClient, runAsync
+    from dartlab.gather.types import SourceUnavailableError
 
     startDate = _parseIndexDate(start, name="start")
     endDate = _parseIndexDate(end, name="end")
@@ -374,60 +375,20 @@ def _fetchNaverIndex(
 
     ownedClient = client is None
     httpClient = client or GatherHttpClient()
-    url = "https://fchart.stock.naver.com/sise.nhn"
     try:
-        r = runAsync(
-            httpClient.get(
-                url,
-                params={
-                    "symbol": symbol,
-                    "timeframe": "day",
-                    "count": requestLimit,
-                    "requestType": 0,
-                },
-                timeout=15,
-            )
-        )
+        rows = runAsync(fetchHistory(symbol, httpClient, start=start or "", end=end or ""))
+    except SourceUnavailableError as exc:
+        if isinstance(exc.__cause__, (KeyError, TypeError, ValueError, OverflowError)):
+            raise ValueError(f"{symbol} 지수 응답을 해석할 수 없습니다") from exc
+        raise
     finally:
         if ownedClient:
             runAsync(httpClient.close())
-    items = re.findall(r'data="([^"]+)"', r.text)
-    if not items:
+    if not rows:
         return pl.DataFrame()
-
-    rows = []
-    for rowNumber, item in enumerate(items, start=1):
-        parts = item.split("|")
-        if len(parts) < 6:
-            raise ValueError(f"네이버 지수 응답 {rowNumber}행의 필드가 부족합니다")
-        try:
-            rows.append(
-                {
-                    "date": f"{parts[0][:4]}-{parts[0][4:6]}-{parts[0][6:8]}",
-                    "open": float(parts[1]),
-                    "high": float(parts[2]),
-                    "low": float(parts[3]),
-                    "close": float(parts[4]),
-                    "volume": int(parts[5]),
-                }
-            )
-        except (ValueError, IndexError) as exc:
-            raise ValueError(f"네이버 지수 응답 {rowNumber}행을 해석할 수 없습니다") from exc
-
-    result = pl.DataFrame(rows).with_columns(pl.col("date").str.to_date("%Y-%m-%d")).sort("date")
-    if startDate is not None and len(items) == requestLimit:
-        earliestDate = result["date"].min()
-        if not isinstance(earliestDate, date):
-            raise TypeError(f"{symbol} 지수 응답의 date 컬럼이 날짜 형식이 아닙니다")
-        if earliestDate > startDate:
-            raise ValueError(
-                f"{symbol} 지수 요청 기간이 공급자 최대 {requestLimit}거래일을 초과했습니다: start={start}"
-            )
-    if startDate is not None:
-        result = result.filter(pl.col("date") >= startDate)
-    if endDate is not None:
-        result = result.filter(pl.col("date") <= endDate)
-    return result
+    if startDate is not None and len(rows) > requestLimit:
+        raise ValueError(f"{symbol} 지수 요청 기간이 공급자 최대 {requestLimit}거래일을 초과했습니다: start={start}")
+    return pl.DataFrame(rows[-requestLimit:]).with_columns(pl.col("date").str.to_date("%Y-%m-%d"))
 
 
 def _resolveAxis(axis: str) -> str:

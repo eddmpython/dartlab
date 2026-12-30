@@ -64,7 +64,8 @@ def test_fetchNaverIndex_empty_response() -> None:
     from dartlab.gather.entry import dispatch as dispatchMod
 
     class FakeResp:
-        text = ""
+        def json(self):
+            return []
 
     class FakeClient:
         async def get(self, *args, **kwargs):
@@ -80,18 +81,25 @@ def test_fetchNaverIndex_uses_common_client_and_filters_period() -> None:
     from dartlab.gather.entry import dispatch as dispatchMod
 
     class FakeResp:
-        text = (
-            '<item data="20260101|100|110|90|105|1000"/>'
-            '<item data="20260102|105|115|95|110|1100"/>'
-            '<item data="20260103|110|120|100|115|1200"/>'
-        )
+        def json(self):
+            return [
+                dict(
+                    localDate=day,
+                    openPrice=105,
+                    highPrice=115,
+                    lowPrice=95,
+                    closePrice=110,
+                    accumulatedTradingVolume=11,
+                )
+                for day in ("20260101", "20260102", "20260103")
+            ]
 
     class FakeClient:
         def __init__(self) -> None:
             self.params = None
 
         async def get(self, url, *, params, timeout):
-            assert url == "https://fchart.stock.naver.com/sise.nhn"
+            assert url == "https://api.stock.naver.com/chart/domestic/index/KOSPI/day"
             assert timeout == 15
             self.params = params
             return FakeResp()
@@ -104,9 +112,10 @@ def test_fetchNaverIndex_uses_common_client_and_filters_period() -> None:
         client=client,
     )
 
-    assert client.params["count"] == 6000
+    assert client.params == {"startDateTime": "20260102", "endDateTime": "20260102"}
     assert df["date"].to_list() == [date(2026, 1, 2)]
     assert df["close"].to_list() == [110.0]
+    assert df["volume"].to_list() == [11000]
 
 
 def test_fetchNaverIndex_malformed_row_raises() -> None:
@@ -114,7 +123,8 @@ def test_fetchNaverIndex_malformed_row_raises() -> None:
     from dartlab.gather.entry import dispatch as dispatchMod
 
     class FakeResp:
-        text = '<item data="20260101|bad|110|90|105|1000"/>'
+        def json(self):
+            return [{"localDate": "20260102", "openPrice": "bad"}]
 
     class FakeClient:
         async def get(self, *args, **kwargs):

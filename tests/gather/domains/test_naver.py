@@ -474,7 +474,8 @@ def test_fetch_history_network_and_schema_failures_raise() -> None:
     assert isinstance(networkError.value.__cause__, SourceUnavailableError)
 
     class BadResponse:
-        text = '<protocol><chartdata><item data="20260101|bad|110|90|105|1000" /></chartdata></protocol>'
+        def json(self):
+            return [{"localDate": "20260102", "openPrice": "bad"}]
 
     class BadClient:
         async def get(self, *args, **kwargs):
@@ -486,17 +487,60 @@ def test_fetch_history_network_and_schema_failures_raise() -> None:
 
 
 def test_fetch_history_valid_empty_envelope_returns_empty() -> None:
-    """유효한 chart envelope에 item이 없으면 정상 무데이터다."""
+    """휴장일의 정상 응답은 빈 배열이다."""
     from dartlab.gather.domains import naver
 
     class EmptyResponse:
-        text = "<protocol><chartdata></chartdata></protocol>"
+        def json(self):
+            return []
 
     class EmptyClient:
         async def get(self, *args, **kwargs):
             return EmptyResponse()
 
     assert asyncio.run(naver.fetchHistory("005930", EmptyClient())) == []
+
+
+def testHistoryKeepsAdjustedPricesAndExcludesSuspensions() -> None:
+    from dartlab.gather.domains import naver
+
+    class Client:
+        async def get(self, url, *, params, timeout):
+            assert url == "https://api.stock.naver.com/chart/domestic/item/005930/day"
+            assert params == {"startDateTime": "20260504", "endDateTime": "20260508"}
+            return self
+
+        def json(self):
+            return [
+                dict(
+                    localDate=day,
+                    openPrice=price,
+                    highPrice=105,
+                    lowPrice=90,
+                    closePrice=100,
+                    accumulatedTradingVolume=12,
+                )
+                for day, price in [("20260508", 102), ("20260507", 0), ("20260504", 98), ("20260430", 99)]
+            ]
+
+    rows = asyncio.run(naver.fetchHistory("005930", Client(), start="2026-05-04", end="2026-05-08"))
+    assert [(r["date"], r["open"], r["volume"]) for r in rows] == [("2026-05-04", 98, 12), ("2026-05-08", 102, 12)]
+
+
+@pytest.mark.parametrize("response", [None, {}, [{}], [{"localDate": "20260230"}]])
+def testHistoryRejectsInvalidDailyResponse(response) -> None:
+    from dartlab.gather.domains import naver
+    from dartlab.gather.types import SourceUnavailableError
+
+    class Client:
+        async def get(self, *args, **kwargs):
+            return self
+
+        def json(self):
+            return response
+
+    with pytest.raises(SourceUnavailableError):
+        asyncio.run(naver.fetchHistory("000660", Client()))
 
 
 # --- fetchIntraday (당일 + 과거 세션 + 최근 거래일 폴백) ---
