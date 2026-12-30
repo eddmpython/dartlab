@@ -1,5 +1,5 @@
 name: Data Prebuild (DART)
-run-name: DART prebuild ${{ github.event.workflow_run.id || github.event_name }}
+run-name: DART prebuild ${{ github.event.workflow_run.id || (inputs.full != 'true' && inputs.recoveryParent) || github.event_name }}
 
 # ──────────────────────────────────────────────────────────────
 # DART Data Sync 완료 후 자동 트리거 (증분) + 주 1 회 full 재생성.
@@ -23,6 +23,10 @@ on:
     - cron: '0 17 * * 0'  # UTC 17:00 일 = KST 02:00 월, 주간 full 재생성 (Data Sync 18:00 와 1h 이격)
   workflow_dispatch:
     inputs:
+      recoveryParent:
+        description: '복구 수집 완료 이벤트가 누락된 경우 Data Audit이 지정하는 상위 실행 번호'
+        required: false
+        type: string
       full:
         description: '전 종목 full 재생성 (panel 전량 seed, 디스크 확보)'
         default: 'false'

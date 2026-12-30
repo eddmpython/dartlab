@@ -50,15 +50,47 @@ def _syncRun(due, runs):
     return max(scheduled or recovery, key=lambda r: r["created_at"], default=None)
 
 
+def _idle(sync, builds):
+    return bool(sync and builds) and all(r["status"] == "completed" for r in [*sync, *builds])
+
+
 def missingSync(now, sync, builds):
     """진행 중인 수집과 사전 계산을 보호하고 가장 최근 누락 회차만 복구한다."""
-    if not sync or not builds or any(r["status"] != "completed" for r in [*sync, *builds]):
+    if not _idle(sync, builds):
         return None
     due = max(_syncSlots(now))
     run = _syncRun(due, sync)
     if run is None and _inspect(now, due, run, "sync")[0] == "error":
         return due.isoformat()
     return None
+
+
+def _incremental(run, builds):
+    for build in builds:
+        if build.get("display_title") != f"DART prebuild {run['id']}":
+            continue
+        if build["event"] == "workflow_run" or (
+            build["event"] == "workflow_dispatch"
+            and build.get("head_branch") == "master"
+            and _time(build["created_at"]) >= _time(run["updated_at"])
+        ):
+            return build
+    return None
+
+
+def missingIncremental(now, sync, builds):
+    """복구 수집 성공 후 완료 이벤트가 누락된 경우에만 증분 실행을 요청한다."""
+    if not _idle(sync, builds):
+        return None
+    parent = _syncRun(max(_syncSlots(now)), sync)
+    if not parent or parent["event"] != "workflow_dispatch" or parent["conclusion"] != "success":
+        return None
+    end = _time(parent["updated_at"])
+    if now - end < timedelta(minutes=2) or _incremental(parent, builds):
+        return None
+    if any(_time(r["created_at"]) >= end for r in builds):
+        return None
+    return parent["id"]
 
 
 def _inspect(now, due, run, label):
@@ -91,14 +123,7 @@ def observe(now, sync, builds):
                 entry = ("error", *entry[1:])
         observations.append(entry)
         if run and run.get("conclusion") == "success":
-            child = next(
-                (
-                    b
-                    for b in builds
-                    if b["event"] == "workflow_run" and b["display_title"] == f"DART prebuild {run['id']}"
-                ),
-                None,
-            )
+            child = _incremental(run, builds)
             end = _time(run["updated_at"])
             if child is None and any(
                 b["event"] == "workflow_run"
@@ -263,10 +288,11 @@ def _reconcileFull(observations, builds, release):
 
 def main():
     now = datetime.now(timezone.utc)
-    if sys.argv[1:] == ["--missing-sync"]:
-        due = missingSync(now, _runs("dataSync"), _runs("dataPrebuild"))
-        if due:
-            print(due)
+    if sys.argv[1:] in (["--missing-sync"], ["--missing-incremental"]):
+        missing = missingSync if sys.argv[1] == "--missing-sync" else missingIncremental
+        target = missing(now, _runs("dataSync"), _runs("dataPrebuild"))
+        if target:
+            print(target)
         return
     if os.getenv("DART_WATCH_RECEIVER") == "1":
         if signal(now, _runs("dartWatch")):

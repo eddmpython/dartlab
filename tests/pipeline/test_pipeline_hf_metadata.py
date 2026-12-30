@@ -516,6 +516,50 @@ def testSyncRecoveryRequiresExactSlotAndDownstreamBuild():
     assert ("error", "sync", "failure", 13) in [e[:4] for e in watch.observe(now, [run, failed], [child])]
 
 
+def testRecoveryPrebuildRequiresMissingChildOfSuccessfulSync():
+    from datetime import datetime, timedelta, timezone
+
+    watch = _loadScript(".github/scripts/ops/dartWatch.py")
+    due = datetime(2026, 12, 30, 18, tzinfo=timezone.utc)
+    end = due + timedelta(hours=1)
+    now = end + timedelta(minutes=2)
+    parent = dict(
+        id=11,
+        event="workflow_dispatch",
+        head_branch="master",
+        display_title=f"DART recovery {due.isoformat()}",
+        status="completed",
+        conclusion="success",
+        created_at=due.isoformat(),
+        run_started_at=due.isoformat(),
+        updated_at=end.isoformat(),
+    )
+    old = dict(parent, id=9, display_title="DART prebuild 8")
+    child = dict(parent, id=12, display_title="DART prebuild 11", created_at=now.isoformat())
+    assert watch.missingIncremental(now, [parent], [old]) == 11
+    assert watch.missingIncremental(now - timedelta(seconds=1), [parent], [old]) is None
+    for other in (
+        dict(parent, event="schedule"),
+        dict(parent, display_title="Data Sync"),
+        dict(parent, conclusion="failure"),
+        dict(parent, head_branch="feature"),
+        dict(parent, status="in_progress", conclusion=None),
+    ):
+        assert watch.missingIncremental(now, [other], [old]) is None
+    for existing in (
+        child,
+        dict(child, event="workflow_run"),
+        dict(child, conclusion="failure"),
+        dict(child, conclusion="cancelled"),
+        dict(child, display_title="Data Prebuild (DART)"),
+        dict(old, status="queued"),
+    ):
+        assert watch.missingIncremental(now, [parent], [existing]) is None
+    assert (None, "incremental/11", "success", 12) in [e[:4] for e in watch.observe(now, [parent], [child])]
+    for unrelated in (old, dict(child, head_branch="feature"), dict(child, created_at=due.isoformat())):
+        assert watch._incremental(parent, [unrelated]) is None
+
+
 def testStalePublicCacheRequiresFreshRelease():
     watch = _loadScript(".github/scripts/ops/dartWatch.py")
     run = {"id": 7, "run_attempt": 2}

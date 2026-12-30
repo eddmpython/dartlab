@@ -24,6 +24,7 @@ on:
     paths:
       - '.github/scripts/ops/dartWatch.py'
       - '.github/workflows/dataAudit.yml'
+      - '.github/workflows/dataPrebuild.yml'
       - '.github/workflows/dataSync.yml'
   schedule:
     - cron: '0 20 * * *'  # UTC 20:00 = KST 05:00, 일일 감사
@@ -105,11 +106,11 @@ jobs:
           DARTLAB_FRESHNESS_BUDGET_SECONDS: '900'  # HF rceptNo 조회 예산. 넘기면 표본으로 판정(절반 미만이면 유보).
 
   recover-dart:
-    # 전체 감사의 복구 요청과 직렬화한다. 배포 시에는 DART 정기 실행 누락만 확인한다.
+    # 전체 감사의 복구 요청과 직렬화한다. 배포 시에는 DART 수집과 후속 계산 누락만 확인한다.
     needs: audit
     if: ${{ !cancelled() && github.ref == 'refs/heads/master' && (github.event_name == 'push' || needs.audit.result == 'success') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
+    timeout-minutes: 15
     permissions:
       contents: read
       actions: write
@@ -119,7 +120,7 @@ jobs:
           sparse-checkout: /.github/scripts/ops/dartWatch.py
           sparse-checkout-cone-mode: false
           persist-credentials: false
-      - name: Recover missing DART sync
+      - name: Recover missing DART sync and incremental build
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -127,4 +128,16 @@ jobs:
           if [ -n "$due" ]; then
             echo "::warning::DART 정기 동기화 누락 복구 요청 $due"
             gh workflow run dataSync.yml --ref master -f mode=recent -f "recoverySlot=$due"
+            # 복구 실행의 완료 이벤트가 전달되지 않을 수 있다. 장시간 수집은 다음 감사에서 재확인한다.
+            for attempt in {1..20}; do
+              sleep 30
+              parent=$(python3 .github/scripts/ops/dartWatch.py --missing-incremental)
+              if [ -n "$parent" ]; then break; fi
+            done
+          else
+            parent=$(python3 .github/scripts/ops/dartWatch.py --missing-incremental)
+          fi
+          if [ -n "$parent" ]; then
+            echo "::warning::DART 복구 수집의 증분 실행 누락 복구 요청 $parent"
+            gh workflow run dataPrebuild.yml --ref master -f full=false -f "recoveryParent=$parent"
           fi
