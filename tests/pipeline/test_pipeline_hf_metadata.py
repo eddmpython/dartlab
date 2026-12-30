@@ -456,6 +456,66 @@ def testMissingRunAndReceiverRecovery():
         assert watch._inspect(now, now, live, "sync")[0] == expected
 
 
+def testOnlyMissingSyncCanBeRecovered():
+    from datetime import datetime, timedelta, timezone
+
+    watch = _loadScript(".github/scripts/ops/dartWatch.py")
+    due = datetime(2026, 12, 30, 18, tzinfo=timezone.utc)
+    previous = dict(event="schedule", status="completed", created_at=(due - timedelta(hours=12)).isoformat())
+    now = due + timedelta(hours=1)
+    assert watch.missingSync(now - timedelta(seconds=1), [previous], [previous]) is None
+    assert watch.missingSync(now, [previous], [previous]) == due.isoformat()
+    assert watch.missingSync(now, [], [previous]) is None
+    assert watch.missingSync(now, [previous], []) is None
+    for status in ("queued", "in_progress", "waiting"):
+        busy = dict(previous, status=status)
+        assert watch.missingSync(now, [previous, busy], [previous]) is None
+        assert watch.missingSync(now, [previous], [busy]) is None
+    for result in ("failure", "cancelled", "success"):
+        actual = dict(previous, created_at=now.isoformat(), conclusion=result)
+        assert watch.missingSync(now, [actual], [previous]) is None
+    tomorrow = due + timedelta(hours=12)
+    assert watch.missingSync(tomorrow, [previous], [previous]) is None
+    assert watch.missingSync(tomorrow + timedelta(hours=1), [previous], [previous]) == tomorrow.isoformat()
+
+
+def testSyncRecoveryRequiresExactSlotAndDownstreamBuild():
+    from datetime import datetime, timedelta, timezone
+
+    watch = _loadScript(".github/scripts/ops/dartWatch.py")
+    due = datetime(2026, 12, 30, 18, tzinfo=timezone.utc)
+    now = due + timedelta(hours=3)
+    started = (due + timedelta(hours=1)).isoformat()
+    run = dict(
+        id=11,
+        event="workflow_dispatch",
+        head_branch="master",
+        display_title=f"DART recovery {due.isoformat()}",
+        status="completed",
+        conclusion="success",
+        created_at=started,
+        run_started_at=started,
+        updated_at=started,
+    )
+    child = dict(run, id=12, event="workflow_run", display_title="DART prebuild 11")
+    for unrelated in (
+        dict(run, head_branch="feature"),
+        dict(run, display_title="Data Sync"),
+        dict(run, display_title=f"DART recovery {(due - timedelta(hours=12)).isoformat()}"),
+    ):
+        assert ("error", "sync", "missing", due.isoformat()) in watch.observe(now, [unrelated], [child])
+    for result in ("success", "failure", "cancelled"):
+        assert watch.missingSync(now, [dict(run, conclusion=result)], [child]) is None
+    active = dict(run, status="in_progress", conclusion=None, updated_at=now.isoformat())
+    assert ("error", "sync", "progress_unconfirmed") in [e[:3] for e in watch.observe(now, [active], [])]
+    assert ("error", "incremental/11", "missing") in [e[:3] for e in watch.observe(now, [run], [])]
+    entries = watch.observe(now, [run], [child])
+    assert ("warning", "sync", "recovered", 11) in [e[:4] for e in entries]
+    assert (None, "incremental/11", "success", 12) in [e[:4] for e in entries]
+    failed = dict(run, id=13, event="schedule", conclusion="failure")
+    assert ("error", "sync", "failure", 13) in [e[:4] for e in watch.observe(now, [run, failed], [child])]
+
+
 def testStalePublicCacheRequiresFreshRelease():
     watch = _loadScript(".github/scripts/ops/dartWatch.py")
     run = {"id": 7, "run_attempt": 2}

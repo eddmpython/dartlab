@@ -5,6 +5,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 from datetime import datetime, timedelta, timezone
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -31,6 +32,35 @@ def _scheduled(now, hour, weekday=None):
     return slot if weekday is None else slot - timedelta(days=(slot.weekday() - weekday) % 7)
 
 
+def _syncSlots(now):
+    return [_scheduled(now, hour) for hour in (6, 18)]
+
+
+def _syncRun(due, runs):
+    """정기 실행을 우선하고, 누락된 회차와 명시적으로 연결한 복구 실행만 인정한다."""
+    window = [r for r in runs if due <= _time(r["created_at"]) < due + timedelta(hours=12)]
+    scheduled = [r for r in window if r["event"] == "schedule"]
+    recovery = [
+        r
+        for r in window
+        if r["event"] == "workflow_dispatch"
+        and r.get("head_branch") == "master"
+        and r.get("display_title") == f"DART recovery {due.isoformat()}"
+    ]
+    return max(scheduled or recovery, key=lambda r: r["created_at"], default=None)
+
+
+def missingSync(now, sync, builds):
+    """진행 중인 수집과 사전 계산을 보호하고 가장 최근 누락 회차만 복구한다."""
+    if not sync or not builds or any(r["status"] != "completed" for r in [*sync, *builds]):
+        return None
+    due = max(_syncSlots(now))
+    run = _syncRun(due, sync)
+    if run is None and _inspect(now, due, run, "sync")[0] == "error":
+        return due.isoformat()
+    return None
+
+
 def _inspect(now, due, run, label):
     if run is None:
         return _delay(now, due, 30, 60), label, "missing", due.isoformat()
@@ -51,17 +81,16 @@ def _inspect(now, due, run, label):
 def observe(now, sync, builds):
     """매일 두 동기화와 주간 전체 작업, 성공한 상위 실행별 증분을 독립 판정한다."""
     observations = []
-    for due, runs, label, hours in (
-        (_scheduled(now, 6), sync, "sync", 12),
-        (_scheduled(now, 18), sync, "sync", 12),
-        (_scheduled(now, 17, 6), builds, "full", 168),
-    ):
-        matches = [
-            r for r in runs if r["event"] == "schedule" and due <= _time(r["created_at"]) < due + timedelta(hours=hours)
-        ]
-        run = max(matches, key=lambda r: r["created_at"], default=None)
-        observations.append(_inspect(now, due, run, label))
-        if run and label == "sync" and run.get("conclusion") == "success":
+    for due in _syncSlots(now):
+        run = _syncRun(due, sync)
+        entry = _inspect(now, due, run, "sync")
+        if run and run["event"] == "workflow_dispatch":
+            if entry[2] == "success":
+                entry = ("warning", "sync", "recovered", *entry[3:])
+            else:
+                entry = ("error", *entry[1:])
+        observations.append(entry)
+        if run and run.get("conclusion") == "success":
             child = next(
                 (
                     b
@@ -80,6 +109,9 @@ def observe(now, sync, builds):
                 observations.append(("warning", "incremental", "parent_unconfirmed", run["id"]))
             else:
                 observations.append(_inspect(now, end, child, f"incremental/{run['id']}"))
+    due = _scheduled(now, 17, 6)
+    weekly = [r for r in builds if r["event"] == "schedule" and due <= _time(r["created_at"]) < due + timedelta(days=7)]
+    observations.append(_inspect(now, due, max(weekly, key=lambda r: r["created_at"], default=None), "full"))
     return observations
 
 
@@ -231,6 +263,11 @@ def _reconcileFull(observations, builds, release):
 
 def main():
     now = datetime.now(timezone.utc)
+    if sys.argv[1:] == ["--missing-sync"]:
+        due = missingSync(now, _runs("dataSync"), _runs("dataPrebuild"))
+        if due:
+            print(due)
+        return
     if os.getenv("DART_WATCH_RECEIVER") == "1":
         if signal(now, _runs("dartWatch")):
             print("::error::DART 감시 신호 2회 이상 미수신")

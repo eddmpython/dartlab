@@ -1,4 +1,5 @@
 name: Data Sync
+run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'recent' && inputs.lookback_days == '85' && inputs.recoverySlot && format('DART recovery {0}', inputs.recoverySlot) || 'Data Sync' }}
 
 # ──────────────────────────────────────────────────────────────
 # DART 메인 데이터 수집 (2026-04-16 정리)
@@ -23,6 +24,10 @@ on:
     - cron: '0 6 * * *'   # UTC 06:00 = KST 15:00 (당일 오전 공시 빠른 반영)
   workflow_dispatch:
     inputs:
+      recoverySlot:
+        description: '정기 실행 누락 시 Data Audit이 기록하는 예정 시각(UTC)'
+        required: false
+        type: string
       lookback_days:
         description: '신규 공시 조회 기간 (일)'
         default: '85'

@@ -9,8 +9,8 @@ on:
     - cron: '*/5 * * * *'
   workflow_dispatch:
   workflow_run:
-    # 예약 실행과 배포 후속 실행이 지연돼도 CI Fast가 종료되면 master에서 Metrics가 실행된다.
-    workflows: ["Data Prebuild (DART)", "CI Full", "Deploy Landing", "Metrics"]
+    # 정기 실행이 지연되면 자료 감사와 배포의 완료 기록에서도 예정 회차를 대조한다.
+    workflows: ["Data Prebuild (DART)", "CI Full", "Deploy Landing", "Metrics", "Data Audit", "CI Nightly", "Publish to PyPI"]
     branches: [master]
     types: [completed]
 permissions:
