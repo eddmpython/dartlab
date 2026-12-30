@@ -24,6 +24,18 @@ def _fixture_data_available() -> bool:
     return (FIXTURE_DIR / "dart" / "finance" / f"{_SAMSUNG}.parquet").exists()
 
 
+def test_fixture_analysis_uses_only_local_inputs():
+    """공시 시험 자료에 없는 시장 데이터의 실시간 조회를 차단한다."""
+    import socket
+
+    from dartlab.core.offlineGuard import OfflineViolation, isOfflineEnforced
+
+    assert isOfflineEnforced()
+    assert os.environ["DARTLAB_NO_HF_DOWNLOAD"] == "1"
+    with pytest.raises(OfflineViolation):
+        socket.getaddrinfo("market.invalid", 443)
+
+
 @pytest.fixture(scope="module")
 def samsung():
     """fixture 데이터로 삼성전자 Company 로드."""

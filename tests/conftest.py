@@ -42,6 +42,7 @@ os.environ.setdefault("DARTLAB_NO_REFRESH", "1")
 # 설정 파일을 읽지 않는 두 도구는 여기서 옮긴다. Hypothesis 는 명시 경로가 없으면 현재
 # 폴더에 `.hypothesis/` 를 만들고, 이 환경변수가 있으면 그 경로를 쓴다.
 _CACHE_ROOT = Path(__file__).resolve().parents[1] / ".cache"
+_FIXTURE_TESTS = Path(__file__).resolve().with_name("_fixtures")
 os.environ.setdefault("HYPOTHESIS_STORAGE_DIRECTORY", str(_CACHE_ROOT / "hypothesis"))
 # 설치된 Hypothesis 6.154.0 은 값을 만들 때 이미 불러온 프로젝트 모듈 소스를 분석해 상수 후보로 쓴다
 # (providers.py 의 _get_local_constants). dartlab 모듈 609개를 불러온 프로세스에서 이 분석이 한 번
@@ -187,18 +188,18 @@ def pytest_collection_modifyitems(items):
 
 @pytest.hookimpl(tryfirst=True)
 def pytest_runtest_setup(item):
-    """unit 테스트는 fixture setup부터 외부 네트워크를 fail-fast 차단한다.
+    """단위 시험과 저장소 자료 기반 통합 시험은 준비 단계부터 외부 접속을 차단한다.
 
-    Regression for #105. mock 기반 unit 테스트가 로컬 HF cache 유무에 따라 실네트워크로
-    빠지면 fast gate가 외부 서비스 가용성에 종속된다. 명시적인 ``network`` 테스트만
-    예외로 두며, test-fast 자체도 해당 marker를 선택하지 않는다.
+    #105. 외부 조회가 필요한 시험은 network로 명시한다. 시험 자료에 없는 시장 가격을
+    실행 시점에 조회하면 동일한 공시도 실행 환경에 따라 결과와 대기 시간이 달라진다.
     """
     import os
 
     from dartlab.core.offlineGuard import enforceOffline, releaseOffline
 
     releaseOffline()
-    if item.get_closest_marker("unit") and not item.get_closest_marker("network"):
+    local = item.get_closest_marker("unit") or item.path.parent == _FIXTURE_TESTS
+    if local and not item.get_closest_marker("network"):
         item._dartlabNoHfDownload = os.environ.get("DARTLAB_NO_HF_DOWNLOAD")
         os.environ["DARTLAB_NO_HF_DOWNLOAD"] = "1"
         enforceOffline(strict=True)
@@ -206,13 +207,15 @@ def pytest_runtest_setup(item):
 
 @pytest.hookimpl(trylast=True)
 def pytest_runtest_teardown(item, nextitem):
-    """다음 테스트로 unit offline 상태가 새지 않게 원래 socket 함수를 복원한다."""
+    """시험에서 변경한 접속 제한과 다운로드 설정을 복원한다."""
     import os
 
     from dartlab.core.offlineGuard import releaseOffline
 
     releaseOffline()
-    previous = getattr(item, "_dartlabNoHfDownload", None)
+    if not hasattr(item, "_dartlabNoHfDownload"):
+        return
+    previous = item._dartlabNoHfDownload
     if previous is None:
         os.environ.pop("DARTLAB_NO_HF_DOWNLOAD", None)
     else:
