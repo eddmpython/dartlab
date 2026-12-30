@@ -18,6 +18,7 @@ from typing import Any, cast
 from dartlab.core.memory.metrics import (
     PRESSURE_EMERGENCY_MB,
     PRESSURE_FATAL_MB,
+    _collectForPressure,
     getMemoryMb,
 )
 
@@ -238,7 +239,7 @@ class BoundedCache:
         if mem > criticalMb:
             self._max = self._scaledMax(4)
             self._evictResident(protectedKey=justSetKey)
-            gc.collect()
+            _collectForPressure()
             return
         if mem > self._pressure_mb:
             self._max = self._scaledMax(2)

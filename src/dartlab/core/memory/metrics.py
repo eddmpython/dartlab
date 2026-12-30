@@ -8,6 +8,7 @@ import logging
 import os
 import sys
 import threading
+import time
 from typing import Any
 
 log = logging.getLogger(__name__)
@@ -20,6 +21,23 @@ PRESSURE_EMERGENCY_MB = 2500.0
 _WINDOWS_READER_UNAVAILABLE = object()
 _winMemoryLock = threading.Lock()
 _winMemoryReader: tuple[Any, Any, Any] | object | None = None
+_pressureGcLock = threading.Lock()
+_nextPressureGc = 0.0
+
+
+def _collectForPressure() -> bool:
+    """반복 조회와 캐시 갱신이 유발하는 전체 회수를 프로세스당 1초에 한 번으로 제한한다."""
+    global _nextPressureGc
+    if not _pressureGcLock.acquire(blocking=False):
+        return False
+    try:
+        if time.monotonic() < _nextPressureGc:
+            return False
+        gc.collect()
+        _nextPressureGc = time.monotonic() + 1.0
+        return True
+    finally:
+        _pressureGcLock.release()
 
 
 def _buildWindowsMemoryReader() -> tuple[Any, Any, Any] | None:
@@ -169,7 +187,7 @@ def checkMemoryAndGc(label: str = "") -> float:
     When:
         대형 artifact를 열기 직전 또는 직후 호출한다.
     How:
-        전역 pressure tier와 현재 RSS를 비교하고 critical 이상에서 gc.collect한다.
+        critical 단계에서는 반복 회수를 제한하고 fatal 초과 시 즉시 전체 회수를 실행한다.
     Requires:
         getMemoryMb가 지원되는 OS에서만 pressure 판단이 가능하다.
     Raises:
@@ -192,9 +210,10 @@ def checkMemoryAndGc(label: str = "") -> float:
         gc.collect()
         return getMemoryMb()
     if mem > PRESSURE_CRITICAL_MB:
-        log.warning("[memory] CRITICAL %s: %.0fMB > %.0fMB — GC", label, mem, PRESSURE_CRITICAL_MB)
-        gc.collect()
-        return getMemoryMb()
+        if _collectForPressure():
+            log.warning("[memory] CRITICAL %s: %.0fMB > %.0fMB (GC)", label, mem, PRESSURE_CRITICAL_MB)
+            return getMemoryMb()
+        return mem
     if mem > PRESSURE_WARNING_MB:
         log.debug("[memory] WARNING %s: %.0fMB > %.0fMB", label, mem, PRESSURE_WARNING_MB)
     return mem
