@@ -90,6 +90,21 @@ def test_buildDocsIndex_minimal_fixture(docsFixture: Path, tmp_path: Path) -> No
     }
 
 
+@pytest.mark.parametrize("rowLimit", [5, 100_000])
+def testDifferentReportOrdersInOneBatch(docsFixture, tmp_path, monkeypatch, rowLimit):
+    """같은 행 그룹에서 회사별 첫 보고 기간이 달라도 기본 리더로 전 행을 조회한다."""
+    from dartlab.scan.builders.kr.docs import index
+
+    monkeypatch.setattr(index, "_BATCH_ROWS", rowLimit)
+    path = docsFixture / "005930.parquet"
+    frame = pl.read_parquet(path)
+    frame.with_columns(pl.Series("period", ["2024Q1", "2024Q4"])).write_parquet(path)
+    dest = tmp_path / "docsIndex.parquet"
+    index.buildDocsIndex(docsDir=docsFixture, outputPath=dest)
+    result = pl.read_parquet(dest)
+    assert result["reportType"].to_list() == ["annual", "annual", "Q1", "annual", "annual"]
+
+
 def test_buildDocsIndex_no_content_column(docsFixture: Path, tmp_path: Path) -> None:
     """산출 parquet 에 본문 컬럼이 들어가지 않음 (회귀 가드)."""
     from dartlab.scan.builders.kr.docs.index import buildDocsIndex

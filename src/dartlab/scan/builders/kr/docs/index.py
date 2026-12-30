@@ -205,6 +205,13 @@ def _writeIndexBatches(
     with pq.ParquetWriter(staged, schema, compression="zstd") as writer:
         frames = []
         batchRows = 0
+
+        def flush() -> None:
+            """회사별 보고서 유형의 사전을 통합해 한 행 그룹의 인코딩 혼합을 방지한다."""
+            batch = pa.concat_tables(frames).cast(schema).unify_dictionaries()
+            writer.write_table(batch, row_group_size=_ROW_GROUP_ROWS)
+            frames.clear()
+
         for code in codes:
             src = _panelTextMetadata(code)
             if src is None:
@@ -219,13 +226,12 @@ def _writeIndexBatches(
             totalRows += metadata.height
             batchRows += metadata.height
             if len(frames) >= batchSize or batchRows >= _BATCH_ROWS:
-                writer.write_table(pa.concat_tables(frames).cast(schema), row_group_size=_ROW_GROUP_ROWS)
-                frames.clear()
+                flush()
                 batchRows = 0
                 if verbose:
                     log.info("[docsIndex] %d 종목 완료 (누적 row=%d)", len(changed), totalRows)
         if frames:
-            writer.write_table(pa.concat_tables(frames).cast(schema), row_group_size=_ROW_GROUP_ROWS)
+            flush()
     return changed, totalRows
 
 

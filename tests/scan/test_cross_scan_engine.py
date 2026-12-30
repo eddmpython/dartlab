@@ -66,6 +66,33 @@ def test_polars_and_duckdb_are_equivalent(
     assert polarsResult.sort(polarsResult.columns).equals(duckDbResult.sort(duckDbResult.columns))
 
 
+def testPublishedIndexWithDifferentReportDictionaries(tmp_path):
+    """기존 발행본에서 보고서 유형의 사전 순서가 다를 때도 조회 조건과 순서를 유지한다."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    path = tmp_path / "docsIndex.parquet"
+    chunks = [
+        pa.table({"stockCode": [code] * 2, "reportType": types})
+        for code, types in [("000660", ["annual", "Q1"]), ("005930", ["Q1", "annual"])]
+    ]
+    schema = pl.DataFrame(schema={"stockCode": pl.String, "reportType": pl.Categorical}).to_arrow().schema
+    pq.write_table(pa.concat_tables(chunks).cast(schema), path)
+    query = CrossScanQuery(path=path, stockCodes=("005930",), limit=1)
+    result = PolarsCrossScan().execute(query)
+    assert result.rows() == [("005930", "Q1")]
+    assert result.schema["reportType"] == pl.Categorical
+
+
+def testPolarsDoesNotRetryUnrelatedErrors(docsIndex, monkeypatch):
+    def fail(*args, **kwargs):
+        raise pl.exceptions.ComputeError("손상된 색인")
+
+    monkeypatch.setattr(pl, "scan_parquet", fail)
+    with pytest.raises(pl.exceptions.ComputeError, match="손상된 색인"):
+        PolarsCrossScan().execute(CrossScanQuery(path=docsIndex))
+
+
 def test_duckdb_reads_parquet_without_polars_collect(
     docsIndex: Path,
     monkeypatch: pytest.MonkeyPatch,

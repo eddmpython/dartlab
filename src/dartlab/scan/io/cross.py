@@ -68,7 +68,14 @@ class PolarsCrossScan:
     def execute(self, query: CrossScanQuery) -> pl.DataFrame:
         """parquet를 streaming collect한다."""
 
-        return _polarsPlan(query).collect(engine="streaming")
+        try:
+            return _polarsPlan(query).collect(engine="streaming")
+        except pl.exceptions.ComputeError as exc:
+            if 'Decoding ByteArray "Plain"' not in str(exc):
+                raise
+        # 구형 전체 색인의 혼합 인코딩만 같은 조건의 단일 스레드 조회로 복구한다.
+        data = DuckDbCrossScan(threads=1).execute(query)
+        return data.with_columns(pl.col("reportType").cast(pl.Categorical))
 
 
 class DuckDbCrossScan:
@@ -109,7 +116,8 @@ class DuckDbCrossScan:
         try:
             connection.execute(f"PRAGMA threads={self._threads}")
             connection.execute(f"PRAGMA memory_limit='{self._memoryLimitMb}MB'")
-            connection.execute("PRAGMA preserve_insertion_order=false")
+            if self._threads > 1:
+                connection.execute("PRAGMA preserve_insertion_order=false")
             return connection.execute(sql, params).pl()
         finally:
             connection.close()
