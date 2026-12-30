@@ -1,10 +1,16 @@
 name: DART release watch
 on:
+  push:
+    branches: [master]
+    paths:
+      - '.github/workflows/dartWatch*.yml'
+      - '.github/scripts/ops/dartWatch.py'
   schedule:
     - cron: '*/5 * * * *'
   workflow_dispatch:
   workflow_run:
-    workflows: ["Data Prebuild (DART)", "CI Full", "Deploy Landing"]
+    # 예약 실행과 배포 후속 실행이 지연돼도 CI Fast가 종료되면 master에서 Metrics가 실행된다.
+    workflows: ["Data Prebuild (DART)", "CI Full", "Deploy Landing", "Metrics"]
     branches: [master]
     types: [completed]
 permissions:
