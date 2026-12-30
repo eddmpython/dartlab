@@ -7,6 +7,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { companyHrefs, readCondition } from '$lib/companyScreens';
+	import { companyMatches, profileFor } from '$lib/companyStudy/companies';
 	import { Search, FileText, ArrowRight, Wrench, Building2 } from 'lucide-svelte';
 	import { loadJson, setStaticBase } from '@dartlab/ui-runtime/data/dartlabData';
 	import type { IndexRow } from '@dartlab/ui-contracts';
@@ -102,26 +103,15 @@
 	}
 
 	function companyHref(code: string) {
-		return companyPages.has(code)
-			? `${base}/company/${encodeURIComponent(code)}`
+		return companyPages.has(code) || profileFor(code)
+			? companyHrefs(base, code, readCondition(page.url.searchParams)).overview
 			: `${base}/terminal?sym=${encodeURIComponent(code)}`;
 	}
 
 	function companyHits(q: string): SearchItem[] {
-		const starts: CompanyRow[] = [];
-		const contains: CompanyRow[] = [];
-		for (const row of companies) {
-			// 비교 화면은 산업지도 자료로 그리므로 한국 회사만 고른다. 기준 회사는 다시 보이지 않는다.
-			if (compare && (row.market !== '한국' || compare.codes.includes(row.stockCode))) continue;
-			// 회사를 바꾸는 화면(보고서)은 한국 공시 자료로 그리므로 한국 회사만 고른다.
-			if (switchTo && row.market !== '한국') continue;
-			const name = row.corpName?.toLowerCase() ?? '';
-			const code = row.stockCode?.toLowerCase() ?? '';
-			if (name.startsWith(q) || code.startsWith(q)) starts.push(row);
-			else if (name.includes(q)) contains.push(row);
-			if (starts.length >= 6) break;
-		}
-		return [...starts, ...contains].slice(0, 6).map((row) => ({
+		const candidates = compare || switchTo ? companies.filter((row) => row.market === '한국') : companies;
+		return companyMatches(candidates, q, 6 + (compare?.codes.length ?? 0))
+			.filter((row) => !compare?.codes.includes(row.stockCode)).slice(0, 6).map((row) => ({
 			title: row.corpName,
 			href: compare
 				? companyHrefs(base, compare.codes[0], { period: readCondition(page.url.searchParams).period, vs: [...compare.codes.slice(1), row.stockCode] }).compare
@@ -236,7 +226,7 @@
 						? `${compare.name}${withJosa(compare.name)} 비교할 회사`
 						: switchTo
 							? '회사 이름이나 종목코드'
-							: '회사 이름이나 종목코드, 글 제목'}
+							: '제품, 회사 이름, 종목코드, 글 제목'}
 					class="flex-1 bg-transparent text-[15px] text-dl-text placeholder:text-dl-text-dim outline-none"
 				/>
 				<kbd class="px-1.5 py-0.5 rounded bg-dl-bg-dark border border-dl-border text-[10px] text-dl-text-dim leading-none">ESC</kbd>

@@ -3,6 +3,7 @@
 	// 기업 페이지(/company/<코드>)가 있는 회사는 기업 페이지로, 나머지는 터미널로 간다.
 	import { base } from '$site';
 	import { goto } from '$app/navigation';
+	import { companyMatches } from '$lib/companyStudy/companies';
 	import { loadJson, setStaticBase } from '@dartlab/ui-runtime/data/dartlabData';
 	import type { IndexRow } from '@dartlab/ui-contracts';
 	import { Search } from 'lucide-svelte';
@@ -37,20 +38,7 @@
 		return requested;
 	}
 
-	const hits = $derived.by(() => {
-		const q = query.trim().toLowerCase();
-		if (!q) return [] as Row[];
-		const starts: Row[] = [];
-		const contains: Row[] = [];
-		for (const row of rows) {
-			const name = row.corpName?.toLowerCase() ?? '';
-			const code = row.stockCode?.toLowerCase() ?? '';
-			if (name.startsWith(q) || code.startsWith(q)) starts.push(row);
-			else if (name.includes(q)) contains.push(row);
-			if (starts.length >= 8) break;
-		}
-		return [...starts, ...contains].slice(0, 8);
-	});
+	const hits = $derived(companyMatches(rows, query, 8));
 
 	$effect(() => {
 		if (active >= hits.length) active = 0;
@@ -101,7 +89,7 @@
 		<input
 			bind:this={input}
 			type="search"
-			placeholder="회사 이름 또는 종목코드"
+			placeholder="제품, 회사 이름, 종목코드"
 			autocomplete="off"
 			spellcheck="false"
 			aria-label="회사 검색"

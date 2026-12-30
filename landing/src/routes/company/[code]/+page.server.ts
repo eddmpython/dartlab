@@ -1,8 +1,9 @@
 // 기업 페이지(/company/<코드>) · 한 회사의 이야기 글, 카드뉴스, 핵심 숫자, 최근 분기, 산업지도 위치를 빌드할 때 모아 HTML 에 넣는다.
-// 글이나 카드뉴스가 있는 회사만 만든다. 숫자는 사이트를 빌드할 때마다 공시 재무에서 새로 넣는다.
+// 기업 한눈에는 대조를 완료한 공시 해설을 사용합니다. 연간·분기 실적은 빌드 시 갱신합니다.
 import { error } from '@sveltejs/kit';
 import { isKrStockCode } from '@dartlab/ui-contracts';
 import { getCompanyPosts } from '$lib/blog/posts';
+import { companyStudy } from '$lib/companyStudy/study.server';
 import { companyAnnual, companyCards, companyFinance, companyMarket, companyPageCodes, industryPlace } from '$lib/server/companyData';
 import { PUBLISHED_CARD_NEWS, PUBLISHED_REELS } from '$lib/instagram';
 import type { Currency } from '$lib/report/format';
@@ -11,7 +12,7 @@ import type { EntryGenerator, PageServerLoad } from './$types';
 
 export const prerender = true;
 
-/** 글이나 카드뉴스가 있는 회사만 미리 만든다. */
+/** 공시 해설이나 게시물이 있는 회사의 페이지를 생성합니다. */
 export const entries: EntryGenerator = async () => (await companyPageCodes()).map((code) => ({ code }));
 
 /** 1억 단위 값 → '4조 9,636억', '3,910억 달러' 처럼 읽는 글. 한국 회사는 원을 붙이지 않는다. */
@@ -126,10 +127,11 @@ export const load: PageServerLoad = async ({ params, fetch }) => {
 	const cards = (await companyCards()).filter((card) => card.code === code);
 	// 인스타그램에 릴스나 카드뉴스만 게시한 회사도 기업 페이지를 만든다(게시물이 이 페이지로 연결된다).
 	const published = [...PUBLISHED_CARD_NEWS, ...PUBLISHED_REELS].find((item) => item.code === code);
-	if (posts.length === 0 && cards.length === 0 && !published) throw error(404, `기업 페이지가 없는 회사입니다: ${code}`);
+	const study = companyStudy(code);
+	if (!study && posts.length === 0 && cards.length === 0 && !published) throw error(404, `기업 페이지가 없는 회사입니다: ${code}`);
 
 	const story = posts.find((post) => post.category === 'company-reports') ?? posts[0] ?? null;
-	const corpName = story?.corpName || cards[0]?.name || published?.corpName || code;
+	const corpName = study?.profile.name || story?.corpName || cards[0]?.name || published?.corpName || code;
 	const kr = isKrStockCode(code);
 	const { annual: finance, currency } = await companyAnnual(code);
 	const numbers = headlineNumbers(finance, currency);
@@ -143,6 +145,7 @@ export const load: PageServerLoad = async ({ params, fetch }) => {
 
 	return {
 		code,
+		study,
 		corpName,
 		kr,
 		market: kr ? market : '미국',
