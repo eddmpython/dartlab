@@ -15,6 +15,27 @@ from dartlab.synth.turningPoint import injectTurningPoints
 pytestmark = pytest.mark.unit
 
 
+def test_price_outage_returns_no_quote_but_preserves_malformed_data(monkeypatch):
+    """공급자 접속 실패는 가격 부재로 처리하고 자료 오류가 포함된 실패는 전파한다."""
+    from unittest.mock import Mock
+
+    from dartlab.core.sourceErrors import SourceAttemptsExhaustedError, SourceUnavailableError
+    from dartlab.gather import entry
+    from dartlab.synth.marketDataAccess import fetchOhlcv
+
+    provider = Mock()
+    monkeypatch.setattr(entry, "GatherEntry", lambda: provider)
+    outage = [("primary", ExceptionGroup("시세", [OSError()])), ("secondary", SourceUnavailableError())]
+    provider.side_effect = SourceAttemptsExhaustedError("history", outage)
+    assert fetchOhlcv("005930") is None
+    provider.assert_called_once_with("price", "005930")
+    invalid = SourceAttemptsExhaustedError("history", [*outage, ("other", ValueError("종가 오류"))])
+    provider.side_effect = invalid
+    with pytest.raises(SourceAttemptsExhaustedError) as caught:
+        fetchOhlcv("005930")
+    assert caught.value is invalid
+
+
 def test_sentiment_classification_uses_highest_label_and_preserves_batch_order(monkeypatch):
     calls = []
 

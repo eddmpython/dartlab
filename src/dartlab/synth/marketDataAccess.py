@@ -10,6 +10,7 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from dartlab.core.logger import logSafe
+from dartlab.core.sourceErrors import GatherError, isOptionalSourceError
 
 if TYPE_CHECKING:
     import polars as pl
@@ -24,7 +25,9 @@ def fetchOhlcv(stockCode: str, **kwargs: Any) -> "pl.DataFrame | None":
 
         g = GatherEntry()
         return g("price", stockCode, **kwargs)
-    except (ImportError, ValueError, TypeError, RuntimeError):
+    except (ImportError, ValueError, TypeError, RuntimeError, OSError, GatherError, ExceptionGroup) as exc:
+        if isinstance(exc, (GatherError, ExceptionGroup)) and not isOptionalSourceError(exc):
+            raise
         log.warning("OHLCV fetch 실패: %s", logSafe(stockCode))
         return None
 
