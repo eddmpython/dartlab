@@ -97,3 +97,25 @@ def test_chsAdjustment_skipsWhenPriceUnavailable() -> None:
     assert result["status"] == "unavailable"
     assert result["reason"] == "price_unavailable"
     assert result["adjustment"] == 0
+
+
+@pytest.mark.unit
+def test_chsAdjustment_distinguishesMissingPricesFromInvalidData() -> None:
+    """시세 공급자 전체의 접속 실패만 보류하고 자료 오류는 전파한다."""
+    from dartlab.core.sourceErrors import SourceAttemptsExhaustedError, SourceUnavailableError
+    from dartlab.credit._engineCHS import _calcCHSAdjustment
+
+    company = Mock()
+    offline = ExceptionGroup("시세", [OSError("접속 실패"), SourceUnavailableError("미제공")])
+    company.gather.side_effect = SourceAttemptsExhaustedError("history", [("primary", offline)])
+    assert _calcCHSAdjustment(company, 70.0) == {
+        "status": "unavailable",
+        "reason": "price_unavailable",
+        "adjustedScore": None,
+        "adjustment": 0,
+    }
+    invalid = SourceAttemptsExhaustedError("history", [("primary", offline), ("secondary", ValueError("종가 오류"))])
+    company.gather.side_effect = invalid
+    with pytest.raises(SourceAttemptsExhaustedError) as caught:
+        _calcCHSAdjustment(company, 70.0)
+    assert caught.value is invalid
