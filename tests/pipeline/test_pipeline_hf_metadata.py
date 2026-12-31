@@ -677,6 +677,69 @@ def testExternalReceiverRequiresRecordedMasterObservation(monkeypatch):
         watch.main()
 
 
+def testOnlyLegacySuccessfulPublishersCanMigrateOneAtATime():
+    watch = _loadScript(".github/scripts/ops/dartWatch.py")
+    contract = watch._contract()
+    outputs = dict.fromkeys(contract.SCAN_BASE_ARTIFACTS, "oid")
+    data = dict(version=2, run="7.1", inputs={"corpProfile.parquet": "oid"}, outputs=outputs)
+    files = {"dart/scan/" + name: {"type": "file", "lfs": {"oid": "oid"}} for name in (*outputs, *contract.INDEPENDENT)}
+    base = dict(
+        id=7,
+        run_attempt=1,
+        head_branch="master",
+        conclusion="success",
+        status="completed",
+        event="schedule",
+        head_sha="old",
+        created_at="2026-12-30T23:00:00Z",
+    )
+    runs = {name: [base.copy()] for name in ("dataSync", "dataPrebuild", *contract.INDEPENDENT.values())}
+
+    def plan():
+        return watch.missingSnapshot(
+            "fixed",
+            runs=runs.__getitem__,
+            legacy=lambda sha: sha == "old",
+            read=lambda path, fresh: json.dumps(data),
+            tree=lambda path: files,
+        )
+
+    assert plan() == "valuationSnapshot"
+    for history in runs.values():
+        for change in ({"status": "queued"}, {"status": "in_progress"}, {"conclusion": "failure"}):
+            history[0] = base | change
+            assert plan() is None
+        history[0] = base.copy()
+    data["run"] = "7.2"
+    assert plan() is None
+    data["run"] = "7.1"
+    files["dart/scan/_valuationSnapshotRelease.json"] = {"type": "file"}
+    assert plan() == "kindlist"
+    # 현행 발행 기록 삭제와 직전 수동 요청은 자동 전환 대상에서 제외한다.
+    runs["kindlist"][0]["head_sha"] = "current"
+    assert plan() is None
+    runs["kindlist"][0] = base | {"event": "workflow_dispatch"}
+    assert plan() is None
+    runs["kindlist"][0] = base.copy()
+    files["dart/scan/docsIndex.parquet"]["lfs"]["oid"] = "different"
+    with pytest.raises(RuntimeError, match="산출물 불일치"):
+        plan()
+    files["dart/scan/docsIndex.parquet"]["lfs"]["oid"] = "oid"
+    files["dart/scan/_kindlistRelease.json"] = {"type": "file"}
+    assert plan() is None
+
+
+def testRecoveryRequiresCompletedScheduleAndCurrentPublication():
+    watch = _loadScript(".github/scripts/ops/dartWatch.py")
+    observed = [("warning", "sync", "recovered"), (None, "incremental/7", "success")]
+    assert watch._ready({"version": 2}, [], observed)
+    assert not watch._ready({"version": 2}, [], [])
+    assert not watch._ready({}, [], observed)
+    assert not watch._ready({"version": 2}, ["kindlist"], observed)
+    for status in ("missing", "queued", "progress_unconfirmed", "parent_unconfirmed", "failure"):
+        assert not watch._ready({"version": 2}, [], [*observed, (None, "sync", status)])
+
+
 def testOnlyMissingSyncCanBeRecovered():
     from datetime import datetime, timedelta, timezone
 

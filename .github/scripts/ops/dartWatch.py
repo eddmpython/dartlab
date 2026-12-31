@@ -1,5 +1,6 @@
 """DART 실행과 독립적으로 예정 작업, 상위 실행, 공개 발행 기록을 대조한다."""
 
+import base64
 import hashlib
 import json
 import os
@@ -108,6 +109,58 @@ def missingIncremental(now, sync, builds):
     ):
         return None
     return parent["id"]
+
+
+def _legacyPublisher(sha):
+    """성공한 실행 당시의 계약을 확인한다. 현행 발행 기록의 삭제는 전환 대상에서 제외한다."""
+    if not re.fullmatch("[0-9a-f]{40}", sha):
+        raise RuntimeError("발행 코드 판본 미확인")
+    source = json.loads(
+        subprocess.check_output(
+            [
+                "gh",
+                "api",
+                f"repos/{{owner}}/{{repo}}/contents/.github/scripts/prebuild/planning/prebuildManifest.py?ref={sha}",
+            ],
+            timeout=20,
+        )
+    )
+    data = base64.b64decode(source["content"])
+    return len(data) == source["size"] and b"def scanArtifactRelPaths(" in data and b"publishSnapshot" not in data
+
+
+def missingSnapshot(ref, *, runs=_runs, legacy=_legacyPublisher, read=None, tree=None):
+    """신규 공시 발행 후 구형 정기 발행만 순차 전환한다. 실패와 진행 중인 발행은 재요청하지 않는다."""
+    contract = _contract()
+    release = json.loads((read or _readBytes)(ref + "/dart/scan/_scanRelease.json", True))
+    if release.get("version") != 2:
+        return None
+    contract.requireScanOutputs(release)
+    files = (tree or _tree)(ref + _SCAN)
+    pending = [name for name in contract.INDEPENDENT if "dart/scan/" + contract.receiptPath(name) not in files]
+    if not pending:
+        return None
+    _verifyOutputs(release["outputs"], files)
+    latest = {}
+    for owner in ("dataSync", "dataPrebuild", *contract.INDEPENDENT.values()):
+        history = [run for run in runs(owner) if run["head_branch"] == "master"]
+        if not history or any(run["status"] != "completed" for run in history):
+            return None
+        last = max(history, key=lambda run: run["created_at"])
+        if last["conclusion"] != "success":
+            return None
+        latest[owner] = last
+    build = latest["dataPrebuild"]
+    if release["run"] != f"{build['id']}.{build['run_attempt']}":
+        return None
+    for name in pending:
+        owner = contract.INDEPENDENT[name]
+        run = latest[owner]
+        if not (files.get("dart/scan/" + name, {}).get("lfs") or {}).get("oid"):
+            raise RuntimeError(f"{owner} 기존 산출물 누락")
+        if run["event"] == "schedule" and legacy(run["head_sha"]):
+            return owner
+    return None
 
 
 def _inspect(now, due, run, label):
@@ -246,11 +299,13 @@ def checkRelease(run, read=_readBytes, tree=None, *, ref=None, proof=None):
         data = read(revision + "/dart/scan/_scanBuildState.json", refresh)
         if hashlib.sha256(data).hexdigest() != fresh["outputs"]["_scanBuildState.json"]:
             raise RuntimeError("발행 기록과 공개 갱신 기록 불일치")
-        if not json.loads(data):
+        companies = json.loads(data)
+        if not companies:
             raise RuntimeError("공개 갱신 기록 부재")
+        return len(companies)
 
     ledger("main", False)
-    ledger("main", True)
+    companies = ledger("main", True)
     published = (proof or contract.publicationProof)("dataPrebuild", raw)
     ref = ref or _head()
     for commit in dict.fromkeys((published, ref)):
@@ -268,7 +323,10 @@ def checkRelease(run, read=_readBytes, tree=None, *, ref=None, proof=None):
         if not re.fullmatch("[0-9a-f]{40}", revision):
             raise RuntimeError("입력 판본 불일치")
         _verifyOutputs(fresh["inputs"], tree(revision + _SCAN))
-    print(f"::notice::DART 공시 검증 run={expected} published={published} current={ref}")
+    print(
+        f"::notice::DART 공시 검증 run={expected} published={published} current={ref} "
+        f"version={fresh.get('version', 1)} outputs={len(fresh['outputs'])} companies={companies}"
+    )
     return fresh
 
 
@@ -302,7 +360,10 @@ def checkSnapshots(ref, read=_readBytes, tree=None, *, proof=None, runs=_runs):
         )
         if not latest or f"{latest['id']}.{latest['run_attempt']}" != receipt["run"]:
             raise RuntimeError(f"{owner} 최신 발행 판본 미확인")
-        print(f"::notice::DART 독립 검증 owner={owner} run={receipt['run']} published={published}")
+        print(
+            f"::notice::DART 독립 검증 owner={owner} run={receipt['run']} published={published} "
+            f"companies={receipt.get('companies')} digest={receipt['outputs'][name]}"
+        )
         if latest["conclusion"] != "success":
             raise RuntimeError(f"{owner} 발행 기록 확인 후 실행 실패")
     return pending
@@ -407,8 +468,23 @@ def _reconcileFull(observations, builds, release):
     return result
 
 
+def _ready(release, pending, observations):
+    """감시 기록이 있어도 예정 수집 또는 후속 계산이 미확정이면 복구 신호를 보류한다."""
+    return (
+        release.get("version") == 2
+        and not pending
+        and bool(observations)
+        and all(entry[2] in {"success", "recovered", "published_after_error"} for entry in observations)
+    )
+
+
 def main():
     now = datetime.now(timezone.utc)
+    if sys.argv[1:] == ["--missing-snapshot"]:
+        owner = missingSnapshot(_head())
+        if owner:
+            print(owner)
+        return
     if sys.argv[1:] in (["--missing-sync"], ["--missing-incremental"]):
         missing = missingSync if sys.argv[1] == "--missing-sync" else missingIncremental
         target = missing(now, _runs("dataSync"), _runs("dataPrebuild"))
@@ -467,6 +543,8 @@ def main():
         raise SystemExit("DART 예정 작업 확인 필요")
     if pending:
         print("::warning::독립 발행 전환 대기 " + ", ".join(pending))
+    elif not _ready(release, pending, observations):
+        print("::warning::신규 발행 또는 예정 작업 검증 대기")
     elif path:
         with open(path, "a", encoding="utf-8") as stream:
             print("verified=true", file=stream)

@@ -117,7 +117,9 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          sparse-checkout: /.github/scripts/ops/dartWatch.py
+          sparse-checkout: |
+            /.github/scripts/ops/dartWatch.py
+            /.github/scripts/prebuild/planning/prebuildManifest.py
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: Recover missing DART sync and incremental build
@@ -141,3 +143,21 @@ jobs:
             echo "::warning::DART 복구 수집의 증분 실행 누락 복구 요청 $parent"
             gh workflow run dataPrebuild.yml --ref master -f full=false -f "recoveryParent=$parent"
           fi
+      # 최신 공시가 새 규격으로 발행된 다음 구형 독립 발행을 하나씩 전환한다.
+      # 각 생산자의 완료 이벤트가 다음 판정을 요청한다. 수집·계산과 병행하지 않는다.
+      - name: Recover legacy snapshot after successful publication
+        if: >-
+          github.event_name == 'schedule' ||
+          (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+          contains(fromJSON('["Data Prebuild (DART)", "Valuation Snapshot", "Update KindList"]'), github.event.workflow_run.name))
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          owner=$(python3 .github/scripts/ops/dartWatch.py --missing-snapshot)
+          case "$owner" in
+            "") exit 0 ;;
+            valuationSnapshot|kindlist)
+              echo "::notice::DART 구형 독립 발행 전환 요청 $owner"
+              gh workflow run "$owner.yml" --ref master ;;
+            *) exit 1 ;;
+          esac
