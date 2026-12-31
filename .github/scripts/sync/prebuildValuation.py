@@ -19,8 +19,8 @@ import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from _hfRetry import retryHfCall  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "prebuild"))
+from planning.prebuildManifest import publishSnapshot  # noqa: E402
 
 
 def _build(dataDir: str) -> Path | None:
@@ -30,33 +30,17 @@ def _build(dataDir: str) -> Path | None:
     return buildValuation(verbose=True)
 
 
-def _upload(parquet: Path) -> None:
-    token = os.environ.get("HF_TOKEN", "")
-    if not token:
-        print("[valuation] HF_TOKEN 없음 → 업로드 스킵")
-        return
-    if not parquet.exists():
-        print("[valuation] parquet 없음 → 업로드 스킵")
-        return
-
+def _revision() -> str | None:
+    if not os.environ.get("HF_TOKEN"):
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            raise RuntimeError("가치평가 발행 권한 미확인")
+        return None
     from huggingface_hub import HfApi
 
-    from dartlab.core.dataConfig import DATA_RELEASES, HF_REPO
+    from dartlab.core.dataConfig import HF_REPO
+    from dartlab.core.hfRetry import retryHfCall
 
-    api = HfApi(token=token)
-    dirPath = DATA_RELEASES["scan"]["dir"]
-    sizeMb = parquet.stat().st_size / 1024 / 1024
-    print(f"[valuation] HF 업로드: {parquet.name} ({sizeMb:.1f}MB) → {HF_REPO}/{dirPath}/")
-
-    retryHfCall(
-        api.upload_file,
-        path_or_fileobj=str(parquet),
-        path_in_repo=f"{dirPath}/{parquet.name}",
-        repo_id=HF_REPO,
-        repo_type="dataset",
-        commit_message=f"valuation snapshot: {time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime())}",
-    )
-    print("[valuation] HF 업로드 완료")
+    return retryHfCall(HfApi().dataset_info, HF_REPO, expand=["sha"]).sha
 
 
 def _writeSummary(parquet: Path | None, elapsed: float) -> None:
@@ -88,17 +72,18 @@ def main() -> int:
 
     print(f"[valuation] dataDir={dataDir}")
 
+    revision = _revision()
     start = time.time()
     parquet = _build(dataDir)
     elapsed = time.time() - start
 
     if parquet is None:
-        print(f"[valuation] 빌드 실패 또는 품질 게이트 탈락 ({elapsed:.0f}s) — HF 업로드 스킵")
+        print(f"[valuation] 빌드 또는 품질 검사 실패 ({elapsed:.0f}s). 기존 발행본 유지")
         _writeSummary(None, elapsed)
-        # 실패해도 exit 0 — 이전 parquet 이 HF 에 남아있으므로 서비스 영향 無
-        return 0
+        return 1
 
-    _upload(parquet)
+    if revision is not None:
+        publishSnapshot(parquet, revision)
     _writeSummary(parquet, elapsed)
     return 0
 

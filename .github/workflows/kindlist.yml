@@ -162,18 +162,24 @@ jobs:
         run: |
           mkdir -p data/dart/scan
           python -c "
-          from huggingface_hub import hf_hub_download
+          import os
           import shutil
+          from huggingface_hub import HfApi, hf_hub_download
+          from huggingface_hub.errors import RemoteEntryNotFoundError
+          from dartlab.core.dataConfig import HF_REPO
+          from dartlab.core.hfRetry import retryHfCall
+
+          revision = retryHfCall(HfApi().dataset_info, HF_REPO, expand=['sha']).sha
+          with open(os.environ['GITHUB_ENV'], 'a') as stream:
+              print(f'PROFILE_REVISION={revision}', file=stream)
           try:
-              p = hf_hub_download(
-                  repo_id='eddmpython/dartlab-data',
-                  repo_type='dataset',
-                  filename='dart/scan/corpProfile.parquet',
+              source = hf_hub_download(
+                  repo_id=HF_REPO, repo_type='dataset', revision=revision, filename='dart/scan/corpProfile.parquet'
               )
-              shutil.copy(p, 'data/dart/scan/corpProfile.parquet')
-              print('corpProfile resume: HF parquet 다운로드 OK')
-          except Exception as e:
-              print(f'corpProfile resume skip (cold start): {e}')
+          except RemoteEntryNotFoundError:
+              print('corpProfile 첫 발행')
+          else:
+              shutil.copy(source, 'data/dart/scan/corpProfile.parquet')
           "
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
@@ -187,19 +193,14 @@ jobs:
           DARTLAB_DART_CONNECT_RETRY_ATTEMPTS: '6'  # OpenDART TCP 연결 불통(수 분) 대비, 약 4분 긴 백오프 재시도
 
       - name: Upload corpProfile to HuggingFace
-        if: ${{ hashFiles('data/dart/scan/corpProfile.parquet') != '' }}
         run: |
           python -c "
-          from huggingface_hub import HfApi
-          api = HfApi(token='${{ secrets.HF_TOKEN }}')
-          api.upload_file(
-              repo_id='eddmpython/dartlab-data',
-              repo_type='dataset',
-              path_or_fileobj='data/dart/scan/corpProfile.parquet',
-              path_in_repo='dart/scan/corpProfile.parquet',
-              commit_message='auto-update corpProfile (fiscal and legal identity SSOT)',
-          )
-          print('corpProfile HuggingFace 업로드 완료')
+          import os
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, '.github/scripts/prebuild')
+          from planning.prebuildManifest import publishSnapshot
+          publishSnapshot(Path('data/dart/scan/corpProfile.parquet'), os.environ['PROFILE_REVISION'])
           "
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}

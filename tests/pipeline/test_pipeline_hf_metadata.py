@@ -168,14 +168,15 @@ def test_prebuild_base_seed_skips_hf_listing_for_cached_finance_report(monkeypat
         calledCategories.append(list(categories))
         return {}
 
-    def fakeSeedKnownScanArtifacts(dataDir):
+    def fakeSeedKnownScanArtifacts(dataDir, revision):
+        assert revision == "pinned"
         scanSeeded.append(dataDir)
         return (0, 0, 0.0)
 
     monkeypatch.setattr(seed, "seedCategoriesFromHf", fakeSeedCategories)
     monkeypatch.setattr(mod, "_seedKnownScanArtifacts", fakeSeedKnownScanArtifacts)
 
-    mod._seedBaseInputs(str(tmp_path))
+    mod._seedBaseInputs(str(tmp_path), "pinned")
 
     assert calledCategories == []
     assert scanSeeded == [str(tmp_path)]
@@ -289,8 +290,11 @@ def testIncrementalBaselineRejectsMixedVersions(monkeypatch, tmp_path):
     mod = _loadScript(".github/scripts/prebuild/prebuildData.py")
     folder = tmp_path / "dart/scan"
     folder.mkdir(parents=True)
-    files = ["_scanBuildState.json", *(name for name, _ in mod.SCAN_OUTPUT_KEYS)]
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    files = [Path(rel).relative_to("dart/scan").as_posix() for rel in mod._knownScanRelPaths()]
+    files.extend(["corpProfile.parquet", "valuation.parquet"])
     for name in files:
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
         (folder / name).write_bytes(b"current")
     outputs = {name: hashlib.sha256(b"current").hexdigest() for name in files}
     (folder / "_scanRelease.json").write_text(json.dumps({"outputs": outputs}))
@@ -353,7 +357,9 @@ def testPublicationParentRequiresUnchangedTrees(change):
             if not (change == "missing" and p == "dart/report")
         ]
 
-    api = SimpleNamespace(dataset_info=lambda *a, **kw: SimpleNamespace(sha="new"), get_paths_info=entries)
+    api = SimpleNamespace(
+        dataset_info=lambda *a, **kw: SimpleNamespace(sha="new"), get_paths_info=entries, list_repo_tree=lambda **kw: []
+    )
     if change == "unrelated":
         assert mod._publicationParent(api, "repo", "old") == "new"
     else:
@@ -368,13 +374,22 @@ def testLostUploadResponseNeverRepublishes(tmp_path, monkeypatch, outcome):
     mod = _loadScript(".github/scripts/prebuild/prebuildData.py")
     folder = tmp_path / "dart/scan"
     folder.mkdir(parents=True)
+    allowed = {Path(rel).relative_to("dart/scan").as_posix() for rel in mod._knownScanRelPaths()}
+    other = {"valuation.parquet", "corpProfile.parquet", "productIndex.parquet", "temp.parquet"}
+    assert allowed.isdisjoint(other)
+    for name in allowed | other:
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_bytes(b"sample")
     (folder / "_scanBuildState.json").write_text("{}")
-    (folder / "docsIndex.parquet").write_bytes(b"sample")
     monkeypatch.setenv("HF_TOKEN", "test-only")
     titles = []
 
     def upload(**kwargs):
         assert kwargs["parent_commit"] == "a" * 40
+        assert set(kwargs["allow_patterns"]) == allowed | {"_scanRelease.json"}
+        record = json.loads((folder / "_scanRelease.json").read_bytes())
+        assert set(record["outputs"]) == allowed
+        assert record["inputs"] == {"corpProfile.parquet": hashlib.sha256(b"sample").hexdigest()}
         titles.append(kwargs["commit_message"])
         if outcome == "acknowledged":
             return SimpleNamespace(oid="published")
@@ -398,6 +413,7 @@ def testLostUploadResponseNeverRepublishes(tmp_path, monkeypatch, outcome):
         list_repo_commits=history,
         dataset_info=lambda *a, **kw: SimpleNamespace(sha=outcome if titles else "a" * 40),
         get_paths_info=entries,
+        list_repo_tree=lambda **kw: [],
     )
     monkeypatch.setattr(huggingface_hub, "HfApi", lambda **kw: api)
     if outcome in {"published", "unrelated", "acknowledged"}:
@@ -409,6 +425,176 @@ def testLostUploadResponseNeverRepublishes(tmp_path, monkeypatch, outcome):
         with pytest.raises(TimeoutError if outcome == "unknown" else RuntimeError):
             mod._uploadScan(str(tmp_path), "a" * 40)
     assert len(titles) == 1
+
+
+@pytest.mark.parametrize("name", ["valuation.parquet", "corpProfile.parquet"])
+def testIndependentPublicationAndProof(tmp_path, monkeypatch, name):
+    from datetime import datetime
+
+    import huggingface_hub
+    import polars as pl
+
+    watch = _loadScript(".github/scripts/ops/dartWatch.py")
+    contract = watch._contract()
+    owner = contract.INDEPENDENT[name]
+    revision, published, head = "a" * 40, "b" * 40, "c" * 40
+    path = tmp_path / name
+    pl.DataFrame(
+        {"stockCode": ["123456"], "corp_code": ["1234"], "snapshotAt": [datetime(2026, 12, 31)]}
+    ).write_parquet(path)
+    for key, value in {"GITHUB_RUN_ID": "17", "GITHUB_RUN_ATTEMPT": "2", "HF_TOKEN": "test-only"}.items():
+        monkeypatch.setenv(key, value)
+    commits = []
+
+    def upload(**kwargs):
+        commits.append(kwargs)
+        return SimpleNamespace(oid=published)
+
+    monkeypatch.setattr(huggingface_hub, "HfApi", lambda **kw: SimpleNamespace(create_commit=upload))
+    contract.publishSnapshot(path, revision)
+    assert len(commits) == 1 and commits[0]["parent_commit"] == revision
+    file, receipt = commits[0]["operations"]
+    assert file.path_in_repo == "dart/scan/" + name
+    assert receipt.path_in_repo == "dart/scan/" + contract.receiptPath(name)
+    raw = receipt.path_or_fileobj
+    digest = hashlib.sha256(raw).hexdigest()
+    assert json.loads(raw)["outputs"] == {name: contract.fileDigest(path)}
+    evidence = f"DART snapshot owner={owner} run=17.2 digest={digest} published={published}"
+    run = dict(
+        id=17,
+        run_attempt=2,
+        head_branch="master",
+        repository={"full_name": "eddmpython/dartlab"},
+        event="schedule",
+        path=f".github/workflows/{owner}.yml",
+        conclusion="success",
+        updated_at="2026-12-31T00:00:00Z",
+    )
+
+    def api(route):
+        if route.startswith("check-runs/"):
+            return [dict(annotation_level="notice", message=evidence)]
+        if "/jobs?" in route:
+            return dict(total_count=1, jobs=[dict(id=3, conclusion="success")])
+        assert route == "actions/runs/17/attempts/2"
+        return run
+
+    def proof(producer, record):
+        return contract.publicationProof(producer, record, api)
+
+    files = {
+        "dart/scan/" + n: {"type": "file", "lfs": {"oid": contract.fileDigest(path)}} for n in contract.INDEPENDENT
+    }
+    files[receipt.path_in_repo] = {"type": "file"}
+
+    def check():
+        return watch.checkSnapshots(head, lambda *a: raw, lambda *a: files, proof=proof, runs=lambda _: [run])
+
+    assert check() == [producer for producer in contract.INDEPENDENT.values() if producer != owner]
+    for key, bad in [("head_branch", "feature"), ("run_attempt", 1), ("path", "wrong.yml"), ("event", "pull_request")]:
+        original = run[key]
+        run[key] = bad
+        with pytest.raises(RuntimeError):
+            check()
+        run[key] = original
+    run["conclusion"] = "failure"
+    with pytest.raises(RuntimeError, match="실행 실패"):
+        check()
+    run["conclusion"] = "success"
+    files[file.path_in_repo]["lfs"]["oid"] = "changed"
+    with pytest.raises(RuntimeError, match="산출물 불일치"):
+        check()
+    raw = json.dumps(dict(json.loads(raw), outputs={name: "changed"})).encode()
+    with pytest.raises(RuntimeError, match="근거 미확인"):
+        check()
+
+
+def testLegacyArchiveRemainsVerifiableAfterIndependentRefresh():
+    watch = _loadScript(".github/scripts/ops/dartWatch.py")
+    mod = _loadScript(".github/scripts/prebuild/prebuildData.py")
+    contract = watch._contract()
+    published, head = "b" * 40, "c" * 40
+    ledger = b'{"a":"current"}'
+    outputs = {str(Path(rel).relative_to("dart/scan").as_posix()): "original" for rel in mod._knownScanRelPaths()}
+    outputs.update(dict.fromkeys(contract.INDEPENDENT, "original"))
+    outputs["_scanBuildState.json"] = hashlib.sha256(ledger).hexdigest()
+    record = {"run": "7.2", "outputs": outputs, "revision": "a" * 40}
+    archive = json.dumps(record).encode()
+    files = {"dart/scan/" + k: {"type": "file", "lfs": {"oid": v}} for k, v in outputs.items()}
+    current = {**files, "dart/scan/valuation.parquet": {"type": "file", "lfs": {"oid": "new"}}}
+
+    def check():
+        def read(path, fresh):
+            if path.endswith("_scanBuildState.json"):
+                return ledger
+            return archive if path.startswith(published) else json.dumps(record).encode()
+
+        def tree(path):
+            return files if path.startswith(published) else current
+
+        return watch.checkRelease({"id": 7, "run_attempt": 2}, read, tree, ref=head, proof=lambda *_: published)
+
+    assert check() == record
+    for key in ("changes.parquet", "sharesOutstanding.parquet", next(k for k in outputs if k.startswith("note/"))):
+        value = outputs.pop(key)
+        row = current.pop("dart/scan/" + key)
+        with pytest.raises(RuntimeError):
+            check()
+        outputs[key] = value
+        current["dart/scan/" + key] = row
+    record = json.loads(archive)
+    files["dart/scan/valuation.parquet"]["lfs"]["oid"] = "damaged"
+    with pytest.raises(RuntimeError, match="불일치"):
+        check()
+
+
+def testCorpProfileSeedRefusesUnverifiedCachedBytes(tmp_path, monkeypatch):
+    import huggingface_hub
+
+    mod = _loadScript(".github/scripts/prebuild/prebuildData.py")
+    path = tmp_path / "dart/scan/corpProfile.parquet"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"cached")
+    entry = SimpleNamespace(path="dart/scan/corpProfile.parquet", lfs=SimpleNamespace(sha256=mod.fileDigest(path)))
+
+    def download(**kw):
+        assert kw["revision"] == "a" * 40
+        raise OSError("offline")
+
+    def info(*a, **kw):
+        assert kw["revision"] == "a" * 40
+        return [entry]
+
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", download)
+    monkeypatch.setattr(huggingface_hub, "HfApi", lambda **kw: SimpleNamespace(get_paths_info=info))
+    monkeypatch.setattr(mod, "retryHfCall", lambda f, *a, **kw: f(*a, **kw))
+    mod._seedKindAndCorpProfile(str(tmp_path), "a" * 40)
+    path.write_bytes(b"older")
+    with pytest.raises(RuntimeError, match="판본 불일치"):
+        mod._seedKindAndCorpProfile(str(tmp_path), "a" * 40)
+
+
+@pytest.mark.parametrize(
+    "changed", ["valuation.parquet", "corpProfile.parquet", "productIndex.parquet", "docsIndex.parquet"]
+)
+def testConcurrentValuationDoesNotBlockScan(changed):
+    mod = _loadScript(".github/scripts/prebuild/prebuildData.py")
+
+    def entries(*a, paths, revision, **kw):
+        return [SimpleNamespace(path=p, tree_id=revision if p == "dart/scan" else "same") for p in paths]
+
+    def files(revision, **kw):
+        names = {changed, "_scanRelease.json", "valuation.parquet", "_valuationSnapshotRelease.json"}
+        return [SimpleNamespace(path="dart/scan/" + n, blob_id=revision if n == changed else "same") for n in names]
+
+    api = SimpleNamespace(
+        dataset_info=lambda *a, **kw: SimpleNamespace(sha="new"), get_paths_info=entries, list_repo_tree=files
+    )
+    if changed == "valuation.parquet":
+        assert mod._publicationParent(api, "repo", "old") == "new"
+    else:
+        with pytest.raises(RuntimeError, match="변경"):
+            mod._publicationParent(api, "repo", "old")
 
 
 def testMissingRunAndReceiverRecovery():
@@ -430,10 +616,10 @@ def testMissingRunAndReceiverRecovery():
     )
     assert watch.signal(now, [run]) == "error"
     recent = [{**run, "updated_at": now.isoformat()}]
-    assert watch.signal(now, recent, lambda _: True) is None
+    assert watch.signal(now, recent, lambda _: now) is None
     assert watch.signal(now, recent, lambda _: False) == "error"
     recent[0]["conclusion"] = "failure"
-    assert watch.signal(now, recent, lambda _: True) is None
+    assert watch.signal(now, recent, lambda _: now) is None
     assert watch.signal(now, recent, lambda _: False) == "error"
     child = {
         **run,
@@ -463,7 +649,7 @@ def testExternalReceiverRequiresRecordedMasterObservation(monkeypatch):
     watch = _loadScript(".github/scripts/ops/dartWatch.py")
     now = datetime.now(timezone.utc)
     run = dict(id=11, run_attempt=2, head_branch="master", conclusion="success", updated_at=now.isoformat())
-    step = dict(name="DART observations recorded", conclusion="success")
+    step = dict(name="DART observations recorded", conclusion="success", completed_at=now.isoformat())
 
     def api(path):
         if path.startswith("workflows/dartWatch.yml/runs?"):
@@ -476,6 +662,16 @@ def testExternalReceiverRequiresRecordedMasterObservation(monkeypatch):
     watch.main()
     assert watch.signal(now + timedelta(minutes=10), [run], lambda _: True) == "error"
     assert watch.signal(now, [dict(run, head_branch="feature")], lambda _: True) == "error"
+    run["conclusion"] = "failure"
+    with pytest.raises(SystemExit, match="실패"):
+        watch.main()
+    run["conclusion"] = "success"
+    for seconds in (599, 600, 601):
+        stamp = now - timedelta(seconds=seconds)
+        assert watch.signal(now, [run], lambda _: stamp) == ("error" if seconds >= 600 else None)
+    step["completed_at"] = (now - timedelta(minutes=11)).isoformat()
+    with pytest.raises(SystemExit, match="미수신"):
+        watch.main()
     step["conclusion"] = "skipped"
     with pytest.raises(SystemExit, match="미수신"):
         watch.main()
@@ -598,10 +794,12 @@ def testStalePublicCacheRequiresFreshRelease():
     watch = _loadScript(".github/scripts/ops/dartWatch.py")
     run = {"id": 7, "run_attempt": 2}
     ledger = b'{"a":"v2"}'
-    outputs = {"docsIndex.parquet": "x", "_scanBuildState.json": hashlib.sha256(ledger).hexdigest()}
+    contract = watch._contract()
+    outputs = dict.fromkeys([*contract.SCAN_BASE_ARTIFACTS, *contract.INDEPENDENT], "x")
+    outputs["_scanBuildState.json"] = hashlib.sha256(ledger).hexdigest()
     current = {"run": "7.2", "revision": "a" * 40, "outputs": outputs, "fullRun": "7.2"}
     old = json.dumps(dict(current, run="7.1"))
-    release = json.dumps(current)
+    release = json.dumps(current).encode()
     for cached in [old, release]:
         with pytest.raises(RuntimeError, match="불일치"):
             watch.checkRelease(run, lambda path, fresh: old if fresh else cached)
@@ -612,22 +810,22 @@ def testStalePublicCacheRequiresFreshRelease():
         return release if "Release" in path else ledger
 
     def tree(path):
-        assert path == "main/dart/scan?recursive=true&limit=1000"
+        assert path in {"b" * 40 + watch._SCAN, "c" * 40 + watch._SCAN}
         return files
 
-    files = {
-        "dart/scan/_scanBuildState.json": {"type": "file"},
-        "dart/scan/docsIndex.parquet": {"type": "file", "lfs": {"oid": "x"}},
-    }
-    assert watch.checkRelease(run, read, tree) == current
+    def check():
+        return watch.checkRelease(run, read, tree, ref="c" * 40, proof=lambda owner, raw: "b" * 40)
+
+    files = {"dart/scan/" + name: {"type": "file", "lfs": {"oid": "x"}} for name in outputs}
+    assert check() == current
     index = files["dart/scan/docsIndex.parquet"]
     for metadata in (None, {"oid": "other"}):
         index["lfs"] = metadata
         with pytest.raises(RuntimeError, match="불일치"):
-            watch.checkRelease(run, read, tree)
+            check()
     del files["dart/scan/docsIndex.parquet"]
     with pytest.raises(RuntimeError, match="누락"):
-        watch.checkRelease(run, read, tree)
+        check()
 
 
 def testVerifiedFullRecoveryDoesNotHideSyncFailure():

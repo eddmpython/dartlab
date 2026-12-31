@@ -34,6 +34,8 @@ on:
         options: ['false', 'true']
 
 permissions:
+  actions: read
+  checks: read
   contents: read  # HF push 는 HF_TOKEN 사용 — git 작업 없음(checkout+cache 만). 최소권한.
 
 jobs:
@@ -126,6 +128,7 @@ jobs:
           kill "$heartbeat" 2>/dev/null || true
           exit "$status"
         env:
+          GH_TOKEN: ${{ github.token }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           PYTHONUNBUFFERED: "1"
           DARTLAB_SCAN_BATCH_SIZE: '50'

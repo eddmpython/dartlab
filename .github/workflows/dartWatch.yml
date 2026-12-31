@@ -5,17 +5,19 @@ on:
     paths:
       - '.github/workflows/dartWatch*.yml'
       - '.github/scripts/ops/dartWatch.py'
+      - '.github/scripts/prebuild/planning/prebuildManifest.py'
   schedule:
     - cron: '*/5 * * * *'
   workflow_dispatch:
   workflow_run:
     # 정기 실행이 지연되면 자료 감사와 배포의 완료 기록에서도 예정 회차를 대조한다.
-    workflows: ["Data Prebuild (DART)", "CI Full", "Deploy Landing", "Metrics", "Data Audit", "CI Nightly", "Publish to PyPI"]
+    workflows: ["Data Prebuild (DART)", "CI Full", "Deploy Landing", "Metrics", "Data Audit", "CI Nightly", "Publish to PyPI", "Valuation Snapshot", "Update KindList"]
     branches: [master]
     types: [completed]
 permissions:
   contents: read
   actions: read
+  checks: read
 jobs:
   watch:
     runs-on: ubuntu-24.04
@@ -23,7 +25,9 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          sparse-checkout: /.github/scripts/ops/dartWatch.py
+          sparse-checkout: |
+            /.github/scripts/ops/dartWatch.py
+            /.github/scripts/prebuild/planning/prebuildManifest.py
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - id: observe
@@ -33,3 +37,6 @@ jobs:
       - name: DART observations recorded
         if: always() && steps.observe.outputs.recorded == 'true'
         run: echo "DART 일정 대조 기록 완료"
+      - name: DART release verified
+        if: success() && steps.observe.outputs.verified == 'true'
+        run: echo "DART 공개 판본 및 독립 발행 검증 완료"

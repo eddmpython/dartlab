@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -156,21 +157,38 @@ def observe(now, sync, builds):
     return observations
 
 
-def _recorded(run, api=_actions):
-    jobs = api(f"runs/{run['id']}/attempts/{run['run_attempt']}/jobs")["jobs"]
-    return any(
-        step["name"] == "DART observations recorded" and step["conclusion"] == "success"
+def _markers(run, api=_actions):
+    response = api(f"runs/{run['id']}/attempts/{run['run_attempt']}/jobs")
+    jobs = response["jobs"]
+    if response.get("total_count", len(jobs)) != len(jobs):
+        raise RuntimeError("감시 단계 조회 불완전")
+    return {
+        step["name"]: _time(step["completed_at"])
         for job in jobs
         for step in job["steps"]
+        if step["conclusion"] == "success" and step["name"] in {"DART observations recorded", "DART release verified"}
+    }
+
+
+def _recorded(run, api=_actions):
+    return _markers(run, api).get("DART observations recorded")
+
+
+def _completed(runs):
+    return sorted(
+        (r for r in runs if r.get("head_branch") == "master" and r.get("conclusion") in {"success", "failure"}),
+        key=lambda r: _time(r["updated_at"]),
+        reverse=True,
     )
 
 
 def signal(now, runs, recorded=_recorded):
-    """완료한 감시 실행의 수신 기록을 확인한다. 장애 판정도 감시 신호에 포함한다."""
-    for run in runs:
-        if run.get("head_branch") != "master" or run.get("conclusion") not in {"success", "failure"}:
+    """감시 기록의 수신 시각과 업무 판정을 별도로 유지한다."""
+    for run in _completed(runs):
+        if not timedelta() <= now - _time(run["updated_at"]) < timedelta(minutes=10):
             continue
-        if timedelta() <= now - _time(run["updated_at"]) < timedelta(minutes=10) and recorded(run):
+        stamp = recorded(run)
+        if stamp and timedelta() <= now - stamp < timedelta(minutes=10):
             return None
     return "error"
 
@@ -192,26 +210,102 @@ def _verifyOutputs(outputs, files):
             raise RuntimeError("발행 산출물 불일치")
 
 
-def checkRelease(run, read=_readBytes, tree=None):
-    """공개 기본 경로와 재검증 조회를 독립적인 실행 번호와 대조한다."""
-    path = "main/dart/scan/_scanRelease.json"
-    cached = json.loads(read(path, False))
-    fresh = json.loads(read(path, True))
+def _head():
+    url = "https://huggingface.co/api/datasets/eddmpython/dartlab-data?expand=sha"
+    with urlopen(Request(url, headers={"Cache-Control": "no-cache"}), timeout=15) as response:
+        ref = json.load(response)["sha"]
+    if not re.fullmatch("[0-9a-f]{40}", ref):
+        raise RuntimeError("조회 판본 미확인")
+    return ref
+
+
+def _contract():
+    # 수신기와 일정 점검은 발행 코드 없이 이 파일만 배포해도 실행 가능하다.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "prebuild"))
+    from planning import prebuildManifest
+
+    return prebuildManifest
+
+
+_SCAN = "/dart/scan?recursive=true&limit=1000"
+
+
+def checkRelease(run, read=_readBytes, tree=None, *, ref=None, proof=None):
+    """공개 경로, 발행 당시 전체 산출물과 현재 공시 산출물을 구분해 확인한다."""
+    contract = _contract()
+    tree = tree or _tree
+    path = "/dart/scan/_scanRelease.json"
+    raw = read("main" + path, True)
+    fresh = json.loads(raw)
     expected = f"{run['id']}.{run['run_attempt']}"
-    if cached != fresh or fresh.get("run") != expected:
+    if read("main" + path, False) != raw or fresh.get("run") != expected:
         raise RuntimeError("공개 캐시 또는 최신 실행 불일치")
-    if not {"docsIndex.parquet", "_scanBuildState.json"} <= fresh.get("outputs", {}).keys():
-        raise RuntimeError("필수 발행 항목 누락")
-    ledger = "main/dart/scan/_scanBuildState.json"
-    for refresh in (False, True):
-        data = read(ledger, refresh)
+    contract.requireScanOutputs(fresh)
+
+    def ledger(revision, refresh):
+        data = read(revision + "/dart/scan/_scanBuildState.json", refresh)
         if hashlib.sha256(data).hexdigest() != fresh["outputs"]["_scanBuildState.json"]:
             raise RuntimeError("발행 기록과 공개 갱신 기록 불일치")
         if not json.loads(data):
             raise RuntimeError("공개 갱신 기록 부재")
-    files = (tree or _tree)("main/dart/scan?recursive=true&limit=1000")
-    _verifyOutputs(fresh["outputs"], files)
+
+    ledger("main", False)
+    ledger("main", True)
+    published = (proof or contract.publicationProof)("dataPrebuild", raw)
+    ref = ref or _head()
+    for commit in dict.fromkeys((published, ref)):
+        if read(commit + path, True) != raw:
+            raise RuntimeError("발행 기록과 독립 판본 불일치")
+        ledger(commit, True)
+        files = tree(commit + _SCAN)
+        outputs = fresh["outputs"]
+        if commit != published:
+            outputs = {k: v for k, v in outputs.items() if k not in contract.INDEPENDENT}
+        _verifyOutputs(outputs, files)
+
+    if fresh.get("version") == 2:
+        revision = fresh["revision"]
+        if not re.fullmatch("[0-9a-f]{40}", revision):
+            raise RuntimeError("입력 판본 불일치")
+        _verifyOutputs(fresh["inputs"], tree(revision + _SCAN))
+    print(f"::notice::DART 공시 검증 run={expected} published={published} current={ref}")
     return fresh
+
+
+def checkSnapshots(ref, read=_readBytes, tree=None, *, proof=None, runs=_runs):
+    """독립 발행 근거가 없는 구형 자료는 조회 승인 대상에서 보류한다."""
+    contract = _contract()
+    tree = tree or _tree
+    files = tree(ref + _SCAN)
+    pending = []
+    for name, owner in contract.INDEPENDENT.items():
+        path = "/dart/scan/" + contract.receiptPath(name)
+        if "dart/scan/" + name not in files:
+            raise RuntimeError(f"{owner} 산출물 누락")
+        if path[1:] not in files:
+            pending.append(owner)
+            print(f"::warning::{owner} 독립 발행 근거 미확인. 해당 조합 승인 보류")
+            continue
+        raw = read(ref + path, True)
+        receipt = json.loads(raw)
+        if receipt.get("owner") != owner or receipt.get("version") != 1 or set(receipt["outputs"]) != {name}:
+            raise RuntimeError(f"{owner} 발행 담당 범위 불일치")
+        published = (proof or contract.publicationProof)(owner, raw)
+        if read(published + path, True) != raw:
+            raise RuntimeError(f"{owner} 발행 기록과 판본 불일치")
+        _verifyOutputs(receipt["outputs"], tree(published + _SCAN))
+        _verifyOutputs(receipt["outputs"], files)
+        latest = max(
+            (r for r in runs(owner) if r["head_branch"] == "master" and r["conclusion"] in {"success", "failure"}),
+            key=lambda r: r["updated_at"],
+            default=None,
+        )
+        if not latest or f"{latest['id']}.{latest['run_attempt']}" != receipt["run"]:
+            raise RuntimeError(f"{owner} 최신 발행 판본 미확인")
+        print(f"::notice::DART 독립 검증 owner={owner} run={receipt['run']} published={published}")
+        if latest["conclusion"] != "success":
+            raise RuntimeError(f"{owner} 발행 기록 확인 후 실행 실패")
+    return pending
 
 
 def _tree(path):
@@ -265,7 +359,12 @@ def _confirmPublication(run, release, ref="main", *, tree=_tree, read=_readBytes
         raise RuntimeError("발행 이후 원본 변경")
     origin = output["dart/scan"]["oid"]
     if not origin or current["dart/scan"]["oid"] != origin:
-        raise RuntimeError("발행 이후 scan 변경")
+        contract = _contract()
+        allowed = {"dart/scan/" + path for key in contract.INDEPENDENT for path in (key, contract.receiptPath(key))}
+        headFiles = tree(ref + suffix)
+        changed = {p for p in files.keys() | headFiles.keys() if files.get(p) != headFiles.get(p)}
+        if not origin or not changed or not changed <= allowed:
+            raise RuntimeError("발행 이후 scan 변경")
     print(f"::warning::DART 실행 실패 후 공개본 검증 run={identity} published={published}")
 
 
@@ -319,18 +418,25 @@ def main():
     if sys.argv[1:] == ["--external"] or os.getenv("DART_WATCH_RECEIVER") == "1":
         api = _publicActions if sys.argv[1:] == ["--external"] else _actions
         runs = _runs("dartWatch", api)
-        if signal(now, runs, lambda run: _recorded(run, api)):
+        completed = _completed(runs)
+        stamps = {}
+
+        def marker(run):
+            key = run["id"], run["run_attempt"]
+            if key not in stamps:
+                stamps[key] = _recorded(run, api)
+            return stamps[key]
+
+        if signal(now, completed, marker):
             print("::error::DART 감시 신호 2회 이상 미수신")
             raise SystemExit("DART 감시 신호 2회 이상 미수신")
-        # 정기 실행이 함께 중단된 경우 재개 시점에 직전 공백도 기록한다.
-        times = sorted(
-            _time(r["updated_at"])
-            for r in runs
-            if r.get("head_branch") == "master" and r["conclusion"] in {"success", "failure"}
-        )
-        if len(times) > 1 and times[-1] - times[-2] >= timedelta(minutes=10):
-            print(f"::warning::DART 감시 완료 기록 공백 {times[-2].isoformat()} ~ {times[-1].isoformat()}")
         print(f"::notice::DART 감시 실행 수신 {now.isoformat()}")
+        if len(completed) >= 2:
+            last, prior = map(marker, completed[:2])
+            if last and prior and last - prior >= timedelta(minutes=10):
+                print(f"::warning::DART 감시 기록 공백 {prior.isoformat()} ~ {last.isoformat()}")
+        if completed[0]["conclusion"] == "failure":
+            raise SystemExit(f"DART 감시 실행 실패 run={completed[0]['id']}")
         return
     builds = _runs("dataPrebuild")
     observations = observe(now, _runs("dataSync"), builds)
@@ -342,10 +448,12 @@ def main():
         raise SystemExit("발행 실행 기록 미확인")
     latest = max(completed, key=lambda b: b["updated_at"])
     try:
-        release = checkRelease(latest)
+        ref = _head()
+        release = checkRelease(latest, ref=ref)
         if latest["conclusion"] == "failure" and release["run"] != release.get("fullRun"):
             raise RuntimeError("실패한 증분 발행의 전체 복구 미확인")
         observations = _reconcileFull(observations, builds, release)
+        pending = checkSnapshots(ref)
     except (URLError, RuntimeError, ValueError, KeyError, TimeoutError) as exc:
         reason = f"HTTP {exc.code}" if isinstance(exc, HTTPError) else type(exc).__name__
         print(f"::error::공개 판본 검증 실패 run={latest['id']} {reason}")
@@ -357,6 +465,11 @@ def main():
     print(f"::notice::공개 판본 확인 run={release['run']} source={release['revision']} full={release.get('fullRun')}")
     if any(entry[0] == "error" for entry in observations):
         raise SystemExit("DART 예정 작업 확인 필요")
+    if pending:
+        print("::warning::독립 발행 전환 대기 " + ", ".join(pending))
+    elif path:
+        with open(path, "a", encoding="utf-8") as stream:
+            print("verified=true", file=stream)
 
 
 if __name__ == "__main__":

@@ -34,7 +34,15 @@ sys.path.insert(0, str(SCRIPT_DIR))
 sys.path.insert(0, str(SCRIPT_DIR.parent))
 from _hfRetry import retryHfCall  # noqa: E402
 from planning.panelSnapshot import PanelSnapshot, confirmRemovals, snapshot, verifyContent  # noqa: E402
-from planning.prebuildManifest import categoryFileCount, scanArtifactRelPaths  # noqa: E402
+from planning.prebuildManifest import (  # noqa: E402
+    categoryFileCount,
+    fileDigest,
+    publicationProof,
+    publishOnce,
+    receiptPath,
+    requireScanOutputs,
+    scanArtifactRelPaths,
+)
 from planning.prebuildPlan import DEFAULT_INCREMENTAL_DOWNLOAD_CAP, planBaseSeed, planPanelDelta  # noqa: E402
 
 # scan 프리빌드가 읽는 입력 카테고리 SSOT — buildScan 하위 빌더의 원천.
@@ -88,14 +96,14 @@ def _knownScanRelPaths() -> list[str]:
     return scanArtifactRelPaths(DATA_RELEASES["scan"]["dir"], SCAN_API_TYPES, noteBares)
 
 
-def _seedKnownScanArtifacts(dataDir: str) -> tuple[int, int, float]:
+def _seedKnownScanArtifacts(dataDir: str, revision: str) -> tuple[int, int, float]:
     """Seed known scan outputs by direct resolve URLs, avoiding HF tree-list 429."""
     from dartlab.pipeline.seed import downloadCategoryFiles
 
     root = Path(dataDir)
     missing = [rel for rel in _knownScanRelPaths() if not (root / rel).exists()]
     if missing:
-        downloaded, skipped404 = downloadCategoryFiles("scan", missing, dataDir=dataDir)
+        downloaded, skipped404 = downloadCategoryFiles("scan", missing, dataDir=dataDir, revision=revision)
     else:
         downloaded, skipped404 = 0, 0
 
@@ -138,7 +146,7 @@ def _alignInputs(dataDir: str, category: str, revision: str) -> None:
     print(f"[prebuild] {category} revision={revision} verified={len(remote.identities)} refreshed={len(needed)}")
 
 
-def _seedBaseInputs(dataDir: str) -> None:
+def _seedBaseInputs(dataDir: str, revision: str) -> None:
     """finance/report full inputs cache-first + scan known artifacts direct seed."""
     from dartlab.pipeline.seed import seedCategoriesFromHf
 
@@ -151,7 +159,7 @@ def _seedBaseInputs(dataDir: str) -> None:
     summary = seedCategoriesFromHf(categories, dataDir=dataDir) if categories else {}
     for cat, (total, new, mb) in summary.items():
         print(f"[prebuild] base seed {cat}: 로컬 {total}개 (신규 {new} / {mb:.1f}MB)")
-    _seedKnownScanArtifacts(dataDir)
+    _seedKnownScanArtifacts(dataDir, revision)
 
 
 def _seedKindAndCorpProfile(dataDir: str, revision: str) -> None:
@@ -166,10 +174,11 @@ def _seedKindAndCorpProfile(dataDir: str, revision: str) -> None:
     from dartlab.core.dataConfig import HF_REPO
 
     root = Path(dataDir)
+    profile = "dart/scan/corpProfile.parquet"
     seeds = [
         ("metadata/corpList.parquet", root / "kindList" / "corpList.parquet", False),
         ("metadata/dartList.parquet", root / "dartList" / "dartList.parquet", False),
-        ("dart/scan/corpProfile.parquet", root / "dart" / "scan" / "corpProfile.parquet", True),
+        (profile, root / profile, True),
     ]
     token = os.environ.get("HF_TOKEN") or None
     for src, dst, required in seeds:
@@ -181,9 +190,22 @@ def _seedKindAndCorpProfile(dataDir: str, revision: str) -> None:
             shutil.copy(cached, dst)
             print(f"[prebuild] KIND seed: {src} -> {dst}")
         except Exception as exc:  # noqa: BLE001 — HF error를 local cache 보존 정책으로 변환
+            if not required:
+                dst.unlink(missing_ok=True)
             if required and not dst.exists():
                 raise RuntimeError(f"필수 corpProfile seed 실패: {type(exc).__name__}: {exc}") from exc
             print(f"[prebuild] KIND seed skip ({src}): {type(exc).__name__}: {exc}")
+
+    from huggingface_hub import HfApi
+
+    # 개황은 기존 캐시를 사용하더라도 실제 파일이 이번 입력 판본과 일치해야 한다.
+    entries = retryHfCall(
+        HfApi(token=token).get_paths_info, HF_REPO, paths=[profile], repo_type="dataset", revision=revision
+    )
+    if len(entries) != 1 or entries[0].path != profile or not entries[0].lfs:
+        raise RuntimeError("법인 개황 원본 판본 미확인")
+    if fileDigest(root / profile) != entries[0].lfs.sha256:
+        raise RuntimeError("법인 개황 입력 판본 불일치")
 
 
 def _validateCorpProfileIdentity(dataDir: str) -> int:
@@ -222,16 +244,27 @@ def _verifiedBaseline(dataDir: str, revision: str) -> bool:
         record = json.loads((Path(dataDir) / rel).read_text(encoding="utf-8"))
     except (UnicodeError, json.JSONDecodeError):
         return False
-    if not isinstance(record, dict) or not isinstance(record.get("outputs"), dict):
+    if not isinstance(record, dict):
         return False
+    try:
+        requireScanOutputs(record)
+    except RuntimeError:
+        return False
+    if os.getenv("GITHUB_ACTIONS") == "true":
+        from huggingface_hub import hf_hub_download
+
+        from dartlab.core.dataConfig import HF_REPO
+
+        raw = (Path(dataDir) / rel).read_bytes()
+        published = publicationProof("dataPrebuild", raw)
+        original = retryHfCall(hf_hub_download, repo_id=HF_REPO, repo_type="dataset", filename=rel, revision=published)
+        if Path(original).read_bytes() != raw:
+            raise RuntimeError("증분 기준과 독립 발행 판본 불일치")
     outputs = record["outputs"]
-    for name in [SCAN_BUILD_STATE_FILE, *(name for name, _ in SCAN_OUTPUT_KEYS)]:
+    for name in [SCAN_BUILD_STATE_FILE, *(name for name, _ in SCAN_OUTPUT_KEYS), AFFILIATE_DOCS_RELATIVE_PATH]:
         path = Path(dataDir) / prefix / name
-        if not path.is_file():
+        if not path.is_file() or fileDigest(path) != outputs.get(name):
             return False
-        with path.open("rb") as stream:
-            if hashlib.file_digest(stream, "sha256").hexdigest() != outputs.get(name):
-                return False
     return True
 
 
@@ -425,7 +458,31 @@ def _publicationParent(api, repo: str, revision: str) -> str:
             raise RuntimeError("발행 판본의 원본 목록 불완전")
         return ids
 
-    if not head or trees(revision) != trees(head):
+    def scanFiles(ref):
+        root = DATA_RELEASES["scan"]["dir"]
+        rows = retryHfCall(
+            lambda: list(
+                api.list_repo_tree(repo_id=repo, repo_type="dataset", path_in_repo=root, revision=ref, recursive=True)
+            )
+        )
+        files = {row.path: row.blob_id for row in rows if hasattr(row, "blob_id")}
+        if not files.get(f"{root}/_scanRelease.json") or not all(files.values()):
+            raise RuntimeError("공시 파일 목록 불완전")
+        return files
+
+    if not head:
+        raise RuntimeError("발행 기준 판본 미확인")
+    before, after = trees(revision), trees(head)
+    changed = {name for name in paths if before[name] != after[name]}
+    if changed == {DATA_RELEASES["scan"]["dir"]}:
+        original, current = scanFiles(revision), scanFiles(head)
+        differences = {name for name in original.keys() | current.keys() if original.get(name) != current.get(name)}
+        # 법인 개황은 입력이다. 독립된 가치평가 발행만 공시 계산과 무관하다.
+        root = DATA_RELEASES["scan"]["dir"]
+        allowed = {f"{root}/valuation.parquet", f"{root}/{receiptPath('valuation.parquet')}"}
+        if differences and differences <= allowed and allowed <= current.keys():
+            return head
+    if changed:
         raise RuntimeError("원본 또는 scan 변경: 발행 판본 확인 필요")
     print(f"::notice::DART 원본과 scan 트리 일치 base={revision} head={head}")
     return head
@@ -443,52 +500,55 @@ def _uploadScan(dataDir: str, revision: str) -> None:
     from huggingface_hub import HfApi
 
     from dartlab.core.dataConfig import DATA_RELEASES, HF_REPO
-    from dartlab.scan.builders.kr.common import SCAN_BUILD_STATE_FILE
 
     scanDir = Path(dataDir) / DATA_RELEASES["scan"]["dir"]
-    parquets = list(scanDir.rglob("*.parquet"))
-    if not parquets:
-        raise RuntimeError("scan 발행 대상 부재")
-
     api = HfApi(token=token)
     dirPath = DATA_RELEASES["scan"]["dir"]
+    expected = {Path(rel).relative_to(dirPath).as_posix() for rel in _knownScanRelPaths()}
+    paths = {name: scanDir / name for name in sorted(expected)}
+    if missing := [name for name, path in paths.items() if not path.is_file() or not path.stat().st_size]:
+        raise RuntimeError(f"필수 발행 항목 누락: {missing}")
 
-    print(f"[prebuild] HF 업로드: {len(parquets)}개 parquet (+ledger) → {HF_REPO}/{dirPath}/")
     run = os.environ.get("GITHUB_RUN_ID", "local") + "." + os.environ.get("GITHUB_RUN_ATTEMPT", "1")
-    outputs = {}
-    for path in [*parquets, scanDir / SCAN_BUILD_STATE_FILE]:
-        with path.open("rb") as stream:
-            outputs[path.relative_to(scanDir).as_posix()] = hashlib.file_digest(stream, "sha256").hexdigest()
+    outputs = {name: fileDigest(path) for name, path in paths.items()}
+    inputs = {"corpProfile.parquet": fileDigest(scanDir / "corpProfile.parquet")}
     manifest = scanDir / "_scanRelease.json"
     baseline = run if _isFullMode() else None
     if not baseline and manifest.exists():
         baseline = json.loads(manifest.read_text(encoding="utf-8")).get("fullRun")
-    record = json.dumps({"run": run, "revision": revision, "outputs": outputs, "fullRun": baseline}, sort_keys=True)
+    release = {
+        "version": 2,
+        "run": run,
+        "revision": revision,
+        "inputs": inputs,
+        "outputs": outputs,
+        "fullRun": baseline,
+    }
+    requireScanOutputs(release)
+    record = json.dumps(release, sort_keys=True)
     manifest.write_text(record, encoding="utf-8")
     title = f"prebuild scan {run} {hashlib.sha256(record.encode()).hexdigest()}"
     parent = _publicationParent(api, HF_REPO, revision)
-    try:
-        result = api.upload_folder(
+    published = publishOnce(
+        api,
+        HF_REPO,
+        title,
+        lambda: api.upload_folder(
             repo_id=HF_REPO,
             repo_type="dataset",
             folder_path=str(scanDir),
+            allow_patterns=[*outputs, manifest.name],
             path_in_repo=dirPath,
             commit_message=title,
             parent_commit=parent,
-        )
-        published = result.oid
-    except Exception:  # noqa: BLE001
-        history = retryHfCall(api.list_repo_commits, HF_REPO, repo_type="dataset")
-        matches = [item.commit_id for item in history if item.title == title]
-        if len(matches) != 1:
-            raise
-        published = matches[0]
-    if not published:
-        raise RuntimeError("발행 판본 부재: 현재 작업의 캐시 승격 중단")
-    _publicationParent(api, HF_REPO, published)
+        ),
+    )
+
     print(f"[prebuild] HF 발행 확인: {published}")
     if os.environ.get("GITHUB_ACTIONS") == "true":
         print(f"::notice::DART 발행 run={run} full={baseline} source={revision} published={published}")
+        print(f"::notice::DART scan run={run} digest={hashlib.sha256(record.encode()).hexdigest()}")
+    _publicationParent(api, HF_REPO, published)
 
 
 def _validateFinanceParquet(dataDir: str, sourceFileCount: int) -> None:
@@ -550,7 +610,7 @@ def main():
     panel = _panelSnapshot()
     for category in ("finance", "report"):
         _alignInputs(dataDir, category, panel.revision)
-    _seedBaseInputs(dataDir)
+    _seedBaseInputs(dataDir, panel.revision)
     if _requiresAffiliateDocsBootstrap(dataDir, DATA_RELEASES["scan"]["dir"], incremental=incremental) or (
         incremental and not _verifiedBaseline(dataDir, panel.revision)
     ):
