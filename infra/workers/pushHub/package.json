@@ -11,6 +11,11 @@
     "vitest": "^4.1.12",
     "wrangler": "4.177.0"
   },
+  "overrides": {
+    "miniflare": {
+      "ws": "8.23.4"
+    }
+  },
   "engines": {
     "node": ">=22.19"
   }
