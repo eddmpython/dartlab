@@ -106,11 +106,11 @@ jobs:
           DARTLAB_FRESHNESS_BUDGET_SECONDS: '900'  # HF rceptNo 조회 예산. 넘기면 표본으로 판정(절반 미만이면 유보).
 
   recover-dart:
-    # 전체 감사의 복구 요청과 직렬화한다. 배포 시에는 DART 수집과 후속 계산 누락만 확인한다.
+    # 전체 감사와 직렬화하고 복구 요청별로 실제 발행 실행을 확인한다.
     needs: audit
     if: ${{ !cancelled() && github.ref == 'refs/heads/master' && (github.event_name == 'push' || needs.audit.result == 'success') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 40
     permissions:
       contents: read
       actions: write
@@ -123,6 +123,7 @@ jobs:
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: Recover missing DART sync and incremental build
+        id: recover
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -142,22 +143,33 @@ jobs:
           if [ -n "$parent" ]; then
             echo "::warning::DART 복구 수집의 증분 실행 누락 복구 요청 $parent"
             gh workflow run dataPrebuild.yml --ref master -f full=false -f "recoveryParent=$parent"
+            echo "parent=$parent" >> "$GITHUB_OUTPUT"
           fi
       # 최신 공시가 새 규격으로 발행된 다음 구형 독립 발행을 하나씩 전환한다.
-      # 각 생산자의 완료 이벤트가 다음 판정을 요청한다. 수집·계산과 병행하지 않는다.
+      # 복구 요청의 workflow_run 이벤트가 누락되면 후속 발행까지 중단되므로 실행 결과를 직접 확인한다.
       - name: Recover legacy snapshot after successful publication
         if: >-
-          github.event_name == 'schedule' ||
+          steps.recover.outputs.parent != '' || github.event_name == 'push' || github.event_name == 'schedule' ||
           (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
           contains(fromJSON('["Data Prebuild (DART)", "Valuation Snapshot", "Update KindList"]'), github.event.workflow_run.name))
         env:
           GH_TOKEN: ${{ github.token }}
+          PARENT: ${{ steps.recover.outputs.parent }}
         run: |
-          owner=$(python3 .github/scripts/ops/dartWatch.py --missing-snapshot)
-          case "$owner" in
-            "") exit 0 ;;
-            valuationSnapshot|kindlist)
-              echo "::notice::DART 구형 독립 발행 전환 요청 $owner"
-              gh workflow run "$owner.yml" --ref master ;;
-            *) exit 1 ;;
-          esac
+          watch=.github/scripts/ops/dartWatch.py
+          python3 "$watch" --await-publication dataPrebuild "$PARENT"
+          previous=""
+          for attempt in 1 2; do
+            owner=$(python3 "$watch" --missing-snapshot)
+            case "$owner" in
+              "") exit 0 ;;
+              valuationSnapshot|kindlist) ;;
+              *) exit 1 ;;
+            esac
+            if [ "$owner" = "$previous" ]; then exit 1; fi
+            echo "::notice::DART 구형 독립 발행 전환 요청 $owner"
+            since=$(date -u +%FT%TZ)
+            gh workflow run "$owner.yml" --ref master
+            python3 "$watch" --await-publication "$owner" "$since"
+            previous=$owner
+          done

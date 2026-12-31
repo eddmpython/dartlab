@@ -729,6 +729,36 @@ def testOnlyLegacySuccessfulPublishersCanMigrateOneAtATime():
     assert plan() is None
 
 
+def testRecoveryFollowsOnlyItsOwnPublicationWithoutCompletionEvents():
+    watch = _loadScript(".github/scripts/ops/dartWatch.py")
+    created = "2026-12-31T07:19:36Z"
+    run = dict(
+        id=12,
+        event="workflow_dispatch",
+        head_branch="master",
+        created_at=created,
+        display_title="DART prebuild 11",
+        status="completed",
+        conclusion="success",
+    )
+    active = dict(run, status="in_progress", conclusion=None)
+    other = dict(run, display_title="DART prebuild 10", created_at="2026-12-30T06:00:00Z")
+    for owner, target in [("dataPrebuild", "11"), ("kindlist", created), ("valuationSnapshot", created)]:
+        history = iter([[other, dict(run, head_branch="other")], [active], [run]])
+        pauses = []
+        watch.awaitPublication(owner, target, runs=lambda _: next(history), sleep=pauses.append)
+        assert pauses == [30, 30]
+    history = iter([[active], [run]])
+    watch.awaitPublication("dataPrebuild", "", runs=lambda _: next(history), sleep=lambda _: None)
+    for conclusion in ("failure", "cancelled", "skipped"):
+        with pytest.raises(RuntimeError, match="복구 실패"):
+            watch.awaitPublication("dataPrebuild", "11", runs=lambda _: [dict(run, conclusion=conclusion)])
+    with pytest.raises(RuntimeError, match="중복"):
+        watch.awaitPublication("kindlist", created, runs=lambda _: [run, dict(run, id=13)])
+    with pytest.raises(RuntimeError, match="미확인"):
+        watch.awaitPublication("kindlist", created, runs=lambda _: [other], sleep=lambda _: None)
+
+
 def testRecoveryRequiresCompletedScheduleAndCurrentPublication():
     watch = _loadScript(".github/scripts/ops/dartWatch.py")
     observed = [("warning", "sync", "recovered"), (None, "incremental/7", "success")]

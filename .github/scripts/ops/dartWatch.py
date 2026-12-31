@@ -7,6 +7,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -161,6 +162,37 @@ def missingSnapshot(ref, *, runs=_runs, legacy=_legacyPublisher, read=None, tree
         if run["event"] == "schedule" and legacy(run["head_sha"]):
             return owner
     return None
+
+
+def awaitPublication(owner, target, *, runs=_runs, sleep=time.sleep):
+    """완료 이벤트가 누락돼도 복구 요청에 대응하는 실행 하나의 성공을 확인한다."""
+    if owner not in {"dataPrebuild", *_contract().INDEPENDENT.values()}:
+        raise ValueError("발행 담당 불일치")
+    for _ in range(30):
+        history = [r for r in runs(owner) if r["head_branch"] == "master" and r["event"] == "workflow_dispatch"]
+        if owner == "dataPrebuild":
+            if not target:
+                # 직전 감사에서 요청한 증분 계산이 아직 진행 중이면 해당 실행만 추적한다.
+                active = [r for r in history if r["status"] != "completed"]
+                if not active:
+                    return
+                match = re.fullmatch(r"DART prebuild ([0-9]+)", active[0]["display_title"])
+                if not match:
+                    return
+                target = match[1]
+            matches = [r for r in history if r["display_title"] == f"DART prebuild {target}"]
+        else:
+            matches = [r for r in history if _time(r["created_at"]) >= _time(target)]
+        if len(matches) > 1:
+            raise RuntimeError(f"{owner} 복구 실행 중복")
+        if matches and matches[0]["status"] == "completed":
+            run = matches[0]
+            if run["conclusion"] != "success":
+                raise RuntimeError(f"{owner} 복구 실패 run={run['id']}")
+            print(f"::notice::DART 복구 발행 확인 owner={owner} run={run['id']}")
+            return
+        sleep(30)
+    raise RuntimeError(f"{owner} 복구 실행 완료 미확인")
 
 
 def _inspect(now, due, run, label):
@@ -480,6 +512,9 @@ def _ready(release, pending, observations):
 
 def main():
     now = datetime.now(timezone.utc)
+    if sys.argv[1:2] == ["--await-publication"]:
+        awaitPublication(sys.argv[2], sys.argv[3])
+        return
     if sys.argv[1:] == ["--missing-snapshot"]:
         owner = missingSnapshot(_head())
         if owner:
