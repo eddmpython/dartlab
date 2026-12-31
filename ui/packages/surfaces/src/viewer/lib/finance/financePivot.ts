@@ -101,7 +101,7 @@ export function queryRowsFromRaw(
 	rows: RawFinanceRow[], kind: FinanceKind, freq: FinanceFreq, scope: FinanceScope, evidence?: Map<string, CashEvidence>
 ): QueryRow[] {
 	if (kind === 'BS' || kind === 'SCE') return _freqPivot(rows, kind, freq, scope);
-	const points = kind === 'CF' ? dartCashFlows(rows, scope, evidence) : dartIncome(rows, scope);
+	const points = kind === 'CF' ? dartCashFlows(rows, scope, evidence) : dartIncome(rows, scope, evidence, kind);
 	const out: QueryRow[] = [];
 	for (const point of points) {
 		if (point.sj !== kind || (freq === 'annual' && point.q !== 4)) continue;
@@ -281,7 +281,10 @@ export function pivot(
 		row.values[r.period] = r.val;
 	}
 	const result: FinanceStatement = { kind, scope, freq, periods, rows: mergeDriftVariants([...byAcct.values()]), unit: 'KRW' };
-	if (cashEvidence?.size) result.cashEvidence = cashEvidence;
+	if (cashEvidence?.size) {
+		if (kind === 'CF') result.cashEvidence = cashEvidence;
+		else result.incomeEvidence = cashEvidence;
+	}
 	return result;
 }
 

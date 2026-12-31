@@ -203,8 +203,15 @@
 
 	const primary = $derived(series[0]);
 	const latestI = $derived.by(() => { if (isWf) return wfBars.length - 1; const d = primary?.data ?? []; for (let i = d.length - 1; i >= 0; i--) if (fin(d[i])) return i; return -1; });
+	const cashValue = (value: number) => {
+		if (card.key !== 'cashBridge' && card.key !== 'fcfTrend') return null;
+		// 백만원 미만의 현금흐름도 0과 구별한다.
+		return value.toLocaleString('ko-KR', { maximumSignificantDigits: 7 });
+	};
 	const fmtVal = (v0: number) => {
 		const v = v0 * unitScale.k;
+		const cash = cashValue(v);
+		if (cash != null) return cash;
 		const a = Math.abs(v);
 		if (a >= 1000) return Math.round(v).toLocaleString(); // 천단위 콤마 · 축(fmtTick)·툴팁(fmtTip)과 일관
 		if (unitScale.unit === '억') return a >= 100 ? v.toFixed(0) : v.toFixed(1);
@@ -214,6 +221,8 @@
 	// scaled = 좌축(조→억 환산 대상) 값 여부 · 우축(%·배율)은 원값 그대로
 	const fmtTip = (v0: number, scaled = true) => {
 		const v = scaled ? v0 * unitScale.k : v0;
+		const cash = scaled ? cashValue(v) : null;
+		if (cash != null) return cash;
 		const a = Math.abs(v);
 		if (a >= 1000) return Math.round(v).toLocaleString();
 		return a >= 100 ? v.toFixed(0) : a >= 10 ? v.toFixed(1) : v.toFixed(2);

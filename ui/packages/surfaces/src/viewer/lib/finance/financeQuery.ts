@@ -84,7 +84,7 @@ export async function loadFinanceStatement(
 	if (market !== 'KR') return null; // EDGAR companyfacts → statement 매핑은 후속(별도 스키마)
 	const rows = await loadRows(stockCode);
 	if (!rows) return null; // 행 미가용 · 호출측이 안내
-	const evidence = kind === 'CF' && freq === 'quarter' ? new Map<string, CashEvidence>() : undefined;
+	const evidence = (kind === 'CF' || kind === 'IS' || kind === 'CIS') && freq === 'quarter' ? new Map<string, CashEvidence>() : undefined;
 	const qrows = queryRowsFromRaw(rows, kind, freq, scope, evidence);
 	return pivot(qrows, kind, scope, freq, evidence);
 }

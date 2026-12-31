@@ -1,5 +1,5 @@
 // DART 손익계산서와 현금흐름표의 판본 선택과 분기 환산은 상세표, 터미널, 정적 재무표에서 공유한다.
-import { num, Q_BY_CODE, type Parsed, type RawRow } from './accounts';
+import { num, Q_BY_CODE, STD_BY_KEY, type Parsed, type RawRow } from './accounts';
 
 export interface RawFinanceRow {
 	amendment_scope?: unknown;
@@ -32,6 +32,10 @@ type Evidence = Map<string, CashEvidence>;
 // 2019년 중 변경된 IFRS 접두어만 통일한다. dart, ifrs-smes와 비표준 명칭은 구분한다.
 function account(row: RawFinanceRow): string {
 	const id = text(row.account_id);
+	// 손익 표준계정만 연결한다. 계정 명칭 유사성으로 원금액을 차감하지 않는다.
+	const operating = STD_BY_KEY.operatingIncome!.ids;
+	if ((row.sj_div === 'IS' || row.sj_div === 'CIS') && operating.includes(id)
+		&& text(row.account_nm).replace(/\([^)]*\)|\s/g, '') === '영업이익') return operating[0]!;
 	return id && id !== unstandard ? id.replace(/^ifrs_/, 'ifrs-full_') : text(row.account_nm);
 }
 const receipt = (row: RawFinanceRow) => text(row.rcept_no).match(/^\d{14}$/)?.[0] ?? '';
@@ -48,7 +52,7 @@ function filingDate(row: RawFinanceRow): string | null {
 
 // flowEvidence._selectFilingVersions와 동일하게 계정과 통화를 검사하기 전에 시트 전체를 선택한다.
 // 최종 접수일 동률이나 순서를 확정할 수 없는 복수 판본은 모두 보류한다.
-function currentSheets(rows: RawFinanceRow[], scope: string, evidence?: Evidence): RawFinanceRow[] {
+function currentSheets(rows: RawFinanceRow[], scope: string, evidence?: Evidence, kind = 'CF'): RawFinanceRow[] {
 	const sheets = new Map<string, Map<string, { day: string | null; rows: RawFinanceRow[] }>>();
 	for (const row of rows) {
 		if (row.fs_div !== scope || !['CF', 'IS', 'CIS'].includes(text(row.sj_div))) continue;
@@ -83,7 +87,7 @@ function currentSheets(rows: RawFinanceRow[], scope: string, evidence?: Evidence
 			prior = receipt(batch.rows[0]!);
 		}
 		if (!active.length && evidence) for (const batch of batches) for (const row of batch.rows) {
-			if (row.sj_div !== 'CF') continue;
+			if (row.sj_div !== kind) continue;
 			const q = Q_BY_CODE[text(row.reprt_code)];
 			if (q) evidence.set(`${row.bsns_year}Q${q} ${account(row)}`, { reason: 'ambiguous_filing', receipts: [] });
 		}
@@ -166,21 +170,26 @@ function cashFromSheets(selected: RawFinanceRow[], evidence?: Evidence): Parsed[
 }
 
 // 손익의 당기 열은 1~3분기 3개월, 사업보고서는 연간이다. 공시 누적액과 분기액을 독립 보존한다.
-type Income = Parsed & { cumulative: number | null; current: number | null };
+type Income = Parsed & { cumulative: number | null; current: number | null; receipt: string };
 
-function incomeFromSheets(selected: RawFinanceRow[]): Income[] {
+function incomeFromSheets(selected: RawFinanceRow[], evidence?: Evidence, kind?: string): Income[] {
 	const series = new Map<string, Map<number, Income | null>>();
 	for (const row of selected) {
 		const sj = text(row.sj_div);
 		if (sj !== 'IS' && sj !== 'CIS') continue;
 		const year = Number(row.bsns_year), q = Q_BY_CODE[text(row.reprt_code)];
-		const id = text(row.account_id), nm = text(row.account_nm), detail = text(row.account_detail);
+		const id = account(row), nm = text(row.account_nm), detail = text(row.account_detail);
 		if (!q || !Number.isInteger(year) || year <= 0 || !nm || (detail && detail !== '-')) continue;
 		const current = num(row.thstrm_amount);
 		const cumulative = q === 4 ? current : num(row.thstrm_add_amount) ?? (q === 1 ? current : null);
 		const amt = current ?? cumulative;
-		if (amt == null) continue;
-		const key = JSON.stringify([year, sj, account(row)]);
+		const trace = sj === kind ? evidence : undefined;
+		const cell = `${year}Q${q} ${id}`;
+		if (amt == null) {
+			if (!trace?.has(cell)) trace?.set(cell, { reason: 'missing_amount', receipts: [receipt(row)].filter(Boolean) });
+			continue;
+		}
+		const key = JSON.stringify([year, sj, id]);
 		let periods = series.get(key);
 		if (!periods) series.set(key, periods = new Map());
 		const prior = periods.get(q);
@@ -188,8 +197,10 @@ function incomeFromSheets(selected: RawFinanceRow[]): Income[] {
 		const ord = num(row.ord) ?? Number.MAX_SAFE_INTEGER;
 		if (text(row.currency) !== 'KRW' || (prior && (prior.current !== current || prior.cumulative !== cumulative))) {
 			periods.set(q, null);
-		} else if (!prior || ord < prior.ord) {
-			periods.set(q, { sj, year, q, id: id || nm, nm, detail, ord, amt, current, cumulative, currency: 'KRW' });
+			const reason = prior ? 'ambiguous_filing' : text(row.currency) ? 'foreign_currency' : 'missing_currency';
+			trace?.set(cell, { reason, receipts: [receipt(row)].filter(Boolean) });
+		} else if (!prior || ord < prior.ord || (ord === prior.ord && nm < prior.nm)) {
+			periods.set(q, { sj, year, q, id: text(row.account_id) === unstandard ? unstandard : id, nm, detail, ord, amt, current, cumulative, receipt: receipt(row), currency: 'KRW' });
 		}
 	}
 	const result: Income[] = [];
@@ -197,19 +208,27 @@ function incomeFromSheets(selected: RawFinanceRow[]): Income[] {
 		for (const point of periods.values()) {
 			if (!point) continue;
 			const { q, current, cumulative } = point;
-			const previous = periods.get(q - 1)?.cumulative;
+			const prior = periods.get(q - 1);
+			const previous = prior?.cumulative;
 			// 누적액만 제공된 손익은 직전 분기와 비교할 수 있는 경우에만 환산한다.
 			if (q === 1) point.quarter = current ?? cumulative;
 			else if (q < 4 && current != null && current !== cumulative) point.quarter = current;
 			else point.quarter = cumulative != null && previous != null ? cumulative - previous : null;
+			if (point.sj === kind && evidence) {
+				const subtracted = q > 1 && (q === 4 || current == null || current === cumulative) && point.quarter != null;
+				evidence.set(`${point.year}Q${q} ${point.id === unstandard ? point.nm : point.id}`, {
+					reason: point.quarter == null ? 'missing_comparable_prior' : null,
+					receipts: [point.receipt, subtracted ? prior?.receipt ?? '' : ''].filter(Boolean)
+				});
+			}
 			result.push(point);
 		}
 	}
 	return result;
 }
 
-export function dartIncome(rows: RawFinanceRow[], scope: string): Income[] {
-	return incomeFromSheets(currentSheets(rows, scope));
+export function dartIncome(rows: RawFinanceRow[], scope: string, evidence?: Evidence, kind?: string): Income[] {
+	return incomeFromSheets(currentSheets(rows, scope, evidence, kind), evidence, kind);
 }
 
 // 재무표와 차트의 손익 출처와 현금흐름 기준을 일치시킨다.

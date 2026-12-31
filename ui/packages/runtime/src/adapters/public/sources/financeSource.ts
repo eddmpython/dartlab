@@ -255,10 +255,7 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 	const seasonality = ((): FinCard | null => {
 		if (!hasInterim) return null;
 		const years = [...new Set(allPk.map((p) => p.y))].sort((a, b) => a - b);
-		const vq = (y: number, q: number): Num => {
-			const v = standalone('revenue', y, q);
-			return v == null ? null : +(v / TRILLION).toFixed(3);
-		};
+		const vq = (y: number, q: number): Num => standalone('revenue', y, q);
 		const heatRows: string[] = [];
 		const vals: Num[][] = [];
 		const yoyG: Num[][] = [];
@@ -266,7 +263,7 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 			const rv = [1, 2, 3, 4].map((q) => vq(y, q));
 			if (!rv.some((v) => v != null)) continue;
 			heatRows.push(`FY${String(y).slice(2)}`);
-			vals.push(rv);
+			vals.push(rv.map(v => v == null ? null : v / TRILLION));
 			yoyG.push(rv.map((cur, i) => {
 				const prev = vq(y - 1, i + 1);
 				return cur != null && prev != null && Math.abs(prev) > 1e-9 ? +(((cur - prev) / Math.abs(prev)) * 100).toFixed(1) : null;
@@ -280,15 +277,8 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 	const buildMode = (mode: FinMode): TerminalFinance | null => {
 		const isAnnual = mode === 'annual';
 		const KEEP = isAnnual ? 24 : 48; // 최대한 많은 기간 (막대 얇아도 무방)
-		let used: { y: number; q: number; gi: number }[];
-		if (isAnnual) {
-			used = allPk.filter((p) => p.q === 4).slice(-KEEP).map((p) => ({ y: p.y, q: 4, gi: -1 }));
-		} else if (mode === 'ttm') {
-			// TTM 은 직전 4분기 필요 → 앞 3분기(gi<3) 제외해 선두 빈칸 방지
-			used = allPk.map((p, gi) => ({ y: p.y, q: p.q, gi })).filter((e) => e.gi >= 3).slice(-KEEP);
-		} else {
-			used = allPk.map((p, gi) => ({ y: p.y, q: p.q, gi })).slice(-KEEP);
-		}
+		const available = allPk.map((p, gi) => ({ ...p, gi }));
+		const used = available.filter(p => isAnnual ? p.q === 4 : mode !== 'ttm' || p.gi >= 3).slice(-KEEP);
 		// 접지 원칙: DART 제출 분기는 그대로 노출. 과거의 "최신 이상치 pop" 휴리스틱은
 		// 실제 정식 공시(예: 메모리 슈퍼사이클 분기 급증)를 조용히 삭제해 최신 분기가 누락되는
 		// 회귀를 일으켰다 · 값 기준 파괴적 삭제는 폐지하고, 원본 공시값을 표시한다.
@@ -296,9 +286,9 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 		const periods = used.map((p) => (isAnnual ? `FY${String(p.y).slice(2)}` : `${String(p.y).slice(2)}Q${p.q}`));
 
 		// 값: BS = 시점. flow(IS·CF) = annual 연간 / quarter 단일분기 / ttm 직전 4분기 합.
-		const flowAt = (key: string, i: number): Num => {
-			const p = used[i];
+		const periodValue = (key: string, p: typeof used[number] | undefined): Num => {
 			if (!p) return null;
+			if (isStock(key)) return rawV(key, p.y, p.q);
 			if (isAnnual) return rawV(key, p.y, 4); // 사업보고서 flow = 연간 누계 원본 (standalone 은 Q4 석달치라 FY 라벨과 불일치)
 			if (mode === 'quarter') return standalone(key, p.y, p.q);
 			let s = 0;
@@ -313,14 +303,9 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 			}
 			return s;
 		};
-		const valAtIdx = (key: string, i: number): Num => {
-			if (isStock(key)) {
-				const p = used[i];
-				return p ? rawV(key, p.y, p.q) : null;
-			}
-			return flowAt(key, i);
-		};
-		const lag = isAnnual ? 1 : 4; // YoY: 연간 1년 전, 분기/TTM 4분기 전
+		const valAtIdx = (key: string, i: number) => periodValue(key, used[i]);
+		// 표시 범위 밖의 전년 동기도 동일한 분기·연간·최근 4분기 기준으로 계산한다.
+		const priorYear = used.map(p => available.find(a => a.y === p.y - 1 && a.q === p.q));
 
 		// 계정 시리즈 · 조 KRW 환산 (BS 시점, flow 모드별).
 		// 정밀도 6자리(=백만원) · toFixed(3)은 0.001조=10억 양자화라 소형주(매출 수백억)는 전 값이 10억 배수로
@@ -341,7 +326,7 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 			const v = raw(key);
 			return used.map((_, i) => {
 				const cur = v[i];
-				const prev = i >= lag ? v[i - lag] : null;
+				const prev = periodValue(key, priorYear[i]);
 				return cur != null && prev != null && prev !== 0 ? +(((cur - prev) / Math.abs(prev)) * 100).toFixed(1) : null;
 			});
 		};
@@ -493,7 +478,7 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 				{ name: 'FCF/매출', data: ratioOfSeries(fcfRaw, 'revenue'), color: C.warn, type: 'line' }
 			] },
 			{ key: 'fcfTrend', title: 'FCF', unit: '조', series: [
-				{ name: 'FCF', data: fcfRaw.map((v) => v == null ? null : +(v / TRILLION).toFixed(6)), color: C.warn, type: 'line' },
+				{ name: 'FCF', data: fcfRaw.map(v => v == null ? null : v / TRILLION), color: C.warn, type: 'line' },
 				{ name: '영업CF', data: ser('cfOperating'), color: C.good, type: 'line' },
 				{ name: 'CAPEX', data: compose(['capex', -1]), color: C.dim, type: 'line' }
 			] },
@@ -580,17 +565,19 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 		const cashBridge = ((): FinCard | null => {
 			const i = lastIdx('cfOperating');
 			if (i < 0) return null;
-			const cfo = tn('cfOperating', i)!;
-			const cx = tn('capex', i);
-			const divRaw = tn('dividendsPaid', i);
-			if (cx == null) return null;
-			const divOut = divRaw != null ? Math.abs(divRaw) : null; // 일부 공시 음수 표기 방어 (배당지급 = 항상 유출)
-			const fcf = +(cfo - cx).toFixed(3);
-			const steps: NonNullable<FinCard['steps']> = [{ name: '영업CF', value: cfo }];
-			steps.push({ name: 'CAPEX', value: -cx });
-			steps.push({ name: 'FCF', value: fcf, total: true });
-			if (divOut != null) steps.push({ name: '배당지급', value: -divOut });
-			steps.push({ name: '잔여', value: +(fcf - (divOut ?? 0)).toFixed(3), total: true });
+			const fcf = fcfRaw[i];
+			if (fcf == null) return null;
+			const steps: NonNullable<FinCard['steps']> = [
+				{ name: '영업CF', value: valAtIdx('cfOperating', i)! / TRILLION },
+				{ name: 'CAPEX', value: -valAtIdx('capex', i)! / TRILLION },
+				{ name: 'FCF', value: fcf / TRILLION, total: true }
+			];
+			const dividends = valAtIdx('dividendsPaid', i);
+			if (dividends != null) {
+				const out = Math.abs(dividends);
+				steps.push({ name: '배당지급', value: -out / TRILLION });
+				steps.push({ name: '잔여', value: (fcf - out) / TRILLION, total: true });
+			}
 			return { key: 'cashBridge', title: `현금 브리지 · ${periods[i]}`, unit: '조', kind: 'waterfall', steps, series: [] };
 		})();
 		// 포괄손익 격차 · CIS 원본 레인 (순이익 vs 총포괄, 우축 OCI). CIS 미보유·매칭 실패 회사는

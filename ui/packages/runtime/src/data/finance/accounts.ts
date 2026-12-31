@@ -21,7 +21,7 @@ export const STD: StdAcct[] = [
 	{ key: 'revenue', sj: 'IS', ids: ['ifrs-full_Revenue', 'ifrs_Revenue'], kw: ['매출액', '영업수익', '수익(매출액)'] },
 	{ key: 'costOfSales', sj: 'IS', ids: ['ifrs-full_CostOfSales', 'ifrs_CostOfSales'], kw: ['매출원가'] },
 	{ key: 'grossProfit', sj: 'IS', ids: [], kw: ['매출총이익'] },
-	{ key: 'operatingIncome', sj: 'IS', ids: ['dart_OperatingIncomeLoss', 'ifrs-full_ProfitLossFromOperatingActivities', 'ifrs_OperatingProfitLoss'], kw: ['영업이익', '영업이익(손실)'] },
+	{ key: 'operatingIncome', sj: 'IS', ids: ['dart_OperatingIncomeLoss', 'ifrs-full_ProfitLossFromOperatingActivities', 'ifrs_OperatingProfitLoss'], kw: ['영업이익', '영업이익(손실)'], ex: ['반영전', '반영 전'] },
 	{ key: 'netIncome', sj: 'IS', ids: ['ifrs-full_ProfitLoss', 'ifrs_ProfitLoss'], kw: ['당기순이익', '당기순이익(손실)', '순이익'] },
 	{ key: 'sga', sj: 'IS', ids: ['dart_TotalSellingGeneralAdministrativeExpenses', 'ifrs-full_SellingGeneralAndAdministrativeExpense'], kw: ['판매비와관리비', '판매관리비'] },
 	{ key: 'financeIncome', sj: 'IS', ids: ['ifrs-full_FinanceIncome', 'ifrs_FinanceIncome'], kw: ['금융수익'] },
@@ -136,6 +136,7 @@ export function buildGrid(parsed: Parsed[]): Record<string, Map<string, Parsed>>
 	const grid: Record<string, Map<string, Parsed>> = {};
 	for (const s of STD) {
 		const m = new Map<string, Parsed>();
+		const disputed = new Set<string>();
 		for (const p of parsed) {
 			if (p.sj !== s.sj) continue;
 			const idHit = s.ids.length > 0 && s.ids.includes(p.id);
@@ -143,8 +144,17 @@ export function buildGrid(parsed: Parsed[]): Record<string, Map<string, Parsed>>
 			if (!idHit && !nmHit) continue;
 			const pk = `${p.year}-${p.q}`;
 			const cur = m.get(pk);
-			if (!cur || score(p, idHit) < score(cur, s.ids.includes(cur.id))) m.set(pk, p);
+			const priority = score(p, idHit);
+			const best = cur ? score(cur, s.ids.includes(cur.id)) : Infinity;
+			if (priority < best) {
+				m.set(pk, p);
+				disputed.delete(pk);
+			} else if (cur && priority === best &&
+				(cur.amt !== p.amt || cur.quarter !== p.quarter || cur.cumulative !== p.cumulative)) {
+				disputed.add(pk);
+			}
 		}
+		for (const pk of disputed) m.delete(pk);
 		grid[s.key] = m;
 	}
 	fillSumFallback(parsed, grid);

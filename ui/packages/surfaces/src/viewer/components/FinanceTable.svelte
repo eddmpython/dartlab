@@ -14,7 +14,7 @@
 		foreign_currency: '원화 환산 근거 미확인'
 	};
 	function source(period: string, id: string, value: number | null | undefined) {
-		const item = statement.cashEvidence?.get(`${period} ${id}`);
+		const item = (statement.cashEvidence ?? statement.incomeEvidence)?.get(`${period} ${id}`);
 		if (!item || (value == null) !== (item.reason != null)) return undefined;
 		const parts = item.reason ? [`계산 보류 · ${reasons[item.reason]}`] : [];
 		if (item.receipts.length) parts.push(`접수번호 ${item.receipts.join(' / ')}`);

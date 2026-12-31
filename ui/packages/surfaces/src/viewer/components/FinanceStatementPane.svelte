@@ -231,8 +231,8 @@
 			{:else}
 				<SceMatrix data={sceData} period={scePeriod} {divisor} />
 			{/if}
-		{:else if isEmpty && statement?.cashEvidence?.size}
-			<div class="state"><p>공시 판본, 금액 또는 비교 기준을 확인할 수 없어 분기 현금흐름 계산을 보류했습니다.</p></div>
+		{:else if isEmpty && (statement?.cashEvidence?.size || statement?.incomeEvidence?.size)}
+			<div class="state"><p>공시 판본, 금액 또는 비교 기준을 확인할 수 없어 {KIND_LABELS[kind]} 분기 계산을 보류했습니다.</p></div>
 		{:else if isEmpty}
 			<div class="state"><p>이 회사는 {KIND_LABELS[kind]}({FREQ_LABELS[freq]}·{SCOPE_LABELS[scope]}) 정량 데이터가 없습니다.</p></div>
 		{:else if statement}

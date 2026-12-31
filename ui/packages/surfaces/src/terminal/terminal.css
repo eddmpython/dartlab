@@ -1378,7 +1378,13 @@
 .dlTerm .finFsClose { background: var(--dl-bg-deep); color: var(--dim); border: 1px solid var(--bd); border-radius: 2px; font-size: 12px; line-height: 1; padding: 4px 8px; cursor: pointer; }
 .dlTerm .finFsClose:hover { color: var(--amber); border-color: var(--amber); }
 .dlTerm .finFsBody { flex: 1; overflow-y: auto; padding: 12px; }
-.dlTerm .finFsGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 10px; }
+.dlTerm .finFsGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr)); gap: 10px; }
+@media (max-width: 800px) {
+	.dlTerm .finFsBar { flex-wrap: wrap; gap: 6px; padding: 7px 10px; }
+	.dlTerm .finFsTitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+	.dlTerm .finFsTabs { order: 1; flex: 0 0 100%; }
+	.dlTerm .finFsGrid .finMini { min-width: 0; }
+}
 .dlTerm .finFsGrid .finMini { padding: 10px 10px 8px; }
 .dlTerm .finFsGrid .mfcTitle { font-size: 13.5px; }
 .dlTerm .finFsGrid .mfcVal { font-size: 14px; }

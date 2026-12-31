@@ -20,6 +20,7 @@ export interface FinanceStatement {
 	freq: FinanceFreq;
 	periods: string[]; // 최신좌측 (YYYY 또는 YYYYQn)
 	rows: FinanceStmtRow[];
+	incomeEvidence?: Map<string, CashEvidence>;
 	cashEvidence?: Map<string, CashEvidence>; // 분기 현금흐름의 접수번호와 보류 사유
 	unit: string; // 'KRW'(원) / 'USD'
 }

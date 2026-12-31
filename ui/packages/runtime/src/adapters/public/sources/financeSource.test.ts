@@ -171,6 +171,59 @@ it.each(fixture.cases)('터미널과 기업 재무표의 분기 금액 및 보�
 	}
 });
 
+describe('회계기간과 원금액 보존', () => {
+	const income = (year: number, q: number, n: number) => flow('IS', 'dart_OperatingIncomeLoss', '영업이익', year, q, n * 1e6);
+
+	it('전년 동기는 행 위치와 화면 범위에 의존하지 않는다', () => {
+		const rows = [income(2023, 4, 300), income(2024, 1, 100), income(2024, 3, 120), income(2024, 4, 480), income(2025, 1, 150)];
+		expect(bundleFromRows(rows)?.views.quarter?.opYoy.at(-1)).toBe(50);
+		expect(bundleFromRows(rows.filter((_, i) => i !== 1))?.views.quarter?.opYoy.at(-1)).toBeNull();
+		const years = Array.from({ length: 25 }, (_, i) => income(2000 + i, 4, 100 + i));
+		expect(bundleFromRows(years)?.views.annual?.opYoy[0]).toBe(1);
+		expect(bundleFromRows([years[0]!, years[2]!])?.views.annual?.opYoy.at(-1)).toBeNull();
+	});
+
+	it('동일 기간의 영업이익 표준계정 금액 충돌은 정렬 순서와 관계없이 보류한다', () => {
+		const a = income(2024, 1, 100);
+		const b = { ...income(2024, 1, 200), account_id: 'ifrs-full_ProfitLossFromOperatingActivities' };
+		for (const input of [[a, b], [b, a]]) {
+			const rows = [...input, asset('CFS', 2024, codeOf(1), 1e9)];
+			expect(stmt(bundleFromRows(rows), 'IS', 'operatingIncome')).toEqual([null]);
+		}
+		expect(stmt(bundleFromRows([a, { ...b, thstrm_amount: a.thstrm_amount }]), 'IS', 'operatingIncome')).toEqual([0.0001]);
+	});
+
+	it('검증한 표준계정만 비교하고 표시 명칭이 유사한 다른 이익은 제외한다', () => {
+		const op = { ...income(2023, 3, 1953108), account_id: 'ifrs-full_ProfitLossFromOperatingActivities', thstrm_add_amount: 6131146e6 };
+		const year = income(2023, 4, 6435319);
+		const other = { ...op, account_nm: '신용손실충당금 반영전 영업이익', account_id: '-표준계정코드 미사용-' };
+		for (const rows of [[op, year], [year, op]]) {
+			expect(stmt(bundleFromRows(rows), 'IS', 'operatingIncome')).toEqual([1.953108, 0.304173]);
+			expect(buildQuarterlyFromRows('105560', rows)?.is.find(r => r.key === 'operatingIncome')?.values.at(-1)).toBe(3041.7);
+		}
+		expect(stmt(bundleFromRows([other, year, asset('CFS', 2023, codeOf(3), 1e9)]), 'IS', 'operatingIncome').at(-1)).toBeNull();
+		expect(stmt(bundleFromRows([{ ...op, account_nm: other.account_nm }, year]), 'IS', 'operatingIncome').at(-1)).toBeNull();
+		const dup = { ...asset('CFS', 2024, codeOf(1), 1e9), ord: 3 };
+		for (const input of [[dup, { ...dup, thstrm_amount: 2e9 }], [{ ...dup, thstrm_amount: 2e9 }, dup]]) {
+			const result = bundleFromRows([income(2024, 1, 1), ...input]);
+			expect(result?.views.quarter?.statements.BS.find(r => r.key === 'assets')?.values).toEqual([null]);
+		}
+	});
+
+	it.each([null, 0, 1, -1])('FCF 차감 이후 배당 원금액 %s의 존재 여부를 구분한다', (dividend) => {
+		const rows = [
+			flow('CF', 'ifrs-full_CashFlowsFromUsedInOperatingActivities', '영업활동현금흐름', 2025, 1, 1400e6),
+			flow('CF', 'dart_PurchaseOfPropertyPlantAndEquipment', '유형자산취득', 2025, 1, 1300e6)
+		];
+		if (dividend != null) rows.push(flow('CF', 'ifrs-full_DividendsPaidClassifiedAsFinancingActivities', '배당금지급', 2025, 1, dividend * 1e6));
+		const view = bundleFromRows(rows)!.views.quarter!;
+		const steps = view.tabCards.cashflow.find(c => c.key === 'cashBridge')!.steps!;
+		expect(steps.find(s => s.name === 'FCF')?.value).toBe(0.0001);
+		expect(steps.find(s => s.name === 'FCF')?.value).toBe(view.cards.find(c => c.key === 'fcfTrend')!.series[0]!.data[0]);
+		expect(steps.find(s => s.name === '잔여')?.value).toBe(dividend == null ? undefined : (100 - Math.abs(dividend)) / 1e6);
+	});
+});
+
 describe('DART 연결 영업이익 원문 대조', () => {
 	const id = 'dart_OperatingIncomeLoss';
 

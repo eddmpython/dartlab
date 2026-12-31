@@ -37,3 +37,17 @@ it.each(fixture.cases)('공시 상세표와 Python의 분기 금액 및 보류 �
 			.toEqual(rows.some(([, , r]) => r?.account_nm === '투자활동현금흐름') ? ['ifrs-full_CashFlowsFromUsedInInvestingActivities'] : []);
 	}
 });
+
+it('KB금융 2023년 연결 포괄손익계산서의 원계정 변경과 차감 근거를 보존한다', async () => {
+	const common = { fs_div: 'CFS', sj_div: 'CIS', bsns_year: '2023', account_detail: '-', currency: 'KRW', account_nm: '영업이익' };
+	const q3 = { ...common, reprt_code: '11014', account_id: 'ifrs-full_ProfitLossFromOperatingActivities',
+		rcept_no: '20241230000635', thstrm_amount: 1953108e6, thstrm_add_amount: 6131146e6 };
+	const year = { ...common, reprt_code: '11011', account_id: 'dart_OperatingIncomeLoss',
+		rcept_no: '20240326000894', thstrm_amount: 6435319e6 };
+	for (const rows of [[q3, year], [year, q3]]) {
+		provideFinanceRows(async () => rows);
+		const report = await loadFinanceStatement('105560', 'KR', 'CIS', 'quarter', 'CFS');
+		expect(report?.rows.find(r => r.values['2023Q3'] === 1953108e6)?.values['2023Q4']).toBe(304173e6);
+		expect(report?.incomeEvidence?.get('2023Q4 ' + year.account_id)?.receipts).toEqual([year.rcept_no, q3.rcept_no]);
+	}
+});
