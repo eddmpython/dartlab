@@ -268,7 +268,7 @@ export function pivot(
 		const displayOrd = accountDisplayOrder(r.acct, r.label, kind, r.ord);
 		if (!row) {
 			row = {
-				accountId: r.acct,
+				accountId: identity,
 				label: accountLabel(r.acct, r.label, kind),
 				ord: displayOrd,
 				depth: accountDepth(r.acct, r.label, kind),

@@ -176,5 +176,9 @@ describe('손익계산서 미표준 계정 분리', () => {
 			.sort((a, b) => (a ?? 0) - (b ?? 0));
 		// 병합 버그면 단일 오값(2300)만 나온다. 분리되면 300·2900 둘 다.
 		expect(q4vals).toEqual([300, 2900]);
+		// 화면은 accountId를 행 식별자로 사용한다. 같은 미표준 코드로 두 행을 표시할 수 있어야 한다.
+		const statement = pivot(qrows, 'CIS', 'CFS', 'quarter');
+		expect(new Set(statement.rows.map(r => r.accountId)).size).toBe(2);
+		expect(statement.rows.map(r => r.values['2025Q4']).sort((a, b) => a! - b!)).toEqual([300, 2900]);
 	});
 });
