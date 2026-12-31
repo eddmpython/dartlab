@@ -1,3 +1,6 @@
+/// <reference types="node" />
+import { readFileSync, readdirSync } from 'node:fs';
+import { readParquetWholeFile } from '../../../data/parquet/hfRange';
 import fixture from '../../../../../../shared/testing/cashFlowFixture';
 import { buildQuarterlyFromRows } from '../../../data/finance/annual';
 import { describe, expect, it } from 'vitest';
@@ -166,4 +169,54 @@ it.each(fixture.cases)('터미널과 기업 재무표의 분기 금액 및 보�
 		expect(stmt(bundle, 'CF', 'capex')).toEqual([null, null, null, null]);
 		expect(company?.cf.find((r) => r.key === 'cfOperating')?.values).toEqual(expected);
 	}
+});
+
+describe('DART 연결 영업이익 원문 대조', () => {
+	const id = 'dart_OperatingIncomeLoss';
+
+	it('단독액과 누적액이 확인된 연도는 각 분기를 직접 검산한다', async () => {
+		const root = new URL('../../../../../../../tests/fixtures/dart/finance/', import.meta.url);
+		const amount = (v: unknown) => String(v ?? '').trim() ? Number(String(v).replaceAll(',', '')) : NaN;
+		let compared = 0;
+		for (const name of readdirSync(root).filter(n => n.endsWith('.parquet'))) {
+			const raw = await readParquetWholeFile<RawRow>(name, {
+				fetchFn: async () => new Response(new Uint8Array(readFileSync(new URL(name, root))))
+			});
+			const profits = raw!.filter(r => r.fs_div === 'CFS' && r.currency === 'KRW'
+				&& r.account_id === id && r.account_detail === '-' && (r.sj_div === 'IS' || r.sj_div === 'CIS'));
+			const kind = profits.some(r => r.sj_div === 'IS') ? 'IS' : 'CIS';
+			for (const year of new Set(profits.map(r => r.bsns_year))) {
+				const rows = profits.filter(r => r.bsns_year === year && r.sj_div === kind);
+				if (rows.length !== 4 || new Set(rows.map(r => r.rcept_no)).size !== 4) continue;
+				const reported = [1, 2, 3, 4].map(q => rows.find(r => r.reprt_code === codeOf(q)));
+				const values = reported.map(r => amount(r?.thstrm_amount));
+				if (!values.every(Number.isFinite)) continue;
+				const ytd = reported.slice(0, 3).map(r => amount(r?.thstrm_add_amount));
+				if (ytd.some((v, i) => v !== values.slice(0, i + 1).reduce((sum, n) => sum + n, 0))) continue;
+				const expected = [...values.slice(0, 3), values[3]! - ytd[2]!];
+				const label = name + ' ' + year;
+				const terminal = bundleFromRows(rows, 'CFS', 'KRW');
+				const company = buildQuarterlyFromRows(name.split('.')[0]!, rows);
+				expect(stmt(terminal, 'IS', 'operatingIncome'), label).toEqual(expected.map(v => +(v / 1e12).toFixed(6)));
+				expect(company?.is.find(r => r.key === 'operatingIncome')?.values, label)
+					.toEqual(expected.map(v => +(v / 1e8).toFixed(1)));
+				compared += 4;
+			}
+		}
+		expect(compared).toBeGreaterThanOrEqual(476);
+	}, 30000);
+
+	it('4분기 적자와 다음 해 3분기까지의 합계를 검산하고 분기 누락 시 합산을 보류한다', () => {
+		const rows = [40, 35, 25, 90, -5, 15, 20].map((n, i) => ({
+			...flow('IS', id, '영업이익', i < 4 ? 2025 : 2026, i % 4 + 1, n * 1e8),
+			thstrm_add_amount: i === 3 ? null : [40, 75, 100, 0, -5, 10, 30][i]! * 1e8
+		}));
+		const bundle = bundleFromRows([...rows].reverse(), 'CFS', 'KRW');
+		expect(stmt(bundle, 'IS', 'operatingIncome')).toEqual([0.004, 0.0035, 0.0025, -0.001, -0.0005, 0.0015, 0.002]);
+		expect(bundle?.views.ttm?.statements.IS.find(r => r.key === 'operatingIncome')?.values.at(-1)).toBe(0.002);
+		expect(stmt(bundleFromRows(rows.slice(0, 3)), 'IS', 'operatingIncome')).toEqual([0.004, 0.0035, 0.0025]);
+		const gap = bundleFromRows(rows.filter((_, i) => i !== 2), 'CFS', 'KRW');
+		expect(stmt(gap, 'IS', 'operatingIncome')[2]).toBeNull();
+		expect(gap?.views.ttm?.statements.IS.find(r => r.key === 'operatingIncome')?.values.at(-1) ?? null).toBeNull();
+	});
 });

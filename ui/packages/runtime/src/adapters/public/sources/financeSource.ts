@@ -16,7 +16,6 @@ import {
 	num,
 	Q_BY_CODE,
 	selectFreshestFinanceScope,
-	STD_BY_KEY,
 	type RawRow
 } from '../../../data/finance/accounts';
 
@@ -217,7 +216,7 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 
 	// 사용 가능한 (year,q) 모음 (자산총계 또는 매출 존재 기준) · 분기 우선
 	const pkSet = new Set<string>();
-	for (const key of ['revenue', 'assets', 'cfOperating', 'netIncome']) {
+	for (const key of ['revenue', 'operatingIncome', 'assets', 'cfOperating', 'netIncome']) {
 		for (const pk of grid[key]?.keys() ?? []) pkSet.add(pk);
 	}
 	const allPk = Array.from(pkSet)
@@ -234,55 +233,13 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 
 	const rawV = (key: string, y: number, q: number): Num => grid[key]?.get(`${y}-${q}`)?.amt ?? null;
 
-	// IS/CF flow standalone(단일분기) · DART 분기 규약 혼합 자동판정.
-	// 연도 Σ(Q1..Q3) > annual 이면 YTD 누적(차분), 아니면 standalone(Q4 = annual − Σ).
-	const ytdKnown = (key: string, y: number): boolean | null => {
-		const q1 = rawV(key, y, 1), q2 = rawV(key, y, 2), q3 = rawV(key, y, 3), a = rawV(key, y, 4);
-		if (q1 == null || q2 == null || q3 == null || a == null) return null;
-		return q1 + q2 + q3 > a * 1.05;
-	};
-	// 손익과 단독 분기를 제공하는 해외 자료에만 합계 판정을 적용한다.
-	const ytdCache = new Map<string, boolean>();
-	const isYtd = (key: string, y: number): boolean => {
-		const ck = `${key}|${y}`;
-		const hit = ytdCache.get(ck);
-		if (hit !== undefined) return hit;
-		let res = ytdKnown(key, y);
-		if (res == null && rawV(key, y, 4) == null) {
-			for (let py = y - 1; res == null && py >= y - 3; py--) res = ytdKnown(key, py);
-		}
-		const out = res ?? false;
-		ytdCache.set(ck, out);
-		return out;
-	};
-	const stdCache = new Map<string, Num>();
 	const standalone = (key: string, y: number, q: number): Num => {
-		if (dart && STD_BY_KEY[key]?.sj === 'CF') return grid[key]?.get(`${y}-${q}`)?.cashQuarter ?? null;
-		const ck = `${key}|${y}|${q}`;
-		const hit = stdCache.get(ck);
-		if (hit !== undefined) return hit;
-		const q1 = rawV(key, y, 1), q2 = rawV(key, y, 2), q3 = rawV(key, y, 3), a = rawV(key, y, 4);
-		const allInterim = q1 != null && q2 != null && q3 != null;
-		const ytd = isYtd(key, y);
-		let res: Num;
-		if (q === 1) res = q1; // Q1 누적 = Q1 standalone
-		else if (q === 4) {
-			if (a == null) res = null;
-			else if (ytd) res = q3 != null ? a - q3 : null;
-			else if (allInterim) res = a - (q1! + q2! + q3!);
-			else res = a; // annual-only 연도
-		} else {
-			const cur = rawV(key, y, q);
-			if (cur == null) res = null;
-			else if (ytd) {
-				const prev = rawV(key, y, q - 1);
-				// 직전 현금흐름 누적액이 없으면 3개월 금액과 최근 4개 분기 합계를 확정할 수 없다.
-				res = prev != null ? cur - prev : STD_BY_KEY[key]?.sj === 'CF' ? null : cur;
-			}
-			else res = cur;
-		}
-		stdCache.set(ck, res);
-		return res;
+		if (dart) return grid[key]?.get(`${y}-${q}`)?.quarter ?? null;
+		// EDGAR terminalStmt는 1~3분기 단독액과 완전한 연도의 합계를 발행한다.
+		const amount = rawV(key, y, q);
+		if (q !== 4 || amount == null) return amount;
+		const first = rawV(key, y, 1), second = rawV(key, y, 2), third = rawV(key, y, 3);
+		return first != null && second != null && third != null ? amount - (first + second + third) : null;
 	};
 
 	// SCE 브리지 (모드 무관 · 최신 연간 1개 스냅샷). OCI 폴백 = 같은 연도 CIS 연간(총포괄−순이익).

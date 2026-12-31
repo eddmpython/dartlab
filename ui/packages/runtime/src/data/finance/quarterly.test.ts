@@ -3,7 +3,7 @@ import { buildQuarterlyFromRows } from './annual';
 import type { RawRow } from './accounts';
 
 // 합성 픽스처 · 분기 뷰(단일분기 환산) 헤르메틱 단위테스트. 네트워크 없음.
-// 검증: ① CFS 우선 ② 기간 오래된→최신 ③ flow YTD 누적 자동판정→차분 ④ BS 시점 스냅샷 ⑤ 차트 프리셋.
+// 검증: ① CFS 우선 ② 기간 오래된→최신 ③ 공시 누적액 차분 ④ BS 시점 스냅샷 ⑤ 차트 프리셋.
 function row(p: Partial<RawRow>): RawRow {
 	return { account_detail: '-', ord: 1, currency: 'KRW', ...p } as RawRow;
 }
@@ -13,7 +13,10 @@ const won = (eok: number) => String(eok * 1e8); // 억원 → 원 문자열
 function fixture(): RawRow[] {
 	const rows: RawRow[] = [];
 	const add = (year: number, reprt: string, sj: string, id: string, nm: string, eok: number, fs = 'CFS') =>
-		rows.push(row({ fs_div: fs, bsns_year: year, reprt_code: reprt, sj_div: sj, account_id: id, account_nm: nm, thstrm_amount: won(eok) }));
+		rows.push(row({
+			fs_div: fs, bsns_year: year, reprt_code: reprt, sj_div: sj, account_id: id, account_nm: nm,
+			thstrm_amount: won(eok), thstrm_add_amount: sj === 'IS' && reprt !== '11011' ? won(eok) : null
+		}));
 
 	// revenue YTD: Q1=100, H1=250, 9M=420, FY=600 → 단일분기 [100,150,170,180]
 	const rev: [string, number][] = [

@@ -310,6 +310,12 @@ def _normalizeQ4(df: pl.DataFrame) -> pl.DataFrame:
         df = df.with_columns(pl.col("currency").cast(pl.String).str.strip_chars())
     elif "rcept_no" in df.columns:
         df = df.with_columns(pl.lit(None, dtype=pl.String).alias("currency"))
+    if "currency" in df.columns:
+        # 통화를 확인할 수 없는 손익은 분기·누적·연간 계산에서 모두 보류한다.
+        unknownCurrency = pl.col("sj_div").is_in(["IS", "CIS"]) & (pl.col("currency").fill_null("") == "")
+        df = df.with_columns(
+            pl.when(~unknownCurrency).then(pl.col(name)).alias(name) for name in ("thstrm_amount", "thstrm_add_amount")
+        )
     # 연결이 없는 분기에 별도를 표시하더라도 두 기준의 누적액을 차감할 수 없다.
     groupKey = ["bsns_year", "sj_div", "_accountIdentity"]
     groupKey.extend(col for col in ("fs_div", "currency") if col in df.columns)

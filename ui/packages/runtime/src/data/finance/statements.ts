@@ -1,4 +1,4 @@
-// DART 현금흐름표의 판본 선택과 분기 환산은 상세표, 터미널, 정적 재무표에서 공유한다.
+// DART 손익계산서와 현금흐름표의 판본 선택과 분기 환산은 상세표, 터미널, 정적 재무표에서 공유한다.
 import { num, Q_BY_CODE, type Parsed, type RawRow } from './accounts';
 
 export interface RawFinanceRow {
@@ -116,7 +116,10 @@ function incomeCorrections(rows: RawFinanceRow[]) {
 }
 
 export function dartCashFlows(rows: RawFinanceRow[], scope: string, evidence?: Evidence): Parsed[] {
-	const selected = currentSheets(rows, scope, evidence);
+	return cashFromSheets(currentSheets(rows, scope, evidence), evidence);
+}
+
+function cashFromSheets(selected: RawFinanceRow[], evidence?: Evidence): Parsed[] {
 	const correct = incomeCorrections(selected);
 	const totals = new Map<string, (Parsed & { receipt: string }) | null>();
 	for (const row of selected) {
@@ -151,9 +154,9 @@ export function dartCashFlows(rows: RawFinanceRow[], scope: string, evidence?: E
 		const prior = totals.get(`${point.year}Q${point.q - 1} ${point.id}`);
 		const comparable = prior && prior.currency === point.currency ? prior : null;
 		const foreign = point.currency && point.currency !== 'KRW';
-		point.cashQuarter = point.q === 1 ? point.amt : comparable ? point.amt - comparable.amt : null;
+		point.quarter = point.q === 1 ? point.amt : comparable ? point.amt - comparable.amt : null;
 		evidence?.set(key, {
-			reason: point.cashQuarter == null ? 'missing_comparable_prior' : foreign ? 'foreign_currency' : null,
+			reason: point.quarter == null ? 'missing_comparable_prior' : foreign ? 'foreign_currency' : null,
 			receipts: [point.receipt, comparable?.receipt ?? ''].filter(Boolean)
 		});
 		// 원화 표에는 외화 금액을 표시하지 않는다.
@@ -162,12 +165,65 @@ export function dartCashFlows(rows: RawFinanceRow[], scope: string, evidence?: E
 	return result;
 }
 
+// 손익의 당기 열은 1~3분기 3개월, 사업보고서는 연간이다. 공시 누적액과 분기액을 독립 보존한다.
+type Income = Parsed & { cumulative: number | null; current: number | null };
+
+function incomeFromSheets(selected: RawFinanceRow[]): Income[] {
+	const series = new Map<string, Map<number, Income | null>>();
+	for (const row of selected) {
+		const sj = text(row.sj_div);
+		if (sj !== 'IS' && sj !== 'CIS') continue;
+		const year = Number(row.bsns_year), q = Q_BY_CODE[text(row.reprt_code)];
+		const id = text(row.account_id), nm = text(row.account_nm), detail = text(row.account_detail);
+		if (!q || !Number.isInteger(year) || year <= 0 || !nm || (detail && detail !== '-')) continue;
+		const current = num(row.thstrm_amount);
+		const cumulative = q === 4 ? current : num(row.thstrm_add_amount) ?? (q === 1 ? current : null);
+		const amt = current ?? cumulative;
+		if (amt == null) continue;
+		const key = JSON.stringify([year, sj, account(row)]);
+		let periods = series.get(key);
+		if (!periods) series.set(key, periods = new Map());
+		const prior = periods.get(q);
+		if (prior === null) continue;
+		const ord = num(row.ord) ?? Number.MAX_SAFE_INTEGER;
+		if (text(row.currency) !== 'KRW' || (prior && (prior.current !== current || prior.cumulative !== cumulative))) {
+			periods.set(q, null);
+		} else if (!prior || ord < prior.ord) {
+			periods.set(q, { sj, year, q, id: id || nm, nm, detail, ord, amt, current, cumulative, currency: 'KRW' });
+		}
+	}
+	const result: Income[] = [];
+	for (const periods of series.values()) {
+		for (const point of periods.values()) {
+			if (!point) continue;
+			const { q, current, cumulative } = point;
+			const previous = periods.get(q - 1)?.cumulative;
+			// 누적액만 제공된 손익은 직전 분기와 비교할 수 있는 경우에만 환산한다.
+			if (q === 1) point.quarter = current ?? cumulative;
+			else if (q < 4 && current != null && current !== cumulative) point.quarter = current;
+			else point.quarter = cumulative != null && previous != null ? cumulative - previous : null;
+			result.push(point);
+		}
+	}
+	return result;
+}
+
+export function dartIncome(rows: RawFinanceRow[], scope: string): Income[] {
+	return incomeFromSheets(currentSheets(rows, scope));
+}
+
 // 재무표와 차트의 손익 출처와 현금흐름 기준을 일치시킨다.
 export function parseScope(rows: RawRow[], fs: string, dart = true): Parsed[] {
-	const incomeSrc = rows.some((r) => (r.fs_div || '') === fs && r.sj_div === 'IS') ? 'IS' : 'CIS';
-	const out = dart ? dartCashFlows(rows, fs) : [];
+	const selected = dart ? currentSheets(rows, fs) : [];
+	const out = cashFromSheets(selected);
+	const income = dart ? selected : rows.filter(r => r.fs_div === fs);
+	const hasIs = new Set(income.filter(r => r.sj_div === 'IS').map(r => `${r.bsns_year}-${Q_BY_CODE[text(r.reprt_code)]}`));
+	for (const point of incomeFromSheets(selected)) {
+		out.push(point);
+		if (point.sj === 'CIS' && !hasIs.has(`${point.year}-${point.q}`)) out.push({ ...point, sj: 'IS' });
+	}
 	for (const r of rows) {
-		if (r.fs_div !== fs || (dart && r.sj_div === 'CF')) continue;
+		if (r.fs_div !== fs || (dart && ['IS', 'CIS', 'CF'].includes(text(r.sj_div)))) continue;
 		const q = Q_BY_CODE[String(r.reprt_code || '')];
 		const year = Number(r.bsns_year);
 		const amt = num(r.thstrm_amount);
@@ -185,7 +241,7 @@ export function parseScope(rows: RawRow[], fs: string, dart = true): Parsed[] {
 		});
 		if (sjRaw === 'CIS') out.push(mk('CIS'));
 		if (sjRaw === 'IS' || sjRaw === 'CIS') {
-			if (sjRaw !== incomeSrc) continue;
+			if (sjRaw === 'CIS' && hasIs.has(`${year}-${q}`)) continue;
 			out.push(mk('IS'));
 		} else out.push(mk(sjRaw)); // BS · CF · SCE
 	}

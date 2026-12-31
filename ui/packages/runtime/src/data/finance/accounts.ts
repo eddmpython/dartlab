@@ -114,8 +114,9 @@ export interface Parsed {
 	detail: string;
 	ord: number;
 	currency?: string;
-	cashQuarter?: number | null; // DART 분기 단독액. null은 비교 보류
-	amt: number; // 누적(YTD) for IS/CF, 시점 for BS
+	cumulative?: number | null; // 손익계산서의 공시 누적액
+	quarter?: number | null; // DART 분기 단독액. null은 비교 보류
+	amt: number; // 공시 금액. 사업보고서의 손익과 현금흐름은 연간 금액
 }
 
 export function num(v: unknown): number | null {
@@ -174,7 +175,8 @@ function fillSumFallback(parsed: Parsed[], grid: Record<string, Map<string, Pars
 			const rows = f.parts.map((id) => best.get(`${id}|${pk}`));
 			if (rows.some((r) => !r)) continue;
 			const first = rows[0]!;
-			target.set(pk, { ...first, id: `sum:${f.key}`, nm: rows.map((r) => r!.nm).join('+'), detail: '-', amt: rows.reduce((s, r) => s + r!.amt, 0) });
+			const quarter = rows.every((r) => r!.quarter != null) ? rows.reduce((s, r) => s + r!.quarter!, 0) : null;
+			target.set(pk, { ...first, id: `sum:${f.key}`, nm: rows.map((r) => r!.nm).join('+'), detail: '-', quarter, amt: rows.reduce((s, r) => s + r!.amt, 0) });
 		}
 	}
 }

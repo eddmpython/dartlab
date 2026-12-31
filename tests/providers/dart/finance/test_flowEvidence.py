@@ -63,6 +63,20 @@ def testQuarterAndAnnualFlowsPreserveBothSourceReceipts():
     assert legacy.flowEvidence == evidence
 
 
+@pytest.mark.parametrize("currency", [None, "  ", "absent"])
+def testUnverifiedIncomeCurrencyBlocksReportedAndDerivedTotals(currency):
+    """접수번호가 있는 공시에서 통화 누락을 원화나 실제 0으로 해석하지 않는다."""
+    raw = pl.DataFrame([_sales(q, 10, q * 10, currency=currency) for q in range(1, 5)])
+    if currency == "absent":
+        raw = raw.drop("currency")
+    series, periods = buildTimeseriesFromFrame(raw)
+    assert series["IS"].get("sales", [None] * 4) == [None] * 4
+    cumulative, _ = pivot._aggregateCumulative(series, periods)
+    annual, _ = pivot._aggregateAnnual(series, periods)
+    assert not any(value is not None for value in cumulative["IS"].get("sales", []))
+    assert not any(value is not None for value in annual["IS"].get("sales", []))
+
+
 @pytest.mark.parametrize("change", [{"fs_div": "OFS"}, {"currency": "USD"}])
 def testIncomparableSecondQuarterPreservesOnlyFirstAndFourth(change):
     """2분기의 연결 범위나 통화가 다르면 2·3분기와 연간 합계만 보류한다."""

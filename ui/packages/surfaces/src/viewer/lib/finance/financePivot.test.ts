@@ -96,7 +96,37 @@ describe('DART 연결 현금흐름표의 당기 누적액과 분기 단독액', 
 	});
 });
 
-describe('financePivot _quarterStandalone · account_nm 표류', () => {
+describe('손익계산서의 정정 판본과 표시 통화', () => {
+	const profit = (receipt: string, amount: number, opts: Partial<RawFinanceRow> = {}) =>
+		row('11013', 'dart_OperatingIncomeLoss', '영업이익', amount, amount, { rcept_no: receipt, ...opts });
+	const src = profit('20250515000001', 40);
+	const quarter = (rows: RawFinanceRow[]) => queryRowsFromRaw(rows, 'CIS', 'quarter', 'CFS').map(r => r.val);
+
+	it('감액 정정은 원본 순서와 무관하게 반영하고 같은 날짜의 경합이나 원본 없는 부분 정정은 보류한다', () => {
+		const fix = profit('20250524000002', 25);
+		expect(quarter([src, fix])).toEqual([25]);
+		expect(quarter([fix, src])).toEqual([25]);
+		expect(quarter([src, profit('20250515000002', 25)])).toEqual([]);
+		const partial = { ...fix, amendment_scope: 'partial', original_rcept_no: src.rcept_no };
+		expect(quarter([partial])).toEqual([]);
+		expect(quarter([partial, src])).toEqual([25]);
+	});
+
+	it('3분기 누락이나 통화 불일치 시 연간 금액을 유지하고 4분기만 보류한다', () => {
+		const q3 = { ...src, reprt_code: '11014', thstrm_add_amount: '90' };
+		const year = { ...src, reprt_code: '11011', thstrm_amount: '90', thstrm_add_amount: null };
+		expect(quarter([q3, year])).toEqual([40, 0]);
+		expect(quarter([year])).toEqual([]);
+		for (const currency of [null, ' ', 'USD']) {
+			const rows = [{ ...q3, currency }, year];
+			expect(quarter(rows)).toEqual([]);
+			expect(queryRowsFromRaw(rows, 'CIS', 'cumulative', 'CFS').map(r => r.val)).toEqual([90]);
+			expect(queryRowsFromRaw(rows, 'CIS', 'annual', 'CFS').map(r => r.val)).toEqual([90]);
+		}
+	});
+});
+
+describe('손익계산서 표시명 변경', () => {
 	// 한라IMS 092460 CIS/CFS 매출액 2025 실측값.
 	const REV = 'ifrs-full_Revenue';
 	const revRows: RawFinanceRow[] = [
@@ -127,7 +157,7 @@ describe('financePivot _quarterStandalone · account_nm 표류', () => {
 	});
 });
 
-describe('financePivot _quarterStandalone · 비식별 플레이스홀더 분리', () => {
+describe('손익계산서 미표준 계정 분리', () => {
 	// 서로 다른 두 계정이 같은 '-표준계정코드 미사용-' id 를 공유 → id 만으로 병합하면 오값.
 	const rows: RawFinanceRow[] = [
 		// 계정 A: 연간 1000, Q3누적 700 → Q4 300

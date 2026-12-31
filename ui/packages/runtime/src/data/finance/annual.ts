@@ -16,7 +16,6 @@ import {
 	FINANCE_COLUMNS,
 	isStock,
 	selectFreshestFinanceScope,
-	type Parsed,
 	type RawRow
 } from './accounts';
 
@@ -63,7 +62,7 @@ export function buildAnnualFromRows(code: string, rows: RawRow[], maxYears = 5):
 	if (!rows || rows.length === 0) return null;
 	const scope = selectFreshestFinanceScope(rows, 4);
 	if (!scope) return null;
-	const parsed = parseScope(rows, scope);
+	const parsed = parseScope(rows, scope, isKrStockCode(code));
 	if (parsed.length === 0) return null;
 	const grid = buildGrid(parsed);
 
@@ -164,8 +163,7 @@ export async function loadAnnualStatements(
 
 // ── 분기 뷰(라이브 테이블 = 무조건 분기 기준) ──
 // 블로그 회사글의 라이브 재무 테이블은 최신성을 위해 분기 단위로 노출한다(연간 5개년은 아래 궤적 컨텍스트).
-// flow(IS·CF)는 DART 분기 규약(YTD 누적/standalone 혼재)을 자동판정해 단일분기로 환산 · financeSource
-// buildBundle 의 `standalone` 과 **동일 로직**(터미널 분기 뷰 SSOT 미러, 평행 재구현 아님). BS 는 시점 스냅샷.
+// DART 분기 단독액과 판본은 statements.ts에서 공통으로 확정한다.
 export interface QuarterlyStmtRow {
 	key: string;
 	label: string;
@@ -189,33 +187,6 @@ export interface CompanyQuarterlyFinance {
 	charts: { is: QuarterlyChartISPoint[] };
 }
 
-// flow 단일분기 환산 · financeSource `standalone` 과 라인 대 라인 동일(검증된 SSOT 미러).
-function quarterStandalone(grid: Record<string, Map<string, Parsed>>, key: string, y: number, q: number): number | null {
-	const cash = grid[key]?.get(`${y}-${q}`)?.cashQuarter;
-	if (cash !== undefined) return cash;
-	const rawV = (k: string, yy: number, qq: number): number | null => grid[k]?.get(`${yy}-${qq}`)?.amt ?? null;
-	const q1 = rawV(key, y, 1),
-		q2 = rawV(key, y, 2),
-		q3 = rawV(key, y, 3),
-		a = rawV(key, y, 4);
-	const allInterim = q1 != null && q2 != null && q3 != null;
-	const ytd = allInterim && a != null && q1! + q2! + q3! > a! * 1.05;
-	if (q === 1) return q1; // Q1 누적 = Q1 단일분기
-	if (q === 4) {
-		if (a == null) return null;
-		if (ytd) return q3 != null ? a - q3 : null;
-		if (allInterim) return a - (q1! + q2! + q3!);
-		return a; // annual-only 연도(분기 미제출) → 연간값 그대로
-	}
-	const cur = rawV(key, y, q);
-	if (cur == null) return null;
-	if (ytd) {
-		const prev = rawV(key, y, q - 1);
-		return prev != null ? cur - prev : cur;
-	}
-	return cur;
-}
-
 // raw 행 → 분기 뷰(순수·네트워크 없음). maxQuarters 개 최신 분기.
 export function buildQuarterlyFromRows(code: string, rows: RawRow[], maxQuarters = 8): CompanyQuarterlyFinance | null {
 	if (!rows || rows.length === 0) return null;
@@ -227,7 +198,7 @@ export function buildQuarterlyFromRows(code: string, rows: RawRow[], maxQuarters
 
 	// 사용 가능한 (year,q) · 매출 또는 자산 존재 기준 · 오래된→최신 정렬 후 최신 maxQuarters 개.
 	const pkSet = new Set<string>();
-	for (const key of ['revenue', 'assets', 'cfOperating', 'netIncome']) {
+	for (const key of ['revenue', 'operatingIncome', 'assets', 'cfOperating', 'netIncome']) {
 		for (const pk of grid[key]?.keys() ?? []) pkSet.add(pk);
 	}
 	const allPk = [...pkSet]
@@ -247,7 +218,7 @@ export function buildQuarterlyFromRows(code: string, rows: RawRow[], maxQuarters
 	const oku = (v: number | null): number | null => (v == null ? null : +(v / 1e8).toFixed(1));
 	const rawSnap = (key: string, y: number, q: number): number | null => grid[key]?.get(`${y}-${q}`)?.amt ?? null;
 	// 값: BS = 시점 스냅샷, flow(IS·CF) = 단일분기 환산.
-	const rowVals = (key: string): (number | null)[] => used.map((p) => oku(isStock(key) ? rawSnap(key, p.y, p.q) : quarterStandalone(grid, key, p.y, p.q)));
+	const rowVals = (key: string): (number | null)[] => used.map((p) => oku(isStock(key) ? rawSnap(key, p.y, p.q) : grid[key]?.get(`${p.y}-${p.q}`)?.quarter ?? null));
 
 	const is: QuarterlyStmtRow[] = [
 		{ key: 'revenue', label: '매출액', values: rowVals('revenue') },

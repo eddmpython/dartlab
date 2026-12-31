@@ -1,7 +1,7 @@
 // 정량재무제표 순수 로직 — SQL 빌더 + pivot + era-drift 병합. duckdb import 0(순수, parity 테스트 가능).
 // financeQuery.ts(IO)가 본 모듈의 buildSql/pivot 을 DuckDB 결과에 적용.
 
-import { dartCashFlows, type CashEvidence, type RawFinanceRow } from '@dartlab/ui-runtime/data/finance/statements';
+import { dartCashFlows, dartIncome, type CashEvidence, type RawFinanceRow } from '@dartlab/ui-runtime/data/finance/statements';
 export type { RawFinanceRow } from '@dartlab/ui-runtime/data/finance/statements';
 import type {
 	FinanceFreq,
@@ -69,62 +69,19 @@ const _detailOk = (d: unknown): boolean => d === '-' || d == null; // (account_d
 // ·유효이자율 이자수익 등)이 같은 값을 공유하므로 계정 식별자로 쓸 수 없다(비식별).
 const _UNSTANDARD_ID = '-표준계정코드 미사용-';
 
-
-// 손익 분기 단독 (IS/CIS) · Q1~Q3 당기 3개월, Q4 연간 금액에서 3분기 누적액 차감.
-function _quarterStandalone(rows: RawFinanceRow[], kind: FinanceKind, scope: FinanceScope): QueryRow[] {
-	interface G { acct: string; label: string; yr: string; ord: number | null; q1: number | null; q2: number | null; q3: number | null; yr_amt: number | null; q3cum: number | null; }
-	const keepMax = (cur: number | null, v: number | null): number | null => (v == null ? cur : cur == null ? v : Math.max(cur, v));
-	const groups = new Map<string, G>();
-	for (const r of rows) {
-		if (_s(r.sj_div) !== kind || _s(r.fs_div) !== scope) continue;
-		if (r.account_nm == null || !_detailOk(r.account_detail)) continue;
-		const acct = _acct(r), label = _s(r.account_nm), yr = _s(r.bsns_year);
-		// 그룹 키. 표시명(account_nm)은 연간(11011)과 분기(11012~14) 사이에서 표류한다(예 한라IMS 매출액:
-		// 연간 '매출액' vs 분기 '수익(매출액)', account_id 는 둘 다 ifrs-full_Revenue). 표시명을 키에 넣으면
-		// 연간행과 Q3누적행이 다른 그룹으로 갈라져 Q4(연간 빼기 Q3누적)가 양쪽 다 결측이 된다. 그래서 실
-		// account_id 가 있으면 그것 + 연도로만 묶어 표류를 흡수한다(pivot 이 byAcct 병합하는 것과 정합).
-		// 단 '-표준계정코드 미사용-' 플레이스홀더·빈 id 는 서로 다른 계정이 공유하므로(비식별) 이름까지
-		// 키에 포함해 분리 유지한다.
-		const idKey = _s(r.account_id);
-		const key = idKey && idKey !== _UNSTANDARD_ID ? `${acct} ${yr}` : `${acct} ${label} ${yr}`;
-		let g = groups.get(key);
-		if (!g) { g = { acct, label, yr, ord: null, q1: null, q2: null, q3: null, yr_amt: null, q3cum: null }; groups.set(key, g); }
-		const o = _int(r.ord);
-		if (o != null) g.ord = g.ord == null ? o : Math.min(g.ord, o); // MIN(ord)
-		const amt = _num(r.thstrm_amount);
-		switch (_s(r.reprt_code)) {
-			case '11013': g.q1 = keepMax(g.q1, amt); break;
-			case '11012': g.q2 = keepMax(g.q2, amt); break;
-			case '11014': g.q3 = keepMax(g.q3, amt); g.q3cum = keepMax(g.q3cum, _num(r.thstrm_add_amount)); break;
-			case '11011': g.yr_amt = keepMax(g.yr_amt, amt); break;
-		}
-	}
-	const out: QueryRow[] = [];
-	for (const g of groups.values()) {
-		if (g.q1 != null) out.push({ period: `${g.yr}Q1`, acct: g.acct, label: g.label, val: g.q1, ord: g.ord });
-		if (g.q2 != null) out.push({ period: `${g.yr}Q2`, acct: g.acct, label: g.label, val: g.q2, ord: g.ord });
-		if (g.q3 != null) out.push({ period: `${g.yr}Q3`, acct: g.acct, label: g.label, val: g.q3, ord: g.ord });
-		if (g.yr_amt != null && g.q3cum != null) out.push({ period: `${g.yr}Q4`, acct: g.acct, label: g.label, val: g.yr_amt - g.q3cum, ord: g.ord });
-	}
-	return _sortQ(out);
-}
-
-// 연간 / 누적(YTD) / BS분기 — freqClause + (period,acct) ROW_NUMBER 중복제거(account_detail='-' 우선·ord NULLS LAST).
+// 재무상태표와 자본변동표는 보고 기간별 원문 금액을 사용한다.
 function _freqPivot(rows: RawFinanceRow[], kind: FinanceKind, freq: FinanceFreq, scope: FinanceScope): QueryRow[] {
-	const isBs = kind === 'BS';
 	const periodOf = (r: RawFinanceRow): string | null => {
 		if (freq === 'annual') return _s(r.bsns_year);
 		const q = _Q[_s(r.reprt_code)];
 		return q ? `${_s(r.bsns_year)}${q}` : null;
 	};
-	const amountOf = (r: RawFinanceRow): number | null =>
-		freq === 'cumulative' && !isBs ? (_s(r.reprt_code) === '11011' ? _num(r.thstrm_amount) : _num(r.thstrm_add_amount)) : _num(r.thstrm_amount);
 	const reprtOk = (rc: string): boolean => (freq === 'annual' ? rc === '11011' : _Q[rc] != null);
 	const best = new Map<string, { row: QueryRow; prio: number; ord: number | null }>();
 	for (const r of rows) {
 		if (_s(r.sj_div) !== kind || _s(r.fs_div) !== scope) continue;
 		if (r.account_nm == null || !reprtOk(_s(r.reprt_code))) continue;
-		const val = amountOf(r);
+		const val = _num(r.thstrm_amount);
 		if (val == null) continue;
 		const period = periodOf(r);
 		if (period == null) continue;
@@ -139,23 +96,22 @@ function _freqPivot(rows: RawFinanceRow[], kind: FinanceKind, freq: FinanceFreq,
 	return _sortQ([...best.values()].map((x) => x.row));
 }
 
-/** raw 행 → QueryRow[] (buildSql 의 JS 등가물). 분기단독은 BS 제외(BS 분기는 시점잔액이라 freqClause). */
+/** 공시뷰어는 공통 계산에서 확정한 금액을 조회 주기에 따라 표시한다. */
 export function queryRowsFromRaw(
 	rows: RawFinanceRow[], kind: FinanceKind, freq: FinanceFreq, scope: FinanceScope, evidence?: Map<string, CashEvidence>
 ): QueryRow[] {
-	if (kind === 'CF') {
-		const out: QueryRow[] = [];
-		for (const point of dartCashFlows(rows, scope, evidence)) {
-			if (freq === 'annual' && point.q !== 4) continue;
-			const val = freq === 'quarter' ? point.cashQuarter : point.amt;
-			if (val == null) continue;
-			const period = freq === 'annual' ? String(point.year) : `${point.year}Q${point.q}`;
-			out.push({ period, acct: point.id, label: point.nm, val, ord: point.ord });
-		}
-		return _sortQ(out);
+	if (kind === 'BS' || kind === 'SCE') return _freqPivot(rows, kind, freq, scope);
+	const points = kind === 'CF' ? dartCashFlows(rows, scope, evidence) : dartIncome(rows, scope);
+	const out: QueryRow[] = [];
+	for (const point of points) {
+		if (point.sj !== kind || (freq === 'annual' && point.q !== 4)) continue;
+		const total = point.sj === 'CF' ? point.amt : point.cumulative;
+		const val = freq === 'quarter' ? point.quarter : total;
+		if (val == null) continue;
+		const period = freq === 'annual' ? String(point.year) : `${point.year}Q${point.q}`;
+		out.push({ period, acct: point.id, label: point.nm, val, ord: point.ord });
 	}
-	if (freq === 'quarter' && kind !== 'BS') return _quarterStandalone(rows, kind, scope);
-	return _freqPivot(rows, kind, freq, scope);
+	return _sortQ(out);
 }
 
 const ACCOUNT_PREFIX_RE = /^(?:ifrs-full_|ifrs_|dart_|ifrs-smes_)/;
@@ -307,7 +263,8 @@ export function pivot(
 	const periods = sortPeriodsDesc([...observed]);
 	const byAcct = new Map<string, FinanceStmtRow>();
 	for (const r of rows) {
-		let row = byAcct.get(r.acct);
+		const identity = r.acct === _UNSTANDARD_ID ? r.label : r.acct;
+		let row = byAcct.get(identity);
 		const displayOrd = accountDisplayOrder(r.acct, r.label, kind, r.ord);
 		if (!row) {
 			row = {
@@ -318,7 +275,7 @@ export function pivot(
 				isTotal: accountIsTotal(r.acct, r.label, kind),
 				values: {}
 			};
-			byAcct.set(r.acct, row);
+			byAcct.set(identity, row);
 		}
 		row.ord = Math.min(row.ord, displayOrd);
 		row.values[r.period] = r.val;
