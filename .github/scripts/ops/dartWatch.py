@@ -20,9 +20,19 @@ def _delay(now, when, warn, fail):
     return "error" if minutes >= fail else "warning" if minutes >= warn else None
 
 
-def _runs(name):
-    path = f"repos/{{owner}}/{{repo}}/actions/workflows/{name}.yml/runs?per_page=50"
-    return json.loads(subprocess.check_output(["gh", "api", path]))["workflow_runs"]
+def _actions(path):
+    return json.loads(subprocess.check_output(["gh", "api", "repos/{owner}/{repo}/actions/" + path]))
+
+
+def _publicActions(path):
+    """외부 감시에서는 공개 읽기만 사용한다. 수집이나 재실행 권한이 필요하지 않다."""
+    url = "https://api.github.com/repos/eddmpython/dartlab/actions/" + path
+    with urlopen(Request(url, headers={"Cache-Control": "no-cache"}), timeout=15) as response:
+        return json.load(response)
+
+
+def _runs(name, api=_actions):
+    return api(f"workflows/{name}.yml/runs?per_page=50")["workflow_runs"]
 
 
 def _scheduled(now, hour, weekday=None):
@@ -39,7 +49,7 @@ def _syncSlots(now):
 def _syncRun(due, runs):
     """정기 실행을 우선하고, 누락된 회차와 명시적으로 연결한 복구 실행만 인정한다."""
     window = [r for r in runs if due <= _time(r["created_at"]) < due + timedelta(hours=12)]
-    scheduled = [r for r in window if r["event"] == "schedule"]
+    scheduled = [r for r in window if r["event"] == "schedule" and r.get("head_branch", "master") == "master"]
     recovery = [
         r
         for r in window
@@ -69,8 +79,8 @@ def _incremental(run, builds):
     for build in builds:
         if build.get("display_title") != f"DART prebuild {run['id']}":
             continue
-        if build["event"] == "workflow_run" or (
-            build["event"] == "workflow_dispatch"
+        if (
+            build["event"] in {"workflow_run", "workflow_dispatch"}
             and build.get("head_branch") == "master"
             and _time(build["created_at"]) >= _time(run["updated_at"])
         ):
@@ -79,16 +89,22 @@ def _incremental(run, builds):
 
 
 def missingIncremental(now, sync, builds):
-    """복구 수집 성공 후 완료 이벤트가 누락된 경우에만 증분 실행을 요청한다."""
+    """정기·복구 수집의 완료 이벤트가 누락된 경우에만 상위 실행 번호로 복구한다."""
     if not _idle(sync, builds):
         return None
     parent = _syncRun(max(_syncSlots(now)), sync)
-    if not parent or parent["event"] != "workflow_dispatch" or parent["conclusion"] != "success":
+    if not parent or parent["conclusion"] != "success" or parent.get("head_branch") != "master":
+        return None
+    if parent["event"] == "schedule" and parent.get("display_title") != "Data Sync":
         return None
     end = _time(parent["updated_at"])
     if now - end < timedelta(minutes=2) or _incremental(parent, builds):
         return None
-    if any(_time(r["created_at"]) >= end for r in builds):
+    # 다른 동기화의 후속 작업과 구분한다. 상위를 식별할 수 없는 발행과는 중복 실행하지 않는다.
+    if any(
+        _time(r["created_at"]) >= end and not re.fullmatch(r"DART prebuild [0-9]+", r.get("display_title", ""))
+        for r in builds
+    ):
         return None
     return parent["id"]
 
@@ -140,9 +156,8 @@ def observe(now, sync, builds):
     return observations
 
 
-def _recorded(run):
-    path = f"repos/{{owner}}/{{repo}}/actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs"
-    jobs = json.loads(subprocess.check_output(["gh", "api", path]))["jobs"]
+def _recorded(run, api=_actions):
+    jobs = api(f"runs/{run['id']}/attempts/{run['run_attempt']}/jobs")["jobs"]
     return any(
         step["name"] == "DART observations recorded" and step["conclusion"] == "success"
         for job in jobs
@@ -153,7 +168,7 @@ def _recorded(run):
 def signal(now, runs, recorded=_recorded):
     """완료한 감시 실행의 수신 기록을 확인한다. 장애 판정도 감시 신호에 포함한다."""
     for run in runs:
-        if run.get("conclusion") not in {"success", "failure"}:
+        if run.get("head_branch") != "master" or run.get("conclusion") not in {"success", "failure"}:
             continue
         if timedelta() <= now - _time(run["updated_at"]) < timedelta(minutes=10) and recorded(run):
             return None
@@ -167,7 +182,17 @@ def _readBytes(path, fresh):
         return response.read()
 
 
-def checkRelease(run, read=_readBytes):
+def _verifyOutputs(outputs, files):
+    """대용량 산출물은 공개 저장소의 LFS 내용 식별자와 대조한다. 갱신 기록은 원문을 직접 검증한다."""
+    for name, expected in outputs.items():
+        entry = files.get("dart/scan/" + name)
+        if not entry or entry.get("type") != "file":
+            raise RuntimeError("발행 산출물 누락")
+        if name != "_scanBuildState.json" and (not expected or (entry.get("lfs") or {}).get("oid") != expected):
+            raise RuntimeError("발행 산출물 불일치")
+
+
+def checkRelease(run, read=_readBytes, tree=None):
     """공개 기본 경로와 재검증 조회를 독립적인 실행 번호와 대조한다."""
     path = "main/dart/scan/_scanRelease.json"
     cached = json.loads(read(path, False))
@@ -184,6 +209,8 @@ def checkRelease(run, read=_readBytes):
             raise RuntimeError("발행 기록과 공개 갱신 기록 불일치")
         if not json.loads(data):
             raise RuntimeError("공개 갱신 기록 부재")
+    files = (tree or _tree)("main/dart/scan?recursive=true&limit=1000")
+    _verifyOutputs(fresh["outputs"], files)
     return fresh
 
 
@@ -222,15 +249,10 @@ def _confirmPublication(run, release, ref="main", *, tree=_tree, read=_readBytes
     files = tree(published + suffix)
     if not items <= files.keys() or otherFiles(files) != otherFiles(tree(revision + suffix)):
         raise RuntimeError("발행 파일 목록 또는 대상 외 파일 변경")
-    for name, expected in release["outputs"].items():
-        rel = "dart/scan/" + name
-        entry = files[rel]
-        if name == "_scanBuildState.json":
-            actual = hashlib.sha256(read(f"{published}/{rel}", True)).hexdigest()
-        else:
-            actual = entry["lfs"]["oid"]
-        if not actual or actual != expected:
-            raise RuntimeError("발행 산출물 불일치")
+    _verifyOutputs(release["outputs"], files)
+    ledger = read(f"{published}/dart/scan/_scanBuildState.json", True)
+    if hashlib.sha256(ledger).hexdigest() != release["outputs"]["_scanBuildState.json"]:
+        raise RuntimeError("발행 산출물 불일치")
     source, output, current = (tree(f"{refId}/dart") for refId in (revision, published, ref))
 
     def inputs(refId, entries):
@@ -294,10 +316,20 @@ def main():
         if target:
             print(target)
         return
-    if os.getenv("DART_WATCH_RECEIVER") == "1":
-        if signal(now, _runs("dartWatch")):
+    if sys.argv[1:] == ["--external"] or os.getenv("DART_WATCH_RECEIVER") == "1":
+        api = _publicActions if sys.argv[1:] == ["--external"] else _actions
+        runs = _runs("dartWatch", api)
+        if signal(now, runs, lambda run: _recorded(run, api)):
             print("::error::DART 감시 신호 2회 이상 미수신")
             raise SystemExit("DART 감시 신호 2회 이상 미수신")
+        # 정기 실행이 함께 중단된 경우 재개 시점에 직전 공백도 기록한다.
+        times = sorted(
+            _time(r["updated_at"])
+            for r in runs
+            if r.get("head_branch") == "master" and r["conclusion"] in {"success", "failure"}
+        )
+        if len(times) > 1 and times[-1] - times[-2] >= timedelta(minutes=10):
+            print(f"::warning::DART 감시 완료 기록 공백 {times[-2].isoformat()} ~ {times[-1].isoformat()}")
         print(f"::notice::DART 감시 실행 수신 {now.isoformat()}")
         return
     builds = _runs("dataPrebuild")

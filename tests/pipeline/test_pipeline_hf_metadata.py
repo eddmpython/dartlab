@@ -420,6 +420,7 @@ def testMissingRunAndReceiverRecovery():
     assert watch.signal(now, []) == "error"
     run = dict(
         id=7,
+        head_branch="master",
         event="schedule",
         status="completed",
         conclusion="success",
@@ -454,6 +455,30 @@ def testMissingRunAndReceiverRecovery():
             run, status="in_progress", conclusion=None, updated_at=(now - timedelta(minutes=minutes)).isoformat()
         )
         assert watch._inspect(now, now, live, "sync")[0] == expected
+
+
+def testExternalReceiverRequiresRecordedMasterObservation(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    watch = _loadScript(".github/scripts/ops/dartWatch.py")
+    now = datetime.now(timezone.utc)
+    run = dict(id=11, run_attempt=2, head_branch="master", conclusion="success", updated_at=now.isoformat())
+    step = dict(name="DART observations recorded", conclusion="success")
+
+    def api(path):
+        if path.startswith("workflows/dartWatch.yml/runs?"):
+            return {"workflow_runs": [run]}
+        assert path == "runs/11/attempts/2/jobs"
+        return {"jobs": [{"steps": [step]}]}
+
+    monkeypatch.setattr(watch, "_publicActions", api)
+    monkeypatch.setattr(watch.sys, "argv", ["dartWatch.py", "--external"])
+    watch.main()
+    assert watch.signal(now + timedelta(minutes=10), [run], lambda _: True) == "error"
+    assert watch.signal(now, [dict(run, head_branch="feature")], lambda _: True) == "error"
+    step["conclusion"] = "skipped"
+    with pytest.raises(SystemExit, match="미수신"):
+        watch.main()
 
 
 def testOnlyMissingSyncCanBeRecovered():
@@ -537,6 +562,15 @@ def testRecoveryPrebuildRequiresMissingChildOfSuccessfulSync():
     old = dict(parent, id=9, display_title="DART prebuild 8")
     child = dict(parent, id=12, display_title="DART prebuild 11", created_at=now.isoformat())
     assert watch.missingIncremental(now, [parent], [old]) == 11
+    scheduled = dict(parent, event="schedule", display_title="Data Sync")
+    unrelated = dict(child, display_title="DART prebuild 10", event="workflow_run")
+    for source in (scheduled, parent):
+        assert watch.missingIncremental(now, [source], [unrelated]) == 11
+        assert watch.missingIncremental(now, [source], [unrelated, child]) is None
+        assert watch.missingIncremental(now, [source], [dict(child, event="workflow_run")]) is None
+        assert watch.missingIncremental(now, [source], [dict(child, conclusion="failure")]) is None
+        assert watch.missingIncremental(now, [source], [dict(child, status="in_progress")]) is None
+    assert watch.missingIncremental(now, [scheduled], [old]) == 11
     assert watch.missingIncremental(now - timedelta(seconds=1), [parent], [old]) is None
     for other in (
         dict(parent, event="schedule"),
@@ -573,7 +607,27 @@ def testStalePublicCacheRequiresFreshRelease():
             watch.checkRelease(run, lambda path, fresh: old if fresh else cached)
     with pytest.raises(RuntimeError, match="불일치"):
         watch.checkRelease(run, lambda path, fresh: release if "Release" in path else ledger if fresh else b"old")
-    assert watch.checkRelease(run, lambda path, fresh: release if "Release" in path else ledger) == current
+
+    def read(path, fresh):
+        return release if "Release" in path else ledger
+
+    def tree(path):
+        assert path == "main/dart/scan?recursive=true&limit=1000"
+        return files
+
+    files = {
+        "dart/scan/_scanBuildState.json": {"type": "file"},
+        "dart/scan/docsIndex.parquet": {"type": "file", "lfs": {"oid": "x"}},
+    }
+    assert watch.checkRelease(run, read, tree) == current
+    index = files["dart/scan/docsIndex.parquet"]
+    for metadata in (None, {"oid": "other"}):
+        index["lfs"] = metadata
+        with pytest.raises(RuntimeError, match="불일치"):
+            watch.checkRelease(run, read, tree)
+    del files["dart/scan/docsIndex.parquet"]
+    with pytest.raises(RuntimeError, match="누락"):
+        watch.checkRelease(run, read, tree)
 
 
 def testVerifiedFullRecoveryDoesNotHideSyncFailure():
