@@ -126,8 +126,8 @@ function historyScene(study: Study, reports: Report[]): Scene {
 	const falling = series.every((rows) => rows.length > 2 && rows.every((row, i) => !i || row.amount < rows[i - 1].amount));
 	const from = (rows: Row[]) => rows[turned ? 0 : rows.length - 2].value;
 	return {
-		question: now < 0 ? '작년에도 현금이 나갔습니까?' : '작년에도 현금이 들어왔습니까?',
-		answer: turned ? `${main.length - 1}년 전에는 ${one(main[0].value)}원이 들어왔습니다` : moved(from(main), now),
+		question: now < 0 ? '이전에도 현금이 나갔습니까?' : '이전에도 현금이 들어왔습니까?',
+		answer: turned ? `${main[0].name}에는 ${one(main[0].value)}원이 들어왔습니다` : moved(from(main), now),
 		detail: other && falling
 			? '두 회사 모두 영업활동 현금흐름이 2년 연속 감소했습니다.'
 			: other ? `${topic(nameOf(reports[1]))} ${moved(from(other), other[other.length - 1].value)}.` : '영업활동 현금흐름을 매출 100원당 금액으로 환산했습니다.',
