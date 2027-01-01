@@ -1,8 +1,12 @@
 // 보고서 금액 표시 · 한국 회사(DART)는 원화 그대로, 미국 회사(EDGAR)는 같은 1조 단위 값에 '달러'를 붙인다.
 // 미국 회사 보고서가 원화처럼 읽히지 않게 고정한다(기업 페이지의 짧은 보고서와 /report 가 같이 쓴다).
 import { describe, it, expect } from 'vitest';
-import { currencyOf, fmtAmt1, fmtRange, scaleAmt, withEulReul, withIGa, withRo } from './format';
+import { currencyOf, fmtAmt1, fmtRange, pYear, scaleAmt, withEulReul, withIGa, withRo } from './format';
 import { readTrend } from './series';
+
+it('연간 라벨은 4자리 연도로, 분기 라벨은 그대로 표시한다', () => {
+	expect(['FY23', 'CY25', '26Q3'].map(pYear)).toEqual(['2023', '2025', '26Q3']);
+});
 
 describe('보고서 금액의 통화', () => {
 	it('번들 currency 가 USD 일 때만 달러, 나머지는 원화', () => {

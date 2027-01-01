@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import type { Candle, FinMode, FinScope, IndexRef, PriceSegment, ProductIndexItem, TerminalFinanceBundle } from '@dartlab/ui-contracts';
-	import { KR_INDEX_PRESETS } from '@dartlab/ui-contracts'; // 지수 기본값(코스피) · picker 칩은 ChartMenus 가 렌더
+	import { annualYear, KR_INDEX_PRESETS } from '@dartlab/ui-contracts'; // 지수 기본값(코스피) · picker 칩은 ChartMenus 가 렌더
 	import { useDartLabRuntime } from '@dartlab/ui-runtime';
 	import type { Company, Lang, Tone, Num } from '../lib/types';
 	import type { TerminalHosts } from '../lib/hosts';
@@ -436,9 +436,9 @@
 					out.push({ date: d, label: p, url: urlFor(d), kind: 'report' });
 					continue;
 				}
-				const fy = p.match(/^FY(\d{2})$/);
-				if (fy) {
-					const d = filed[`20${fy[1]}-4`] ?? '20' + fy[1] + '1231';
+				const year = annualYear(p);
+				if (year) {
+					const d = filed[`${year}-4`] ?? year + '1231';
 					out.push({ date: d, label: p, url: urlFor(d), kind: 'report' });
 				}
 			}

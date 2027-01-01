@@ -1,12 +1,11 @@
 // 표시 포맷 헬퍼 · 재무 값은 모두 조(兆) 단위(StmtRow.values 계약), 통화는 번들의 currency(KRW·USD). 단위는 표별 자동 스케일.
 import type { Num } from '@dartlab/ui-contracts';
+import { annualYear } from '@dartlab/ui-contracts';
 import { fmtKrwFromJo, pickKrwUnit } from '@dartlab/ui-format/krw';
 
 /** 기간 라벨 → 4자리 연도 컬럼 ('FY23' → '2023'). 분기 라벨은 그대로. */
 export function pYear(label: string): string {
-	const m = /^FY(\d{2})$/.exec(label);
-	if (m) return `20${m[1]}`;
-	return label;
+	return annualYear(label) ?? label;
 }
 
 export function fmtPct(v: Num, digits = 1): string {

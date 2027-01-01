@@ -4,6 +4,7 @@
 // 교차 카드(배당여력·생산성·인건비)는 finBundle.views.annual.statements 의 조 단위 값을
 // report 연도와 union 축으로 정렬한다 (결측 = null → MiniFinChart pen-up).
 import type { FinCard, Num, ReportPort, TerminalFinanceBundle } from '@dartlab/ui-contracts';
+import { annualYear } from '@dartlab/ui-contracts';
 
 export interface TabCard {
 	card: FinCard;
@@ -32,9 +33,9 @@ function annualMap(bundle: TerminalFinanceBundle, stmt: 'IS' | 'BS' | 'CF', key:
 	const row = av.statements[stmt].find((r) => r.key === key);
 	if (!row) return out;
 	av.periods.forEach((p, i) => {
-		const m = p.match(/^FY(\d{2})$/);
+		const year = annualYear(p);
 		const v = row.values[i];
-		if (m && v != null) out.set('20' + m[1], v);
+		if (year && v != null) out.set(year, v);
 	});
 	return out;
 }

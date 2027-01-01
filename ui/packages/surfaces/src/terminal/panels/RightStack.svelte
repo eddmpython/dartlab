@@ -21,6 +21,7 @@
 		TerminalFinanceBundle,
 		WorkforceYear
 	} from '@dartlab/ui-contracts';
+	import { annualYear } from '@dartlab/ui-contracts';
 	import { useDartLabRuntime } from '@dartlab/ui-runtime';
 	import type { Company, Lang, Universe, UniversePercentile } from '../lib/types';
 	import type { TerminalHosts } from '../lib/hosts';
@@ -560,9 +561,9 @@
 		const row = av.statements.IS.find((r) => r.key === 'revenue');
 		if (!row) return out;
 		av.periods.forEach((p, i) => {
-			const m = p.match(/^FY(\d{2})$/);
+			const year = annualYear(p);
 			const v = row.values[i];
-			if (m && v != null) out.set('20' + m[1], v);
+			if (year && v != null) out.set(year, v);
 		});
 		return out;
 	});

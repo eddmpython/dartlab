@@ -1404,7 +1404,7 @@ export async function buildReport(
 	const qw = tfQ ? quarterWindow(tfQ, 6) : null;
 
 	const asOf = latestFiled(fin) ?? (tf ? pYear(last(tf.periods)) : '');
-	const dataBasis = qw ? `${qw.periods[qw.periods.length - 1]} (분기 · ${scope})` : tf ? `FY${pYear(last(tf.periods)).slice(2)} (연간 · ${scope})` : `(${scope})`;
+	const dataBasis = qw ? `${qw.periods[qw.periods.length - 1]} (분기 · ${scope})` : tf ? `${last(tf.periods)} (연간 · ${scope})` : `(${scope})`;
 
 	if (!persp.built) return pendingModel(code, corpName, industryLabel, persp, asOf, dataBasis);
 

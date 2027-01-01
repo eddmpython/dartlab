@@ -3,14 +3,15 @@
 // ★look-ahead 차단(honesty spine): 각 기간의 주가는 그 기간 *공시 접수일* 종가로 샘플 ·
 // 사업연도 종료 시점이 아니라 그 숫자가 실제로 공표된 날 (미리보기 가격 금지).
 import type { Candle, FinCard, Num, OwnershipYear, ShareholderReturnYear, TerminalFinance } from '@dartlab/ui-contracts';
+import { annualYear } from '@dartlab/ui-contracts';
 
 const finite = (v: Num): v is number => typeof v === 'number' && Number.isFinite(v);
 
 // 기간 라벨 → (연도, 분기). 'FY23'→{2023,4} · '23Q4'→{2023,4} · '23Q1'→{2023,1}
 function parsePeriod(label: string): { year: number; q: number } | null {
-	let m = label.match(/^FY(\d{2})$/);
-	if (m) return { year: 2000 + +m[1]!, q: 4 };
-	m = label.match(/^(\d{2})Q(\d)$/);
+	const annual = annualYear(label);
+	if (annual) return { year: +annual, q: 4 };
+	const m = label.match(/^(\d{2})Q(\d)$/);
 	if (m) return { year: 2000 + +m[1]!, q: +m[2]! };
 	return null;
 }
@@ -118,9 +119,9 @@ export function buildPerPbrCard(
 	const eqRow = annualView?.statements.BS.find((r) => r.key === 'equity');
 	if (eqRow && annualView) {
 		annualView.periods.forEach((p, i) => {
-			const m = p.match(/^FY(\d{2})$/);
+			const year = annualYear(p);
 			const v = eqRow.values[i];
-			if (m && finite(v)) eqByYear.set('20' + m[1]!, v); // 조
+			if (year && finite(v)) eqByYear.set(year, v); // 조
 		});
 	}
 	const sharesByYear = new Map<string, number>();

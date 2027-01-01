@@ -36,8 +36,14 @@ export type StmtKind = 'IS' | 'BS' | 'CF';
 export type FinMode = 'annual' | 'quarter' | 'ttm';
 export type FinScope = 'CFS' | 'OFS'; // 연결(CFS) / 별도(OFS)
 
+/** 연간 기간 라벨의 4자리 연도. FY 는 회사의 회계연도, CY 는 달력 연도(EDGAR 의 네 분기 합계)이고 분기 라벨은 null 이다. */
+export function annualYear(label: string): string | null {
+	const m = /^[FC]Y(\d{2})$/.exec(label);
+	return m ? `20${m[1]}` : null;
+}
+
 export interface TerminalFinance {
-	periods: string[]; // 압축 라벨 ('23Q4' · 'FY23')
+	periods: string[]; // 압축 라벨 ('23Q4' · 'FY23' · 'CY23')
 	freq: 'quarter' | 'annual' | 'ttm';
 	cards: FinCard[];
 	tabCards: { profitability: FinCard[]; cashflow: FinCard[]; debt: FinCard[]; shareholder: FinCard[] };

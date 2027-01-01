@@ -60,6 +60,12 @@ function flow(sj: 'IS' | 'CF', id: string, nm: string, year: number, q: number, 
 	return { fs_div: 'CFS', sj_div: sj, reprt_code: codeOf(q), bsns_year: year, account_id: id, account_nm: nm, account_detail: '-', thstrm_amount: amount, currency, ord: 1 };
 }
 
+it('달력 연도 합계를 발행하는 EDGAR 의 연간 라벨은 회계연도와 구분한다', () => {
+	const rows = [1, 2, 3, 4].flatMap((q) => [asset('CFS', 2025, codeOf(q), 100), flow('IS', 'ifrs-full_Revenue', '매출액', 2025, q, 100)]);
+	expect(bundleFromRows(rows, 'CFS', 'USD')?.views.annual?.periods).toEqual(['CY25']);
+	expect(bundleFromRows(rows, 'CFS', 'KRW')?.views.annual?.periods).toEqual(['FY25']);
+});
+
 function stmt(bundle: ReturnType<typeof bundleFromRows>, sj: 'IS' | 'CF', key: string): (number | null)[] {
 	return bundle?.views.quarter?.statements[sj].find((r) => r.key === key)?.values ?? [];
 }

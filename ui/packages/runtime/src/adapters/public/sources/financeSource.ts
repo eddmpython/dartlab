@@ -236,6 +236,8 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 	const hasAnnual = allPk.some((p) => p.q === 4);
 
 	const rawV = (key: string, y: number, q: number): Num => grid[key]?.get(`${y}-${q}`)?.amt ?? null;
+	// EDGAR 행의 연도는 달력 연도다. 9월에 결산하는 Apple 의 2025년 합계 4,356억 달러는 회계연도 2025 매출 4,162억 달러와 다르다.
+	const annualLabel = (y: number): string => `${dart ? 'FY' : 'CY'}${String(y).slice(2)}`;
 
 	const standalone = (key: string, y: number, q: number): Num => {
 		if (dart) return grid[key]?.get(`${y}-${q}`)?.quarter ?? null;
@@ -288,7 +290,7 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 		for (const y of years.slice(-8).reverse()) {
 			const rv = [1, 2, 3, 4].map((q) => vq(y, q));
 			if (!rv.some((v) => v != null)) continue;
-			heatRows.push(`FY${String(y).slice(2)}`);
+			heatRows.push(annualLabel(y));
 			vals.push(rv.map(v => v == null ? null : v / TRILLION));
 			yoyG.push(rv.map((cur, i) => {
 				const prev = vq(y - 1, i + 1);
@@ -309,7 +311,7 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 		// 실제 정식 공시(예: 메모리 슈퍼사이클 분기 급증)를 조용히 삭제해 최신 분기가 누락되는
 		// 회귀를 일으켰다 · 값 기준 파괴적 삭제는 폐지하고, 원본 공시값을 표시한다.
 		if (used.length === 0) return null;
-		const periods = used.map((p) => (isAnnual ? `FY${String(p.y).slice(2)}` : `${String(p.y).slice(2)}Q${p.q}`));
+		const periods = used.map((p) => (isAnnual ? annualLabel(p.y) : `${String(p.y).slice(2)}Q${p.q}`));
 
 		// 값: BS = 시점. flow(IS·CF) = annual 연간 / quarter 단일분기 / ttm 최근 12개월.
 		const periodValue = (key: string, p: typeof used[number] | undefined): Num => {
