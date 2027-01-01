@@ -80,24 +80,6 @@ def test_filterLatestPeriodPerStock_selects_latest_quarter_independent_of_row_or
     assert forward.sort("account_id").equals(reverse.sort("account_id"))
 
 
-def test_filterLatestPeriodPerStockLazy_matches_eager():
-    from dartlab.scan.io.parquet import filterLatestPeriodPerStock, filterLatestPeriodPerStockLazy
-
-    frame = pl.DataFrame(
-        {
-            "stockCode": ["A", "A", "A", "B", "B"],
-            "bsns_year": ["2024", "2025", "2025", "2024", "2024"],
-            "reprt_nm": ["4분기", "1분기", "4분기", "1분기", "3분기"],
-            "value": [1, 2, 3, 4, 5],
-        }
-    )
-
-    eager = filterLatestPeriodPerStock(frame).sort(["stockCode", "value"])
-    lazy = filterLatestPeriodPerStockLazy(frame.lazy()).collect().sort(["stockCode", "value"])
-
-    assert lazy.equals(eager)
-
-
 def test_computeProfitability_uses_one_deterministic_period():
     from dartlab.scan.financial.profitability import _computeProfitability
 
@@ -216,9 +198,10 @@ def test_computeProfitability_missingStockCodeReturnsSchemaEmpty():
     ]
 
 
-def test_scanProfitability_perFileFallbackNormalizesStockCode(tmp_path, monkeypatch):
-    """개별 finance parquet 의 legacy `stock_code` 컬럼을 fallback 에서 `stockCode`로 정규화."""
+def test_scanProfitability_rawFilesNormalizeStockCode(tmp_path, monkeypatch):
+    """prebuild가 없으면 회사별 원본 파일을 읽고 legacy `stock_code` 컬럼을 `stockCode`로 정규화한다."""
     from dartlab.scan.financial import profitability
+    from dartlab.scan.io import parquet
 
     finance_dir = tmp_path / "finance"
     finance_dir.mkdir()
@@ -231,17 +214,15 @@ def test_scanProfitability_perFileFallbackNormalizesStockCode(tmp_path, monkeypa
         ("BS", "Assets", "자산총계", 100_000_000),
         ("BS", "Equity", "자본총계", 50_000_000),
     ]:
-        rows.append(_mockFinanceRow("005930", 2025, aid, nm, amt, sj_div=sj))
-    df = pl.DataFrame(rows).rename({"stockCode": "stock_code"})
-    df.write_parquet(finance_dir / "005930.parquet")
+        row = _mockFinanceRow("005930", 2025, aid, nm, amt, sj_div=sj)
+        rows.append({**row, "reprt_nm": "4분기", "reprt_code": "11011"})
+    pl.DataFrame(rows).rename({"stockCode": "stock_code"}).write_parquet(finance_dir / "005930.parquet")
 
-    def fakeDataDir(category: str):
-        assert category == "finance"
-        return finance_dir
+    monkeypatch.setattr(parquet, "_ensureScanData", lambda **_kwargs: tmp_path / "scan")
+    monkeypatch.setattr("dartlab.core.dataLoader._dataDir", lambda category: tmp_path / category)
+    monkeypatch.setattr(parquet, "_calendarizeWithFmMap", lambda frame: frame)  # 결산월 목록은 외부 조회다
 
-    monkeypatch.setattr("dartlab.core.dataLoader._dataDir", fakeDataDir)
-
-    result = profitability._scanPerFile()
+    result = profitability.scanProfitability()
 
     assert result.height == 1
     assert result.item(0, "stockCode") == "005930"
@@ -310,35 +291,6 @@ def test_computeGrowth_missingStockCodeReturnsSchemaEmpty():
         "grade",
         "pattern",
     ]
-
-
-def test_scanGrowth_perFileFallbackNormalizesStockCode(tmp_path, monkeypatch):
-    """개별 finance parquet 의 legacy `stock_code` 컬럼을 fallback 에서 `stockCode`로 정규화."""
-    from dartlab.scan.financial import growth
-
-    finance_dir = tmp_path / "finance"
-    finance_dir.mkdir()
-    rows = [
-        _mockFinanceRow("005930", 2022, "Revenue", "매출액", 100_000),
-        _mockFinanceRow("005930", 2022, "ProfitLossFromOperatingActivities", "영업이익", 10_000),
-        _mockFinanceRow("005930", 2022, "ProfitLoss", "당기순이익", 8_000),
-        _mockFinanceRow("005930", 2025, "Revenue", "매출액", 150_000),
-        _mockFinanceRow("005930", 2025, "ProfitLossFromOperatingActivities", "영업이익", 20_000),
-        _mockFinanceRow("005930", 2025, "ProfitLoss", "당기순이익", 12_000),
-    ]
-    df = pl.DataFrame(rows).rename({"stockCode": "stock_code"})
-    df.write_parquet(finance_dir / "005930.parquet")
-
-    def fakeDataDir(category: str):
-        assert category == "finance"
-        return finance_dir
-
-    monkeypatch.setattr("dartlab.core.dataLoader._dataDir", fakeDataDir)
-
-    result = growth._scanPerFile()
-
-    assert result.height == 1
-    assert result.item(0, "stockCode") == "005930"
 
 
 def _yearRows(year: str, companies: int, rowsEach: int, value: str = "100") -> list[dict]:

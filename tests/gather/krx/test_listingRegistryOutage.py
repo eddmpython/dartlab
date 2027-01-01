@@ -35,7 +35,7 @@ def isolatedCache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(registry, "_memory", None, raising=False)
     monkeypatch.setattr(registry, "_memoryTs", 0.0, raising=False)
     # 미러는 네트워크(HF)다. 미러를 보는 테스트만 따로 바꾼다.
-    monkeypatch.setattr(registry, "_loadKindMirror", lambda: None)
+    monkeypatch.setattr(registry, "loadKindMirror", lambda: None)
     return cachePath
 
 
@@ -111,7 +111,7 @@ def testMirrorFillsWhenKindIsEmptyWithoutPersisting(isolatedCache: Path, monkeyp
 
     calls: list[str] = []
     monkeypatch.setattr(registry, "_fetchKind", lambda: calls.append("kind") or pl.DataFrame({"종목코드": []}))
-    monkeypatch.setattr(registry, "_loadKindMirror", lambda: calls.append("mirror") or _ROWS)
+    monkeypatch.setattr(registry, "loadKindMirror", lambda: calls.append("mirror") or _ROWS)
 
     first = registry.getKindList()
     second = registry.getKindList()
@@ -132,7 +132,7 @@ def testMirrorFallbackOffKeepsEmptyForPublisher(isolatedCache: Path, monkeypatch
 
     mirrorCalls: list[int] = []
     monkeypatch.setattr(registry, "_fetchKind", lambda: pl.DataFrame({"종목코드": [], "회사명": []}))
-    monkeypatch.setattr(registry, "_loadKindMirror", lambda: mirrorCalls.append(1) or _ROWS)
+    monkeypatch.setattr(registry, "loadKindMirror", lambda: mirrorCalls.append(1) or _ROWS)
 
     result = registry.getKindList(forceRefresh=True, mirrorFallback=False)
 
@@ -150,7 +150,7 @@ def testMirrorReadFailureIsLoggedAndReturnsNone(monkeypatch: pytest.MonkeyPatch,
     monkeypatch.setattr(huggingface_hub, "hf_hub_download", boom)
 
     with caplog.at_level("WARNING"):
-        result = registry._loadKindMirror()
+        result = registry.loadKindMirror()
 
     assert result is None
     assert any("미러를 읽지 못함" in record.getMessage() for record in caplog.records)

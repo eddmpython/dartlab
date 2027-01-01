@@ -54,63 +54,6 @@ class TestParseNum:
         assert parseNumStr("N/A") is None
 
 
-# ── 2. extractAccount ──
-
-
-class TestExtractAccount:
-    def test_match_by_account_id(self):
-        from dartlab.scan.io.parquet import extractAccount
-
-        df = pl.DataFrame(
-            {
-                "account_id": ["ifrs-full_Revenue", "ifrs-full_CostOfSales"],
-                "account_nm": ["매출액", "매출원가"],
-                "thstrm_amount": ["1000000", "500000"],
-            }
-        )
-        result = extractAccount(df, {"ifrs-full_Revenue"}, set())
-        assert result == 1_000_000.0
-
-    def test_match_by_account_nm(self):
-        from dartlab.scan.io.parquet import extractAccount
-
-        df = pl.DataFrame(
-            {
-                "account_id": ["X", "Y"],
-                "account_nm": ["매출액", "매출원가"],
-                "thstrm_amount": ["2000000", "1000000"],
-            }
-        )
-        result = extractAccount(df, set(), {"매출액"})
-        assert result == 2_000_000.0
-
-    def test_no_match(self):
-        from dartlab.scan.io.parquet import extractAccount
-
-        df = pl.DataFrame(
-            {
-                "account_id": ["A"],
-                "account_nm": ["기타"],
-                "thstrm_amount": ["100"],
-            }
-        )
-        result = extractAccount(df, {"not_exist"}, {"없는계정"})
-        assert result is None
-
-    def test_none_amount(self):
-        from dartlab.scan.io.parquet import extractAccount
-
-        df = pl.DataFrame(
-            {
-                "account_id": ["ifrs-full_Revenue"],
-                "account_nm": ["매출액"],
-                "thstrm_amount": ["-"],
-            }
-        )
-        result = extractAccount(df, {"ifrs-full_Revenue"}, set())
-        assert result is None
-
-
 # ── 3. _ensureScanData with mock ──
 
 

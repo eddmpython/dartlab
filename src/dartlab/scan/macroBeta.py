@@ -12,11 +12,8 @@
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 
 import polars as pl
-
-from dartlab.scan.io.parquet import preferConsolidatedPerCompany
 
 log = logging.getLogger(__name__)
 
@@ -91,11 +88,9 @@ def scanMacroBeta(
         - :class:`dartlab.macro.Ecos` — 거시지표 source
         - :func:`dartlab.scan.financial.profitability.scanProfitability` — 절대 수익성 (보완)
     """
-    from dartlab.scan.io.parquet import _ensureScanData
-
     # 전종목 매출 시계열 로드 (프리빌드 finance.parquet에서 추출)
     try:
-        revDf = _loadRevenueSeries(_ensureScanData())
+        revDf = _loadRevenueSeries()
     except (pl.exceptions.PolarsError, OSError, FileNotFoundError, KeyError) as exc:
         log.warning("매출 시계열 로드 실패: %s", exc)
         return _emptyDf()
@@ -171,13 +166,8 @@ def scanMacroBeta(
     return result
 
 
-def _loadRevenueSeries(scanDir: Path) -> pl.DataFrame | None:
-    """프리빌드 finance.parquet에서 종목별 매출 시계열 추출.
-
-    Parameters
-    ----------
-    scanDir : Path
-        scan 프리빌드 디렉토리.
+def _loadRevenueSeries() -> pl.DataFrame | None:
+    """종목별 사업연도 매출 시계열을 만든다.
 
     Returns
     -------
@@ -188,59 +178,18 @@ def _loadRevenueSeries(scanDir: Path) -> pl.DataFrame | None:
         {year}A : float — 연도별 매출 (원). 컬럼명 예: "2024A"
         데이터 없으면 None.
     """
-    from dartlab.scan.io.parquet import collectScan, financeScanPath, lazyParquet, parquetColumns, parseNumStr
+    from dartlab.scan.io.accounts import REVENUE_IDS, REVENUE_NMS, annualAccountValues
+    from dartlab.scan.io.parquet import financeAccountRows
 
-    scanPath = financeScanPath(scanDir)
-    if not scanPath.exists():
+    specs = {"revenue": (REVENUE_IDS, REVENUE_NMS, {"IS", "CIS"})}
+    annual = annualAccountValues(financeAccountRows(specs), specs).filter(pl.col("revenue").is_not_null())
+    if annual.is_empty():
         return None
-
-    schema = parquetColumns(scanPath)
-    scCol = "stockCode"
-
-    REVENUE_IDS = {
-        "Revenue",
-        "Revenues",
-        "revenue",
-        "revenues",
-        "ifrs-full_Revenue",
-        "dart_Revenue",
-        "RevenueFromContractsWithCustomers",
-    }
-    REVENUE_NMS = {"매출액", "수익(매출액)", "영업수익", "매출", "순영업수익"}
-
-    target = collectScan(
-        lazyParquet(scanPath).filter(
-            pl.col("sj_div").is_in(["IS", "CIS"])
-            & (pl.col("fs_nm").str.contains("연결") | pl.col("fs_nm").str.contains("재무제표"))
-            & (pl.col("account_id").is_in(list(REVENUE_IDS)) | pl.col("account_nm").is_in(list(REVENUE_NMS)))
-        )
+    return (
+        annual.with_columns(pl.format("{}A", "year").alias("column"))
+        .pivot(on="column", index="stockCode", values="revenue")
+        .with_columns(pl.lit("").alias("companyName"), pl.lit("").alias("sector"))
     )
-    if target.is_empty():
-        return None
-
-    # 연결 우선
-    # 회사별 연결 우선. 유니버스 전체로 한 번에 좁히면 별도만 내는 회사가
-    # 다른 회사 때문에 사라진다.
-    target = preferConsolidatedPerCompany(target, scCol)
-
-    # 종목-연도별 매출 pivot
-    rows: dict[str, dict] = {}
-    for row in target.iter_rows(named=True):
-        code = row.get(scCol, "")
-        year = row.get("bsns_year", "")
-        val = parseNumStr(row.get("thstrm_amount"))
-        if not code or not year or val is None:
-            continue
-        if code not in rows:
-            rows[code] = {"stockCode": code, "companyName": "", "sector": ""}
-        colName = f"{year}A"
-        if colName not in rows[code] or val > 0:
-            rows[code][colName] = val
-
-    if not rows:
-        return None
-
-    return pl.DataFrame(list(rows.values()))
 
 
 def _loadMacroForScan(periodCols: list[str]) -> dict[str, list[float | None]] | None:

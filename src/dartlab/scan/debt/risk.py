@@ -2,156 +2,49 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import polars as pl
 
-from dartlab.scan.io.parquet import parseNumStr, preferConsolidatedPerCompany
+from dartlab.scan.io.accounts import (
+    CL_IDS,
+    CL_NMS,
+    FINANCE_COST_IDS,
+    FINANCE_COST_NMS,
+    INTEREST_IDS,
+    INTEREST_NMS,
+    OP_IDS,
+    OP_NMS,
+    latestAccountValues,
+)
+from dartlab.scan.io.parquet import financeAccountRows
 
-# ── 영업이익 ──
-
-OP_IDS = {
-    "ProfitLossFromOperatingActivities",
-    "profitLossFromOperatingActivities",
-    "ifrs-full_ProfitLossFromOperatingActivities",
-    "dart_OperatingIncomeLoss",
+_ICR_ACCOUNTS = {
+    "operatingIncome": (OP_IDS, OP_NMS, {"IS", "CIS"}),
+    "interest": (INTEREST_IDS, INTEREST_NMS, {"IS", "CIS"}),
+    "financeCosts": (FINANCE_COST_IDS, FINANCE_COST_NMS, {"IS", "CIS"}),
+    "currentLiabilities": (CL_IDS, CL_NMS, {"BS"}),
 }
-OP_NMS = {"영업이익", "영업이익(손실)"}
 
 
-# ── 이자비용 ──
+def _icr(rows: pl.DataFrame) -> dict[str, float]:
+    """계정 행에서 회사별 최근 12개월 이자보상배율(배)을 계산한다.
 
-INTEREST_IDS = {
-    "FinanceCosts",
-    "financeCosts",
-    "ifrs-full_FinanceCosts",
-    "InterestExpense",
-    "interestExpense",
-}
-INTEREST_NMS = {"이자비용", "금융비용", "금융원가", "이자비용(수익)"}
-
-
-def _scanIcrFromMerged(scanPath: Path) -> dict[str, float]:
-    """프리빌드 finance.parquet → 종목별 ICR.
-
-    Parameters
-    ----------
-    scanPath : Path
-        프리빌드 finance.parquet 경로.
-
-    Returns
-    -------
-    dict[str, float]
-        {종목코드: ICR(배)} — 영업이익/이자비용. 종목별 최신 연도 기준.
+    손익계산서에 이자비용을 표시한 회사는 이자비용으로 나누고, 표시하지 않은 회사는 외환·파생 손실이
+    포함된 금융비용으로 나눈다. 유동부채를 구분하지 않는 은행·보험·증권·금융지주는 이자가 영업 원가이므로
+    계산하지 않는다.
     """
-    scCol = "stockCode"
-
-    allIds = list(OP_IDS | INTEREST_IDS)
-    allNms = list(OP_NMS | INTEREST_NMS)
-
-    from dartlab.scan.io.parquet import collectScan, lazyParquet
-
-    target = collectScan(
-        lazyParquet(scanPath).filter(
-            pl.col("sj_div").is_in(["IS", "CIS"])
-            & (pl.col("fs_nm").str.contains("연결") | pl.col("fs_nm").str.contains("재무제표"))
-            & (pl.col("account_id").is_in(allIds) | pl.col("account_nm").is_in(allNms))
-        )
+    cost = pl.coalesce("interest", "financeCosts").abs()
+    values = (
+        latestAccountValues(rows, _ICR_ACCOUNTS)
+        .filter(pl.col("operatingIncome").is_not_null() & pl.col("currentLiabilities").is_not_null() & (cost > 0))
+        .select("stockCode", (pl.col("operatingIncome") / cost).round(2).alias("icr"))
     )
-    if target.is_empty():
-        return {}
-
-    # 연결 우선
-    # 회사별 연결 우선. 유니버스 전체로 한 번에 좁히면 별도만 내는 회사가
-    # 다른 회사 때문에 사라진다.
-    target = preferConsolidatedPerCompany(target, scCol)
-
-    # 종목별 최신 연도만
-    latestYear = target.group_by(scCol).agg(pl.col("bsns_year").max().alias("_maxYear"))
-    target = target.join(latestYear, on=scCol).filter(pl.col("bsns_year") == pl.col("_maxYear")).drop("_maxYear")
-
-    result: dict[str, float] = {}
-    for code in target[scCol].unique().to_list():
-        sub = target.filter(pl.col(scCol) == code)
-        opIncome = None
-        interest = None
-        for row in sub.iter_rows(named=True):
-            aid = row.get("account_id", "")
-            anm = row.get("account_nm", "")
-            val = parseNumStr(row.get("thstrm_amount"))
-            if val is None:
-                continue
-            if (aid in OP_IDS or anm in OP_NMS) and opIncome is None:
-                opIncome = val
-            elif (aid in INTEREST_IDS or anm in INTEREST_NMS) and interest is None:
-                interest = abs(val) if val != 0 else None
-        if opIncome is not None and interest and interest > 0:
-            result[code] = round(opIncome / interest, 2)
-
-    return result
-
-
-def _scanIcrPerFile() -> dict[str, float]:
-    """종목별 finance parquet 순회 fallback.
-
-    Returns
-    -------
-    dict[str, float]
-        {종목코드: ICR(배)} — 영업이익/이자비용.
-    """
-    from dartlab.core.dataLoader import _dataDir
-
-    financeDir = Path(_dataDir("finance"))
-    parquetFiles = sorted(financeDir.glob("*.parquet"))
-
-    result: dict[str, float] = {}
-    for pf in parquetFiles:
-        code = pf.stem
-        try:
-            isDf = (
-                pl.scan_parquet(str(pf))
-                .filter(
-                    pl.col("sj_div").is_in(["IS", "CIS"])
-                    & (pl.col("fs_nm").str.contains("연결") | pl.col("fs_nm").str.contains("재무제표"))
-                )
-                .collect(engine="streaming")
-            )
-        except (pl.exceptions.PolarsError, OSError):
-            continue
-        if isDf.is_empty() or "account_id" not in isDf.columns:
-            continue
-        cfs = isDf.filter(pl.col("fs_nm").str.contains("연결"))
-        target = cfs if not cfs.is_empty() else isDf
-
-        years = sorted(target["bsns_year"].unique().to_list(), reverse=True)
-        if not years:
-            continue
-        latest = target.filter(pl.col("bsns_year") == years[0])
-
-        opIncome = None
-        interest = None
-        for row in latest.iter_rows(named=True):
-            aid = row.get("account_id", "")
-            anm = row.get("account_nm", "")
-            val = parseNumStr(row.get("thstrm_amount"))
-            if val is None:
-                continue
-            if (aid in OP_IDS or anm in OP_NMS) and opIncome is None:
-                opIncome = val
-            elif (aid in INTEREST_IDS or anm in INTEREST_NMS) and interest is None:
-                interest = abs(val) if val != 0 else None
-
-        if opIncome is not None and interest and interest > 0:
-            result[code] = round(opIncome / interest, 2)
-
-    return result
+    return dict(values.iter_rows())
 
 
 def scanIcr() -> dict[str, float]:
     """전종목 ICR (이자보상배율) 스캔.
 
-    프리빌드 finance.parquet 우선, 없으면 per-file fallback. 영업이익 / 이자비용
-    공식을 적용해 종목별 ICR 을 산출한다.
+    최근 12개월 영업이익을 같은 기간의 이자비용(표시하지 않은 회사는 금융비용)으로 나눈다.
 
     Returns
     -------
@@ -159,7 +52,7 @@ def scanIcr() -> dict[str, float]:
         {종목코드: ICR(배)}. 이자비용 0 이거나 매칭 실패면 제외.
 
     Capabilities:
-        - scanIcr: finance IS 의 영업이익 / 이자비용 → ICR (배). 종목별 latest 단면.
+        - scanIcr: 최근 12개월 영업이익 / 이자비용 → ICR (배).
         - classifyRisk: ICR + 단기비중 + 단기채무합계 → 4 단계 위험등급 (안전/관찰/주의/고위험).
 
     AIContext:
@@ -184,7 +77,7 @@ def scanIcr() -> dict[str, float]:
     Raises
     ------
     polars.PolarsError
-        scan finance.parquet 손상 시 per-file fallback 전환.
+        scan finance.parquet 손상 시.
 
     Examples
     --------
@@ -192,13 +85,7 @@ def scanIcr() -> dict[str, float]:
     >>> icrMap = scanIcr()
     >>> icrMap.get("005930")
     """
-    from dartlab.scan.io.parquet import _ensureScanData, financeScanPath
-
-    scanDir = _ensureScanData()
-    scanPath = financeScanPath(scanDir)
-    if scanPath.exists():
-        return _scanIcrFromMerged(scanPath)
-    return _scanIcrPerFile()
+    return _icr(financeAccountRows(_ICR_ACCOUNTS))
 
 
 def classifyRisk(
@@ -230,7 +117,7 @@ def classifyRisk(
           자료 부재를 판정으로 바꾸지 않는다.
 
     Capabilities:
-        - scanIcr: finance IS 의 영업이익 / 이자비용 → ICR (배). 종목별 latest 단면.
+        - scanIcr: 최근 12개월 영업이익 / 이자비용 → ICR (배).
         - classifyRisk: ICR + 단기비중 + 단기채무합계 → 4 단계 위험등급 (안전/관찰/주의/고위험).
 
     AIContext:

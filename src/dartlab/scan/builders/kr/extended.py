@@ -44,11 +44,26 @@ def _crossViews(profitability: float | None, growth: float | None, debt: float |
     return crossViews
 
 
+def _valueMap(frame, column: str) -> dict[str, float]:
+    """스캔 결과의 한 열을 값이 있는 회사만 ``{종목코드: 값}`` 으로 변환한다."""
+    if frame.is_empty() or column not in frame.columns:
+        return {}
+    return dict(frame.select("stockCode", column).drop_nulls().iter_rows())
+
+
+def _percentile(values: dict[str, float], code: str) -> float | None:
+    """회사 값보다 작은 회사의 비율(%). 비교 회사가 50개 미만이거나 회사 값이 없으면 ``None`` 이다."""
+    value = values.get(code)
+    if value is None or len(values) < 50:
+        return None
+    return round(sum(other < value for other in values.values()) / len(values) * 100, 1)
+
+
 def calcPeerPosition(company, *, basePeriod: str | None = None) -> dict | None:
     """전종목 횡단 → 이 종목의 시장 내 위치 (수익성×성장성×이익품질×부채 4 축 백분위 + 교차 관점).
 
-    scan/finance.parquet 에서 수익성/성장성/이익품질/부채 4축 백분위 산출 후
-    교차 조합으로 관점 (crossViews) 생성. single-company 뷰가 놓치는 횡단 콘텍스트를
+    수익성(영업이익률), 성장성(매출 CAGR), 이익품질(발생액비율), 부채(부채비율) 스캔의 값을 그대로 사용해
+    백분위를 계산하고, 교차 조합으로 관점 (crossViews) 을 만든다. single-company 뷰가 놓치는 횡단 콘텍스트를
     Story / Insight 빌더 단계에서 주입.
 
     Parameters
@@ -62,7 +77,6 @@ def calcPeerPosition(company, *, basePeriod: str | None = None) -> dict | None:
     -------
     dict | None
         stockCode : str — 종목코드
-        year : str — 기준 연도
         total_stocks : int — 전종목 수
         profitability_pct : float | None — 수익성 백분위 (%)
         growth_pct : float | None — 성장성 백분위 (%)
@@ -78,7 +92,7 @@ def calcPeerPosition(company, *, basePeriod: str | None = None) -> dict | None:
     Raises
     ------
     polars.PolarsError
-        scan finance.parquet 손상 시 내부에서 흡수 → None 반환.
+        재무 자료를 읽지 못하면 경고를 기록하고 None 을 반환한다.
 
     Examples
     --------
@@ -89,15 +103,13 @@ def calcPeerPosition(company, *, basePeriod: str | None = None) -> dict | None:
     >>> pos["profitability_pct"] if pos else "no data"
 
     Capabilities:
-        - 전종목 finance.parquet 의 연결재무제표 4 분기 단면을 추출하여 종목별 4 축 (수익성/
-          성장성/이익품질/부채) 백분위 계산. 같은 단면 안에서 교차 관점 (예: "성숙기 캐시카우",
-          "고성장 고마진") narrative 자동 생성.
+        - 재무 스캔 4 종의 값으로 종목별 4 축 (수익성/성장성/이익품질/부채) 백분위 계산. 교차 관점
+          (예: "성숙기 캐시카우", "고성장 고마진") narrative 자동 생성.
         - 단일 종목 분석이 못 보는 시장 내 상대 위치를 비교 가능 지표로 제공.
 
     AIContext:
         Story / Insight builder 가 기업 1 사 보고서를 작성할 때 호출. Narrative 첫 단락의
-        횡단 콘텍스트 ("전 종목 중 영업이익률 상위 12 %") source. 4 분기 연결 단면 기준이라
-        본 함수 결과는 연 1 회 refresh — buildFinance 후 즉시 갱신.
+        횡단 콘텍스트 ("전 종목 중 영업이익률 상위 12 %") source. 최근 12개월 기준이라 분기마다 갱신된다.
 
     Guide:
         - basePeriod None → 최신 (가장 흔한 사용). 과거 시점 비교는 명시.
@@ -109,13 +121,11 @@ def calcPeerPosition(company, *, basePeriod: str | None = None) -> dict | None:
         같은 단면에서 여러 회사 비교가 필요하면 본 함수 반복 호출보다 batch 형 scan 권장.
 
     How:
-        ``_ensureScanData()`` → ``finance.parquet`` lazy scan → 연결재무제표 4 분기 필터 →
-        종목별 매출/영업이익/순이익/자산/자본/부채 합산 → 4 축 ratio 계산 → 백분위 (rank/total)
-        → ``_buildCrossViews`` 로 교차 관점 narrative.
+        ``scanProfitability`` · ``scanGrowth`` · ``scanQuality`` · ``scanDebtMix`` → 백분위 →
+        ``_crossViews`` 로 교차 관점 narrative.
 
     Requires:
         - 로컬 ``data/dart/scan/finance.parquet`` (`buildFinance` 산출)
-        - ``dartlab.scan.io.parquet._ensureScanData`` · ``parseNumStr``
         - ``company.stockCode`` 속성
 
     SeeAlso:
@@ -123,103 +133,38 @@ def calcPeerPosition(company, *, basePeriod: str | None = None) -> dict | None:
         - :func:`dartlab.scan.builders.kr.core.buildFinance` — 본 함수의 source 빌드
         - :mod:`dartlab.story` — 본 함수 결과를 narrative 로 조립
     """
-    import polars as pl
-
-    from dartlab.scan.io.parquet import _ensureScanData, parseNumStr
+    from dartlab.scan.debt.scanner import scanDebtMix
+    from dartlab.scan.financial.growth import scanGrowth
+    from dartlab.scan.financial.profitability import scanProfitability
+    from dartlab.scan.financial.quality import scanQuality
+    from dartlab.scan.io.parquet import ScanDataError
 
     code = getattr(company, "stockCode", None)
     if not code:
         return None
 
-    scanDir = _ensureScanData()
-    path = scanDir / "finance.parquet"
-    if not path.exists():
-        log.warning("scan/finance.parquet 없음")
-        return None
-
     try:
-        lf = pl.scan_parquet(str(path))
-        # 필요한 컬럼만 선택 → 메모리 절약 (전종목이지만 계정+금액만)
-        needed_cols = ["stockCode", "bsns_year", "sj_div", "account_nm", "thstrm_amount", "fs_nm", "reprt_nm"]
-        available = lf.collect_schema().names()
-        select_cols = [c for c in needed_cols if c in available]
-        snap = (
-            lf.select(select_cols)
-            .filter(pl.col("fs_nm").str.contains("연결"))
-            .filter(pl.col("reprt_nm").str.contains("4분기"))
-            .collect(engine="streaming")
-        )
-    except (pl.exceptions.PolarsError, OSError) as e:
-        log.warning("finance.parquet 스캔 실패: %s", e)
+        profit = scanProfitability(verbose=False)
+        margins = _valueMap(profit, "opMargin")
+        growths = _valueMap(scanGrowth(verbose=False), "revenueCagr")
+        accruals = _valueMap(scanQuality(verbose=False), "accrualRatio")
+        debts = {stock: info["부채비율"] for stock, info in scanDebtMix().items() if info["부채비율"] is not None}
+    except ScanDataError as e:
+        log.warning("시장 내 위치 계산에 필요한 재무 자료를 읽지 못함: %s", e)
         return None
 
-    if snap.is_empty():
+    if all(code not in values for values in (margins, growths, accruals, debts)):
         return None
+    total = len(set(margins) | set(growths) | set(accruals) | set(debts))
 
-    # 최신 연도
-    years = sorted(snap["bsns_year"].unique().to_list(), reverse=True)
-    year = years[0] if years else None
-    if not year:
-        return None
-    cur = snap.filter(pl.col("bsns_year") == year)
-
-    # 이 종목 데이터 추출
-    stock = cur.filter(pl.col("stockCode") == code)
-    if stock.is_empty():
-        return None
-
-    total = cur["stockCode"].n_unique()
-
-    def _extract(df, accountNms):
-        """계정명 매칭 → 금액 추출."""
-        for nm in accountNms:
-            rows = df.filter(pl.col("account_nm") == nm)
-            if not rows.is_empty():
-                v = parseNumStr(rows["thstrm_amount"][0])
-                if v is not None:
-                    return v
-        return None
-
-    def _percentile(df, accountNms, stockVal):
-        """전종목 대비 백분위."""
-        if stockVal is None:
-            return None
-        vals = []
-        for sc in df["stockCode"].unique().to_list():
-            s = df.filter(pl.col("stockCode") == sc)
-            v = _extract(s, accountNms)
-            if v is not None:
-                vals.append(v)
-        if len(vals) < 50:
-            return None
-        below = sum(1 for v in vals if v < stockVal)
-        return round(below / len(vals) * 100, 1)
-
-    # 4축 계정명
-    revenue_nms = ["매출액", "수익(매출액)", "영업수익"]
-    op_nms = ["영업이익", "영업이익(손실)"]
-    ni_nms = ["당기순이익", "당기순이익(손실)"]
-    equity_nms = ["자본총계"]
-    debt_nms = ["부채총계"]
-
-    # 이 종목 값 추출
-    rev = _extract(stock, revenue_nms)
-    op = _extract(stock, op_nms)
-    ni = _extract(stock, ni_nms)
-    eq = _extract(stock, equity_nms)
-    debt = _extract(stock, debt_nms)
-
-    # 파생 비율
-    op_margin = round(op / rev * 100, 1) if rev and op and rev > 0 else None
-    roe = round(ni / eq * 100, 1) if ni and eq and eq > 0 else None
-    debt_ratio = round(debt / eq * 100, 1) if debt and eq and eq > 0 else None
-
-    # 백분위 (전종목 대비)
-    profitability_pct = _percentile(cur.filter(cur["sj_div"] == "IS"), op_nms, op)
-    # 성장성: 전기 대비 (간략 — 전기 데이터 없으면 None)
-    growth_pct = None
-    quality_pct = None
-    debt_pct = _percentile(cur.filter(cur["sj_div"] == "BS"), debt_nms, debt)
+    profitability_pct = _percentile(margins, code)
+    growth_pct = _percentile(growths, code)
+    # 발생액비율은 낮을수록 이익이 현금으로 뒷받침된 것이다.
+    quality_pct = _percentile({stock: -value for stock, value in accruals.items()}, code)
+    debt_pct = _percentile(debts, code)
+    op_margin = margins.get(code)
+    roe = _valueMap(profit, "roe").get(code)
+    debt_ratio = debts.get(code)
 
     # 교차 조합 관점
     crossViews = _crossViews(profitability_pct, growth_pct, debt_pct)
@@ -241,7 +186,6 @@ def calcPeerPosition(company, *, basePeriod: str | None = None) -> dict | None:
 
     return {
         "stockCode": code,
-        "year": year,
         "total_stocks": total,
         "profitability_pct": profitability_pct,
         "growth_pct": growth_pct,

@@ -2,16 +2,15 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import polars as pl
 
+from dartlab.scan.io.accounts import OP_IDS, OP_NMS, REVENUE_IDS, REVENUE_NMS
 from dartlab.scan.io.parquet import (
     findLatestYear,
     latestDataRows,
     parseNumStr,
     pickBestQuarter,
-    preferConsolidatedPerCompany,
+    scanFinanceParquets,
     scanParquets,
 )
 
@@ -186,6 +185,8 @@ def scanTotalPayroll() -> dict[str, float]:
         {종목코드: 연간 총급여(원)}.
     """
     PAYROLL_QUARTER_ORDER = {"4분기": 1, "2분기": 2, "3분기": 3, "1분기": 4}
+    # 직원 현황의 급여는 연초부터 보고 기간 말까지의 누적이다. 최근 12개월 매출과 나눌 수 있게 연간으로 환산한다.
+    ANNUAL_FACTOR = {"1분기": 4, "2분기": 2, "3분기": 4 / 3, "4분기": 1}
 
     raw = scanParquets(
         "employee",
@@ -206,15 +207,12 @@ def scanTotalPayroll() -> dict[str, float]:
         quarters = group["quarter"].unique().to_list()
         bestQ = sorted(quarters, key=lambda q: PAYROLL_QUARTER_ORDER.get(q, 99))
         qdf = group.filter(pl.col("quarter") == bestQ[0]) if bestQ else group
-        isHalf = bestQ[0] == "2분기" if bestQ else False
 
         total = 0.0
-        usedDirect = False
         for row in qdf.iter_rows(named=True):
             direct = parseNumStr(row.get("fyer_salary_totamt"))
             if direct and direct > 0:
                 total += direct
-                usedDirect = True
             else:
                 emp = parseNumStr(row.get("sm"))
                 sal = parseNumStr(row.get("jan_salary_am"))
@@ -222,18 +220,13 @@ def scanTotalPayroll() -> dict[str, float]:
                     total += emp * sal
 
         if total > 0:
-            if isHalf and not usedDirect:
-                total *= 2
-            result[codeVal] = total
+            result[codeVal] = total * (ANNUAL_FACTOR.get(bestQ[0], 1) if bestQ else 1)
 
     return result
 
 
 def scanRevenuePerEmployee() -> dict[str, float]:
-    """employee + finance IS에서 종목별 직원당 매출을 산출한다.
-
-    scan/finance.parquet 프리빌드가 있으면 단일 파일에서 매출 추출,
-    없으면 종목별 parquet 순회 fallback.
+    """최근 12개월 매출을 직원수로 나누어 종목별 직원당 매출을 계산한다.
 
     Capabilities:
         - 해당 report 카테고리 prebuild parquet → 종목별 인력/급여 단면 추출. 직원수 가중평균
@@ -263,7 +256,7 @@ def scanRevenuePerEmployee() -> dict[str, float]:
     Raises
     ------
     polars.PolarsError
-        scan finance.parquet 손상 시 per-file fallback 전환.
+        scan finance.parquet 손상 시.
 
     Examples
     --------
@@ -276,166 +269,12 @@ def scanRevenuePerEmployee() -> dict[str, float]:
     dict[str, float]
         {종목코드: 직원당 매출(억)}.
     """
-    emp_map = scanEmployee()
-
-    REVENUE_IDS = {
-        "Revenue",
-        "Revenues",
-        "revenue",
-        "revenues",
-        "ifrs-full_Revenue",
-        "dart_Revenue",
-        "RevenueFromContractsWithCustomers",
+    revenue = scanFinanceParquets("IS", REVENUE_IDS, REVENUE_NMS)
+    return {
+        code: round(revenue[code] / employee["직원수"] / 1e8, 1)
+        for code, employee in scanEmployee().items()
+        if employee["직원수"] > 0 and revenue.get(code, 0) > 0
     }
-    REVENUE_NMS = {"매출액", "수익(매출액)", "영업수익", "매출", "순영업수익"}
-
-    from dartlab.scan.io.parquet import _ensureScanData
-
-    scanDir = _ensureScanData()
-    scanPath = scanDir / "finance.parquet"
-
-    if scanPath.exists():
-        try:
-            revMap = _revenueFromMerged(scanPath, REVENUE_IDS, REVENUE_NMS)
-        except (pl.exceptions.PolarsError, OSError):
-            revMap = _revenueFallback(REVENUE_IDS, REVENUE_NMS)
-    else:
-        revMap = _revenueFallback(REVENUE_IDS, REVENUE_NMS)
-
-    result: dict[str, float] = {}
-    for code in emp_map:
-        if code in revMap:
-            emp_count = emp_map[code]["직원수"]
-            if emp_count > 0:
-                result[code] = round(revMap[code] / emp_count / 1e8, 1)
-    return result
-
-
-def _revenueFromMerged(scanPath: Path, revIds: set[str], revNms: set[str]) -> dict[str, float]:
-    """합산 finance parquet에서 종목별 매출을 추출한다.
-
-    연결재무제표 우선, 없으면 개별재무제표. 종목별 최신 연도 기준.
-    1차 매칭 실패 시 account_nm에 "매출" 포함 행으로 fallback.
-
-    Parameters
-    ----------
-    scanPath : Path
-        scan/finance.parquet 파일 경로.
-    revIds : set[str]
-        매출 account_id 후보 집합.
-    revNms : set[str]
-        매출 account_nm 후보 집합.
-
-    Returns
-    -------
-    dict[str, float]
-        {종목코드: 매출액(원)}.
-    """
-    scCol = "stockCode"
-
-    target = (
-        pl.scan_parquet(str(scanPath))
-        .filter(
-            pl.col("sj_div").is_in(["IS", "CIS"])
-            & (pl.col("fs_nm").str.contains("연결") | pl.col("fs_nm").str.contains("재무제표"))
-        )
-        .collect(engine="streaming")
-    )
-    if target.is_empty() or "account_id" not in target.columns:
-        return {}
-
-    # 회사별 연결 우선. 유니버스 전체로 한 번에 좁히면 별도만 내는 회사가
-    # 다른 회사 때문에 사라진다.
-    target = preferConsolidatedPerCompany(target, scCol)
-
-    # 종목별 최신 연도
-    latestYear = target.group_by(scCol).agg(pl.col("bsns_year").max().alias("_maxYear"))
-    target = target.join(latestYear, on=scCol).filter(pl.col("bsns_year") == pl.col("_maxYear")).drop("_maxYear")
-
-    matched = target.filter(pl.col("account_id").is_in(list(revIds)) | pl.col("account_nm").is_in(list(revNms)))
-
-    revMap: dict[str, float] = {}
-    for row in matched.iter_rows(named=True):
-        code = row.get(scCol, "")
-        val = parseNumStr(row.get("thstrm_amount"))
-        if code and val and val > 0 and code not in revMap:
-            revMap[code] = val
-
-    # 1차 매칭 실패 종목은 "매출" 포함 fallback
-    matchedCodes = set(revMap.keys())
-    allCodes = set(target[scCol].unique().to_list())
-    missingCodes = allCodes - matchedCodes
-    if missingCodes:
-        fallbackRows = target.filter(
-            pl.col(scCol).is_in(list(missingCodes)) & pl.col("account_nm").str.contains("매출")
-        )
-        for row in fallbackRows.iter_rows(named=True):
-            code = row.get(scCol, "")
-            val = parseNumStr(row.get("thstrm_amount"))
-            if code and val and val > 0 and code not in revMap:
-                revMap[code] = val
-
-    return revMap
-
-
-def _revenueFallback(revIds: set[str], revNms: set[str]) -> dict[str, float]:
-    """종목별 finance parquet 파일을 순회하여 매출을 추출한다 (fallback).
-
-    합산 finance.parquet이 없거나 읽기 실패 시 사용.
-    각 종목 parquet에서 연결재무제표 우선, 최신 연도 기준.
-
-    Parameters
-    ----------
-    revIds : set[str]
-        매출 account_id 후보 집합.
-    revNms : set[str]
-        매출 account_nm 후보 집합.
-
-    Returns
-    -------
-    dict[str, float]
-        {종목코드: 매출액(원)}.
-    """
-    from dartlab.core.dataLoader import _dataDir
-
-    finance_dir = Path(_dataDir("finance"))
-    parquet_files = sorted(finance_dir.glob("*.parquet"))
-
-    revMap: dict[str, float] = {}
-    for pf in parquet_files:
-        code = pf.stem
-        try:
-            isDf = (
-                pl.scan_parquet(str(pf))
-                .filter(
-                    pl.col("sj_div").is_in(["IS", "CIS"])
-                    & (pl.col("fs_nm").str.contains("연결") | pl.col("fs_nm").str.contains("재무제표"))
-                )
-                .collect(engine="streaming")
-            )
-        except (pl.exceptions.PolarsError, OSError):
-            continue
-        if isDf.is_empty() or "account_id" not in isDf.columns:
-            continue
-        cfs = isDf.filter(pl.col("fs_nm").str.contains("연결"))
-        target = cfs if not cfs.is_empty() else isDf
-
-        rev_rows = target.filter(pl.col("account_id").is_in(list(revIds)) | pl.col("account_nm").is_in(list(revNms)))
-        if rev_rows.is_empty():
-            rev_rows = target.filter(pl.col("account_nm").str.contains("매출"))
-        if rev_rows.is_empty():
-            continue
-
-        years = sorted(rev_rows["bsns_year"].unique().to_list(), reverse=True)
-        if not years:
-            continue
-        latest = rev_rows.filter(pl.col("bsns_year") == years[0])
-        for row in latest.iter_rows(named=True):
-            val = parseNumStr(row.get("thstrm_amount"))
-            if val and val > 0:
-                revMap[code] = val
-                break
-    return revMap
 
 
 def scanTopPay() -> dict[str, dict]:
@@ -530,24 +369,6 @@ def scanTopPay() -> dict[str, dict]:
 
 # ── 인건비 효율 지표 (former workforce/efficiency.py, P-S5 absorbed) ──
 
-REVENUE_IDS = {
-    "Revenue",
-    "Revenues",
-    "revenue",
-    "revenues",
-    "ifrs-full_Revenue",
-    "dart_Revenue",
-    "RevenueFromContractsWithCustomers",
-}
-REVENUE_NMS = {"매출액", "수익(매출액)", "영업수익", "매출", "순영업수익"}
-
-OP_IDS = {
-    "dart_OperatingIncomeLoss",
-    "ifrs-full_ProfitLossFromOperatingActivities",
-    "OperatingIncomeLoss",
-}
-OP_NMS = {"영업이익", "영업이익(손실)", "영업손익"}
-
 
 def _revenueMap() -> dict[str, float]:
     """전종목 매출액을 scan/finance parquet에서 추출한다.
@@ -555,11 +376,8 @@ def _revenueMap() -> dict[str, float]:
     Returns
     -------
     dict[str, float]
-        {종목코드: 매출액(원)}. 손익계산서(IS)에서 매출 관련
-        account_id/account_nm에 매칭되는 값을 반환한다.
+        {종목코드: 최근 12개월 매출액(원)}.
     """
-    from dartlab.scan.io.parquet import scanFinanceParquets
-
     return scanFinanceParquets("IS", REVENUE_IDS, REVENUE_NMS)
 
 
@@ -569,11 +387,8 @@ def _opIncomeMap() -> dict[str, float]:
     Returns
     -------
     dict[str, float]
-        {종목코드: 영업이익(원)}. 손익계산서(IS)에서 영업이익 관련
-        account_id/account_nm에 매칭되는 값을 반환한다.
+        {종목코드: 최근 12개월 영업이익(원)}.
     """
-    from dartlab.scan.io.parquet import scanFinanceParquets
-
     return scanFinanceParquets("IS", OP_IDS, OP_NMS)
 
 

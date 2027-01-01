@@ -43,8 +43,7 @@ repo 의 `scripts/` (build/dev/audit 도구) 와 *별개* — `.github/scripts/`
 |---|---|---|
 | [prebuild/prebuildData.py](prebuild/prebuildData.py) | DART scan prebuild parquet 빌드 + HF 업로드 | `dataPrebuild.yml` |
 | [prebuild/buildIndustryMap.py](prebuild/buildIndustryMap.py) | 산업지도 시각화 JSON (atlas/industries/companies) | `mapBuild.yml` |
-| [prebuild/buildFinanceJson.py](prebuild/buildFinanceJson.py) | finance.parquet → dashboards/finance.json (전 상장사 5Y) | `mapBuild.yml` |
-| [prebuild/buildQuartersJson.py](prebuild/buildQuartersJson.py) | finance.parquet → dashboards/quarters.json (분기 시계열) | `mapBuild.yml` |
+| [prebuild/buildFinanceJson.py](prebuild/buildFinanceJson.py) | finance.parquet → dashboards/finance.json (최근 5개 사업연도), quarters.json (최근 20개 분기) | `mapBuild.yml` |
 | [prebuild/buildMetaJson.py](prebuild/buildMetaJson.py) | dashboards/meta.json (engines + 블로그 + thesis) | `mapBuild.yml` |
 | [prebuild/buildMacroJson.py](prebuild/buildMacroJson.py) | macro.cycle → dashboards/macro.json | `mapBuild.yml` |
 | [prebuild/buildStoryManifest.py](prebuild/buildStoryManifest.py) | story SSOT → static/story/manifest.json | `mapBuild.yml` |

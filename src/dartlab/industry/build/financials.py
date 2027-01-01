@@ -1,157 +1,67 @@
-"""재무 데이터 join — finance.parquet → nodes에 매출/이익/자산 붙이기.
+"""재무 데이터 join: 사업보고서의 연간 금액을 nodes와 산업 집계에 연결한다.
 
-account_id_std(정규화 snakeId)를 사용하여 전종목 재무 데이터를 추출한다.
-CFS(연결) 우선, OFS(개별) fallback.
+계정과 기간은 재무 스캔과 같은 정본(``scan.io.accounts``)을 사용한다. 외화로 공시하는 회사는 원화 금액과 더할 수 없어
+제외한다.
 """
 
 from __future__ import annotations
 
 import logging
-from pathlib import Path
+from functools import lru_cache
 
 import polars as pl
 
 from dartlab.industry.types import IndustryNode
+from dartlab.scan.io.accounts import (
+    NI_IDS,
+    NI_NMS,
+    OP_IDS,
+    OP_NMS,
+    REVENUE_IDS,
+    REVENUE_NMS,
+    TA_IDS,
+    TA_NMS,
+    annualAccountValues,
+    coveredPeriods,
+)
+from dartlab.scan.io.parquet import _ensureScanData, financeAccountRows, financeScanPath
 
 logger = logging.getLogger(__name__)
 
-# 추출할 계정
 _ACCOUNTS = {
-    "sales": "revenue",
-    "operating_profit": "opIncome",
-    "net_profit": "netIncome",
-    "total_assets": "totalAssets",
+    "revenue": (REVENUE_IDS, REVENUE_NMS, {"IS", "CIS"}),
+    "opIncome": (OP_IDS, OP_NMS, {"IS", "CIS"}),
+    "netIncome": (NI_IDS, NI_NMS, {"IS", "CIS"}),
+    "totalAssets": (TA_IDS, TA_NMS, {"BS"}),
 }
 
-# 단위 오류 sanity guard — 한 종목 매출이 500조 KRW (5e14) 초과하면 단위 mix 의심
-# (삼성전자 연결 매출 ~300조 미만이라 정상값은 절대 hit 안 함). DART 원본 또는 빌드
-# 단계에서 단위 혼동 (원/백만원 mix) 으로 7.34e16 같은 값이 들어오면 산업 집계 왜곡.
-_REVENUE_SANITY_LIMIT = 5.0e14
-_OPINCOME_SANITY_LIMIT = 1.0e14
-_ASSET_SANITY_LIMIT = 5.0e15
+
+@lru_cache(maxsize=1)
+def _annualTable(_stamp: float | None) -> pl.DataFrame:
+    """전종목의 사업연도별 연간 금액(원). 재무 파일이 갱신되면 다시 계산한다."""
+    annual = annualAccountValues(financeAccountRows(_ACCOUNTS), _ACCOUNTS).filter(pl.col("currency") == "KRW")
+    return annual.with_columns(pl.col("year").cast(pl.Utf8)).drop("currency")
 
 
-def _finPath() -> Path:
-    from dartlab.core.dataConfig import DATA_RELEASES
-    from dartlab.core.dataLoader import _getDataRoot
-
-    return _getDataRoot() / DATA_RELEASES["scan"]["dir"] / "finance.parquet"
+def _annual() -> pl.DataFrame:
+    path = financeScanPath(_ensureScanData())
+    return _annualTable(path.stat().st_mtime if path.exists() else None)
 
 
 def _extractYearly(year: str) -> pl.DataFrame:
-    """특정 연도의 전종목 재무 데이터를 추출.
+    """특정 사업연도의 전종목 재무 데이터를 추출.
 
     Returns
     -------
     pl.DataFrame
         columns: stockCode, revenue, opIncome, netIncome, totalAssets
     """
-    path = _finPath()
-    if not path.exists():
-        return pl.DataFrame()
-
-    snakeIds = list(_ACCOUNTS.keys())
-
-    df = (
-        pl.scan_parquet(str(path))
-        .filter(pl.col("account_id_std").is_in(snakeIds))
-        .filter(pl.col("bsns_year") == year)
-        .filter(pl.col("reprt_nm") == "4분기")  # 연간 누적만
-        .filter(pl.col("sj_div").is_in(["IS", "CIS", "BS"]))
-        .select(["stockCode", "fs_div", "account_id_std", "thstrm_amount"])
-        .collect(engine="streaming")
-    )
-
-    if df.height == 0:
-        return pl.DataFrame()
-
-    # 금액 변환
-    df = df.with_columns(
-        pl.col("thstrm_amount").str.replace_all(",", "").cast(pl.Float64, strict=False).alias("amount")
-    )
-
-    # 계정별로 CFS 우선, OFS fallback
-    allCodes = df["stockCode"].unique().sort()
-    result = pl.DataFrame({"stockCode": allCodes})
-
-    for snakeId, alias in _ACCOUNTS.items():
-        subset = df.filter(pl.col("account_id_std") == snakeId)
-        cfs = subset.filter(pl.col("fs_div") == "CFS").group_by("stockCode").agg(pl.col("amount").first().alias(alias))
-        ofsCodes = cfs.select("stockCode")
-        ofs = (
-            subset.filter(pl.col("fs_div") == "OFS")
-            .join(ofsCodes, on="stockCode", how="anti")
-            .group_by("stockCode")
-            .agg(pl.col("amount").first().alias(alias))
-        )
-        acct = pl.concat([cfs, ofs])
-        result = result.join(acct, on="stockCode", how="left")
-
-    return _applySanityGuard(result, year=year)
+    return _annual().filter(pl.col("year") == year).drop("year")
 
 
-def _availableAnnualYears(*, limit: int | None = None) -> list[str]:
-    """finance.parquet에서 실제 관측된 연간 사업연도를 최신순으로 반환한다."""
-    path = _finPath()
-    if not path.exists():
-        return []
-    query = (
-        pl.scan_parquet(str(path))
-        .filter(pl.col("reprt_nm") == "4분기")
-        .filter(pl.col("account_id_std").is_in(list(_ACCOUNTS)))
-        .select(pl.col("bsns_year").cast(pl.Utf8).alias("year"))
-        .drop_nulls()
-        .unique()
-        .sort("year", descending=True)
-    )
-    if limit is not None:
-        query = query.limit(limit)
-    observed = query.collect(engine="streaming")
-    return observed.get_column("year").to_list() if observed.height else []
-
-
-def _latestAvailableAnnualYear() -> str | None:
-    """finance.parquet에서 실제 관측된 가장 최근 연간 사업연도를 반환한다."""
-    years = _availableAnnualYears(limit=1)
-    return years[0] if years else None
-
-
-def _applySanityGuard(result: pl.DataFrame, *, year: str) -> pl.DataFrame:
-    """단위 오류 outlier 제거 + 경고 로깅.
-
-    한 종목 매출 > 500조 / 영업이익 > 100조 / 총자산 > 5,000조 면 단위 mix 의심
-    (예: 032680 소프트센 2022 sales = 7.34e16 = 73,373조 — 한국 GDP 30 배).
-    해당 종목의 해당 계정 값을 None 으로 대체해 산업 집계 왜곡 차단.
-    """
-    if result.height == 0:
-        return result
-
-    checks = (
-        ("revenue", _REVENUE_SANITY_LIMIT),
-        ("opIncome", _OPINCOME_SANITY_LIMIT),
-        ("totalAssets", _ASSET_SANITY_LIMIT),
-    )
-    for col, limit in checks:
-        if col not in result.columns:
-            continue
-        # null dtype (모든 값 None) 컬럼은 skip — abs 연산 불가
-        if not result.schema[col].is_numeric():
-            continue
-        outliers = result.filter(pl.col(col).abs() > limit)
-        if outliers.height == 0:
-            continue
-        for row in outliers.iter_rows(named=True):
-            logger.warning(
-                "%s %s outlier (단위 오류 의심): %s = %.2e (> %.2e), 산업 집계에서 제외",
-                year,
-                col,
-                row["stockCode"],
-                row[col],
-                limit,
-            )
-        result = result.with_columns(pl.when(pl.col(col).abs() > limit).then(None).otherwise(pl.col(col)).alias(col))
-
-    return result
+def _availableAnnualYears(*, limit: int) -> list[str]:
+    """대부분의 회사가 사업보고서를 공시한 사업연도를 최신순으로 반환한다."""
+    return coveredPeriods(_annual().drop_nulls("totalAssets")["year"], limit)[::-1]
 
 
 def attachFinancials(
@@ -311,10 +221,12 @@ def buildIndustrySummary(
         "이 산업의 공정별 시장 규모" 류 답변 데이터. 매출(조) 단독보다 영업이익률 (영업이익/매출)
         파생 인용 권장.
     """
-    resolvedYear = year or _latestAvailableAnnualYear()
-    if resolvedYear is None:
-        return pl.DataFrame()
-    fin = _extractYearly(resolvedYear)
+    if year is None:
+        observed = _availableAnnualYears(limit=1)
+        if not observed:
+            return pl.DataFrame()
+        year = observed[0]
+    fin = _extractYearly(year)
     if fin.height == 0:
         return pl.DataFrame()
 

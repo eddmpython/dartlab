@@ -11,49 +11,13 @@ from pathlib import Path
 
 import polars as pl
 
+from dartlab.scan.io.accounts import FINCF_IDS, FINCF_NMS, ICF_IDS, ICF_NMS, OCF_IDS, OCF_NMS
 from dartlab.scan.io.parquet import (
     ScanDataError,
     _ensureScanData,
     financeScanPath,
     scanLatestAccountValues,
 )
-
-# ── 영업활동CF ──
-
-OCF_IDS = {
-    "CashFlowsFromUsedInOperatingActivities",
-    "CashFlowsFromOperatingActivities",
-    "cashFlowsFromUsedInOperatingActivities",
-    "ifrs-full_CashFlowsFromUsedInOperatingActivities",
-    "OperatingCashFlows",
-    "CashFromOperations",
-}
-OCF_NMS = {"영업활동현금흐름", "영업활동으로인한현금흐름", "영업활동현금흐름합계"}
-
-# ── 투자활동CF ──
-
-ICF_IDS = {
-    "CashFlowsFromUsedInInvestingActivities",
-    "CashFlowsFromInvestingActivities",
-    "cashFlowsFromUsedInInvestingActivities",
-    "ifrs-full_CashFlowsFromUsedInInvestingActivities",
-    "InvestingCashFlows",
-    "CashFromInvesting",
-}
-ICF_NMS = {"투자활동현금흐름", "투자활동으로인한현금흐름", "투자활동현금흐름합계"}
-
-# ── 재무활동CF ──
-
-FINCF_IDS = {
-    "CashFlowsFromUsedInFinancingActivities",
-    "CashFlowsFromFinancingActivities",
-    "cashFlowsFromUsedInFinancingActivities",
-    "ifrs-full_CashFlowsFromUsedInFinancingActivities",
-    "FinancingCashFlows",
-    "CashFromFinancing",
-}
-FINCF_NMS = {"재무활동현금흐름", "재무활동으로인한현금흐름", "재무활동현금흐름합계"}
-
 
 # ── CF 패턴 분류 ──
 
@@ -171,7 +135,7 @@ def _scanFromMerged(scanPath: Path) -> pl.DataFrame:
 def scanCashflow(*, verbose: bool = True) -> pl.DataFrame:
     """종목별 OCF/ICF/FCF + 현금흐름 패턴 분류.
 
-    프리빌드 finance.parquet 우선, 없으면 per-file fallback.
+    세 현금흐름은 최근 12개월 금액이다.
 
     Returns
     -------
@@ -186,7 +150,7 @@ def scanCashflow(*, verbose: bool = True) -> pl.DataFrame:
     Raises
     ------
     polars.PolarsError
-        프리빌드 finance.parquet 손상 또는 per-file fallback 도 실패할 때.
+        프리빌드 finance.parquet 손상 시.
 
     Examples
     --------
@@ -211,8 +175,8 @@ def scanCashflow(*, verbose: bool = True) -> pl.DataFrame:
         대시보드 cashflow 카드 빌드 시. 라이프사이클 cross-company 분석 시.
 
     How:
-        ``_ensureScanData`` → finance.parquet 합본 우선 ``_scanFromMerged`` (CF 3 계정 wide +
-        FCF + 패턴 분기). 합본 없으면 ``_scanPerFile``.
+        ``_ensureScanData`` → finance.parquet 합본 → ``_scanFromMerged`` (CF 3 계정 wide +
+        FCF + 패턴 분기).
 
     Requires:
         - 로컬 ``data/dart/scan/finance.parquet`` (``buildFinance`` 산출)

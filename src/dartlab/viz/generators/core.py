@@ -628,7 +628,9 @@ def specDiffHeatmap(company: Any) -> dict | None:
 
 
 def specPeerRadar(peerData: dict) -> dict | None:
-    """4축(수익성/성장/품질/부채) 백분위 레이더 차트 spec.
+    """수익성, 성장성, 이익품질, 안정성 백분위의 레이더 차트 spec.
+
+    자료가 없는 축은 그리지 않는다. 남은 축이 세 개 미만이면 ``None`` 이다.
 
     peer_data: calcPeerPosition 반환 dict.
     """
@@ -636,10 +638,13 @@ def specPeerRadar(peerData: dict) -> dict | None:
         ("수익성", peerData.get("profitability_pct")),
         ("성장성", peerData.get("growth_pct")),
         ("이익품질", peerData.get("quality_pct")),
-        ("안정성", 100 - peerData.get("debt_pct", 50) if peerData.get("debt_pct") is not None else None),
+        ("안정성", 100 - peerData["debt_pct"] if peerData.get("debt_pct") is not None else None),
     ]
-    vals = [v if v is not None else 50 for _, v in axes]
-    labels = [a[0] for a in axes]
+    axes = [(label, value) for label, value in axes if value is not None]
+    if len(axes) < 3:
+        return None
+    labels = [label for label, _ in axes]
+    vals = [value for _, value in axes]
 
     return {
         "chartType": "radar",

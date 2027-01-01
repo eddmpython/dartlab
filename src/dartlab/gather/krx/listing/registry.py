@@ -271,7 +271,7 @@ def _fetchKind() -> pl.DataFrame:
     return df
 
 
-def _loadKindMirror() -> pl.DataFrame | None:
+def loadKindMirror() -> pl.DataFrame | None:
     """KIND 를 받지 못했을 때 HF 데이터셋의 상장목록 미러를 읽는다.
 
     ``kindlist.yml`` 이 KIND 에서 받은 같은 목록을 ``metadata/corpList.parquet`` 로 올려 둔다.
@@ -352,7 +352,7 @@ def getKindList(*, forceRefresh: bool = False, mirrorFallback: bool = True) -> p
     AIContext: 종목코드 ↔ 회사명 매핑의 SSOT. Company/Search/Scan 진입점.
     Guide: forceRefresh=True 시 KIND HTTP 강제 호출 (TTL 무시). 수집 파이프라인은 mirrorFallback=False.
     When: 종목코드 ↔ 회사명 lookup, 새 종목 등장 점검 시.
-    How: 메모리 cache check → file cache check → _fetchKind() → 비면 _loadKindMirror() → 저장.
+    How: 메모리 cache check → file cache check → _fetchKind() → 비면 loadKindMirror() → 저장.
 
     캐시 우선순위: 메모리 → 파일(24h TTL) → KIND API → HF 미러.
     SPAC·리츠 제외, 6자리 종목코드만 포함. KIND 가 비면(접속 거부·장애) HF 데이터셋의
@@ -452,7 +452,7 @@ def getKindList(*, forceRefresh: bool = False, mirrorFallback: bool = True) -> p
         if df.height > 0:
             _saveCache(df)
         else:
-            mirror = _loadKindMirror() if mirrorFallback else None
+            mirror = loadKindMirror() if mirrorFallback else None
             if mirror is not None:
                 # KIND 가 접속을 막아도(2026-11 GitHub 러너 403) 마지막으로 발행한 같은 목록으로
                 # 이름 해석을 살린다. 파일 캐시에 쓰지 않아 KIND 가 돌아오면 1시간 안에 바뀐다.

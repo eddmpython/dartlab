@@ -7,50 +7,25 @@ from pathlib import Path
 import polars as pl
 
 from dartlab.core.logger import getLogger
-
-_log = getLogger(__name__)
-
-
-from dartlab.scan.io.parquet import (
-    NI_IDS as _NI_IDS,  # noqa: F401 (호환 alias 일부 호출 대비)
-)
-from dartlab.scan.io.parquet import (
-    OP_IDS as _OP_IDS,  # noqa: F401
-)
-from dartlab.scan.io.parquet import (
-    REVENUE_IDS as _REVENUE_IDS,
-)
-from dartlab.scan.io.parquet import (
-    REVENUE_NMS as _REVENUE_NMS,
-)
-from dartlab.scan.io.parquet import (
-    TA_IDS as _TA_IDS,
-)
-from dartlab.scan.io.parquet import (
-    TA_NMS as _TA_NMS,
+from dartlab.scan.io.accounts import (
+    AP_IDS,
+    AP_NMS,
+    AR_IDS,
+    AR_NMS,
+    COGS_IDS,
+    COGS_NMS,
+    INV_IDS,
+    INV_NMS,
+    PPE_IDS,
+    PPE_NMS,
+    REVENUE_IDS,
+    REVENUE_NMS,
+    TA_IDS,
+    TA_NMS,
 )
 from dartlab.scan.io.parquet import ScanDataError, _ensureScanData, financeScanPath, scanLatestAccountValues
 
-# ── 계정 매핑 (모듈 고유) ──
-
-_INV_IDS = {"Inventories", "inventories", "ifrs-full_Inventories", "dart_Inventories"}
-_INV_NMS = {"재고자산"}
-
-_AR_IDS = {
-    "ShortTermTradeReceivables",
-    "TradeAndOtherCurrentReceivables",
-    "ifrs-full_TradeAndOtherCurrentReceivables",
-}
-_AR_NMS = {"매출채권"}
-
-_PPE_IDS = {"PropertyPlantAndEquipment", "ifrs-full_PropertyPlantAndEquipment"}
-_PPE_NMS = {"유형자산"}
-
-_COGS_IDS = {"CostOfSales", "ifrs-full_CostOfSales", "dart_CostOfGoodsAndServicesSold"}
-_COGS_NMS = {"매출원가"}
-
-_AP_IDS = {"TradeAndOtherCurrentPayables", "ifrs-full_TradeAndOtherCurrentPayables"}
-_AP_NMS = {"매입채무"}
+_log = getLogger(__name__)
 
 _MIN_REVENUE = 1e8  # 매출 1억 미만 제외
 _CCC_CAP = 3000.0  # CCC +-3000일 초과 클램핑
@@ -84,18 +59,18 @@ def _gradeEfficiency(ccc: float | None) -> str:
 
 
 def _scanFromMerged(scanPath: Path) -> pl.DataFrame:
-    """finance prebuild 1회 scan으로 최신 기간 운영 효율을 계산한다."""
+    """최근 12개월 매출·매출원가와 최신 기말 잔액으로 운영 효율을 계산한다."""
 
     values = scanLatestAccountValues(
         scanPath,
         {
-            "revenue": (_REVENUE_IDS, _REVENUE_NMS, {"IS", "CIS"}),
-            "totalAssets": (_TA_IDS, _TA_NMS, {"BS"}),
-            "inventories": (_INV_IDS, _INV_NMS, {"BS"}),
-            "receivables": (_AR_IDS, _AR_NMS, {"BS"}),
-            "ppe": (_PPE_IDS, _PPE_NMS, {"BS"}),
-            "costOfSales": (_COGS_IDS, _COGS_NMS, {"IS", "CIS"}),
-            "payables": (_AP_IDS, _AP_NMS, {"BS"}),
+            "revenue": (REVENUE_IDS, REVENUE_NMS, {"IS", "CIS"}),
+            "totalAssets": (TA_IDS, TA_NMS, {"BS"}),
+            "inventories": (INV_IDS, INV_NMS, {"BS"}),
+            "receivables": (AR_IDS, AR_NMS, {"BS"}),
+            "ppe": (PPE_IDS, PPE_NMS, {"BS"}),
+            "costOfSales": (COGS_IDS, COGS_NMS, {"IS", "CIS"}),
+            "payables": (AP_IDS, AP_NMS, {"BS"}),
         },
     )
     if values.is_empty():
@@ -176,6 +151,8 @@ def _scanFromMerged(scanPath: Path) -> pl.DataFrame:
 
 def scanEfficiency(*, verbose: bool = True) -> pl.DataFrame:
     """전종목 운영 효율 스캔 — 자산/재고/매출채권 회전율 + CCC + 등급.
+
+    매출과 매출원가는 최근 12개월, 자산·재고·채권·채무는 최신 기말 잔액이다.
 
     Parameters
     ----------

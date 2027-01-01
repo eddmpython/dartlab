@@ -10,6 +10,10 @@ import polars as pl
 from dartlab.core.logger import getLogger
 from dartlab.core.utils.helpers import parseNumStr
 from dartlab.scan.io.accounts import (
+    _ACCOUNT_COLUMNS,
+    AccountSpecs,
+)
+from dartlab.scan.io.accounts import (
     EQ_IDS as EQ_IDS,
 )
 from dartlab.scan.io.accounts import (
@@ -45,15 +49,8 @@ from dartlab.scan.io.accounts import (
 from dartlab.scan.io.accounts import (
     TA_NMS as TA_NMS,
 )
-from dartlab.scan.io.accounts import amountExpr
 from dartlab.scan.io.accounts import (
-    extractAccount as extractAccount,
-)
-from dartlab.scan.io.accounts import (
-    preferConsolidatedPerCompany as preferConsolidatedPerCompany,
-)
-from dartlab.scan.io.accounts import (
-    preferConsolidatedPerCompanyLazy as preferConsolidatedPerCompanyLazy,
+    latestAccountValues as latestAccountValues,
 )
 from dartlab.scan.io.calendar import (
     QUARTER_ORDER as QUARTER_ORDER,
@@ -65,13 +62,7 @@ from dartlab.scan.io.calendar import (
     filterLatestPeriodPerStock as filterLatestPeriodPerStock,
 )
 from dartlab.scan.io.calendar import (
-    filterLatestPeriodPerStockLazy as filterLatestPeriodPerStockLazy,
-)
-from dartlab.scan.io.calendar import (
     filterLatestPerStock as filterLatestPerStock,
-)
-from dartlab.scan.io.calendar import (
-    filterLatestPerStockLazy as filterLatestPerStockLazy,
 )
 from dartlab.scan.io.calendar import (
     findLatestYear as findLatestYear,
@@ -399,66 +390,84 @@ def collectScan(lz: pl.LazyFrame) -> pl.DataFrame:
     return lz.collect(engine="streaming")
 
 
-def scanLatestAccountValues(
-    scanPath: Path,
-    accountSpecs: dict[str, tuple[set[str], set[str], set[str] | None]],
-    *,
-    amountCol: str = "thstrm_amount",
-) -> pl.DataFrame:
-    """finance prebuild를 한 번 읽어 회사별 최신 기간 계정을 wide로 집계한다."""
+_ACCOUNT_PERIOD_COLUMNS = (
+    "currency",
+    "reprt_nm",
+    "reprt_code",
+    "thstrm_add_amount",
+    "frmtrm_amount",
+    "frmtrm_add_amount",
+    "frmtrm_q_amount",
+)
 
+
+def _matchAccounts(source: pl.LazyFrame, accountSpecs: AccountSpecs) -> pl.LazyFrame:
+    """요청한 계정이 있는 연결·별도 재무제표 행만 남긴다. 총자산은 보고서의 금액 단위를 확인하기 위해 항상 포함한다."""
+    ids, names, divisions = (set().union(*(spec[i] for spec in accountSpecs.values())) for i in range(3))
+    requested = pl.col("sj_div").is_in(divisions) & (
+        pl.col("account_id").is_in(ids) | pl.col("account_nm").is_in(names)
+    )
+    assets = (pl.col("sj_div") == "BS") & (pl.col("account_id").is_in(TA_IDS) | pl.col("account_nm").is_in(TA_NMS))
+    return source.filter(pl.col("fs_nm").str.contains("연결|재무제표") & (requested | assets))
+
+
+def _prebuiltAccountRows(scanPath: Path, accountSpecs: AccountSpecs) -> pl.DataFrame:
+    """finance prebuild에서 요청한 계정 행과 기간 계산에 필요한 열만 읽는다."""
     if not accountSpecs:
         raise ValueError("accountSpecs는 비어 있을 수 없습니다")
-
     sourceColumns = set(parquetColumns(scanPath))
-    required = {
-        "stockCode",
-        "bsns_year",
-        "sj_div",
-        "fs_nm",
-        "account_id",
-        "account_nm",
-        amountCol,
-    }
-    missing = sorted(required - sourceColumns)
+    missing = sorted(_ACCOUNT_COLUMNS - sourceColumns)
     if missing:
         raise ScanDataError(
             "finance_schema",
             f"missing columns: {', '.join(missing)}",
             source=scanPath,
         )
+    projected = [*sorted(_ACCOUNT_COLUMNS), *(c for c in _ACCOUNT_PERIOD_COLUMNS if c in sourceColumns)]
+    return collectScan(_matchAccounts(lazyParquet(scanPath, columns=projected).select(projected), accountSpecs))
 
-    projected = [*sorted(required), *(["reprt_nm"] if "reprt_nm" in sourceColumns else [])]
-    accountIds: set[str] = set()
-    accountNms: set[str] = set()
-    statementDivs: set[str] = set()
-    for ids, names, divisions in accountSpecs.values():
-        accountIds.update(ids)
-        accountNms.update(names)
-        if divisions is not None:
-            statementDivs.update(divisions)
 
-    matched = pl.col("account_id").is_in(accountIds) | pl.col("account_nm").is_in(accountNms)
-    if statementDivs:
-        matched &= pl.col("sj_div").is_in(statementDivs)
-    validStatement = pl.col("fs_nm").str.contains("연결") | pl.col("fs_nm").str.contains("재무제표")
-    source = lazyParquet(scanPath, columns=projected).select(projected).filter(validStatement & matched)
-    latest = filterLatestPeriodPerStockLazy(
-        preferConsolidatedPerCompanyLazy(source),
-    ).with_columns(amountExpr(amountCol).alias("_scanAmount"))
+def scanLatestAccountValues(
+    scanPath: Path,
+    accountSpecs: AccountSpecs,
+    *,
+    yearsBack: int = 0,
+    window: str = "year",
+) -> pl.DataFrame:
+    """finance prebuild에서 회사별 최신 기준 계정값을 wide로 집계한다.
 
-    expressions: list[pl.Expr] = []
-    for name, (ids, names, divisions) in accountSpecs.items():
-        accountMatched = pl.col("account_id").is_in(ids) | pl.col("account_nm").is_in(names)
-        if divisions is not None:
-            accountMatched &= pl.col("sj_div").is_in(divisions)
-        expressions.append(
-            pl.col("_scanAmount").filter(accountMatched & pl.col("_scanAmount").is_not_null()).first().alias(name)
-        )
-
-    return collectScan(
-        latest.group_by(["stockCode", "bsns_year"]).agg(expressions),
+    흐름은 최근 12개월, 잔액은 최신 기말이다. 계산 규칙은 :func:`latestAccountValues` 가 소유한다.
+    """
+    return latestAccountValues(
+        _prebuiltAccountRows(scanPath, accountSpecs), accountSpecs, yearsBack=yearsBack, window=window
     )
+
+
+def financeAccountRows(accountSpecs: AccountSpecs) -> pl.DataFrame:
+    """요청한 계정 행을 prebuild에서 읽고, prebuild가 없으면 회사별 원본 파일에서 읽는다.
+
+    Raises:
+        ScanDataError: 존재하는 prebuild나 원본 파일이 손상됐거나 필수 열이 없는 경우.
+    """
+    scanPath = financeScanPath(_ensureScanData())
+    if scanPath.exists():
+        try:
+            return _prebuiltAccountRows(scanPath, accountSpecs)
+        except (pl.exceptions.PolarsError, OSError) as exc:
+            raise ScanDataError("finance_prebuild_read", f"{type(exc).__name__}: {exc}", source=scanPath) from exc
+
+    from dartlab.core.dataLoader import _dataDir
+
+    source = _loadRawFinanceViaDuckDb(
+        Path(_dataDir("finance")),
+        sjDivs=sorted({"BS"}.union(*(spec[2] for spec in accountSpecs.values()))),
+        accountIds=TA_IDS.union(*(spec[0] for spec in accountSpecs.values())),
+        accountNms=TA_NMS.union(*(spec[1] for spec in accountSpecs.values())),
+    )
+    if source is None:
+        return pl.DataFrame(schema=dict.fromkeys(sorted(_ACCOUNT_COLUMNS), pl.Utf8))
+    _log.info("finance prebuild 없음: 회사별 원본 파일 사용")
+    return collectScan(_matchAccounts(source, accountSpecs))
 
 
 def _ensureScanData(*, requireReports: bool = False) -> Path:
@@ -759,6 +768,10 @@ _RAW_FINANCE_DEFAULT_COLS: tuple[str, ...] = (
     "account_nm",
     "thstrm_amount",
     "thstrm_add_amount",
+    "frmtrm_amount",
+    "frmtrm_add_amount",
+    "frmtrm_q_amount",
+    "currency",
 )
 
 
@@ -823,7 +836,7 @@ def _loadRawFinanceViaDuckDb(
     Python/Polars RSS 누적 없음).
 
     ``scan/finance.parquet`` 와 동일한 스키마로 반환되므로 호출자는 기존 후처리
-    (``_scanFinanceFromLazy`` · ``_scanAccountFromMerged`` lazyFrame 경로) 를 그대로
+    (``latestAccountValues`` · ``_scanAccountFromMerged`` lazyFrame 경로) 를 그대로
     재사용한다.
 
     SQL 단에는 selectivity 가 높고 SQL injection 안전한 (sj_div / bsns_year) 필터만
@@ -845,7 +858,7 @@ def _loadRawFinanceViaDuckDb(
     accountNms : set[str] | list[str] | None
         ``account_nm`` IN 절 push-down. None/빈 컬렉션이면 미적용.
     columns : tuple[str, ...] | list[str] | None
-        반환 LazyFrame 의 SELECT 컬럼. None 이면 ``_RAW_FINANCE_DEFAULT_COLS`` 10 컬럼
+        반환 LazyFrame 의 SELECT 컬럼. None 이면 ``_RAW_FINANCE_DEFAULT_COLS``
         (필수 메타 + 금액). ``stockCode`` 가 포함되면 raw 의 ``stock_code`` 가 자동
         alias 된다.
 
@@ -943,90 +956,6 @@ def _loadRawFinanceViaDuckDb(
         df = _calendarizeWithFmMap(df)
 
     return df.lazy()
-
-
-def _scanFinanceFromLazy(
-    lz: pl.LazyFrame,
-    accountIds: set[str],
-    accountNms: set[str],
-    amountCol: str,
-) -> dict[str, float]:
-    """LazyFrame (합본 또는 raw glob) → 종목별 최신 연도 매칭 계정 값.
-
-    ``_scanFinanceFromMerged`` (프리빌드 단일 파일) 와 ``_loadRawFinanceViaDuckDb``
-    (raw glob fallback) 가 공유하는 후처리. fs_nm 의 연결 우선 + 종목별 latestYear
-    + 매칭 row 첫 값.
-
-    Parameters
-    ----------
-    lz : pl.LazyFrame
-        sj_div 필터까지 적용된 LazyFrame. ``stockCode`` · ``bsns_year`` ·
-        ``fs_nm`` · ``account_id`` · ``account_nm`` · ``amountCol`` 컬럼 필요.
-    accountIds : set[str]
-        매칭할 ``account_id`` 집합.
-    accountNms : set[str]
-        매칭할 ``account_nm`` 집합.
-    amountCol : str
-        금액 컬럼명.
-
-    Returns
-    -------
-    dict[str, float]
-        {종목코드: 금액(원)} — 종목별 최신 연도 첫 매칭 계정의 값.
-    """
-    scCol = "stockCode"
-    schemaNames = set(lz.collect_schema().names())
-    required = [scCol, "bsns_year", "fs_nm", "account_id", "account_nm", amountCol]
-    missing = [col for col in required if col not in schemaNames]
-    if missing:
-        raise ScanDataError(
-            "finance_schema",
-            f"missing columns: {', '.join(missing)}",
-        )
-
-    base = lz.select(required).filter(
-        (pl.col("fs_nm").str.contains("연결") | pl.col("fs_nm").str.contains("재무제표"))
-        & (pl.col("account_id").is_in(list(accountIds)) | pl.col("account_nm").is_in(list(accountNms)))
-    )
-
-    def _collectLatest(source: pl.LazyFrame) -> pl.DataFrame:
-        latestYear = source.group_by(scCol).agg(pl.col("bsns_year").max().alias("_maxYear"))
-        return (
-            source.join(latestYear, on=scCol)
-            .filter(pl.col("bsns_year") == pl.col("_maxYear"))
-            .drop("_maxYear")
-            .collect(engine="streaming")
-        )
-
-    # 연결 우선은 유니버스 전체가 아니라 회사별로 판정한다. 다른 회사가 연결
-    # 재무제표를 냈다는 이유로 별도만 내는 회사가 사라지면 안 된다.
-    matched = _collectLatest(preferConsolidatedPerCompanyLazy(base, scCol))
-
-    result: dict[str, float] = {}
-    for row in matched.iter_rows(named=True):
-        code = row.get(scCol, "")
-        if code and code not in result:
-            val = parseNumStr(row.get(amountCol))
-            if val is not None:
-                result[code] = val
-
-    return result
-
-
-def _scanFinanceFromMerged(
-    scanPath: Path,
-    sjDivs: list[str],
-    accountIds: set[str],
-    accountNms: set[str],
-    amountCol: str,
-) -> dict[str, float]:
-    """합산 finance parquet에서 종목별 최신 연도 값 추출 (프리빌드 경로).
-
-    프리빌드 ``finance.parquet`` 을 lazy scan + sj_div 필터 후 ``_scanFinanceFromLazy``
-    로 위임. raw glob fallback 도 동일 후처리를 공유한다.
-    """
-    lz = pl.scan_parquet(str(scanPath)).filter(pl.col("sj_div").is_in(sjDivs))
-    return _scanFinanceFromLazy(lz, accountIds, accountNms, amountCol)
 
 
 _VALUATION_REQUIRED_COLS: tuple[str, ...] = (
@@ -1143,120 +1072,31 @@ def loadValuationSnapshot() -> tuple[pl.DataFrame | None, datetime | None]:
     return frame, snapshotAt
 
 
-def scanFinanceParquets(
-    statement: str,
-    accountIds: set[str],
-    accountNms: set[str],
-    *,
-    amountCol: str = "thstrm_amount",
-) -> dict[str, float]:
-    """finance parquet 전수 스캔 → 종목별 계정 값.
+def scanFinanceParquets(statement: str, accountIds: set[str], accountNms: set[str]) -> dict[str, float]:
+    """계정 하나의 회사별 최신 기준 금액을 dict로 반환한다.
 
-    scan/finance.parquet 프리빌드가 있으면 단일 파일에서 즉시 필터.
-    없으면 종목별 parquet 순회 (fallback).
+    Args:
+        statement: 재무제표 구분 (``"IS"``, ``"BS"``, ``"CF"``). ``"IS"`` 는 포괄손익계산서를 포함한다.
+        accountIds: 매칭할 ``account_id`` 집합. ``REVENUE_IDS`` 같은 모듈 상수를 사용한다.
+        accountNms: 매칭할 ``account_nm`` 집합.
 
-    Parameters
-    ----------
-    statement : str
-        재무제표 구분 (예: "IS", "BS", "CF").
-    account_ids : set[str]
-        매칭할 account_id 집합.
-    account_nms : set[str]
-        매칭할 account_nm 집합.
-    amount_col : str
-        금액 컬럼명 (기본 "thstrm_amount").
+    Returns:
+        ``{종목코드: 금액(원)}``. 손익과 현금흐름은 최근 12개월, 재무상태표는 최신 기말이다.
+        12개월을 계산할 수 없는 회사와 외화로 공시하는 회사는 포함하지 않는다.
 
-    Returns
-    -------
-    dict[str, float]
-        {종목코드: 금액(원)} — 종목별 최신 연도 첫 매칭 계정의 값.
+    Raises:
+        ScanDataError: 존재하는 prebuild나 원본 파일이 손상됐거나 필수 열이 없는 경우.
 
-    Raises
-    ------
-    ScanDataError
-        존재하는 prebuild, raw finance parquet 또는 필수 schema가 손상된 경우.
-
-    Examples
-    --------
-    >>> from dartlab.scan.io.parquet import scanFinanceParquets
-    >>> revMap = scanFinanceParquets("IS", {"Revenue"}, {"매출액"})
-    >>> revMap.get("005930")  # 삼성전자 최신년 매출액
-    250000000000000
-
-    Guide:
-        - 호출 컨텍스트 가이드.
-
-    Capabilities:
-        - prebuild ``scan/finance.parquet`` 우선 LazyFrame scan + sj_div + 계정 ID/이름 필터 →
-          종목별 최신 연도 첫 매칭 값. 없으면 raw glob DuckDB streaming SQL fallback.
-        - 연결재무 우선 (fs_nm contains "연결") + 최신 bsns_year per stock + accountIds 또는
-          accountNms 중 어느 한쪽 매치.
-
-    AIContext:
-        scan financial axis (profitability/growth/quality/...) 와 ``scanAccount`` 가 본 함수로
-        종목별 매출/영업이익/순이익 등의 latest 값을 dict 로 받는다. AI 가 횡단 재무 지표 매핑이
-        필요할 때 본 함수가 1 차 source.
-
-    Guide:
-        - accountIds (XBRL tag) + accountNms (한글 표시명) 중 어느 한쪽이 매칭되면 통과.
-          ``REVENUE_IDS`` / ``REVENUE_NMS`` 같이 module 상수가 SSOT.
-        - prebuild 없으면 자동으로 raw glob DuckDB 경로 — 메모리 안전 (네이티브 spill-to-disk).
-
-    When:
-        scan financial 7 axis 함수 내부에서. 직접 사용은 prototype.
-
-    How:
-        ``_ensureScanData`` → prebuild scan/finance.parquet 시도 ``_scanFinanceFromMerged`` →
-        실패 시 ``_loadRawFinanceViaDuckDb`` (raw glob streaming SQL) + ``_scanFinanceFromLazy``.
-
-    Requires:
-        - 로컬 ``data/dart/scan/finance.parquet`` (``buildFinance`` 산출) 또는
-          ``data/dart/finance/{stockCode}.parquet`` (DuckDB fallback)
-        - DuckDB 패키지 (fallback 경로)
+    Example:
+        >>> scanFinanceParquets("IS", REVENUE_IDS, REVENUE_NMS).get("005930")  # doctest: +SKIP
+        594455728000000.0
 
     SeeAlso:
-        - :func:`scanParquets` — report 전용 (apiType 매칭)
-        - :func:`_loadRawFinanceViaDuckDb` · :func:`_scanFinanceFromLazy` · :func:`_scanFinanceFromMerged`
-        - :data:`REVENUE_IDS` · :data:`OP_IDS` · :data:`NI_IDS` · :data:`TA_IDS` · :data:`EQ_IDS`
+        :func:`latestAccountValues`: 최신 기준의 계산 규칙.
     """
-    sj_divs = [statement] if statement != "IS" else ["IS", "CIS"]
-
-    # 1순위: 프리빌드 scan parquet (없으면 자동 다운로드 시도)
-    scanDir = _ensureScanData()
-    scan_path = scanDir / "finance.parquet"
-    if scan_path.exists():
-        try:
-            return _scanFinanceFromMerged(scan_path, sj_divs, accountIds, accountNms, amountCol)
-        except ScanDataError:
-            raise
-        except (pl.exceptions.PolarsError, OSError) as exc:
-            raise ScanDataError(
-                "finance_prebuild_read",
-                f"{type(exc).__name__}: {exc}",
-                source=scan_path,
-            ) from exc
-
-    # 2순위: raw glob → DuckDB streaming SQL (fallback)
-    from dartlab.core.dataLoader import _dataDir
-
-    finance_dir = Path(_dataDir("finance"))
-    lz = _loadRawFinanceViaDuckDb(
-        finance_dir,
-        sjDivs=sj_divs,
-        accountIds=accountIds,
-        accountNms=accountNms,
-    )
-    if lz is None:
+    specs: AccountSpecs = {"value": (accountIds, accountNms, {"IS", "CIS"} if statement == "IS" else {statement})}
+    rows = financeAccountRows(specs)
+    if rows.is_empty():
         return {}
-
-    _log.info("scanFinanceParquets: DuckDB raw glob fallback 사용")
-    try:
-        return _scanFinanceFromLazy(lz, accountIds, accountNms, amountCol)
-    except ScanDataError:
-        raise
-    except (pl.exceptions.PolarsError, OSError) as exc:
-        raise ScanDataError(
-            "finance_raw_transform",
-            f"{type(exc).__name__}: {exc}",
-            source=finance_dir,
-        ) from exc
+    values = latestAccountValues(rows, specs).filter(pl.col("value").is_not_null() & (pl.col("currency") == "KRW"))
+    return dict(values.select("stockCode", "value").iter_rows())

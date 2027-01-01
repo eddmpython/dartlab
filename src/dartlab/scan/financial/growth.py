@@ -2,39 +2,24 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import polars as pl
 
-from dartlab.scan.io.accounts import aggregateAccountValues
-from dartlab.scan.io.parquet import (
-    NI_IDS as _NI_IDS,
+from dartlab.scan.io.accounts import (
+    NI_IDS,
+    NI_NMS,
+    OP_IDS,
+    OP_NMS,
+    REVENUE_IDS,
+    REVENUE_NMS,
+    latestAccountValues,
 )
-from dartlab.scan.io.parquet import (
-    NI_NMS as _NI_NMS,
-)
-from dartlab.scan.io.parquet import (
-    OP_IDS as _OP_IDS,
-)
-from dartlab.scan.io.parquet import (
-    OP_NMS as _OP_NMS,
-)
-from dartlab.scan.io.parquet import (
-    REVENUE_IDS as _REVENUE_IDS,
-)
-from dartlab.scan.io.parquet import (
-    REVENUE_NMS as _REVENUE_NMS,
-)
-from dartlab.scan.io.parquet import (
-    _ensureScanData,
-    collectScan,
-    filterLatestPeriodPerStock,
-    filterLatestPeriodPerStockLazy,
-    financeScanPath,
-    lazyParquet,
-    parquetColumns,
-    preferConsolidatedPerCompanyLazy,
-)
+from dartlab.scan.io.parquet import financeAccountRows
+
+_GROWTH_ACCOUNTS = {
+    "_revenue": (REVENUE_IDS, REVENUE_NMS, {"IS", "CIS"}),
+    "_operatingIncome": (OP_IDS, OP_NMS, {"IS", "CIS"}),
+    "_netIncome": (NI_IDS, NI_NMS, {"IS", "CIS"}),
+}
 
 _GROWTH_SCHEMA = {
     "stockCode": pl.Utf8,
@@ -150,7 +135,7 @@ def scanGrowth(*, verbose: bool = True) -> pl.DataFrame:
     Raises
     ------
     polars.PolarsError
-        scan finance.parquet 손상 또는 per-file fallback 실패.
+        scan finance.parquet 손상 또는 회사별 원본 파일 읽기 실패.
 
     Examples
     --------
@@ -168,15 +153,16 @@ def scanGrowth(*, verbose: bool = True) -> pl.DataFrame:
         "구조조정 종목" (매출 하락 + 영업이익 상승) watchlist, 성장 패턴 cross-company source.
 
     Guide:
-        - CAGR 3 년 = 최신 fy 와 fy-3 사이. 3 년치 데이터 없는 종목은 None.
+        - CAGR 3 년 = 최근 12개월과 3년 전 같은 분기의 12개월 사이. 3년 전 자료가 없는 종목은
+          2년 전, 1년 전 순서로 비교하고 실제 기간을 ``years`` 에 적는다.
         - 패턴 "구조조정" 은 매출 하락에도 영업이익 개선 — 비용 효율화 신호로 인용 가능.
 
     When:
         대시보드 growth 카드 빌드 시. 성장 패턴 cross-company 분석 시.
 
     How:
-        ``_ensureScanData`` → finance.parquet 합본 있으면 ``_scanFromMerged`` (lazy filter +
-        종목별 3 년 wide pivot + CAGR + 등급/패턴 분기). 합본 없으면 ``_scanPerFile`` fallback.
+        ``financeAccountRows`` 가 계정 행을 읽고 ``latestAccountValues`` 가 현재와 과거의 12개월
+        금액을 만든다 → CAGR + 등급/패턴 분기.
 
     Requires:
         - 로컬 ``data/dart/scan/finance.parquet`` (``buildFinance`` 산출) 또는
@@ -186,111 +172,7 @@ def scanGrowth(*, verbose: bool = True) -> pl.DataFrame:
         - :func:`dartlab.scan.financial.profitability.scanProfitability` — financial 동료 axis
         - :func:`dartlab.scan.dividendTrend.scanDividendTrend` — 배당 시계열 (별도 axis)
     """
-    scanDir = _ensureScanData()
-    scanPath = financeScanPath(scanDir)
-
-    if not scanPath.exists():
-        return _scanPerFile()
-
-    return _scanFromMerged(scanPath)
-
-
-def _scanFromMerged(scanPath: Path) -> pl.DataFrame:
-    """프리빌드 finance.parquet 에서 전종목 성장성 지표 계산.
-
-    Parameters
-    ----------
-    scanPath : Path
-        ``finance.parquet`` 파일 경로.
-
-    Returns
-    -------
-    pl.DataFrame
-        ``_computeGrowth`` 가 반환하는 DataFrame 과 동일한 스키마.
-        컬럼 상세는 ``_computeGrowth`` 독스트링 참조.
-        데이터가 없으면 빈 DataFrame.
-    """
-    scCol = "stockCode"
-
-    allIds = list(_REVENUE_IDS | _OP_IDS | _NI_IDS)
-    allNms = list(_REVENUE_NMS | _OP_NMS | _NI_NMS)
-
-    schema = parquetColumns(scanPath)
-    source = (
-        lazyParquet(scanPath)
-        .filter(
-            pl.col("sj_div").is_in(["IS", "CIS"])
-            & (pl.col("fs_nm").str.contains("연결") | pl.col("fs_nm").str.contains("재무제표"))
-            & (pl.col("account_id").is_in(allIds) | pl.col("account_nm").is_in(allNms))
-        )
-        .select(
-            "stockCode",
-            "bsns_year",
-            *(["reprt_nm"] if "reprt_nm" in schema else []),
-            "sj_div",
-            "fs_nm",
-            "account_id",
-            "account_nm",
-            "thstrm_amount",
-        )
-    )
-    source = preferConsolidatedPerCompanyLazy(source, scCol)
-    if "reprt_nm" in schema:
-        latestPeriods = filterLatestPeriodPerStockLazy(source, scCol).select(scCol, "reprt_nm").unique()
-        source = source.join(latestPeriods, on=[scCol, "reprt_nm"], how="inner")
-    target = collectScan(source)
-    if target.is_empty() or scCol not in target.columns:
-        return _emptyGrowthFrame()
-
-    return _computeGrowth(target, scCol)
-
-
-def _scanPerFile() -> pl.DataFrame:
-    """종목별 finance parquet 파일을 순회하여 성장성 계산 (fallback).
-
-    ``finance.parquet`` 통합 파일이 없을 때 개별 종목 parquet 을 순회한다.
-
-    Returns
-    -------
-    pl.DataFrame
-        ``_computeGrowth`` 가 반환하는 DataFrame 과 동일한 스키마.
-        컬럼 상세는 ``_computeGrowth`` 독스트링 참조.
-        데이터가 없으면 빈 DataFrame.
-    """
-    from dartlab.core.dataLoader import _dataDir
-
-    financeDir = Path(_dataDir("finance"))
-    parquetFiles = sorted(financeDir.glob("*.parquet"))
-
-    allDfs = []
-    for pf in parquetFiles:
-        try:
-            df = (
-                pl.scan_parquet(str(pf))
-                .filter(
-                    pl.col("sj_div").is_in(["IS", "CIS"])
-                    & (pl.col("fs_nm").str.contains("연결") | pl.col("fs_nm").str.contains("재무제표"))
-                )
-                .collect(engine="streaming")
-            )
-        except (pl.exceptions.PolarsError, OSError):
-            continue
-        if df.is_empty():
-            continue
-        if "stockCode" not in df.columns:
-            if "stock_code" in df.columns:
-                df = df.with_columns(pl.col("stock_code").cast(pl.Utf8).alias("stockCode"))
-            else:
-                df = df.with_columns(pl.lit(pf.stem).alias("stockCode"))
-        cfs = df.filter(pl.col("fs_nm").str.contains("연결"))
-        allDfs.append(cfs if not cfs.is_empty() else df)
-
-    if not allDfs:
-        return _emptyGrowthFrame()
-
-    combined = pl.concat(allDfs, how="diagonal_relaxed")
-    scCol = "stockCode"
-    return _computeGrowth(combined, scCol)
+    return _computeGrowth(financeAccountRows(_GROWTH_ACCOUNTS), "stockCode")
 
 
 def _computeGrowth(target: pl.DataFrame, scCol: str) -> pl.DataFrame:
@@ -310,7 +192,7 @@ def _computeGrowth(target: pl.DataFrame, scCol: str) -> pl.DataFrame:
         종목별 성장성 지표. 컬럼:
 
         - stockCode : str — 종목코드
-        - revenue : float — 최신 연도 매출액 (원)
+        - revenue : float: 최근 12개월 매출액 (원)
         - revenueCagr : float — 매출액 CAGR (%)
         - opIncomeCagr : float — 영업이익 CAGR (%)
         - netIncomeCagr : float — 순이익 CAGR (%)
@@ -322,62 +204,22 @@ def _computeGrowth(target: pl.DataFrame, scCol: str) -> pl.DataFrame:
     if target.is_empty() or not required.issubset(set(target.columns)):
         return _emptyGrowthFrame()
 
-    # 최신 기간을 회사별로 한 번만 결정하고 과거에도 같은 분기만 남긴다.
-    if "reprt_nm" in target.columns:
-        latestPeriods = filterLatestPeriodPerStock(target, scCol).select(scCol, "reprt_nm").unique()
-        target = target.join(latestPeriods, on=[scCol, "reprt_nm"], how="inner")
-
-    work = target.with_columns(pl.col("bsns_year").cast(pl.Int32, strict=False).alias("_year"))
-    work = work.filter(pl.col("_year").is_not_null())
-    values = aggregateAccountValues(
-        work,
-        [scCol, "_year"],
-        {
-            "_revenue": (_REVENUE_IDS, _REVENUE_NMS, {"IS", "CIS"}),
-            "_operatingIncome": (_OP_IDS, _OP_NMS, {"IS", "CIS"}),
-            "_netIncome": (_NI_IDS, _NI_NMS, {"IS", "CIS"}),
-        },
-    )
-    if values.is_empty():
+    latest = latestAccountValues(target, _GROWTH_ACCOUNTS)
+    # 3년 전 같은 분기의 12개월과 비교한다. 3년 전 자료가 없는 회사는 2년 전, 1년 전 순서로 비교한다.
+    bases = [
+        latestAccountValues(target, _GROWTH_ACCOUNTS, yearsBack=years)
+        .filter(pl.any_horizontal(pl.col(*_GROWTH_ACCOUNTS).is_not_null()))
+        .select(
+            scCol,
+            pl.lit(years, dtype=pl.Int64).alias("years"),
+            *[pl.col(name).alias(f"{name}Old") for name in _GROWTH_ACCOUNTS],
+        )
+        for years in (3, 2, 1)
+    ]
+    base = pl.concat(bases).unique(subset=scCol, keep="first", maintain_order=True)
+    result = latest.rename({name: f"{name}Now" for name in _GROWTH_ACCOUNTS}).join(base, on=scCol)
+    if result.is_empty():
         return _emptyGrowthFrame()
-
-    bounds = values.group_by(scCol).agg(
-        pl.col("_year").max().alias("_latestYear"),
-        pl.col("_year").min().alias("_oldestYear"),
-        pl.len().alias("_yearCount"),
-    )
-    baseCandidates = (
-        values.join(bounds.select(scCol, "_latestYear"), on=scCol)
-        .filter(pl.col("_year") <= pl.col("_latestYear") - 3)
-        .group_by(scCol)
-        .agg(pl.col("_year").max().alias("_threeYearBase"))
-    )
-    bounds = (
-        bounds.join(baseCandidates, on=scCol, how="left")
-        .with_columns(pl.coalesce("_threeYearBase", "_oldestYear").alias("_baseYear"))
-        .with_columns((pl.col("_latestYear") - pl.col("_baseYear")).alias("years"))
-        .filter((pl.col("_yearCount") >= 2) & (pl.col("years") > 0))
-    )
-    if bounds.is_empty():
-        return _emptyGrowthFrame()
-
-    latestValues = values.rename(
-        {
-            "_year": "_latestYear",
-            "_revenue": "_revenueNow",
-            "_operatingIncome": "_operatingIncomeNow",
-            "_netIncome": "_netIncomeNow",
-        }
-    )
-    baseValues = values.rename(
-        {
-            "_year": "_baseYear",
-            "_revenue": "_revenueOld",
-            "_operatingIncome": "_operatingIncomeOld",
-            "_netIncome": "_netIncomeOld",
-        }
-    )
-    result = bounds.join(latestValues, on=[scCol, "_latestYear"]).join(baseValues, on=[scCol, "_baseYear"])
 
     exponent = pl.lit(1.0) / pl.col("years")
 

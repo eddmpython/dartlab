@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import polars as pl
 
+from dartlab.scan.io.accounts import REVENUE_IDS, REVENUE_NMS, latestAccountValues
 from dartlab.scan.io.parquet import (
+    financeAccountRows,
     parseNumStr,
     pickBestQuarter,
-    preferConsolidatedPerCompany,
     scanParquets,
 )
+
+_REVENUE = {"revenue": (REVENUE_IDS, REVENUE_NMS, {"IS", "CIS"})}
 
 
 def _weightedAvgSalary(group: pl.DataFrame) -> float | None:
@@ -126,149 +127,13 @@ def scanSalaryGrowth() -> dict[str, dict]:
     return result
 
 
-REVENUE_IDS = {
-    "Revenue",
-    "Revenues",
-    "revenue",
-    "revenues",
-    "ifrs-full_Revenue",
-    "dart_Revenue",
-    "RevenueFromContractsWithCustomers",
-}
-REVENUE_NMS = {"매출액", "수익(매출액)", "영업수익", "매출", "순영업수익"}
-
-
-def _scanRevenueGrowthFromMerged(scanPath: Path) -> dict[str, float]:
-    """프리빌드 finance.parquet → 종목별 매출성장률.
-
-    Parameters
-    ----------
-    scanPath : Path
-        프리빌드 finance.parquet 경로.
-
-    Returns
-    -------
-    dict[str, float]
-        {종목코드: 매출성장률(%)} — 최신 2개 연도 YoY.
-    """
-    scCol = "stockCode"
-
-    target = (
-        pl.scan_parquet(str(scanPath))
-        .filter(
-            pl.col("sj_div").is_in(["IS", "CIS"])
-            & (pl.col("fs_nm").str.contains("연결") | pl.col("fs_nm").str.contains("재무제표"))
-            & (pl.col("bsns_year") <= "2024")
-            & (pl.col("account_id").is_in(list(REVENUE_IDS)) | pl.col("account_nm").is_in(list(REVENUE_NMS)))
-        )
-        .collect(engine="streaming")
-    )
-    if target.is_empty():
-        return {}
-
-    # 연결 우선
-    # 회사별 연결 우선. 유니버스 전체로 한 번에 좁히면 별도만 내는 회사가
-    # 다른 회사 때문에 사라진다.
-    target = preferConsolidatedPerCompany(target, scCol)
-
-    result: dict[str, float] = {}
-    for code in target[scCol].unique().to_list():
-        sub = target.filter(pl.col(scCol) == code)
-        years = sorted(sub["bsns_year"].unique().to_list(), reverse=True)
-        if len(years) < 2:
-            continue
-
-        newYear, oldYear = years[0], years[1]
-        newRev = None
-        for row in sub.filter(pl.col("bsns_year") == newYear).iter_rows(named=True):
-            val = parseNumStr(row.get("thstrm_amount"))
-            if val and val > 0:
-                if newRev is None or val > newRev:
-                    newRev = val
-
-        oldRev = None
-        for row in sub.filter(pl.col("bsns_year") == oldYear).iter_rows(named=True):
-            val = parseNumStr(row.get("thstrm_amount"))
-            if val and val > 0:
-                if oldRev is None or val > oldRev:
-                    oldRev = val
-
-        if newRev and oldRev and oldRev > 0:
-            result[code] = round((newRev - oldRev) / oldRev * 100, 1)
-
-    return result
-
-
-def _scanRevenueGrowthPerFile() -> dict[str, float]:
-    """종목별 finance parquet 순회 fallback."""
-    from dartlab.core.dataLoader import _dataDir
-
-    financeDir = Path(_dataDir("finance"))
-    parquetFiles = sorted(financeDir.glob("*.parquet"))
-
-    result: dict[str, float] = {}
-    for pf in parquetFiles:
-        code = pf.stem
-        try:
-            isDf = (
-                pl.scan_parquet(str(pf))
-                .filter(
-                    pl.col("sj_div").is_in(["IS", "CIS"])
-                    & (pl.col("fs_nm").str.contains("연결") | pl.col("fs_nm").str.contains("재무제표"))
-                )
-                .collect(engine="streaming")
-            )
-        except (pl.exceptions.PolarsError, OSError):
-            continue
-        if isDf.is_empty() or "account_id" not in isDf.columns:
-            continue
-        cfs = isDf.filter(pl.col("fs_nm").str.contains("연결"))
-        target = cfs if not cfs.is_empty() else isDf
-
-        revRows = target.filter(
-            pl.col("account_id").is_in(list(REVENUE_IDS)) | pl.col("account_nm").is_in(list(REVENUE_NMS))
-        )
-        if revRows.is_empty():
-            revRows = target.filter(pl.col("account_nm").str.contains("매출"))
-            if revRows.is_empty():
-                continue
-
-        completeYears = sorted(
-            [y for y in revRows["bsns_year"].unique().to_list() if y <= "2024"],
-            reverse=True,
-        )
-        if len(completeYears) < 2:
-            continue
-
-        newRev = None
-        for row in revRows.filter(pl.col("bsns_year") == completeYears[0]).iter_rows(named=True):
-            val = parseNumStr(row.get("thstrm_amount"))
-            if val and val > 0:
-                if newRev is None or val > newRev:
-                    newRev = val
-
-        oldRev = None
-        for row in revRows.filter(pl.col("bsns_year") == completeYears[1]).iter_rows(named=True):
-            val = parseNumStr(row.get("thstrm_amount"))
-            if val and val > 0:
-                if oldRev is None or val > oldRev:
-                    oldRev = val
-
-        if newRev and oldRev and oldRev > 0:
-            result[code] = round((newRev - oldRev) / oldRev * 100, 1)
-
-    return result
-
-
 def scanRevenueGrowth() -> dict[str, float]:
-    """finance IS 2개 완전연도 → {종목코드: 매출성장률(%)}.
-
-    프리빌드 finance.parquet 우선, 없으면 per-file fallback.
+    """최근 12개월 매출을 1년 전 시점의 12개월 매출과 비교한다 → {종목코드: 매출성장률(%)}.
 
     Returns
     -------
     dict[str, float]
-        {종목코드: 매출성장률(%)}. 직전 연도 매출 0 이거나 매칭 실패 종목 제외.
+        {종목코드: 매출성장률(%)}. 1년 전 매출이 없거나 0 이하인 종목 제외.
 
     Capabilities:
         - employee 2 개년 가중평균 급여 또는 finance IS 2 개년 매출 비교 → 성장률 dict.
@@ -298,7 +163,7 @@ def scanRevenueGrowth() -> dict[str, float]:
     Raises
     ------
     polars.PolarsError
-        scan finance.parquet 손상 시 per-file fallback 전환.
+        scan finance.parquet 손상 시.
 
     Examples
     --------
@@ -306,13 +171,15 @@ def scanRevenueGrowth() -> dict[str, float]:
     >>> rg = scanRevenueGrowth()
     >>> rg.get("005930")
     """
-    from dartlab.scan.io.parquet import _ensureScanData
-
-    scanDir = _ensureScanData()
-    scanPath = scanDir / "finance.parquet"
-    if scanPath.exists():
-        return _scanRevenueGrowthFromMerged(scanPath)
-    return _scanRevenueGrowthPerFile()
+    rows = financeAccountRows(_REVENUE)
+    previous = latestAccountValues(rows, _REVENUE, yearsBack=1).select("stockCode", pl.col("revenue").alias("previous"))
+    growth = (
+        latestAccountValues(rows, _REVENUE)
+        .join(previous, on="stockCode")
+        .filter((pl.col("previous") > 0) & pl.col("revenue").is_not_null())
+        .select("stockCode", ((pl.col("revenue") / pl.col("previous") - 1) * 100).round(1).alias("growth"))
+    )
+    return dict(growth.iter_rows())
 
 
 def computeSalaryVsRevenue(

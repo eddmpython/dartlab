@@ -140,7 +140,7 @@ def test_scan_latest_account_values_wide_latest_period(tmp_path) -> None:
     out = scanLatestAccountValues(path, {"revenue": ({"ifrs-full_Revenue"}, {"매출액"}, {"IS"})})
     assert out.height == 1
     row = out.to_dicts()[0]
-    assert row["bsns_year"] == "2025"
+    assert row["asOf"] == "2025Q4"
     assert row["revenue"] == 2000.0
 
     with pytest.raises(ValueError, match="accountSpecs"):
@@ -149,4 +149,4 @@ def test_scan_latest_account_values_wide_latest_period(tmp_path) -> None:
     bad = tmp_path / "bad.parquet"
     pl.DataFrame({"stockCode": ["005930"]}).write_parquet(str(bad))
     with pytest.raises(ScanDataError, match="finance_schema"):
-        scanLatestAccountValues(bad, {"revenue": ({"x"}, {"y"}, None)})
+        scanLatestAccountValues(bad, {"revenue": ({"x"}, {"y"}, {"IS"})})

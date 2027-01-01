@@ -8,8 +8,11 @@ from __future__ import annotations
 
 import logging
 import re
+from functools import cache
 from pathlib import Path
 from typing import Any, Callable
+
+import polars as pl
 
 from dartlab.core.logger import getLogger
 
@@ -134,70 +137,24 @@ def _getAIInsight(stockCode: str, loader: Callable[[str], dict | None] | None = 
         return None
 
 
-def _getFinancials5y(stockCode: str) -> list[dict]:
-    """scan/finance.parquet에서 최근 10년 연간 재무 추출.
+@cache
+def _annualFinancials() -> dict[str, list[dict]]:
+    """회사별 최근 10개 사업연도의 연간 금액(원)."""
+    from dartlab.industry.build.financials import _annual, _availableAnnualYears
 
-    이름은 5y 유지(하위호환). 실제로는 **10년까지** 확장. 프런트는
-    `financials5y` 배열 길이 기반으로 sparkline 길이 자동 조정.
-    """
-    try:
-        import polars as pl
-
-        from dartlab.core.dataConfig import DATA_RELEASES
-        from dartlab.core.dataLoader import _getDataRoot
-
-        finPath = _getDataRoot() / DATA_RELEASES["scan"]["dir"] / "finance.parquet"
-        if not finPath.exists():
-            return []
-
-        # 최근 10년 자동 계산 (현재 연도 기준)
-        from datetime import datetime
-
-        thisYear = datetime.now().year
-        years = [str(y) for y in range(thisYear - 9, thisYear + 1)]
-
-        df = (
-            pl.scan_parquet(str(finPath))
-            .filter(pl.col("stockCode") == stockCode)
-            .filter(pl.col("reprt_nm") == "4분기")  # 연간 누적
-            .filter(pl.col("account_id_std").is_in(["sales", "operating_profit", "net_profit", "total_assets"]))
-            .filter(pl.col("bsns_year").is_in(years))
-            .select(["bsns_year", "fs_div", "account_id_std", "thstrm_amount"])
-            .collect(engine="streaming")
-        )
-
-        if df.height == 0:
-            return []
-
-        df = df.with_columns(
-            pl.col("thstrm_amount").str.replace_all(",", "").cast(pl.Float64, strict=False).alias("amount")
-        )
-
-        # CFS 우선, OFS fallback 계정별
-        result: list[dict] = []
-        for year in years:
-            year_df = df.filter(pl.col("bsns_year") == year)
-            if year_df.height == 0:
-                continue
-
-            entry: dict = {"year": year}
-            for acct in ["sales", "operating_profit", "net_profit", "total_assets"]:
-                subset = year_df.filter(pl.col("account_id_std") == acct)
-                cfs_rows = subset.filter(pl.col("fs_div") == "CFS")
-                if cfs_rows.height > 0:
-                    val = cfs_rows["amount"][0]
-                else:
-                    ofs_rows = subset.filter(pl.col("fs_div") == "OFS")
-                    val = ofs_rows["amount"][0] if ofs_rows.height > 0 else None
-                entry[acct] = val
-
-            if any(entry.get(k) for k in ["sales", "operating_profit"]):
-                result.append(entry)
-
-        return result
-    except Exception as e:
-        logger.debug("재무 추출 실패 (%s): %s", stockCode, e)
-        return []
+    names = {
+        "revenue": "sales",
+        "opIncome": "operating_profit",
+        "netIncome": "net_profit",
+        "totalAssets": "total_assets",
+    }
+    annual = _annual().filter(pl.col("year").is_in(_availableAnnualYears(limit=10))).rename(names)
+    companies: dict[str, list[dict]] = {}
+    for row in annual.sort("stockCode", "year").iter_rows(named=True):
+        code = row.pop("stockCode")
+        if row["sales"] or row["operating_profit"]:
+            companies.setdefault(code, []).append(row)
+    return companies
 
 
 def enrichCompanyData(
@@ -279,7 +236,7 @@ def enrichCompanyData(
 
     supplyInsights = calcSupplyInsights(stockCode, edges, nodes)
     aiInsight = _getAIInsight(stockCode, aiInsightLoader)
-    financials5y = _getFinancials5y(stockCode)
+    financials5y = _annualFinancials().get(stockCode, [])
     blogPosts = blogIndex.get(stockCode, [])
 
     # 상위 공급사 10 (엣지 기반)
@@ -348,7 +305,7 @@ def enrichCompanyData(
         **egoData,
         "aiInsight": aiInsight,
         "blogPosts": blogPosts,
-        "financials5y": financials5y,  # 이름 유지 (하위호환), 실제 최대 10년
+        "financials5y": financials5y,  # 이름은 5y 이고 최근 10개 사업연도까지 담는다
         "supplyInsights": supplyInsights,
         "suppliers": suppliers,
         "customers": customers,

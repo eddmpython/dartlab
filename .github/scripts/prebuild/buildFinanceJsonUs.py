@@ -8,7 +8,7 @@ KR 은 ``dart/scan/finance.parquet``(long, account_id_std) 을 읽고, US 는
 출력 shape = ``finance.json`` 동형 + currency='USD' (조 USD = ÷1e12)::
 
     {
-      "version": "v16-us",
+      "version": "v17-us",
       "years": ["2021", ..., "2025"],
       "companies": {
         "AAPL": {
@@ -36,12 +36,13 @@ import time
 from pathlib import Path
 
 import polars as pl
+from buildFinanceJson import YEAR_COUNT, trillion
+
+from dartlab.scan.io.accounts import coveredPeriods
 
 ROOT = Path(__file__).resolve().parents[3]
 SRC = ROOT / "data" / "edgar" / "scan" / "finance.parquet"
 OUT = ROOT / "landing" / "static" / "dashboards" / "finance-us.json"
-
-YEARS = ["2021", "2022", "2023", "2024", "2025"]
 
 # wide std 컬럼 → 출력 필드 (edgar scan finance schema = buildEdgarFinance targetAccounts)
 IS_MAP = {"sales": "sales", "operating_profit": "op", "net_profit": "net"}
@@ -69,32 +70,25 @@ CF_MAP = {"operating_cashflow": "op", "investing_cashflow": "inv", "financing_ca
 
 
 def _tril(v) -> float | None:
-    """USD 금액 → 조 USD (÷1e12, 4 자리). None/비유한은 None."""
-    if v is None:
-        return None
-    try:
-        x = float(v)
-    except (ValueError, TypeError):
-        return None
-    if x != x:  # NaN
-        return None
-    return round(x / 1_000_000_000_000, 4)
+    """USD 금액 → 조 USD(백만 달러 단위까지). None/비유한은 None."""
+    return None if v is None or v != v else trillion(float(v))
 
 
-def _extractCompany(byYear: dict[str, dict]) -> dict:
-    """{fy: row} → finance.json 동형 회사 dict (5Y is/bs/cf/ratios, USD 조)."""
+def _extractCompany(byYear: dict[str, dict], years: list[str]) -> dict:
+    """{fy: row} → finance.json 동형 회사 dict (is/bs/cf/ratios, USD 조)."""
+    count = len(years)
     result: dict = {
         "currency": "USD",
-        "is": {k: [None] * 5 for k in IS_MAP.values()},
+        "is": {k: [None] * count for k in IS_MAP.values()},
         "bs": {
-            "assets": {k: [None] * 5 for k in BS_ASSETS.values()},
-            "liab": {k: [None] * 5 for k in BS_LIAB.values()},
-            "equity": {k: [None] * 5 for k in BS_EQUITY.values()},
-            "totals": {k: [None] * 5 for k in BS_TOTALS.values()},
+            "assets": {k: [None] * count for k in BS_ASSETS.values()},
+            "liab": {k: [None] * count for k in BS_LIAB.values()},
+            "equity": {k: [None] * count for k in BS_EQUITY.values()},
+            "totals": {k: [None] * count for k in BS_TOTALS.values()},
         },
         "cf": {k: None for k in CF_MAP.values()},
     }
-    for i, year in enumerate(YEARS):
+    for i, year in enumerate(years):
         row = byYear.get(year)
         if not row:
             continue
@@ -108,18 +102,18 @@ def _extractCompany(byYear: dict[str, dict]) -> dict:
             result["bs"]["equity"][out][i] = _tril(row.get(col))
         for col, out in BS_TOTALS.items():
             result["bs"]["totals"][out][i] = _tril(row.get(col))
-    # CF — 최신연도(2025) 단일값 (finance.json 규약과 동일)
-    lastRow = byYear.get(YEARS[-1])
+    # CF: 마지막 연도 단일값 (finance.json 규약과 동일)
+    lastRow = byYear.get(years[-1])
     if lastRow:
         for col, out in CF_MAP.items():
             result["cf"][out] = _tril(lastRow.get(col))
     result["cf"]["opening"] = None
     result["cf"]["closing"] = None
-    result["cf"]["fx"] = 0.0
+    result["cf"]["fx"] = None
 
     # opMargin = op / sales * 100
     result["is"]["opMargin"] = []
-    for i in range(5):
+    for i in range(count):
         op, sales = result["is"]["op"][i], result["is"]["sales"][i]
         result["is"]["opMargin"].append(
             round(op / sales * 100, 1) if (op is not None and sales and sales > 0) else None
@@ -127,7 +121,7 @@ def _extractCompany(byYear: dict[str, dict]) -> dict:
 
     # ratios — ROE = net / equity * 100, debtRatio = liab / equity * 100
     result["ratios"] = {"roe": [], "debtRatio": []}
-    for i in range(5):
+    for i in range(count):
         net = result["is"]["net"][i]
         equity = result["bs"]["totals"]["totalEquity"][i]
         liab = result["bs"]["totals"]["totalLiab"][i]
@@ -152,7 +146,9 @@ def build(src: Path, out: Path) -> int:
     if "fy" not in df.columns or "stockCode" not in df.columns:
         print(f"[finance-us] 스키마 부적합(fy/stockCode 부재): {df.columns}", flush=True)
         return 0
-    df = df.with_columns(pl.col("fy").cast(pl.Utf8).alias("_fy")).filter(pl.col("_fy").is_in(YEARS))
+    df = df.with_columns(pl.col("fy").cast(pl.Utf8).alias("_fy"))
+    years = coveredPeriods(df.filter(pl.col("total_assets").is_not_null())["_fy"], YEAR_COUNT)
+    df = df.filter(pl.col("_fy").is_in(years))
     companies: dict[str, dict] = {}
     for ticker, grp in df.group_by("stockCode"):
         tk = ticker[0] if isinstance(ticker, tuple) else ticker
@@ -160,11 +156,11 @@ def build(src: Path, out: Path) -> int:
         if not tk:
             continue
         byYear = {str(r["_fy"]): r for r in grp.iter_rows(named=True)}
-        data = _extractCompany(byYear)
+        data = _extractCompany(byYear, years)
         # 전 연도 매출 전무면 게이트 무의미 — skip
         if any(v is not None for v in data["is"]["sales"]):
             companies[tk] = data
-    output = {"version": "v16-us", "years": YEARS, "companies": companies}
+    output = {"version": "v17-us", "years": years, "companies": companies}
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(output, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     sizeMb = out.stat().st_size / 1024 / 1024

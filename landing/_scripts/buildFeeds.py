@@ -60,7 +60,7 @@ def _rssItem(entry: dict, cat_title: str, cat_key: str) -> str:
     if entry.get("note"):
         body_parts.append(entry["note"])
     desc = " | ".join([p for p in body_parts if p])
-    guid = f"{cat_key}-{entry.get('stockCode', '')}-{entry.get('asOfYear', '')}"
+    guid = f"{cat_key}-{entry.get('stockCode', '')}-{entry.get('asOf', '')}"
     return f"""
 <item>
   <title>{_escape(title)}</title>

@@ -6,43 +6,13 @@ from pathlib import Path
 
 import polars as pl
 
+from dartlab.scan.io.accounts import CA_IDS, CA_NMS, CL_IDS, CL_NMS, INV_IDS, INV_NMS
 from dartlab.scan.io.parquet import (
     ScanDataError,
     _ensureScanData,
-    extractAccount,
     financeScanPath,
     scanLatestAccountValues,
 )
-
-# ── 유동자산 ──
-
-CA_IDS = {
-    "CurrentAssets",
-    "currentAssets",
-    "ifrs-full_CurrentAssets",
-    "dart_CurrentAssets",
-}
-CA_NMS = {"유동자산", "유동자산 합계"}
-
-# ── 유동부채 ──
-
-CL_IDS = {
-    "CurrentLiabilities",
-    "currentLiabilities",
-    "ifrs-full_CurrentLiabilities",
-    "dart_CurrentLiabilities",
-}
-CL_NMS = {"유동부채", "유동부채 합계"}
-
-# ── 재고자산 ──
-
-INV_IDS = {
-    "Inventories",
-    "inventories",
-    "ifrs-full_Inventories",
-    "dart_Inventories",
-}
-INV_NMS = {"재고자산"}
 
 
 def _gradeLiquidity(currentRatio: float) -> str:
@@ -71,15 +41,10 @@ def _gradeLiquidity(currentRatio: float) -> str:
     return "위험"
 
 
-_extractVal = extractAccount  # backward compat alias
-
-
 def _scanFromMerged(scanPath: Path) -> pl.DataFrame:
     """프리빌드 finance.parquet에서 종목별 유동성 지표 산출.
 
-    연결재무제표 우선, 없으면 별도재무제표를 사용한다.
-    종목별 최신 연도의 유동자산·유동부채·재고자산을 추출하여
-    유동비율·당좌비율·등급을 계산한다.
+    종목별 최신 기말의 유동자산·유동부채·재고자산으로 유동비율·당좌비율·등급을 계산한다.
 
     Parameters
     ----------
@@ -173,7 +138,7 @@ def scanLiquidity(*, verbose: bool = True) -> pl.DataFrame:
     Raises
     ------
     polars.PolarsError
-        scan finance.parquet 손상 또는 per-file fallback 실패.
+        scan finance.parquet 손상 시.
 
     Examples
     --------
@@ -202,8 +167,8 @@ def scanLiquidity(*, verbose: bool = True) -> pl.DataFrame:
         대시보드 liquidity 카드 빌드 시. 단기 지급 위험 스크리닝 시.
 
     How:
-        ``_ensureScanData`` → ``finance.parquet`` 합본 있으면 ``_scanFromMerged`` (BS 계정
-        wide + 유동/당좌 비율 + 등급 분기). 합본 없으면 ``_scanPerFile`` fallback.
+        ``_ensureScanData`` → ``finance.parquet`` 합본 → ``_scanFromMerged`` (BS 계정
+        wide + 유동/당좌 비율 + 등급 분기).
 
     Requires:
         - 로컬 ``data/dart/scan/finance.parquet`` (``buildFinance`` 산출)

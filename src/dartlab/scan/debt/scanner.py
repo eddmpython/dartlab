@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import polars as pl
 
+from dartlab.scan.io.accounts import EQ_IDS, EQ_NMS, LIABILITY_IDS, LIABILITY_NMS, latestAccountValues
 from dartlab.scan.io.parquet import (
+    financeAccountRows,
     latestDataRows,
     parseNumStr,
-    preferConsolidatedPerCompany,
     scanParquets,
 )
+
+_DEBT_ACCOUNTS = {
+    "liabilities": (LIABILITY_IDS, LIABILITY_NMS, {"BS"}),
+    "equity": (EQ_IDS, EQ_NMS, {"BS"}),
+}
 
 
 def scanBonds() -> dict[str, dict]:
@@ -176,14 +180,6 @@ def scanDebtSecurities() -> dict[str, dict]:
     return result
 
 
-# ── finance BS 부채비율 ──
-
-LIABILITIES_IDS = {"Liabilities", "liabilities", "ifrs-full_Liabilities", "dart_Liabilities"}
-LIABILITIES_NMS = {"부채총계", "부채 총계"}
-EQUITY_IDS = {"Equity", "equity", "ifrs-full_Equity", "dart_Equity"}
-EQUITY_NMS = {"자본총계", "자본 총계"}
-
-
 def scanShortDebt() -> dict[str, dict]:
     """전종목 단기사채 + 기업어음 스캔.
 
@@ -276,8 +272,7 @@ def scanShortDebt() -> dict[str, dict]:
 def scanDebtMix() -> dict[str, dict]:
     """전종목 부채 구성 스캔.
 
-    부채비율 = 총부채 / 자본총계 x 100.
-    scan/finance.parquet 프리빌드 우선, 없으면 종목별 순회.
+    부채비율 = 최신 기말의 부채총계 / 자본총계 x 100.
 
     Returns
     -------
@@ -312,7 +307,7 @@ def scanDebtMix() -> dict[str, dict]:
     Raises
     ------
     polars.PolarsError
-        scan finance.parquet 손상 시 per-file fallback 전환.
+        scan finance.parquet 손상 시.
 
     Examples
     --------
@@ -320,135 +315,16 @@ def scanDebtMix() -> dict[str, dict]:
     >>> mix = scanDebtMix()
     >>> mix.get("005930", {}).get("부채비율")
     """
-    from dartlab.scan.io.parquet import _ensureScanData, financeScanPath
-
-    scanDir = _ensureScanData()
-    scanPath = financeScanPath(scanDir)
-
-    if scanPath.exists():
-        try:
-            return _debtMixFromMerged(scanPath)
-        except (pl.exceptions.PolarsError, OSError):
-            pass
-
-    # fallback: 종목별 순회
-    from dartlab.core.dataLoader import _dataDir
-
-    finance_dir = Path(_dataDir("finance"))
-    parquet_files = sorted(finance_dir.glob("*.parquet"))
-
-    result: dict[str, dict] = {}
-    for pf in parquet_files:
-        code = pf.stem
-        try:
-            bs = (
-                pl.scan_parquet(str(pf))
-                .filter(
-                    (pl.col("sj_div") == "BS")
-                    & (pl.col("fs_nm").str.contains("연결") | pl.col("fs_nm").str.contains("재무제표"))
-                )
-                .collect(engine="streaming")
-            )
-        except (pl.exceptions.PolarsError, OSError):
-            continue
-        if bs.is_empty() or "account_id" not in bs.columns:
-            continue
-        cfs = bs.filter(pl.col("fs_nm").str.contains("연결"))
-        target = cfs if not cfs.is_empty() else bs
-
-        years = sorted(target["bsns_year"].unique().to_list(), reverse=True)
-        if not years:
-            continue
-        latest = target.filter(pl.col("bsns_year") == years[0])
-
-        liab = None
-        equity = None
-        for row in latest.iter_rows(named=True):
-            aid = row.get("account_id", "")
-            anm = row.get("account_nm", "")
-            val = parseNumStr(row.get("thstrm_amount"))
-            if (aid in LIABILITIES_IDS or anm in LIABILITIES_NMS) and val:
-                if liab is None or val > liab:
-                    liab = val
-            elif (aid in EQUITY_IDS or anm in EQUITY_NMS) and val:
-                if equity is None or val > equity:
-                    equity = val
-
-        if liab and liab > 0:
-            debt_ratio = (liab / equity * 100) if equity and equity > 0 else None
-            result[code] = {
-                "총부채": liab,
-                "부채비율": round(debt_ratio, 1) if debt_ratio else None,
-            }
-    return result
+    return _debtMix(financeAccountRows(_DEBT_ACCOUNTS))
 
 
-def _debtMixFromMerged(scanPath: Path) -> dict[str, dict]:
-    """합산 finance parquet에서 부채/자본 추출.
-
-    Parameters
-    ----------
-    scanPath : Path
-        프리빌드 finance.parquet 경로.
-
-    Returns
-    -------
-    dict[str, dict]
-        {종목코드: {총부채(원), 부채비율(%)}} — 종목별 최신 연도 기준.
-    """
-    scCol = "stockCode"
-
-    from dartlab.scan.io.parquet import collectScan, lazyParquet, parquetColumns
-
-    # 아래 계산이 읽는 열만 가져온다. 합산 finance parquet 는 열이 29 개라 전부 읽으면
-    # 재무상태표 행만 남겨도 커밋 메모리가 9GB 를 넘어 Polars 가 할당 실패로 프로세스를
-    # 끝낸다(2026-12-12 실측, CJ제일제당 전체 보고서의 업종 비교 단계).
-    wanted = [scCol, "bsns_year", "sj_div", "fs_nm", "account_id", "account_nm", "thstrm_amount"]
-    present = set(parquetColumns(scanPath))
-    columns = [col for col in wanted if col in present]
-    bs = collectScan(
-        lazyParquet(scanPath, columns=columns)
-        .select(columns)
-        .filter(
-            (pl.col("sj_div") == "BS")
-            & (pl.col("fs_nm").str.contains("연결") | pl.col("fs_nm").str.contains("재무제표"))
-        )
-    )
-    if bs.is_empty() or "account_id" not in bs.columns:
-        return {}
-
-    target = preferConsolidatedPerCompany(bs, scCol)
-
-    # 종목별 최신 연도
-    latestYear = target.group_by(scCol).agg(pl.col("bsns_year").max().alias("_maxYear"))
-    target = target.join(latestYear, on=scCol).filter(pl.col("bsns_year") == pl.col("_maxYear")).drop("_maxYear")
-
-    liabRows = target.filter(
-        pl.col("account_id").is_in(list(LIABILITIES_IDS)) | pl.col("account_nm").is_in(list(LIABILITIES_NMS))
-    )
-    eqRows = target.filter(pl.col("account_id").is_in(list(EQUITY_IDS)) | pl.col("account_nm").is_in(list(EQUITY_NMS)))
-
-    liabMap: dict[str, float] = {}
-    for row in liabRows.iter_rows(named=True):
-        code = row.get(scCol, "")
-        val = parseNumStr(row.get("thstrm_amount"))
-        if code and val and (code not in liabMap or val > liabMap[code]):
-            liabMap[code] = val
-
-    eqMap: dict[str, float] = {}
-    for row in eqRows.iter_rows(named=True):
-        code = row.get(scCol, "")
-        val = parseNumStr(row.get("thstrm_amount"))
-        if code and val and (code not in eqMap or val > eqMap[code]):
-            eqMap[code] = val
-
-    result: dict[str, dict] = {}
-    for code, liab in liabMap.items():
-        if liab > 0:
-            equity = eqMap.get(code)
-            debt_ratio = (liab / equity * 100) if equity and equity > 0 else None
-            result[code] = {
-                "총부채": liab,
-                "부채비율": round(debt_ratio, 1) if debt_ratio else None,
-            }
-    return result
+def _debtMix(rows: pl.DataFrame) -> dict[str, dict]:
+    """계정 행에서 회사별 최신 기말의 총부채(원)와 부채비율(%)을 계산한다."""
+    values = latestAccountValues(rows, _DEBT_ACCOUNTS).filter(pl.col("liabilities") > 0)
+    return {
+        code: {
+            "총부채": liabilities,
+            "부채비율": round(liabilities / equity * 100, 1) if equity is not None and equity > 0 else None,
+        }
+        for code, liabilities, equity in values.select("stockCode", "liabilities", "equity").iter_rows()
+    }

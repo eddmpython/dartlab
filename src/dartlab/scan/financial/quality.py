@@ -6,45 +6,13 @@ from pathlib import Path
 
 import polars as pl
 
+from dartlab.scan.io.accounts import NI_IDS, NI_NMS, OCF_IDS, OCF_NMS, TA_IDS, TA_NMS
 from dartlab.scan.io.parquet import (
     ScanDataError,
     _ensureScanData,
-    extractAccount,
     financeScanPath,
     scanLatestAccountValues,
 )
-
-# ── 순이익 ──
-
-NI_IDS = {
-    "ProfitLoss",
-    "ProfitLossAttributableToOwnersOfParent",
-    "ifrs-full_ProfitLoss",
-    "ifrs-full_ProfitLossAttributableToOwnersOfParent",
-    "NetIncomeLoss",
-    "dart_ProfitLoss",
-}
-NI_NMS = {"당기순이익", "당기순이익(손실)", "지배기업소유주지분순이익"}
-
-# ── 영업활동CF ──
-
-OCF_IDS = {
-    "CashFlowsFromUsedInOperatingActivities",
-    "CashFlowsFromOperatingActivities",
-    "cashFlowsFromUsedInOperatingActivities",
-    "ifrs-full_CashFlowsFromUsedInOperatingActivities",
-}
-OCF_NMS = {"영업활동현금흐름", "영업활동으로인한현금흐름", "영업활동현금흐름합계"}
-
-# ── 총자산 ──
-
-TA_IDS = {
-    "Assets",
-    "ifrs-full_Assets",
-    "TotalAssets",
-}
-TA_NMS = {"자산총계"}
-
 
 # ── 등급 분류 ──
 
@@ -79,9 +47,6 @@ def _gradeQuality(accrualRatio: float) -> str:
     return "위험"  # 이익 대부분이 accrual
 
 
-_extractVal = extractAccount  # backward compat alias
-
-
 def _scanFromMerged(scanPath: Path) -> pl.DataFrame:
     """프리빌드 finance.parquet 에서 전종목 이익의 질 지표 계산.
 
@@ -96,8 +61,8 @@ def _scanFromMerged(scanPath: Path) -> pl.DataFrame:
         종목별 이익의 질 지표. 컬럼:
 
         - stockCode : str — 종목코드
-        - netIncome : float — 당기순이익 (원)
-        - operatingCf : float — 영업활동 현금흐름 (원)
+        - netIncome : float: 최근 12개월 당기순이익 (원, 비지배지분 포함)
+        - operatingCf : float: 최근 12개월 영업활동 현금흐름 (원)
         - totalAssets : float — 총자산 (원)
         - accrualRatio : float — 발생액 비율 (순이익 - 영업CF) / |총자산| (비율)
         - cfToNi : float — 영업CF / 순이익 (배). 극단값(|x|>20) 은 None
@@ -183,7 +148,7 @@ def scanQuality(*, verbose: bool = True) -> pl.DataFrame:
     Raises
     ------
     polars.PolarsError
-        scan finance.parquet 손상 또는 per-file fallback 실패.
+        scan finance.parquet 손상 시.
 
     Examples
     --------
@@ -205,12 +170,11 @@ def scanQuality(*, verbose: bool = True) -> pl.DataFrame:
         대시보드 quality 카드 빌드 시. 이익 품질 스크리닝 시. 분식 회계 감지 prototype 시.
 
     How:
-        ``_ensureScanData`` → finance.parquet 합본 있으면 ``_scanFromMerged`` (NI/OCF/TA wide
-        + 발생액 비율 + CF/NI + 등급 분기). 합본 없으면 ``_scanPerFile`` fallback.
+        ``_ensureScanData`` → finance.parquet 합본 → ``_scanFromMerged`` (최근 12개월 NI/OCF 와
+        최신 기말 TA → 발생액 비율 + CF/NI + 등급 분기).
 
     Requires:
-        - 로컬 ``data/dart/scan/finance.parquet`` (``buildFinance`` 산출) 또는
-          ``data/dart/finance/{stockCode}.parquet`` (fallback)
+        - 로컬 ``data/dart/scan/finance.parquet`` (``buildFinance`` 산출)
         - **KR 종목 한정** — US/글로벌 종목은 별도 EDGAR axis 사용 (`_scanQuality`)
 
     SeeAlso:

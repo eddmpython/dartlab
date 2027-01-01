@@ -48,6 +48,7 @@ def buildFinanceLite(*, sinceYear: int | None = None, verbose: bool = True) -> P
         ``buildFinance`` · ``LITE_ACCOUNTS``.
     """
     from dartlab.providers.dart.finance.scanAccount import _buildFastKeys
+    from dartlab.scan.io.accounts import SCAN_ACCOUNT_KEYS
     from dartlab.scan.io.parquet import LITE_ACCOUNTS, LITE_SINCE_YEAR, LITE_SJ_DIVS
 
     effectiveSinceYear = LITE_SINCE_YEAR if sinceYear is None else sinceYear
@@ -61,7 +62,7 @@ def buildFinanceLite(*, sinceYear: int | None = None, verbose: bool = True) -> P
             say("[finance-lite] finance.parquet 없음 → buildFinance 먼저 실행 필요")
         return None
 
-    allKeys: set[str] = set()
+    allKeys: set[str] = set(SCAN_ACCOUNT_KEYS)
     for sid in LITE_ACCOUNTS:
         allKeys.update(_buildFastKeys(sid))
     keysList = list(allKeys)
@@ -74,20 +75,38 @@ def buildFinanceLite(*, sinceYear: int | None = None, verbose: bool = True) -> P
         "stockCode",
         "bsns_year",
         "reprt_nm",
+        "reprt_code",
         "sj_div",
         "fs_nm",
         "account_id",
         "account_nm",
         "thstrm_amount",
         "thstrm_add_amount",
+        "currency",
     ]
+    # 전년 동기 금액은 작년 같은 분기 보고서에 그 계정이 없을 때만 사용한다. 나머지를 비우면 파일이 절반으로 줄어든다.
+    comparatives = ["frmtrm_add_amount", "frmtrm_q_amount"]
 
+    source = pl.scan_parquet(str(srcPath)).filter(pl.col("sj_div").is_in(list(LITE_SJ_DIVS)))
+    nextYear = (pl.col("bsns_year").cast(pl.Int32, strict=False) + 1).cast(pl.Utf8).alias("bsns_year")
+    accountKeys = ["reprt_nm", "fs_nm", "sj_div", "account_id", "account_nm"]
+    accounts = source.filter(pl.col("account_id").is_in(keysList) | pl.col("account_nm").is_in(keysList))
+    reported = (
+        accounts.filter(pl.col("thstrm_amount").is_not_null()).select("stockCode", nextYear, *accountKeys).unique()
+    )
     lf = (
-        pl.scan_parquet(str(srcPath))
-        .filter(pl.col("sj_div").is_in(list(LITE_SJ_DIVS)))
-        .filter(pl.col("bsns_year").cast(pl.Int32, strict=False) >= effectiveSinceYear)
-        .filter(pl.col("account_id").is_in(keysList) | pl.col("account_nm").is_in(keysList))
-        .select(keepCols)
+        accounts.filter(pl.col("bsns_year").cast(pl.Int32, strict=False) >= effectiveSinceYear)
+        .join(
+            reported.with_columns(pl.lit(True).alias("_reported")),
+            on=["stockCode", "bsns_year", *accountKeys],
+            how="left",
+            nulls_equal=True,
+            maintain_order="left",
+        )
+        .select(
+            *keepCols,
+            *[pl.when(pl.col("_reported").is_null()).then(pl.col(name)).alias(name) for name in comparatives],
+        )
     )
     lf.sink_parquet(str(outputPath), compression="zstd")
 

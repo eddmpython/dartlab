@@ -2,53 +2,37 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import polars as pl
 
-from dartlab.scan.io.accounts import aggregateAccountValues
-from dartlab.scan.io.parquet import (
-    EQ_IDS as _EQ_IDS,
+from dartlab.scan.io.accounts import (
+    EQ_IDS,
+    EQ_NMS,
+    EQ_OWNERS_IDS,
+    EQ_OWNERS_NMS,
+    NI_IDS,
+    NI_NMS,
+    NI_OWNERS_IDS,
+    NI_OWNERS_NMS,
+    OP_IDS,
+    OP_NMS,
+    REVENUE_IDS,
+    REVENUE_NMS,
+    TA_IDS,
+    TA_NMS,
+    latestAccountValues,
 )
-from dartlab.scan.io.parquet import (
-    EQ_NMS as _EQ_NMS,
-)
-from dartlab.scan.io.parquet import (
-    NI_IDS as _NI_IDS,
-)
-from dartlab.scan.io.parquet import (
-    NI_NMS as _NI_NMS,
-)
-from dartlab.scan.io.parquet import (
-    OP_IDS as _OP_IDS,
-)
-from dartlab.scan.io.parquet import (
-    OP_NMS as _OP_NMS,
-)
-from dartlab.scan.io.parquet import (
-    REVENUE_IDS as _REVENUE_IDS,
-)
-from dartlab.scan.io.parquet import (
-    REVENUE_NMS as _REVENUE_NMS,
-)
-from dartlab.scan.io.parquet import (
-    TA_IDS as _TA_IDS,
-)
-from dartlab.scan.io.parquet import (
-    TA_NMS as _TA_NMS,
-)
-from dartlab.scan.io.parquet import (
-    _ensureScanData,
-    _loadRawFinanceViaDuckDb,
-    collectScan,
-    filterLatestPeriodPerStock,
-    filterLatestPeriodPerStockLazy,
-    financeScanPath,
-    lazyParquet,
-    parquetColumns,
-    preferConsolidatedPerCompany,
-    preferConsolidatedPerCompanyLazy,
-)
+from dartlab.scan.io.parquet import financeAccountRows
+
+_INCOME = {"IS", "CIS"}
+PROFIT_ACCOUNTS = {
+    "_revenue": (REVENUE_IDS, REVENUE_NMS, _INCOME),
+    "_operatingIncome": (OP_IDS, OP_NMS, _INCOME),
+    "_netIncome": (NI_IDS, NI_NMS, _INCOME),
+    "_ownersNetIncome": (NI_OWNERS_IDS, NI_OWNERS_NMS, _INCOME),
+    "_assets": (TA_IDS, TA_NMS, {"BS"}),
+    "_equity": (EQ_IDS, EQ_NMS, {"BS"}),
+    "_ownersEquity": (EQ_OWNERS_IDS, EQ_OWNERS_NMS, {"BS"}),
+}
 
 _PROFITABILITY_SCHEMA = {
     "stockCode": pl.Utf8,
@@ -112,16 +96,16 @@ def scanProfitability(*, verbose: bool = True) -> pl.DataFrame:
     -------
     pl.DataFrame
         stockCode : str — 종목코드
-        opMargin : float | None — 영업이익률 (%, 영업이익/매출×100)
-        netMargin : float | None — 순이익률 (%, 당기순이익/매출×100)
-        roe : float | None — 자기자본이익률 (%, 순이익/자본×100)
-        roa : float | None — 총자산이익률 (%, 순이익/자산×100)
+        opMargin : float | None: 영업이익률 (%, 최근 12개월 영업이익/매출×100)
+        netMargin : float | None: 순이익률 (%, 최근 12개월 당기순이익/매출×100)
+        roe : float | None: 자기자본이익률 (%, 최근 12개월 지배주주순이익/최신 기말 지배주주지분×100)
+        roa : float | None: 총자산이익률 (%, 최근 12개월 당기순이익/최신 기말 자산×100)
         grade : str — 수익성 등급 (우수/양호/보통/주의/적자)
 
     Raises
     ------
     polars.PolarsError
-        scan finance.parquet 손상 또는 per-file fallback 실패.
+        scan finance.parquet 손상 또는 회사별 원본 파일 읽기 실패.
 
     Examples
     --------
@@ -132,7 +116,7 @@ def scanProfitability(*, verbose: bool = True) -> pl.DataFrame:
     Capabilities:
         - 전종목 finance.parquet 에서 종목별 매출/영업이익/순이익/자산/자본 합산 → 4 지표
           (영업이익률/순이익률/ROE/ROA) + 5 단계 등급 (우수/양호/보통/저수익/적자).
-        - prebuild 합본 우선, 없으면 종목별 parquet 순회 fallback (``_scanPerFile``).
+        - prebuild 합본을 읽고, 합본이 없으면 회사별 원본 파일을 읽는다 (``financeAccountRows``).
 
     AIContext:
         Agent 가 ``dartlab.scan("profitability")`` 호출 시 본 함수 dispatch. "ROE 상위 종목"
@@ -146,9 +130,8 @@ def scanProfitability(*, verbose: bool = True) -> pl.DataFrame:
         대시보드 profitability 카드 빌드 시. cross-company 수익성 스크리닝 시.
 
     How:
-        ``_ensureScanData`` → ``finance.parquet`` 경로 확인 → 합본 있으면 ``_scanFromMerged``
-        lazy filter (연결재무 + 최신 fy) → 종목별 4 지표 계산 + grade 분기. 합본 없으면
-        ``_scanPerFile`` fallback.
+        ``financeAccountRows`` 가 계정 행을 읽고 ``latestAccountValues`` 가 회사별 최근 12개월
+        손익과 최신 기말 잔액을 만든다 → 4 지표 계산 + grade 분기.
 
     Requires:
         - 로컬 ``data/dart/scan/finance.parquet`` (``buildFinance`` 산출) 또는
@@ -161,133 +144,41 @@ def scanProfitability(*, verbose: bool = True) -> pl.DataFrame:
         - :func:`dartlab.scan.builders.kr.core.buildFinance` — source 빌드
         - :func:`dartlab.scan.io.parquet.scanFinanceParquets` — LazyFrame helper
     """
-    scanDir = _ensureScanData()
-    scanPath = financeScanPath(scanDir)
-
-    if not scanPath.exists():
-        return _scanPerFile()
-
-    return _scanFromMerged(scanPath)
+    return _computeProfitability(financeAccountRows(PROFIT_ACCOUNTS), "stockCode")
 
 
-def _scanFromMerged(scanPath: Path) -> pl.DataFrame:
-    """프리빌드 finance.parquet 에서 전종목 수익성 지표 계산.
+def profitRatios(values: pl.DataFrame) -> pl.DataFrame:
+    """``PROFIT_ACCOUNTS`` 금액 열에서 영업이익률, 순이익률, ROE, ROA(%)를 계산해 열로 추가한다.
 
-    Parameters
-    ----------
-    scanPath : Path
-        ``finance.parquet`` 파일 경로.
+    전년 대비 변화와 시장 내 위치도 이 식을 사용하므로 같은 회사의 비율이 화면마다 달라지지 않는다.
 
-    Returns
-    -------
-    pl.DataFrame
-        ``_computeProfitability`` 가 반환하는 DataFrame 과 동일한 스키마.
-        컬럼 상세는 ``_computeProfitability`` 독스트링 참조.
-        데이터가 없으면 빈 DataFrame.
+    Args:
+        values: :func:`latestAccountValues` 가 ``PROFIT_ACCOUNTS`` 로 만든 회사별 금액.
+
+    Returns:
+        입력 열에 ``opMargin``, ``netMargin``, ``roe``, ``roa`` 를 추가한 DataFrame.
+        매출이나 자본이 100만 원 이하이거나 음수이면 비율은 ``None`` 이다.
     """
-    schema = parquetColumns(scanPath)
-    scCol = "stockCode"
-    if scCol not in schema:
-        return _emptyProfitabilityFrame()
 
-    allIds = list(_REVENUE_IDS | _OP_IDS | _NI_IDS | _TA_IDS | _EQ_IDS)
-    allNms = list(_REVENUE_NMS | _OP_NMS | _NI_NMS | _TA_NMS | _EQ_NMS)
+    def _percent(numerator: str, denominator: str) -> pl.Expr:
+        return pl.when(pl.col(denominator) > 1e6).then((pl.col(numerator) / pl.col(denominator) * 100).round(1))
 
-    source = (
-        lazyParquet(scanPath)
-        .filter(
-            pl.col("sj_div").is_in(["IS", "CIS", "BS"])
-            & (pl.col("fs_nm").str.contains("연결") | pl.col("fs_nm").str.contains("재무제표"))
-            & (pl.col("account_id").is_in(allIds) | pl.col("account_nm").is_in(allNms))
-        )
-        .select(
-            "stockCode",
-            "bsns_year",
-            "reprt_nm",
-            "sj_div",
-            "fs_nm",
-            "account_id",
-            "account_nm",
-            "thstrm_amount",
-        )
+    # ROE 는 지배주주순이익과 지배주주지분을 함께 사용한다. 지배주주 구분이 없는 회사(별도 재무제표)만 전체 금액이다.
+    hasOwners = pl.col("_ownersNetIncome").is_not_null() & pl.col("_ownersEquity").is_not_null()
+    opMargin = _percent("_operatingIncome", "_revenue")
+    return values.with_columns(
+        pl.when(opMargin.abs() <= 100).then(opMargin).alias("opMargin"),
+        _percent("_netIncome", "_revenue").alias("netMargin"),
+        pl.when(hasOwners)
+        .then(_percent("_ownersNetIncome", "_ownersEquity"))
+        .otherwise(_percent("_netIncome", "_equity"))
+        .alias("roe"),
+        _percent("_netIncome", "_assets").alias("roa"),
     )
-    source = preferConsolidatedPerCompanyLazy(source, scCol)
-    target = collectScan(filterLatestPeriodPerStockLazy(source, scCol))
-    if target.is_empty() or scCol not in target.columns:
-        return _emptyProfitabilityFrame()
-
-    return _computeProfitability(target, scCol)
-
-
-def _scanPerFile() -> pl.DataFrame:
-    """종목별 finance parquet 파일을 순회하여 수익성 계산 (fallback).
-
-    ``finance.parquet`` 통합 파일이 없을 때 개별 종목 parquet 을 순회한다.
-
-    Returns
-    -------
-    pl.DataFrame
-        ``_computeProfitability`` 가 반환하는 DataFrame 과 동일한 스키마.
-        컬럼 상세는 ``_computeProfitability`` 독스트링 참조.
-        데이터가 없으면 빈 DataFrame.
-    """
-    from dartlab.core.dataLoader import _dataDir
-
-    financeDir = Path(_dataDir("finance"))
-    scCol = "stockCode"
-    allIds = _REVENUE_IDS | _OP_IDS | _NI_IDS | _TA_IDS | _EQ_IDS
-    allNms = _REVENUE_NMS | _OP_NMS | _NI_NMS | _TA_NMS | _EQ_NMS
-
-    lz = _loadRawFinanceViaDuckDb(
-        financeDir,
-        sjDivs=["IS", "CIS", "BS"],
-        accountIds=allIds,
-        accountNms=allNms,
-    )
-    if lz is not None:
-        try:
-            target = lz.filter(pl.col("fs_nm").str.contains("연결") | pl.col("fs_nm").str.contains("재무제표")).collect(
-                engine="streaming"
-            )
-        except (pl.exceptions.PolarsError, OSError):
-            target = _emptyProfitabilityFrame()
-        if not target.is_empty() and scCol in target.columns:
-            return _computeProfitability(preferConsolidatedPerCompany(target, scCol), scCol)
-
-    parquetFiles = sorted(financeDir.glob("*.parquet"))
-
-    allDfs = []
-    for pf in parquetFiles:
-        try:
-            df = (
-                pl.scan_parquet(str(pf))
-                .filter(
-                    pl.col("sj_div").is_in(["IS", "CIS", "BS"])
-                    & (pl.col("fs_nm").str.contains("연결") | pl.col("fs_nm").str.contains("재무제표"))
-                )
-                .collect(engine="streaming")
-            )
-        except (pl.exceptions.PolarsError, OSError):
-            continue
-        if df.is_empty():
-            continue
-        if "stockCode" not in df.columns:
-            if "stock_code" in df.columns:
-                df = df.with_columns(pl.col("stock_code").cast(pl.Utf8).alias("stockCode"))
-            else:
-                df = df.with_columns(pl.lit(pf.stem).alias("stockCode"))
-        cfs = df.filter(pl.col("fs_nm").str.contains("연결"))
-        allDfs.append(cfs if not cfs.is_empty() else df)
-
-    if not allDfs:
-        return _emptyProfitabilityFrame()
-
-    combined = pl.concat(allDfs, how="diagonal_relaxed")
-    return _computeProfitability(combined, scCol)
 
 
 def _computeProfitability(target: pl.DataFrame, scCol: str) -> pl.DataFrame:
-    """최신 연도 기준 종목별 수익성 비율 계산 및 등급 부여.
+    """최근 12개월 손익과 최신 기말 잔액으로 종목별 수익성 비율과 등급을 계산한다.
 
     Parameters
     ----------
@@ -314,49 +205,7 @@ def _computeProfitability(target: pl.DataFrame, scCol: str) -> pl.DataFrame:
     if target.is_empty() or not required.issubset(set(target.columns)):
         return _emptyProfitabilityFrame()
 
-    # 종목별 최신 연도 — 글로벌 max 버그 방지 (2026 Q1 조기 제출 3 종목 때문에
-    # 2025 자 2895 종목이 전부 버려지던 현상 수정, 2026-04-23).
-    latest = filterLatestPeriodPerStock(target, scCol)
-    if latest.is_empty():
-        return _emptyProfitabilityFrame()
-
-    values = aggregateAccountValues(
-        latest,
-        [scCol],
-        {
-            "_revenue": (_REVENUE_IDS, _REVENUE_NMS, {"IS", "CIS"}),
-            "_operatingIncome": (_OP_IDS, _OP_NMS, {"IS", "CIS"}),
-            "_netIncome": (_NI_IDS, _NI_NMS, {"IS", "CIS"}),
-            "_assets": (_TA_IDS, _TA_NMS, {"BS"}),
-            "_equity": (_EQ_IDS, _EQ_NMS, {"BS"}),
-        },
-    )
-    if values.is_empty():
-        return _emptyProfitabilityFrame()
-
-    validRevenue = pl.col("_revenue") > 1e6
-    validEquity = pl.col("_equity") > 1e6
-    validAssets = pl.col("_assets") > 1e6
-    result = values.with_columns(
-        pl.when(validRevenue & pl.col("_operatingIncome").is_not_null())
-        .then((pl.col("_operatingIncome") / pl.col("_revenue") * 100).round(1))
-        .alias("opMargin"),
-        pl.when(validRevenue & pl.col("_netIncome").is_not_null())
-        .then((pl.col("_netIncome") / pl.col("_revenue") * 100).round(1))
-        .alias("netMargin"),
-        pl.when(validEquity & pl.col("_netIncome").is_not_null())
-        .then((pl.col("_netIncome") / pl.col("_equity") * 100).round(1))
-        .alias("roe"),
-        pl.when(validAssets & pl.col("_netIncome").is_not_null())
-        .then((pl.col("_netIncome") / pl.col("_assets") * 100).round(1))
-        .alias("roa"),
-    ).with_columns(
-        pl.when(pl.col("opMargin").abs() > 100)
-        .then(None)
-        .otherwise(pl.col("opMargin"))
-        .cast(pl.Float64)
-        .alias("opMargin")
-    )
+    result = profitRatios(latestAccountValues(target, PROFIT_ACCOUNTS))
     best = pl.max_horizontal("opMargin", "roe")
     result = (
         result.with_columns(

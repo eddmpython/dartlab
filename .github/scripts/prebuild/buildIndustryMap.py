@@ -15,19 +15,67 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
+from dataclasses import replace
 from datetime import datetime, timezone
+from functools import cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "src"))
 
-from dartlab.gather.krx.listing import getKrxList  # noqa: E402
-from dartlab.industry.build.pipeline import loadEdges, loadNodes  # noqa: E402
+from dartlab.gather.krx.listing.registry import loadKindMirror  # noqa: E402
+from dartlab.industry.build import pipeline  # noqa: E402
 from dartlab.industry.taxonomy import getIndustry, loadTaxonomy  # noqa: E402
+from dartlab.industry.types import IndustryEdge, IndustryNode  # noqa: E402
 
 OUT_DIR = ROOT / "landing" / "static" / "map"
+
+
+@cache
+def loadLatest() -> dict[str, dict]:
+    """회사별 최근 12개월 손익과 최신 기말 잔액. 공시 통화의 기본 단위이고, 공시되지 않은 항목은 포함하지 않는다."""
+    from dartlab.scan.financial.latest import scanLatestFinancials
+
+    return {
+        row.pop("stockCode"): {
+            name: int(value) if isinstance(value, float) else value for name, value in row.items() if value is not None
+        }
+        for row in scanLatestFinancials().iter_rows(named=True)
+    }
+
+
+@cache
+def loadNodes() -> list[IndustryNode]:
+    """산업 노드. 매출은 최근 12개월이고, 12개월을 계산할 수 없는 회사만 노드에 저장된 사업연도 매출을 사용한다.
+
+    외화로 공시하는 회사의 매출은 원화 매출과 순위나 비중을 비교할 수 없으므로 비운다.
+    """
+
+    def revenue(node: IndustryNode) -> float | None:
+        latest = loadLatest().get(node.stockCode, {})
+        return latest.get("revenue", node.revenue) if latest.get("currency", "KRW") == "KRW" else None
+
+    return [replace(node, revenue=revenue(node)) for node in pipeline.loadNodes()]
+
+
+@cache
+def loadEdges() -> list[IndustryEdge]:
+    return pipeline.loadEdges()
+
+
+def loadMarkets() -> dict[str, str]:
+    """상장법인 목록의 시장구분. KRX 조회는 prebuild에서 차단되므로 발행된 목록을 사용한다."""
+    listing = loadKindMirror()
+    if listing is None:
+        raise RuntimeError("발행된 상장법인 목록을 읽지 못해 시장구분을 채울 수 없습니다")
+    names = {"유가": "유가증권"}
+    return {
+        str(code).zfill(6): names.get(market, market)
+        for code, market in listing.select("종목코드", "시장구분").drop_nulls().iter_rows()
+    }
 
 
 def _ensureDir(path: Path) -> None:
@@ -233,218 +281,62 @@ def _loadInsiderMetrics() -> dict[str, dict]:
     Returns
     -------
     dict[str, dict]
-        stockCode → {"holderPct", "holderChange", "treasuryShares", "stability"}
+        stockCode → {"holderPct", "holderChange", "stability"}
     """
     from dartlab.scan.insider import scanInsider
 
-    metrics: dict[str, dict] = {}
-    try:
-        df = scanInsider()
-        for r in df.iter_rows(named=True):
-            code = r["stockCode"]
-            metrics[code] = {
-                "holderPct": r.get("holderPct"),
-                "holderChange": r.get("holderChange"),
-                "stability": r.get("stability") or "",
-            }
-    except Exception as e:
-        print(f"  ⚠ insider 로드 실패: {e}")
-    return metrics
+    return {
+        row["stockCode"]: {
+            "holderPct": row["holderPct"],
+            "holderChange": row["holderChange"],
+            "stability": row["stability"] or "",
+        }
+        for row in scanInsider().iter_rows(named=True)
+    }
 
 
 def _loadScanMetrics() -> dict[str, dict]:
-    """scan 엔진에서 전 종목 재무 지표를 한 번 로드하여 stockCode→dict 매핑 반환.
+    """전종목 스캔 지표를 stockCode → {지표: 값} 으로 모은다.
 
-    Returns
-    -------
-    dict[str, dict]
-        stockCode → {"roe": float|None, "opMargin": float|None,
-                     "debtRatio": float|None, "icr": float|None,
-                     "revCagr": float|None, "profGrade": str,
-                     "debtGrade": str, "growthGrade": str}
+    스캔 하나라도 실패하거나 필요한 열이 없으면 예외로 빌드를 중단한다. 빈 지표를 발행하면 등급이 누락된 화면이
+    정상 자료처럼 표시된다.
     """
-    from dartlab.scan import growth, profitability
+    from dartlab.scan.audit import scanAudit
+    from dartlab.scan.capital import scanCapital
+    from dartlab.scan.debt import scanDebt
+    from dartlab.scan.financial.cashflow import scanCashflow
+    from dartlab.scan.financial.efficiency import scanEfficiency
+    from dartlab.scan.financial.growth import scanGrowth
+    from dartlab.scan.financial.liquidity import scanLiquidity
+    from dartlab.scan.financial.profitability import scanProfitability
+    from dartlab.scan.financial.quality import scanQuality
+    from dartlab.scan.governance import scanGovernance
+    from dartlab.scan.workforce import scanWorkforce
 
-    # scan 축 모듈은 facade(한글 rename) 또는 raw(영문) 양쪽 가능 — silent null 방지 위해
-    # 한글·영문 키를 둘 다 시도하고 0.0/음수도 보존(None 만 건너뜀).
-    def _pick(r: dict, *keys):
-        for k in keys:
-            v = r.get(k)
-            if v is not None:
-                return v
-        return None
-
+    # 스캔 → {노드 필드: 스캔 열}
+    sources = [
+        (
+            scanProfitability,
+            {"roe": "roe", "opMargin": "opMargin", "netMargin": "netMargin", "roa": "roa", "profGrade": "grade"},
+        ),
+        (scanDebt, {"debtRatio": "부채비율", "icr": "ICR", "debtGrade": "위험등급"}),
+        (scanGrowth, {"revCagr": "revenueCagr", "netIncomeCagr": "netIncomeCagr", "growthGrade": "grade"}),
+        (scanGovernance, {"govGrade": "등급", "govScore": "총점"}),
+        (scanCashflow, {"cfPattern": "pattern"}),
+        (scanAudit, {"auditRisk": "riskLevel"}),
+        (scanQuality, {"qualGrade": "grade", "accrualRatio": "accrualRatio"}),
+        (scanLiquidity, {"liqGrade": "grade", "currentRatio": "currentRatio"}),
+        (scanEfficiency, {"assetTurnover": "assetTurnover", "ccc": "ccc", "effGrade": "grade"}),
+        (scanCapital, {"capClass": "분류"}),
+        (scanWorkforce, {"empCount": "직원수"}),
+    ]
     metrics: dict[str, dict] = {}
-
-    try:
-        pdf = profitability()
-        for r in pdf.iter_rows(named=True):
-            code = r["종목코드"]
-            metrics.setdefault(code, {})
-            metrics[code]["roe"] = r.get("ROE")
-            metrics[code]["opMargin"] = r.get("영업이익률")
-            metrics[code]["netMargin"] = _pick(r, "순이익률", "netMargin")
-            metrics[code]["roa"] = _pick(r, "ROA", "roa")
-            metrics[code]["profGrade"] = r.get("등급") or ""
-    except Exception as e:
-        print(f"  ⚠ profitability 로드 실패: {e}")
-
-    try:
-        from dartlab.scan.debt import scanDebt  # 명시 함수 import — facade 'debt' 는 동명 서브모듈에 가려질 수 있음
-
-        ddf = scanDebt()
-        for r in ddf.iter_rows(named=True):
-            code = r.get("종목코드") or r.get("stockCode")  # scanDebt 는 stockCode(영문)+필드 한글 혼합
-            if not code:
-                continue
-            metrics.setdefault(code, {})
-            metrics[code]["debtRatio"] = r.get("부채비율")
-            metrics[code]["icr"] = r.get("ICR")
-            metrics[code]["debtGrade"] = r.get("위험등급") or ""
-    except Exception as e:
-        print(f"  ⚠ debt 로드 실패: {e}")
-
-    try:
-        gdf = growth()
-        for r in gdf.iter_rows(named=True):
-            code = r["종목코드"]
-            metrics.setdefault(code, {})
-            metrics[code]["revCagr"] = r.get("매출CAGR")
-            metrics[code]["netIncomeCagr"] = _pick(r, "순이익CAGR", "netIncomeCagr")
-            metrics[code]["growthGrade"] = r.get("등급") or ""
-    except Exception as e:
-        print(f"  ⚠ growth 로드 실패: {e}")
-
-    # ── 추가 7축 (등급 문자열만 — ecosystem.json 경량화) ──
-
-    # governance (지배구조 A~E)
-    try:
-        from dartlab.scan.governance import scanGovernance
-
-        gov = scanGovernance()
-        for r in gov.iter_rows(named=True):
-            code = r.get("종목코드") or r.get("stockCode")
-            if not code:
-                continue
-            metrics.setdefault(code, {})
-            metrics[code]["govGrade"] = r.get("등급") or r.get("grade") or ""
-            metrics[code]["govScore"] = _pick(r, "총점", "score", "totalScore")
-    except Exception as e:
-        print(f"  ⚠ governance 로드 실패: {e}")
-
-    # cashflow (8종 패턴)
-    try:
-        from dartlab.scan.financial.cashflow import scanCashflow
-
-        cf = scanCashflow()
-        for r in cf.iter_rows(named=True):
-            code = r.get("종목코드") or r.get("stockCode")
-            if not code:
-                continue
-            metrics.setdefault(code, {})
-            metrics[code]["cfPattern"] = r.get("패턴") or r.get("pattern") or ""
-    except Exception as e:
-        print(f"  ⚠ cashflow 로드 실패: {e}")
-
-    # audit (감사 리스크)
-    try:
-        from dartlab.scan.audit import scanAudit
-
-        aud = scanAudit()
-        for r in aud.iter_rows(named=True):
-            code = r.get("종목코드") or r.get("stockCode")
-            if not code:
-                continue
-            metrics.setdefault(code, {})
-            # scanAudit 출력 컬럼은 riskLevel(안전/관찰/주의/고위험 4단) — 옛 위험등급/riskGrade 는 부재(silent-null 0%).
-            metrics[code]["auditRisk"] = r.get("riskLevel") or r.get("위험등급") or r.get("riskGrade") or ""
-    except Exception as e:
-        print(f"  ⚠ audit 로드 실패: {e}")
-
-    # quality (이익의 질)
-    try:
-        from dartlab.scan.financial.quality import scanQuality
-
-        qual = scanQuality()
-        for r in qual.iter_rows(named=True):
-            code = r.get("종목코드") or r.get("stockCode")
-            if not code:
-                continue
-            metrics.setdefault(code, {})
-            metrics[code]["qualGrade"] = r.get("등급") or r.get("grade") or ""
-            metrics[code]["accrualRatio"] = _pick(r, "발생액비율", "accrualRatio")
-    except Exception as e:
-        print(f"  ⚠ quality 로드 실패: {e}")
-
-    # liquidity (유동성)
-    try:
-        from dartlab.scan.financial.liquidity import scanLiquidity
-
-        liq = scanLiquidity()
-        for r in liq.iter_rows(named=True):
-            code = r.get("종목코드") or r.get("stockCode")
-            if not code:
-                continue
-            metrics.setdefault(code, {})
-            metrics[code]["liqGrade"] = r.get("등급") or r.get("grade") or ""
-            cr = r.get("유동비율")
-            if cr is None:
-                cr = r.get("currentRatio")
-            metrics[code]["currentRatio"] = cr
-    except Exception as e:
-        print(f"  ⚠ liquidity 로드 실패: {e}")
-
-    # efficiency (효율성 — 자산회전율·현금전환주기 CCC)
-    try:
-        from dartlab.scan.financial.efficiency import scanEfficiency
-
-        eff = scanEfficiency()
-        for r in eff.iter_rows(named=True):
-            code = r.get("종목코드") or r.get("stockCode")
-            if not code:
-                continue
-            metrics.setdefault(code, {})
-            metrics[code]["assetTurnover"] = _pick(r, "자산회전율", "assetTurnover")
-            metrics[code]["ccc"] = _pick(r, "현금전환주기", "ccc")
-            # scanEfficiency 출력 등급 컬럼 = grade(우수/양호/보통/비효율/해당없음) — 종합 효율성 축 값.
-            metrics[code]["effGrade"] = r.get("grade") or r.get("등급") or ""
-    except Exception as e:
-        print(f"  ⚠ efficiency 로드 실패: {e}")
-
-    # capital (주주환원 분류)
-    try:
-        from dartlab.scan.capital import scanCapital
-
-        cap = scanCapital()
-        for r in cap.iter_rows(named=True):
-            code = r.get("종목코드") or r.get("stockCode")
-            if not code:
-                continue
-            metrics.setdefault(code, {})
-            # scanCapital 출력 컬럼은 분류(적극환원/환원형/중립/희석형) — 옛 환원분류/returnClass 는 부재(silent-null 0%).
-            metrics[code]["capClass"] = r.get("분류") or r.get("환원분류") or r.get("returnClass") or ""
-    except Exception as e:
-        print(f"  ⚠ capital 로드 실패: {e}")
-
-    # workforce (직원수)
-    try:
-        from dartlab.scan.workforce import scanWorkforce
-
-        wf = scanWorkforce()
-        for r in wf.iter_rows(named=True):
-            code = r.get("종목코드") or r.get("stockCode")
-            if not code:
-                continue
-            metrics.setdefault(code, {})
-            emp = r.get("직원수") or r.get("empCount")
-            if emp is not None:
-                try:
-                    metrics[code]["empCount"] = int(float(str(emp).replace(",", "")))
-                except (ValueError, TypeError):
-                    pass
-    except Exception as e:
-        print(f"  ⚠ workforce 로드 실패: {e}")
-
+    for scan, columns in sources:
+        frame = scan(verbose=False)
+        print(f"  - {scan.__name__}: {frame.height}종목")
+        for row in frame.select("stockCode", *columns.values()).iter_rows(named=True):
+            company = metrics.setdefault(row["stockCode"], {})
+            company.update({field: row[column] for field, column in columns.items()})
     return metrics
 
 
@@ -802,6 +694,7 @@ def buildEcosystem(
 
     # 산업별 순위 + 상장사매출비중 사전계산 (분모 = 같은 KSIC 산업 노드 상장 구성사 매출 합).
     # ★시장점유율 아님 — 비상장·수입 제외라 시장규모 분모가 아니다. 소비처 라벨은 '상장사매출비중'.
+    # 매출을 알 수 없는 회사는 순위와 비중을 매기지 않는다.
     # {industry: {stockCode: (rank, listedRevSharePct)}}
     industryRanks: dict[str, dict[str, tuple[int, float]]] = {}
     industryRevTotals: dict[str, float] = {}
@@ -811,11 +704,8 @@ def buildEcosystem(
     for ind_id, members in byIndustry.items():
         total = sum(m.revenue or 0 for m in members)
         industryRevTotals[ind_id] = total
-        ranked = sorted(members, key=lambda x: x.revenue or 0, reverse=True)
-        ranks: dict[str, tuple[int, float]] = {}
-        for i, m in enumerate(ranked, start=1):
-            share = ((m.revenue or 0) / total * 100) if total > 0 else 0.0
-            ranks[m.stockCode] = (i, share)
+        ranked = sorted((m for m in members if m.revenue), key=lambda x: x.revenue, reverse=True)
+        ranks = {m.stockCode: (i, m.revenue / total * 100) for i, m in enumerate(ranked, start=1)}
         industryRanks[ind_id] = ranks
 
     # stage key → stageName lookup (taxonomy 기반)
@@ -830,23 +720,14 @@ def buildEcosystem(
     # 좌표 사전 계산 (관계 기반 — 산업 간 + 산업 내부 force-directed)
     coords = _computeLayout(nodes, taxonomy, atlasFlows=atlasFlows, edges=edges)
 
-    # KRX 시장구분 (KOSPI/KOSDAQ/KONEX) 매핑 — ecosystem.json 노드 보강용
-    try:
-        krxList = getKrxList()
-        marketByCode = {
-            r["short_code"]: r["marketName"]
-            for r in krxList.iter_rows(named=True)
-            if r.get("short_code") and r.get("marketName")
-        }
-    except Exception as exc:  # noqa: BLE001
-        print(f"[map] KRX list 로드 실패 — market 필드 비움: {exc}", file=sys.stderr)
-        marketByCode = {}
+    marketByCode = loadMarkets()
+    latest = loadLatest()
 
     # 노드 (Cosmograph 포맷)
     nodeList = []
     for n in nodes:
         rev_log = 1.0 if not n.revenue else max(1.0, min(20.0, 1.0 + (n.revenue / 1e11)))  # log-ish
-        rank, share = industryRanks.get(n.industry, {}).get(n.stockCode, (0, 0.0))
+        rank, share = industryRanks.get(n.industry, {}).get(n.stockCode, (None, None))
         m = scanMetrics.get(n.stockCode, {})
         d = yoyDeltas.get(n.stockCode, {})
         ins = insiderMetrics.get(n.stockCode, {})
@@ -863,12 +744,11 @@ def buildEcosystem(
                 "stream": n.stream or "",
                 "confidence": round(n.confidence, 2) if n.confidence else 0.0,
                 "source": n.source or "",
-                "revenue": n.revenue or 0,
+                "revenue": n.revenue,
                 "industryRank": rank,
                 "industryPeerCount": len(byIndustry.get(n.industry, [])),
-                "marketShare": round(
-                    share, 2
-                ),  # 키명 유지(전 소비처 동시 rename 회피) = 상장사매출비중, 시장점유율 아님
+                # 키명 유지(전 소비처 동시 rename 회피) = 상장사매출비중, 시장점유율 아님
+                "marketShare": _roundOrNone(share, 2),
                 # scan 엔진 재무 지표 (색상/정렬 기준)
                 "roe": _roundOrNone(m.get("roe")),
                 "opMargin": _roundOrNone(m.get("opMargin")),
@@ -877,9 +757,9 @@ def buildEcosystem(
                 "debtRatio": _roundOrNone(m.get("debtRatio")),
                 "icr": _roundOrNone(m.get("icr")),
                 "currentRatio": _roundOrNone(m.get("currentRatio")),
-                "assetTurnover": _roundOrNone(m.get("assetTurnover")),
+                "assetTurnover": _roundOrNone(m.get("assetTurnover"), 2),
                 "ccc": _roundOrNone(m.get("ccc")),
-                "accrualRatio": _roundOrNone(m.get("accrualRatio")),
+                "accrualRatio": _roundOrNone(m.get("accrualRatio"), 3),
                 "govScore": _roundOrNone(m.get("govScore")),
                 "revCagr": _roundOrNone(m.get("revCagr")),
                 "netIncomeCagr": _roundOrNone(m.get("netIncomeCagr")),
@@ -891,7 +771,8 @@ def buildEcosystem(
                 "opMarginDelta": d.get("opMarginDelta"),
                 "debtRatioDelta": d.get("debtRatioDelta"),
                 "revenueYoyPct": d.get("revenueYoyPct"),
-                "deltaYear": d.get("asOfYear"),
+                # 최근 12개월 손익·현금흐름과 최신 기말 잔액(원). 터미널의 PER·PBR·적정가·신용이 사용한다.
+                "latest": latest.get(n.stockCode),
                 # insider 소유구조
                 "holderPct": _roundOrNone(ins.get("holderPct")),
                 "holderChange": _roundOrNone(ins.get("holderChange")),
@@ -904,7 +785,7 @@ def buildEcosystem(
                 "liqGrade": m.get("liqGrade") or "",
                 "effGrade": m.get("effGrade") or "",
                 "capClass": m.get("capClass") or "",
-                "empCount": m.get("empCount"),
+                "empCount": None if m.get("empCount") is None else int(m["empCount"]),
                 "size": rev_log,
                 "color": ind_color.get(n.industry, "#9ca3af"),
                 "x": round(coords.get(n.stockCode, (0, 0))[0], 1),
@@ -989,7 +870,7 @@ def buildEcosystem(
         maxDist = max(((nd["x"] - cx) ** 2 + (nd["y"] - cy) ** 2) ** 0.5 for nd in memberNodes)
         radius = max(80, maxDist * 1.1)
 
-        totalRev = sum(nd["revenue"] for nd in memberNodes)
+        totalRev = sum(nd["revenue"] or 0 for nd in memberNodes)
 
         entry = {
             "id": ind_id,
@@ -1169,8 +1050,8 @@ def buildIndustryStats(scanMetrics: dict[str, dict], insiderMetrics: dict[str, d
         sortedGrowth = sorted(
             [m for m in members if m["revCagr"] is not None], key=lambda x: x["revCagr"], reverse=True
         )[:5]
-        # 위험: 부채 등급 위험/주의 + ROE 음수
-        risks = [m for m in members if m.get("debtGrade") == "위험" or (m.get("roe") is not None and m["roe"] < 0)]
+        # 위험: 부채 등급 고위험 또는 ROE 음수
+        risks = [m for m in members if m.get("debtGrade") == "고위험" or (m.get("roe") is not None and m["roe"] < 0)]
         risks.sort(key=lambda x: (x.get("debtRatio") or 0), reverse=True)
         riskFlags = risks[:5]
 
@@ -1281,7 +1162,7 @@ def buildMovers(
             "opMarginDelta": d.get("opMarginDelta"),
             "debtRatioDelta": d.get("debtRatioDelta"),
             "revenueYoyPct": d.get("revenueYoyPct"),
-            "asOfYear": d.get("asOfYear"),
+            "asOf": d.get("asOf"),
             **extras,
         }
 
@@ -1328,7 +1209,7 @@ def buildMovers(
                     code,
                     {
                         "signal": f"매출 YoY +{rev_yoy:.1f}% — 고성장",
-                        "note": f"{d.get('priorYear')}→{d.get('asOfYear')} 매출 급증. 신제품/시장 확대 가능성.",
+                        "note": f"{d.get('priorAsOf')}→{d.get('asOf')} 분기 매출 급증. 신제품/시장 확대 가능성.",
                     },
                 )
                 if e:
@@ -1338,7 +1219,7 @@ def buildMovers(
                     code,
                     {
                         "signal": f"매출 YoY {rev_yoy:+.1f}% — 급락",
-                        "note": f"{d.get('priorYear')}→{d.get('asOfYear')} 매출 급감. 수요 둔화/고객사 이탈 의심.",
+                        "note": f"{d.get('priorAsOf')}→{d.get('asOf')} 분기 매출 급감. 수요 둔화/고객사 이탈 의심.",
                     },
                 )
                 if e:
@@ -1568,149 +1449,51 @@ def main() -> None:
 
     # Insight rankings (공급망 집중도/분산/허브/위험)
     print("[인사이트 랭킹] insights.json")
-    import subprocess
-
-    try:
-        subprocess.run(
-            ["python", "-X", "utf8", str(Path(__file__).parent / "buildInsightRankings.py")],
-            check=True,
-            capture_output=True,
-            text=True,
-        )
-        print("  - insights.json 생성")
-    except subprocess.CalledProcessError as e:
-        print(f"  ⚠ 인사이트 랭킹 생성 실패: {e.stderr}")
-
-    # RSS + iCal feeds (변화 감지 구독)
-    print("[피드] RSS + iCal 생성")
-    try:
-        subprocess.run(
-            ["python", "-X", "utf8", str(Path(__file__).parent / "buildFeeds.py")],
-            check=True,
-            capture_output=True,
-            text=True,
-        )
-        print("  - feed/movers.xml · feed/industry/*.xml · feed/calendar.ics")
-    except subprocess.CalledProcessError as e:
-        print(f"  ⚠ 피드 생성 실패: {e.stderr}")
+    subprocess.run(
+        [sys.executable, "-X", "utf8", str(ROOT / "landing" / "_scripts" / "buildInsightRankings.py")], check=True
+    )
 
     # 메타데이터: 빌드 시각 + 데이터 소스별 최신성
     print("[메타] meta.json")
     meta = _buildMeta()
     (OUT_DIR / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"  - buildId={meta['buildId']}, dart={meta['dataAsOf'].get('dart', '?')}")
+    print(f"  - buildId={meta['buildId']}, 재무 접수 {meta['dataAsOf']['finance']}")
 
     print(f"\n완료: {OUT_DIR}")
 
-    # HF 업로드 — HF_TOKEN 있을 때만. landing 빌드가 여기서 pull 해 가는 구조.
-    _uploadToHf()
-
-
-def _uploadToHf() -> None:
-    """생성된 map JSON 을 HF dataset 에 업로드 (SSoT). HF_TOKEN 없으면 스킵."""
-    import os
-
-    token = os.environ.get("HF_TOKEN", "")
-    if not token:
-        print("[map] HF_TOKEN 없음 → HF 업로드 스킵 (로컬 파일만 생성)")
-        return
-
-    from huggingface_hub import HfApi
-
-    from dartlab.core.dataConfig import DATA_RELEASES, HF_REPO
-
-    cfg = DATA_RELEASES["industryMap"]
-    dirPath = cfg["dir"]
-
-    fileCount = sum(1 for p in OUT_DIR.rglob("*") if p.is_file())
-    print(f"[map] HF 업로드: {fileCount}개 파일 → {HF_REPO}/{dirPath}/")
-
-    api = HfApi(token=token)
-    api.upload_folder(
-        repo_id=HF_REPO,
-        repo_type="dataset",
-        folder_path=str(OUT_DIR),
-        path_in_repo=dirPath,
-        commit_message=f"map: auto-rebuild {fileCount} files",
-    )
-    print("[map] HF 업로드 완료")
-
 
 def _buildMeta() -> dict:
-    """meta.json — 빌드·데이터 신선도.
+    """meta.json: 빌드 시각과 자료의 기준일.
 
-    각 소스(dart / finance / scan / reviews)의 최근 갱신 시각을 포함.
-    프런트는 이 값으로 우상단 배지("DART 3h · Finance 2Q25 · Reviews 1d")를 표시.
+    CI 에서는 내려받은 파일의 수정 시각이 항상 빌드 시각이므로, 기준일은 자료 안의 접수일과 작성일에서 구한다.
     """
+    import polars as pl
 
-    def _mtime_iso(path: Path) -> str | None:
-        if not path.exists():
-            return None
-        ts = datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc)
-        return ts.strftime("%Y-%m-%dT%H:%M:%SZ")
+    from dartlab.scan.io.parquet import _ensureScanData, financeScanPath
 
-    def _latest_mtime(dir_path: Path, pattern: str = "*") -> str | None:
-        if not dir_path.exists():
-            return None
-        files = list(dir_path.rglob(pattern))
-        if not files:
-            return None
-        latest = max(f.stat().st_mtime for f in files if f.is_file())
-        return datetime.fromtimestamp(latest, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-    data_dir = ROOT / "data" / "dart"
-    blog_dir = ROOT / "blog" / "05-company-reports"
-
-    # finance parquet 가장 최근 갱신
-    finance_mtime = _latest_mtime(data_dir / "scan", "*.parquet")
-    # panel parquet (공시 본문 SSOT)
-    panel_mtime = _latest_mtime(data_dir / "panel", "*.parquet")
-    # 블로그 분석글 최근 갱신
-    reviews_mtime = _latest_mtime(blog_dir, "index.md")
-    # taxonomy/nodes (산업 분류)
-    taxonomy_mtime = _mtime_iso(ROOT / "src/dartlab/industry/taxonomy.json")
-
-    # git sha (있으면)
-    commit_sha = None
-    try:
-        import subprocess
-
-        r = subprocess.run(
-            ["git", "rev-parse", "--short", "HEAD"],
-            capture_output=True,
-            text=True,
-            cwd=ROOT,
-            timeout=5,
-        )
-        if r.returncode == 0:
-            commit_sha = r.stdout.strip()
-    except Exception:
-        pass
-
-    # 산출물 크기
-    sizes = {}
-    for name in ["ecosystem.json", "atlas.json", "insights.json", "industryStats.json", "search-index.json"]:
-        p = OUT_DIR / name
-        if p.exists():
-            sizes[name] = p.stat().st_size
-    companies_dir = OUT_DIR / "companies"
-    if companies_dir.exists():
-        sizes["companies/"] = sum(f.stat().st_size for f in companies_dir.iterdir() if f.is_file())
-
+    receipt = (
+        pl.scan_parquet(financeScanPath(_ensureScanData()))
+        .select(pl.col("rcept_no").cast(pl.Utf8).str.slice(0, 8).max())
+        .collect(engine="streaming")
+        .item()
+    )
+    reviews = [
+        line.removeprefix("date:").strip().strip("\"'")
+        for path in (ROOT / "blog" / "05-company-reports").glob("*/index.md")
+        for line in path.read_text(encoding="utf-8").splitlines()[:30]
+        if line.startswith("date:")
+    ]
+    periods = Counter(company["asOf"] for company in loadLatest().values())
+    commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, cwd=ROOT)
     return {
-        "schemaVersion": 1,
+        "schemaVersion": 2,
         "buildId": datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S"),
         "buildTime": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "commitSha": commit_sha,
+        "commitSha": commit.stdout.strip() or None,
+        "latestPeriod": periods.most_common(1)[0][0],
         "dataAsOf": {
-            "dart": panel_mtime,
-            "finance": finance_mtime,
-            "reviews": reviews_mtime,
-            "taxonomy": taxonomy_mtime,
-        },
-        "sizes": sizes,
-        "counts": {
-            # industryStats 등 이미 산출된 파일 라인 카운트는 프런트에서 fetch 시 확인
+            "finance": f"{receipt[:4]}-{receipt[4:6]}-{receipt[6:8]}",
+            "reviews": max(reviews, default=None),
         },
     }
 
