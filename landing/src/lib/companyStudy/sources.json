@@ -185,5 +185,7 @@
 	"20251114001491/7. 증권의 발행을 통한 자금조달에 관한 사항": ["20251114001491", "7. 증권의 발행을 통한 자금조달에 관한 사항", "https://dart.fss.or.kr/report/viewer.do?rcpNo=20251114001491&dcmNo=10880741&eleId=96&offset=3440851&length=47378&dtd=dart4.xsd", "004370"],
 	"20251114001491/1. 이사회에 관한 사항": ["20251114001491", "1. 이사회에 관한 사항", "https://dart.fss.or.kr/report/viewer.do?rcpNo=20251114001491&dcmNo=10880741&eleId=105&offset=3608636&length=67266&dtd=dart4.xsd", "004370"],
 	"20251114001491/6. 주요계약 및 연구개발활동": ["20251114001491", "6. 주요계약 및 연구개발활동", "https://dart.fss.or.kr/report/viewer.do?rcpNo=20251114001491&dcmNo=10880741&eleId=15&offset=177594&length=37073&dtd=dart4.xsd", "004370"],
-	"20251114001491/3. 제재 등과 관련된 사항": ["20251114001491", "3. 제재 등과 관련된 사항", "https://dart.fss.or.kr/report/viewer.do?rcpNo=20251114001491&dcmNo=10880741&eleId=117&offset=3884074&length=6970&dtd=dart4.xsd", "004370"]
+	"20251114001491/3. 제재 등과 관련된 사항": ["20251114001491", "3. 제재 등과 관련된 사항", "https://dart.fss.or.kr/report/viewer.do?rcpNo=20251114001491&dcmNo=10880741&eleId=117&offset=3884074&length=6970&dtd=dart4.xsd", "004370"],
+	"20261113000302/28. 현금흐름표 (연결)": ["20261113000302", "28. 현금흐름표 (연결)", "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261113000302", "004370"],
+	"20251114001491/28. 현금흐름표 (연결)": ["20251114001491", "28. 현금흐름표 (연결)", "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20251114001491", "004370"]
 }
