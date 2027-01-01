@@ -5,7 +5,7 @@ import type {
 	ScanSpecCondition
 } from '@dartlab/ui-contracts';
 
-import { FINANCE_COMPLETED_YEARS, financeMetricKey, financeRatioKey } from './financeAccounts';
+import { FINANCE_COMPLETED_YEARS, FINANCE_LATEST_YEAR, financeMetricKey, financeRatioKey } from './financeAccounts';
 import type { FilterCond, MetricDef, ScanNode, SortKey } from './types';
 import { evalVerdict } from './verdict';
 
@@ -306,11 +306,11 @@ function displayMetricFor(field: string): string | null {
 	if (field.startsWith('@')) return null;
 	if (AXIS_KEYS[field]) return AXIS_KEYS[field];
 	if (field.startsWith('finance.account.')) {
-		return financeMetricKey(field.slice('finance.account.'.length), FINANCE_COMPLETED_YEARS.at(-1)!);
+		return financeMetricKey(field.slice('finance.account.'.length), FINANCE_LATEST_YEAR);
 	}
 	if (field.startsWith('finance.ratio.')) {
 		const ratio = field.slice('finance.ratio.'.length);
-		return financeRatioKey(RATIO_IDS[ratio] ?? ratio, FINANCE_COMPLETED_YEARS.at(-1)!);
+		return financeRatioKey(RATIO_IDS[ratio] ?? ratio, FINANCE_LATEST_YEAR);
 	}
 	return field;
 }

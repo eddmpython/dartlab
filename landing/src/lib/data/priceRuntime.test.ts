@@ -34,7 +34,7 @@ describe('loadPriceTrend', () => {
 		shards.set(2026, shard(2026, rising(300)));
 		const trend = (await loadPriceTrend({ year: 2027 }))['000660'];
 		expect([trend.spark30.length, trend.spark60.length, trend.spark.length]).toEqual([30, 60, 50]);
-		expect([trend.spark[0], trend.spark.at(-1), trend.spark30.at(-1)]).toEqual([1048, 1299, 1299]);
+		expect([trend.spark[0], trend.spark.at(-1), trend.spark30.at(-1)]).toEqual([1047, 1299, 1299]);
 	});
 
 	it('올해 자료가 며칠뿐이면 직전 연도와 이어 붙인다', async () => {

@@ -168,6 +168,8 @@ def buildIndustryDetail(industryId: str, scanMetrics: dict[str, dict] | None = N
                 "profGrade": m.get("profGrade") or "",
                 "debtGrade": m.get("debtGrade") or "",
                 "growthGrade": m.get("growthGrade") or "",
+                # 보고서가 업종 회사의 PER·PBR을 계산하는 금액. ecosystem.json 의 latest 와 같은 값이다.
+                "latest": loadLatest().get(n.stockCode),
             }
         )
 

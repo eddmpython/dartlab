@@ -18,7 +18,14 @@ export interface FinanceAccountSpec {
 	names: readonly string[];
 }
 
-export const FINANCE_COMPLETED_YEARS = ['2022', '2023', '2024', '2025'] as const;
+/** 사업보고서가 모두 제출된 최근 4개 사업연도. 12월 결산 법인의 제출 기한이 3월 31일이므로 4월부터 직전 연도를 포함한다. */
+export function completedYears(today: Date): string[] {
+	const last = today.getFullYear() - (today.getMonth() >= 3 ? 1 : 2);
+	return [3, 2, 1, 0].map((back) => String(last - back));
+}
+
+export const FINANCE_COMPLETED_YEARS: readonly string[] = completedYears(new Date());
+export const FINANCE_LATEST_YEAR = FINANCE_COMPLETED_YEARS[FINANCE_COMPLETED_YEARS.length - 1]!;
 
 export const FINANCE_ACCOUNTS: readonly FinanceAccountSpec[] = [
 	{
@@ -346,7 +353,7 @@ export function buildFinanceMetricDefs(): MetricDef[] {
 				group: account.group,
 				type: 'number',
 				unit: '억원',
-				definition: `${year}년 ${account.label}. 기존 finance-lite 연간값을 런타임에 펼친 정렬 가능 숫자 컬럼. 표시는 억원 단위로 고정.`,
+				definition: `${year}년 사업보고서의 ${account.label}. 연결재무제표가 있으면 연결 금액이다.`,
 				higherBetter: account.higherBetter,
 				source: 'finance5y',
 				format: fmtWonAsEok,
@@ -383,7 +390,7 @@ export function buildFinanceMetricDefs(): MetricDef[] {
 			group: 'financeRatio',
 			type: 'number',
 			unit: '%',
-			definition: `${year}년 당기순이익 ÷ 자본총계.`,
+			definition: `${year}년 지배주주순이익 ÷ 기말 지배주주지분.`,
 			higherBetter: true,
 			source: 'finance5y',
 			format: pctFormat()
@@ -394,7 +401,7 @@ export function buildFinanceMetricDefs(): MetricDef[] {
 			group: 'financeRatio',
 			type: 'number',
 			unit: '%',
-			definition: `${year}년 부채총계 ÷ 자본총계. 부채총계는 유동부채 + 비유동부채.`,
+			definition: `${year}년 부채총계 ÷ 자본총계.`,
 			higherBetter: false,
 			source: 'finance5y',
 			format: pctFormat()
@@ -411,10 +418,11 @@ export function buildFinanceMetricDefs(): MetricDef[] {
 			format: pctFormat()
 		}
 	]);
+	const span = `${FINANCE_COMPLETED_YEARS[0]}~${FINANCE_LATEST_YEAR}년`;
 	const growthDefs: MetricDef[] = [
-		['sales_cagr', '매출 CAGR', '2022-2025 매출액 연평균 성장률.', true],
-		['operating_profit_cagr', '영업이익 CAGR', '2022-2025 영업이익 연평균 성장률.', true],
-		['net_income_cagr', '순이익 CAGR', '2022-2025 당기순이익 연평균 성장률.', true],
+		['sales_cagr', '매출 CAGR', `${span} 매출액 연평균 성장률.`, true],
+		['operating_profit_cagr', '영업이익 CAGR', `${span} 영업이익 연평균 성장률.`, true],
+		['net_income_cagr', '순이익 CAGR', `${span} 당기순이익 연평균 성장률.`, true],
 		['sales_yoy_latest', '매출 YoY', '최근 2개 연도 매출액 변화율.', true],
 		['operating_profit_yoy_latest', '영업이익 YoY', '최근 2개 연도 영업이익 변화율.', true],
 		['net_income_yoy_latest', '순이익 YoY', '최근 2개 연도 당기순이익 변화율.', true]

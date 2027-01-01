@@ -8,7 +8,7 @@ export interface PriceTrend {
 	spark30: number[];
 	/** 60거래일 종가. */
 	spark60: number[];
-	/** 252거래일 종가를 50개로 줄인 값. */
+	/** 252거래일 전부터의 종가를 50개로 줄인 값. 처음과 끝의 비율이 1년 수익률과 같다. */
 	spark: number[];
 }
 
@@ -20,7 +20,7 @@ interface KrxPriceRow extends Record<string, unknown> {
 }
 
 const COLUMNS = ['BAS_DD', 'ISU_CD', 'TDD_CLSPRC', 'FLUC_RT'];
-const TRADING_DAYS = 252;
+const YEAR_CLOSES = 253; // 252거래일 전 종가를 포함한다
 const ROWS_PER_DAY = 2_900; // 하루 약 2,800종목. 252거래일을 넉넉히 덮는다
 
 /** 최신 연도부터 거꾸로 이어 읽는다. 연초에는 올해 파일이 아직 없으므로(404) 직전 연도에서 모두 읽는다. */
@@ -29,7 +29,7 @@ export async function loadPriceTrend(
 ): Promise<Record<string, PriceTrend>> {
 	const year = options.year ?? new Date().getFullYear();
 	const byCode = new Map<string, Candle[]>();
-	let need = TRADING_DAYS * ROWS_PER_DAY;
+	let need = YEAR_CLOSES * ROWS_PER_DAY;
 	for (const y of [year, year - 1, year - 2]) {
 		if (need <= 0) break;
 		const rows = await readYearTail(y, need, options.fetchFn ?? fetch);
@@ -65,7 +65,7 @@ function trendOf(candles: Candle[]): PriceTrend {
 	return {
 		spark30: closes.slice(-30),
 		spark60: closes.slice(-60),
-		spark: downsample(closes.slice(-TRADING_DAYS), 50)
+		spark: downsample(closes.slice(-YEAR_CLOSES), 50)
 	};
 }
 

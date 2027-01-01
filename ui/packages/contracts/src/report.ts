@@ -169,14 +169,21 @@ export interface AuditFeeYear {
 	nonAuditFee: Num; // 비감사용역 보수 합 (원) — 계약 없으면 0, 미공시 null
 }
 
-// 밸류에이션 스냅샷 행 — dart/scan/valuation.parquet (네이버 per/pbr, 전 종목 1행/종목, snapshotAt 일 1회).
-// 동종업종 밸류에이션 *좌표*용(자기역사 PER 과 정의·시점 분리). null = 적자·미산출(네이버가 결손사 null 처리).
+/** 회사의 현재가와 배수. 터미널, 스캔과 같은 계산이다. null 은 적자, 자본잠식, 외화 공시, 자료 없음이다. */
 export interface ValuationRow {
-	per: Num; // 주가수익비율 (TTM 연결 EPS 기준, 네이버 표준)
-	pbr: Num; // 주가순자산비율
-	marketCap: Num; // 시가총액(원)
+	currentPrice: Num;
+	/** 가격 기준일(YYYYMMDD). */
+	priceUpdated: string | null;
+	/** 1년 수익률(%). */
+	return1y: Num;
+	week52High: Num;
+	week52Low: Num;
+	/** 시가총액(우선주 포함) ÷ 최근 12개월 지배주주순이익. */
+	per: Num;
+	/** 시가총액(우선주 포함) ÷ 최신 분기말 지배주주지분. */
+	pbr: Num;
 }
-// stockCode → ValuationRow. 전 종목 1파일(소형) — 동종 분포·주체 위치를 조회 시점 계산.
+/** 종목코드 → 현재가와 배수. */
 export type ValuationSnapshot = Record<string, ValuationRow>;
 
 // ── 주석 구성 시계열 — 정기보고서가 분기마다 보고한 당기 구성(비용 성격별·부문별 매출)의 변화.
@@ -216,8 +223,8 @@ export interface BusinessTablesBundle {
 
 export interface ReportPort {
 	workforce(code: string): Promise<WorkforceYear[] | null>;
-	/** 밸류에이션 스냅샷(전 종목 per/pbr/marketCap, dart/scan/valuation.parquet 통파일 직독). 동종 밸류에이션 좌표용. 미존재는 null. */
-	valuationSnapshot(): Promise<ValuationSnapshot | null>;
+	/** 한 업종(산업지도 id)에 속한 국내 상장사의 현재가와 PER·PBR. 미존재는 null. */
+	valuationSnapshot(industryId: string): Promise<ValuationSnapshot | null>;
 	investments(code: string): Promise<InvestmentsBundle | null>;
 	shareholderReturn(code: string): Promise<ShareholderReturnYear[] | null>;
 	ownership(code: string): Promise<OwnershipYear[] | null>;

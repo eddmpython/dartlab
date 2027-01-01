@@ -1225,8 +1225,7 @@ function toneFromValue(v: number | null, goodHigh = true): Tone {
 
 function buildCheckpoints(co: Company, L: LFn): MacroCheckpointView[] {
 	const f = co.fundamentals;
-	const cf = co.financials.cf;
-	const fcf = cf.fcf;
+	const cfo = co.financials.cf.op;
 	return [
 		{
 			id: 'sector',
@@ -1255,10 +1254,10 @@ function buildCheckpoints(co: Company, L: LFn): MacroCheckpointView[] {
 		{
 			id: 'cashFlow',
 			label: L('현금흐름 흡수', 'Cash-flow absorption'),
-			value: fmtMoney(fcf == null ? null : fcf * 1e12, co.currency),
-			tone: fcf == null ? 'neutral' : fcf > 0 ? 'good' : 'warn',
-			reason: L('마진·수요 충격이 실제 현금흐름을 잠식하는지 확인', 'Whether margin and demand shocks erode actual cash flow'),
-			source: 'company.financials.cf.fcf'
+			value: fmtMoney(cfo == null ? null : cfo * 1e12, co.currency),
+			tone: cfo == null ? 'neutral' : cfo > 0 ? 'good' : 'warn',
+			reason: L('마진·수요 충격이 실제 영업현금흐름을 잠식하는지 확인', 'Whether margin and demand shocks erode operating cash flow'),
+			source: 'company.financials.cf.op'
 		},
 		{
 			id: 'valuation',

@@ -52,6 +52,16 @@ function rawWithPriceOnlyIndexedCompany(): RawData {
 	return raw;
 }
 
+it('미국 파일의 사업연도가 한국 파일과 다르면 회사에 붙은 연도를 사용한다', () => {
+	const raw = rawWithUs();
+	raw.finance.companies.AAPL.years = ['2022', '2023', '2024', '2025', '2026'];
+	const co = createEngine(raw).buildCompany('AAPL')!;
+	expect(co.income.periods[0]).toBe('2026');
+	expect(co.trendAnnual.periods.at(-1)).toBe('2026');
+	expect(co.financials.years.at(-1)).toBe('2026');
+	expect(co.fundamentals.basis).toBe('FY2026');
+});
+
 describe('US terminal reach', () => {
 	const eng = createEngine(rawWithUs());
 

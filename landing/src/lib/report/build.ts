@@ -26,11 +26,12 @@ import type {
 	AuditFeeYear,
 	InvestmentsBundle
 } from '@dartlab/ui-contracts';
-import { KR_INDEX_PRESETS } from '@dartlab/ui-contracts';
+import { KR_INDEX_PRESETS, resolveMarket } from '@dartlab/ui-contracts';
 import { pYear, fmtPct, fmtPctSigned, fmtMult, fmtAmt1, scaleAmt, fmtScaled, fmtRange, fmtShares, fmtWon, fmtPay, fmtNum, withRo, withIGa, withEulReul, currencyOf, type Currency } from './format';
-import { calcBeta, yearEndCloses, priceSummary } from './market';
+import { adjustCandles } from '@dartlab/ui-surfaces/candleMath';
+import { calcBeta, yearEndCloses, priceSummary, withLatestPrice } from './market';
 import { coverage, detectOneOff, finite, latestOf, readTrend, cagr } from './series';
-import { topPctLabel, valuationPos, buildValPeer, peerCompareTable, type IndDist, type PeerCtx, type ValPeer } from './peer';
+import { topPctLabel, valuationPos, buildValPeer, peerCompareTable, type IndDist, type PeerCtx } from './peer';
 import { quarterWindow, annualWindow, type QWindow } from './window';
 
 // ── 공통 유틸 ──────────────────────────────────────────────
@@ -923,33 +924,36 @@ function buildMarket(
 	candles: Candle[] | null,
 	marketCandles: Candle[] | null,
 	sr: ShareholderReturnYear[] | null,
-	ctx: { corpName: string; benchName: string; valPeer: ValPeer | null }
+	ctx: { code: string; corpName: string; benchName: string; industryName: string; valuations: ValuationSnapshot | null }
 ): { sections: ReportSection[]; findings: ReportModel['keyFindings']; closing: ReportModel['closing']; kpis: ReportModel['headlineKpis']; conclusion: string } | null {
-	const { corpName, benchName, valPeer } = ctx;
-	if (!candles || !candles.length) return null;
-	const ps = priceSummary(candles);
-	if (!ps) return null;
-	const beta = marketCandles ? calcBeta(candles, marketCandles) : null;
+	const { corpName, benchName, valuations } = ctx;
+	const chart = candles && priceSummary(candles);
+	if (!candles || !chart) return null;
+	const ps = withLatestPrice(chart, valuations?.[ctx.code]);
+	const asOf = `${ps.day.slice(0, 4)}-${ps.day.slice(4, 6)}-${ps.day.slice(6, 8)}`;
+	const curPer = ps.per;
+	const valPeer = buildValPeer(valuations, ps, ctx.industryName);
+	const beta = marketCandles ? calcBeta(adjustCandles(candles), marketCandles) : null;
 
 	const sections: ReportSection[] = [];
 	const findings: ReportModel['keyFindings'] = [];
 
 	// S1 주가 궤적 · 이미 로드한 캔들로 가격 라인 직접 렌더(시장 관점에 차트 0은 결격).
 	const won = (v: number) => `${Math.round(v).toLocaleString('en-US')}원`;
-	const sortedC = [...candles].filter((c) => Number.isFinite(c.c) && c.c > 0).sort((a, b) => a.t.localeCompare(b.t));
-	const winC = sortedC.slice(-250);
+	const winC = ps.win;
 	const closes = winC.map((c) => c.c);
+	const month = (c: Candle) => `${c.t.slice(0, 4)}.${c.t.slice(4, 6)}`;
 	const tvWin = winC.map((c) => c.tv).filter((v): v is number => v != null && Number.isFinite(v) && v > 0);
 	const avgTv = tvWin.length ? tvWin.reduce((s, x) => s + x, 0) / tvWin.length : null;
 	const s1blocks: ReportBlock[] = [
-		{ type: 'text', text: `${corpName}의 최근 주가 흐름입니다. 아래는 가격 *사실*이며 매수·매도 의견이 아닙니다.` }
+		{ type: 'text', text: `${corpName}의 최근 주가 흐름입니다(현재가 기준일 ${asOf}). 아래는 가격 *사실*이며 매수·매도 의견이 아닙니다.` }
 	];
 	if (closes.length >= 8) {
 		s1blocks.push({
 			type: 'line',
 			label: `최근 1년(약 ${winC.length}거래일) 종가`,
 			series: downsample(closes, 80),
-			xLabels: [winC[0].t.slice(0, 7).replace('-', '.'), winC[winC.length - 1].t.slice(0, 7).replace('-', '.')],
+			xLabels: [month(winC[0]), month(winC[winC.length - 1])],
 			markers: [
 				{ label: '52주 최고', v: ps.hi },
 				{ label: '52주 최저', v: ps.lo }
@@ -967,11 +971,8 @@ function buildMarket(
 			{ label: '일평균 거래대금', value: avgTv != null ? fmtAmt1(avgTv / 1e12) : '-' }
 		]
 	});
-	// 이례적 수익률 선제 방어 · 분할·기준일 오정렬 의심 가드(데이터 신뢰 트리거).
-	if (ps.ret1y != null && (ps.ret1y > 1.5 || ps.ret1y < -0.6))
-		s1blocks.push({ type: 'text', text: `※ 1년 수익률 ${fmtPctSigned((ps.ret1y as number) * 100)}는 이례적으로 큽니다. 액면분할·기준일 정렬·데이터 점검이 필요할 수 있습니다(분할 조정은 원천 데이터 책임). 절대 수익률보다 추세·변동성으로 읽으십시오.` });
 	sections.push({ key: 'priceTrack', title: '주가 궤적 -- 시장은 어떻게 움직였나', sourceEngine: 'quant', blocks: s1blocks, emph: true });
-	findings.push({ key: '주가', finding: `현재가 ${won(ps.last)} · 1년 ${ps.ret1y != null ? fmtPctSigned(ps.ret1y * 100) : '-'} · 52주 ${won(ps.lo)}~${won(ps.hi)}.`, sourceEngine: 'quant' });
+	findings.push({ key: '주가', finding: `현재가 ${won(ps.last)}(${asOf}) · 1년 ${ps.ret1y != null ? fmtPctSigned(ps.ret1y * 100) : '-'} · 52주 ${won(ps.lo)}~${won(ps.hi)}.`, sourceEngine: 'quant' });
 
 	// S2 시장 동행성 (베타) · 코스피 대비 명시
 	if (beta) {
@@ -997,10 +998,15 @@ function buildMarket(
 		findings.push({ key: '위험', finding: `베타 ${beta.beta.toFixed(2)}(${benchName} 대비) · 설명력 R² ${beta.r2.toFixed(2)} · 관측 ${beta.days}일.`, sourceEngine: 'quant' });
 	}
 
+	// 사업보고서가 아직 없는 올해는 연간 이익과 배당이 없으므로 제외한다.
+	const ys = (sr ?? []).filter((y) => y.eps != null || y.yieldPct != null).slice(-6);
+	const paid = [...ys].reverse().find((y) => y.yieldPct != null);
+	const yieldLabel = paid ? `배당수익률 (${paid.year})` : '배당수익률';
+	const yieldText = fmtPct(paid?.yieldPct ?? null);
+
 	// S3 밸류 맥락 · PER 자기역사(연말가/EPS). 적정주가 환산 금지.
-	if (sr && sr.length) {
+	if (ys.length) {
 		const yec = yearEndCloses(candles);
-		const ys = sr.slice(-6);
 		const perCells = ys.map((y) => {
 			const px = yec.get(y.year);
 			if (px == null || y.eps == null || !Number.isFinite(y.eps as number) || (y.eps as number) <= 0) return '-';
@@ -1019,11 +1025,9 @@ function buildMarket(
 		if (perTbl) {
 			const perVals = perCells.map((c) => parseFloat(c)).filter((v) => Number.isFinite(v));
 			// 현재 PER 의 자기역사 위치(하단/중단/상단) · 허용된 유일한 밸류 판단(타사·목표가 아님).
-			const lastEpsV = [...ys].reverse().find((y) => y.eps != null && Number.isFinite(y.eps as number) && (y.eps as number) > 0);
-			const curPerNum = lastEpsV ? ps.last / (lastEpsV.eps as number) : null;
-			const band = curPerNum != null ? selfBand(curPerNum, perVals) : null;
+			const band = curPer != null ? selfBand(curPer, perVals) : null;
 			const bandText = band
-				? ` 현재가 기준 PER ${fmtMult(curPerNum)}는 자기 ${perVals.length}년 범위(${band.lo.toFixed(1)}~${band.hi.toFixed(1)}배)의 ${band.band}에 있습니다. 이 회사 기준으로는 ${band.band === '하단' ? '낮게' : band.band === '상단' ? '높게' : '중간 정도로'} 평가받는 구간입니다(타사 비교·목표주가 아님).`
+				? ` 현재가 기준 PER ${fmtMult(curPer)}는 자기 ${perVals.length}년 범위(${band.lo.toFixed(1)}~${band.hi.toFixed(1)}배)의 ${band.band}에 있습니다. 이 회사 기준으로는 ${band.band === '하단' ? '낮게' : band.band === '상단' ? '높게' : '중간 정도로'} 평가받는 구간입니다(타사 비교·목표주가 아님).`
 				: perVals.length >= 2
 					? ` 최근 PER는 자기 ${perVals.length}년 범위 ${Math.min(...perVals).toFixed(1)}~${Math.max(...perVals).toFixed(1)}배 안에서 움직였습니다.`
 					: '';
@@ -1048,13 +1052,13 @@ function buildMarket(
 					text: `${a0.year}→${a1.year} 연말 주가는 ${fmtPctSigned(priceG)} 변했는데, 이는 EPS ${fmtPctSigned(epsG)}와 멀티플(PER) ${fmtPctSigned(multG)}의 곱으로 분해됩니다. ${driver}가 더 크게 작용했습니다(항등 분해이며 전망이 아닙니다).`
 				});
 			}
-			valBlocks.push({ type: 'text', text: `※ 상단 KPI의 'PER(현재)'는 현재가 기준, 위 표는 각 연도의 *연말가* 기준이라 같은 해라도 값이 다를 수 있습니다. 주식 분할이 있던 회사는 연도 간 PER이 불연속으로 보일 수 있습니다(분할 조정은 원천 데이터 책임).` });
+			valBlocks.push({ type: 'text', text: `※ 상단 KPI의 'PER(현재)'는 시가총액(우선주 포함) ÷ 최근 12개월 지배주주순이익이고, 위 표는 각 연도의 *연말가* ÷ 그해 주당순이익입니다.` });
 			sections.push({ key: 'valuation', title: '밸류에이션 맥락 -- 시장은 이익에 얼마를 매겼나', sourceEngine: 'quant', blocks: valBlocks });
-			findings.push({ key: '밸류', finding: `PER ${band ? fmtMult(curPerNum) + ` (자기역사 ${band.band})` : perCells[perCells.length - 1]} · 배당수익률 ${yieldCells[yieldCells.length - 1]}.`, sourceEngine: 'quant' });
+			findings.push({ key: '밸류', finding: `PER ${band ? fmtMult(curPer) + ` (자기역사 ${band.band})` : fmtMult(curPer)} · ${yieldLabel} ${yieldText}.`, sourceEngine: 'quant' });
 		}
 	}
 
-	// S3.5 동종업종 밸류에이션 위치 · valuation.parquet(네이버 per/pbr) 동종 분포 백분위(런타임 산출). 좌표일 뿐.
+	// S3.5 동종업종 밸류에이션 위치 · 같은 계산을 적용한 업종 회사들의 분포 안의 위치. 좌표일 뿐.
 	if (valPeer && (valPeer.per.dist || valPeer.pbr.dist)) {
 		const vrows: { label: string; v: Num; d: IndDist | null }[] = [
 			{ label: 'PER', v: valPeer.per.v, d: valPeer.per.dist },
@@ -1079,27 +1083,25 @@ function buildMarket(
 				sourceEngine: 'industry',
 				blocks: [
 					{ type: 'text', text: `${corpName}의 PER·PBR을 같은 업종(${valPeer.industryName}) 분포와 비교한 *좌표*입니다. 높으면 시장이 이익·자산 1원에 더 많이(더 비싸게) 매긴 것이고, 낮으면 더 싸게 매긴 것입니다. 성장 기대·이익 변동성·사업 위험이 반영된 결과이며 고평가/저평가 단정이나 매수·매도 의견이 아닙니다.` },
-					{ type: 'table', label: `동종업종 밸류에이션 비교 · ${valPeer.industryName} (유효표본 ${nLabel}, 주체 제외·적자·결손·자본잠식 제외)`, snapshot: true, data: vdata },
-					{ type: 'text', text: `※ 이 표의 PER/PBR은 일 1회 시장 스냅샷(네이버 기준, 최근 4분기 TTM)으로, 위 '밸류에이션 맥락(자기역사)'의 연말가÷연간EPS PER과는 시점·정의가 다릅니다. 적자 기업은 PER이 정의되지 않아 분포·표본에서 제외됩니다(PBR은 자본 기준이라 더 넓게 포함).` }
+					{ type: 'table', label: `동종업종 밸류에이션 비교 · ${valPeer.industryName} (유효표본 ${nLabel}, 적자·자본잠식·극단값 제외)`, snapshot: true, data: vdata },
+					{ type: 'text', text: `※ PER은 시가총액(우선주 포함) ÷ 최근 12개월 지배주주순이익, PBR은 시가총액 ÷ 최신 분기말 지배주주지분이며 업종 회사에도 같은 기준을 적용했습니다. 적자 기업은 PER이 정의되지 않아 분포·표본에서 제외됩니다(PBR은 자본 기준이라 더 넓게 포함).` }
 				]
 			});
 			findings.push({ key: '밸류비교', finding: vphrases.length ? vphrases.join(' · ') + '.' : 'PER·PBR 동종 좌표.', sourceEngine: 'industry' });
 		}
 	}
 
-	const lastEps = sr ? [...sr].reverse().find((y) => y.eps != null && Number.isFinite(y.eps as number) && (y.eps as number) > 0) : null;
-	const curPer = lastEps ? fmtMult(ps.last / (lastEps.eps as number)) : '-';
 	const kpis: ReportModel['headlineKpis'] = [
-		{ label: '현재가', value: won(ps.last) },
+		{ label: `현재가 (${asOf.slice(5).replace('-', '.')})`, value: won(ps.last) },
 		{ label: '1년 수익률', value: ps.ret1y != null ? fmtPctSigned(ps.ret1y * 100) : '-' },
 		{ label: `베타(${benchName})`, value: beta ? beta.beta.toFixed(2) : '-' },
 		{ label: '설명력(R²)', value: beta ? beta.r2.toFixed(2) : '-' },
-		{ label: 'PER(현재)', value: curPer },
-		{ label: '배당수익률', value: fmtPct(lastEps?.yieldPct ?? (sr ? [...sr].reverse().find((y) => y.yieldPct != null)?.yieldPct ?? null : null)) }
+		{ label: 'PER(현재)', value: fmtMult(curPer) },
+		{ label: yieldLabel, value: yieldText }
 	];
-	const conclusion = `${corpName} · 현재가 ${won(ps.last)}, 1년 수익률 ${ps.ret1y != null ? fmtPctSigned(ps.ret1y * 100) : '-'}${beta ? `, 베타 ${beta.beta.toFixed(2)}(${benchName} 대비)` : ''}. (가격 사실 · 매수·매도 의견 아님)`;
+	const conclusion = `${corpName} · 현재가 ${won(ps.last)}(${asOf}), 1년 수익률 ${ps.ret1y != null ? fmtPctSigned(ps.ret1y * 100) : '-'}${beta ? `, 베타 ${beta.beta.toFixed(2)}(${benchName} 대비)` : ''}. (가격 사실 · 매수·매도 의견 아님)`;
 	const closing: ReportModel['closing'] = [
-		{ label: '시장', engine: 'quant', line: `${beta ? `베타 ${beta.beta.toFixed(2)} · ` : ''}1년 수익률 ${ps.ret1y != null ? fmtPctSigned(ps.ret1y * 100) : '-'} · PER ${curPer}. 가격·밸류 맥락이며 투자판단 아님.` }
+		{ label: '시장', engine: 'quant', line: `${beta ? `베타 ${beta.beta.toFixed(2)} · ` : ''}1년 수익률 ${ps.ret1y != null ? fmtPctSigned(ps.ret1y * 100) : '-'} · PER ${fmtMult(curPer)}. 가격·밸류 맥락이며 투자판단 아님.` }
 	];
 	return { sections, findings, closing, kpis, conclusion };
 }
@@ -1437,14 +1439,15 @@ export async function buildReport(
 		const isKosdaq = mkt.startsWith('KOSDAQ');
 		const benchRef = isKosdaq ? KR_INDEX_PRESETS[2] : KR_INDEX_PRESETS[0]; // 코스닥 : 코스피
 		const benchName = isKosdaq ? '코스닥' : '코스피';
-		const [candles, marketCandles, sr, valSnap] = await Promise.all([
-			rt.price.govCandles(code).catch(() => null),
+		// 주가는 터미널 차트와 같은 계열이다. 금액 표기가 원화이므로 국내 회사만 만든다.
+		const [price, marketCandles, sr, valuations] = await Promise.all([
+			resolveMarket(code).market === 'KR' ? rt.price.initial(code, new Date().getFullYear()).catch(() => null) : null,
 			rt.index.series(benchRef).catch(() => null),
 			rt.report.shareholderReturn(code).catch(() => null),
-			rt.report.valuationSnapshot().catch(() => null)
+			industry ? rt.report.valuationSnapshot(industry).catch(() => null) : null
 		]);
-		const valPeer = buildValPeer(valSnap, universe, code, industry, peer?.name);
-		built = buildMarket(candles, marketCandles, sr, { corpName, benchName, valPeer });
+		const industryName = peer?.name ?? industry ?? '';
+		built = buildMarket(price?.candles ?? null, marketCandles, sr, { code, corpName, benchName, industryName, valuations });
 	} else if (persp.key === 'ownership') {
 		const [shareholders, ownership, workforce, execBoard, topExecPay, auditTrail, auditFees, investments] = await Promise.all([
 			rt.report.shareholders(code).catch(() => null),

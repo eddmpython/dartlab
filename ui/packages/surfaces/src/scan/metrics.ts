@@ -498,7 +498,7 @@ const baseMetrics: MetricDef[] = [
 		group: 'valuation',
 		type: 'number',
 		unit: '배',
-		definition: '주가 ÷ 주당순이익.',
+		definition: '시가총액(우선주 포함) ÷ 최근 12개월 지배주주순이익.',
 		higherBetter: false,
 		source: 'valuation',
 		format: (v) => (typeof v === 'number' ? fmtMul(v, 1) : '·')
@@ -509,7 +509,7 @@ const baseMetrics: MetricDef[] = [
 		group: 'valuation',
 		type: 'number',
 		unit: '배',
-		definition: '주가 ÷ 주당순자산.',
+		definition: '시가총액(우선주 포함) ÷ 최신 분기말 지배주주지분.',
 		higherBetter: false,
 		source: 'valuation',
 		format: (v) => (typeof v === 'number' ? fmtMul(v, 2) : '·')

@@ -24,7 +24,7 @@ const peer = (id: string, per: number, pbr: number): EcoNode => ({
 });
 
 function build(node: EcoNode, caps: Record<string, number> = {}) {
-	const peers = [peer('000010', 8, 2), peer('000020', 10, 3), peer('000030', 12, 4)];
+	const peers = [peer('000010', 8, 2), peer('000020', 10, 3), peer('000030', 12, 4), peer('000040', 14, 5)];
 	const price = (marketCap: number) => ({ currentPrice: 1_000_000, marketCap, priceUpdated: '20261230' });
 	const prices = Object.fromEntries([...peers.map((p) => [p.id, price(1e12)]), [node.id, price(CAP)], ...Object.entries(caps).map(([code, cap]) => [code, price(cap)])]);
 	const raw = {
@@ -69,7 +69,7 @@ describe('최신 기준 지표', () => {
 	it('외화로 공시하는 회사는 비율만 표시하고 금액과 배수는 표시하지 않는다', () => {
 		const foreign = build({ ...HYNIX, latest: { ...HYNIX.latest!, currency: 'USD' } });
 		expect(foreign.fundamentals).toMatchObject({ roe: 61.2, per: null, pbr: null, psr: null });
-		expect(foreign.financials.cf).toEqual({ op: null, inv: null, fin: null, fcf: null });
+		expect(foreign.financials.cf).toEqual({ op: null, inv: null, fin: null });
 	});
 });
 

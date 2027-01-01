@@ -33,7 +33,9 @@ import type {
 	WorkforceYear
 } from '@dartlab/ui-contracts';
 import { resolveMarket } from '@dartlab/ui-contracts';
+import { loadJson } from '../../../data/dartlabData';
 import type { DataCore } from '../../../data/fetch/request';
+import { loadKrPrices, multiplesFrom, valueBase, type LatestAmounts, type PriceFields } from '../../../data/valuation';
 import { detectUnit, xbrlCellsFromContent } from './xbrlCells';
 import { buildSeries, costCells, segmentCells, type PeriodComposition } from './noteSeries';
 import { collapseColspanDupes, expandTables } from './tableGrid';
@@ -1022,30 +1024,33 @@ export function createReportSource(core: DataCore): ReportPort {
 		return out;
 	}
 
-	// 밸류에이션 스냅샷 · dart/scan/valuation.parquet 통파일 직독(소형 ~44KB, 전 종목 1행). 동종 밸류에이션
-	// 좌표(PER/PBR 업종 분포 백분위)용. report/ 하위가 아닌 scan 루트라 read() 헬퍼 대신 직접 통파일 read.
-	async function buildValuationSnapshot(): Promise<ValuationSnapshot | null> {
-		// KR(dart) + US(edgar) 통파일 병합 · 같은 스키마, US ticker ∩ KR 6자리코드 무충돌(resolveMarket SSOT).
-		// US 미발행이면 .catch → KR 만. edgar/scan/valuation 은 KR dart/scan/valuation 동형(scan/builders/edgar/valuationBuild).
-		const readOne = (path: string) =>
-			core
-				.requestParquetWholeFile<Row>({
-					origin: 'hf',
-					path,
-					columns: ['stockCode', 'per', 'pbr', 'marketCap'],
-					cacheKey: `scan.valuation:${path}`,
-					cache: { scope: 'memory', ttlMs: 6 * 3_600_000, maxEntries: 2 } // 일 1회 파생(snapshotAt) · 6h TTL 충분
-				})
-				.catch(() => null);
-		const [kr, us] = await Promise.all([readOne('dart/scan/valuation.parquet'), readOne('edgar/scan/valuation.parquet')]);
-		const out: ValuationSnapshot = {};
-		for (const rows of [kr, us]) {
-			for (const r of rows ?? []) {
-				const code = str(r.stockCode);
-				if (code) out[code] = { per: num(r.per), pbr: num(r.pbr), marketCap: num(r.marketCap) };
-			}
+	// 업종 회사의 현재가와 배수 · 산업지도의 업종 파일이 담은 최근 12개월 금액과 국내 시세로 계산한다.
+	async function buildValuationSnapshot(industryId: string): Promise<ValuationSnapshot | null> {
+		interface Member {
+			stockCode: string;
+			latest?: LatestAmounts | null;
 		}
-		return Object.keys(out).length ? out : null;
+		const [industry, prices] = await Promise.all([
+			loadJson<{ stages: { nodes: Member[] }[]; unclassified: Member[] }>(`map/industries/${industryId}.json`, { fetchFn: fetch }),
+			loadKrPrices<{ data: Record<string, PriceFields> }>(fetch)
+		]);
+		if (!industry || !prices) return null;
+		const multiplesOf = multiplesFrom(prices.data);
+		const out: ValuationSnapshot = {};
+		for (const { stockCode, latest } of [...industry.stages.flatMap((s) => s.nodes), ...industry.unclassified]) {
+			const price = prices.data[stockCode];
+			const { per, pbr } = multiplesOf(stockCode, valueBase(latest));
+			out[stockCode] = {
+				currentPrice: price?.currentPrice ?? null,
+				priceUpdated: price?.priceUpdated ?? null,
+				return1y: price?.return1y ?? null,
+				week52High: price?.week52High ?? null,
+				week52Low: price?.week52Low ?? null,
+				per,
+				pbr
+			};
+		}
+		return out;
 	}
 
 	// ── 주석 구성 시계열 (비용 성격별·부문별 매출) · panel contentRaw 의 정부 XBRL <TE ACODE ACONTEXT> 런타임 직독.
@@ -1230,7 +1235,7 @@ export function createReportSource(core: DataCore): ReportPort {
 	// shareholders 는 shareholderPeriods 의 최신기로 파생(단일 read 공유, 코어가 dedup). ──
 	return {
 		workforce: (code) => guarded(() => buildWorkforce(code.trim())),
-		valuationSnapshot: () => guarded(() => buildValuationSnapshot()),
+		valuationSnapshot: (industryId) => guarded(() => buildValuationSnapshot(industryId)),
 		investments: (code) => guarded(() => buildInvestments(code.trim())),
 		shareholderReturn: (code) => guarded(() => buildShareholderReturn(code.trim())),
 		ownership: (code) => guarded(() => buildOwnership(code.trim())),

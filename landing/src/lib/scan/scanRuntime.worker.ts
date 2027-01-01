@@ -3,6 +3,7 @@
 // 순수 TS runtime sub-export(@dartlab/ui-surfaces/scan/runtime)만 import 한다(단계-8 worker 회귀 가드).
 import { loadFinanceLiteRuntime } from '@dartlab/ui-surfaces/scan/runtime';
 import { loadJson, setStaticBase } from '@dartlab/ui-runtime/data/dartlabData';
+import { loadKrPrices, type PriceFields } from '@dartlab/ui-runtime/data/valuation';
 
 type BootMessage = {
 	type: 'boot';
@@ -17,11 +18,6 @@ type WorkerMessage = BootMessage | FinanceMessage;
 
 type RuntimeContext = {
 	basePath: string;
-};
-
-type PriceSnapshotFile = {
-	builtAt?: string;
-	data?: Record<string, Record<string, unknown>>;
 };
 
 type NodeRow = Record<string, unknown> & {
@@ -54,16 +50,10 @@ async function boot(ctx: RuntimeContext) {
 		postMessage({ type: 'ecosystem', nodes, industries: buildIndustries(nodes) });
 
 		const [prices, meta] = await Promise.all([
-			loadJson<PriceSnapshotFile>('map/prices-snapshot.json', { fetchFn: fetch }),
+			loadKrPrices<{ data: Record<string, PriceFields> }>(fetch),
 			loadJson<any>('map/meta.json', { fetchFn: fetch })
 		]);
-		const mergedNodes = mergePriceSnapshot(nodes, prices);
-		postMessage({
-			type: 'sidecars',
-			nodes: mergedNodes,
-			meta,
-			industries: buildIndustries(mergedNodes)
-		});
+		postMessage({ type: 'sidecars', prices: prices?.data ?? {}, meta });
 	} catch (err) {
 		postMessage({ type: 'error', error: err instanceof Error ? err.message : String(err) });
 	}
@@ -98,8 +88,4 @@ function buildIndustries(nodes: NodeRow[]) {
 		groups.set(id, item);
 	}
 	return Array.from(groups.values());
-}
-
-function mergePriceSnapshot(nodes: NodeRow[], snapshot: PriceSnapshotFile | null): NodeRow[] {
-	return nodes.map((node) => ({ ...node, ...snapshot?.data?.[node.id] }));
 }

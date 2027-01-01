@@ -63,6 +63,8 @@ export interface MacroExposurePayload {
 
 // ───────────────────────── raw files ─────────────────────────
 export interface FinanceCompany {
+	/** 금액 배열의 사업연도. 파일의 years 와 다른 시장(미국)의 회사에만 있다. */
+	years?: string[];
 	is: { sales: Num[]; op: Num[]; net: Num[]; opMargin: Num[] };
 	bs: {
 		assets?: Record<string, Num[]>;
@@ -560,7 +562,7 @@ export interface Financials {
 	dupont: { netMargin: Num; assetTurn: Num; equityMult: Num; roe: Num }; // 최신 기준 · 지배주주 순이익률 × 자산회전 × 자산/지배주주지분 = ROE
 	assetMix: StackSeg[]; // 최신 자산 구성
 	fundMix: StackSeg[]; // 최신 부채+자본 구성
-	cf: { op: Num; inv: Num; fin: Num; fcf: Num }; // 최신 기준(조)
+	cf: { op: Num; inv: Num; fin: Num }; // 최신 기준(조)
 }
 export interface Company {
 	code: string;

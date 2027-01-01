@@ -213,6 +213,10 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 	// 표준계정 × (year,q) 매핑 · STD 별 독립 매칭 (row 소비/순서 의존 없음).
 	// id 매칭 우선, 없으면 nm 키워드. 같은 셀 다중 후보 시 account_detail='-' 우선·ord 최소.
 	const grid = buildGrid(parsed);
+	// 취득액을 음수로 공시하는 회사가 있다(2026년 3분기 67개). 영업현금흐름에서 빼는 금액이므로 양수로 맞춘다.
+	for (const [period, point] of grid.capex ?? []) {
+		if (point.amt < 0) grid.capex!.set(period, { ...point, amt: -point.amt, quarter: point.quarter == null ? point.quarter : -point.quarter });
+	}
 
 	// 사용 가능한 (year,q) 모음 (자산총계 또는 매출 존재 기준) · 분기 우선
 	const pkSet = new Set<string>();

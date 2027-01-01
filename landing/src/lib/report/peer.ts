@@ -1,6 +1,7 @@
 // 보고서 전용 동종업종 백분위 · build.ts 에서 격리(순수, NEVER-CLAIM 안전: peer 좌표지 목표가 아님).
 // pctRank/industryTopPct/distFromValues 는 모듈 내부, IndDist/PeerCtx/ValPeer·topPctLabel·valuationPos·buildValPeer·peerCompareTable 공개.
-import type { Num, ValuationSnapshot, IndexRow } from '@dartlab/ui-contracts';
+import type { Num, ValuationSnapshot } from '@dartlab/ui-contracts';
+import { PBR_MAX, PER_MAX } from '@dartlab/ui-runtime/data/valuation';
 import type { ReportBlock } from './model';
 
 // ── 동종업종 백분위 (industryStats.json 분포) · peer 좌표(목표가 아님, NEVER-CLAIM 안전) ──
@@ -89,20 +90,14 @@ export interface ValPeer {
 	per: { v: Num; dist: IndDist | null };
 	pbr: { v: Num; dist: IndDist | null };
 }
-// valuation 스냅샷(전 종목 per/pbr) + search-index 업종 멤버십 → 주체 per/pbr + 동종 분포(조회 시점).
-// 같은 업종(search-index industry) 종목들의 per/pbr 을 모아 분포화 · peer n<3 또는 분포 둘 다 null 이면 생략.
-export function buildValPeer(snap: ValuationSnapshot | null, universe: IndexRow[] | null, code: string, industry: string | undefined, industryName: string | undefined): ValPeer | null {
-	if (!snap || !industry || !universe) return null;
-	// 동종 멤버십 = 같은 업종, *주체 자신 제외*('대비'는 나머지 동종 대비 · 작은 업종·극단값이 자기 분포를 끌어올려 위치를 덜 극단으로 보이게 하는 self-inclusion 편향 차단).
-	const peers = universe.filter((r) => r.industry === industry && r.stockCode !== code).map((r) => r.stockCode);
-	if (peers.length < 3) return null;
-	// per/pbr 은 양수만 분포 편입 · per 는 네이버가 적자사 null, pbr 음수(자본잠식)는 좌측 꼬리를 오염시켜 위기기업을 '싼 쪽'으로 오표시하므로 명시 제외.
-	const pos = (v: Num): Num => (v != null && Number.isFinite(v) && (v as number) > 0 ? v : null);
-	const subj = snap[code] ?? null;
-	const per = { v: pos(subj?.per ?? null), dist: distFromValues(peers.map((c) => pos(snap[c]?.per ?? null))) };
-	const pbr = { v: pos(subj?.pbr ?? null), dist: distFromValues(peers.map((c) => pos(snap[c]?.pbr ?? null))) };
-	if (!per.dist && !pbr.dist) return null;
-	return { industryName: industryName ?? industry, per, pbr };
+// 주체의 배수(now)와 같은 업종 회사들의 분포. 중앙값이 터미널과 같도록 주체를 포함하고 같은 경계로 극단값을 제외한다.
+export function buildValPeer(snap: ValuationSnapshot | null, now: { per: Num; pbr: Num }, industryName: string): ValPeer | null {
+	if (!snap) return null;
+	const rows = Object.values(snap);
+	const under = (v: Num, max: number): Num => (v != null && v < max ? v : null);
+	const per = { v: now.per, dist: distFromValues(rows.map((r) => under(r.per, PER_MAX))) };
+	const pbr = { v: now.pbr, dist: distFromValues(rows.map((r) => under(r.pbr, PBR_MAX))) };
+	return per.dist || pbr.dist ? { industryName, per, pbr } : null;
 }
 
 // 동종업종 비교표 · 지표 × (회사값·업종 중앙값·업종 내 위치). 백분위는 *측정 좌표*이지 투자판단 아님.

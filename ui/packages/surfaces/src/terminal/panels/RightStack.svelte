@@ -34,7 +34,7 @@
 	import { disclosureFocus } from '../lib/disclosureFocus.svelte'; // 주가차트 공시 dot 클릭 → 그 날짜 행 스크롤+하이라이트
 	// 정량재무제표 = 공시뷰어 FinanceDialog 그대로 (한몸두입구) · 셸 주입 lazy 로더, 터미널 청크 무증가
 	import { tx, txc, chgClass, creditMissing, gradeClass, sign, toneClass, fmtNum } from '../ui/helpers';
-	import { fmtKRW } from '../lib/engine';
+	import { fmtKRW, fmtMoney } from '../lib/engine';
 	import { lossSummary, controlShiftSummary, type ControlShift } from '../lib/holdings'; // 타법인출자 lossPct(앵커)·control-shift(지배이동) 순수계산
 	import type { ListedLookup } from '../lib/holdings'; // 피출자사명→상장 종목 해소 hook 타입
 	import { workforceTrend, returnTrend } from '../lib/reportSelfHistory'; // 인력·주주환원 자기이력(self-vs-self) 순수계산 · 다년 배열에서 시간축, 새 fetch 0
@@ -619,13 +619,12 @@
 		{ l: lang === 'en' ? 'QUALITY' : '이익질', v: e.qualGrade || '·', t: gradeTone('qual', e.qualGrade) },
 		{ l: lang === 'en' ? 'LIQUID' : '유동성', v: e.liqGrade || '·', t: gradeTone('liq', e.liqGrade) }
 	]);
-	// 현금흐름 실수치 (조) · 패널 제목 '현금흐름' 충족(기존엔 패턴 라벨만). FCF = 영업+투자.
+	// 현금흐름 · 손익과 같은 기간의 금액이다. 잉여현금흐름은 설비투자를 뺀 값이라 재무제표 분석 카드에만 둔다.
 	const cf = $derived(co.financials.cf);
 	const cfCells = $derived([
 		{ l: lang === 'en' ? 'CFO' : '영업CF', v: cf.op, good: cf.op != null ? cf.op > 0 : null },
 		{ l: lang === 'en' ? 'CFI' : '투자CF', v: cf.inv, good: null },
-		{ l: lang === 'en' ? 'CFF' : '재무CF', v: cf.fin, good: null },
-		{ l: 'FCF', v: cf.fcf, good: cf.fcf != null ? cf.fcf > 0 : null }
+		{ l: lang === 'en' ? 'CFF' : '재무CF', v: cf.fin, good: null }
 	]);
 	// 전년 대비 모멘텀 델타 (방향 신호). inv=true → 낮을수록 양호(부채). null 은 사전 제거(타입 확정).
 	const govDeltas = $derived(
@@ -872,7 +871,9 @@
 				</div>
 			{/each}
 		</div>
-		<div class="finNote">직전 사업연도 대비</div>
+		<div class="finNote">{co.eco.latest
+			? lang === 'en' ? 'Ratios: 12 months vs a year earlier. Revenue: latest quarter vs the same quarter last year.' : '비율은 1년 전 12개월, 매출은 작년 같은 분기와 비교'
+			: lang === 'en' ? 'vs prior fiscal year' : '직전 사업연도와 비교'}</div>
 	</Panel>
 </div>
 
@@ -933,7 +934,7 @@
 	<div class="govGrid">{#each govCells as c (c.l)}<div class="govCell"><span>{c.l}</span><b class={tcls(c.t)}>{c.v}</b></div>{/each}</div>
 	<div class="cfRow">
 		{#each cfCells as c (c.l)}
-			<div class="cfCell"><span>{c.l}</span><b class={'mono ' + (c.v == null ? 'tNeu' : c.good === true ? 'tUp' : c.good === false ? 'tDn' : c.v < 0 ? 'tDn' : 'tNeu')}>{c.v == null ? '·' : (c.v >= 0 ? '+' : '') + c.v.toFixed(1) + '조'}</b></div>
+			<div class="cfCell"><span>{c.l}</span><b class={'mono ' + (c.v == null ? 'tNeu' : c.good === true ? 'tUp' : c.good === false ? 'tDn' : c.v < 0 ? 'tDn' : 'tNeu')}>{c.v == null ? '·' : (c.v >= 0 ? '+' : '') + fmtMoney(c.v * 1e12, co.currency)}</b></div>
 		{/each}
 	</div>
 	{#if govDeltas.length}

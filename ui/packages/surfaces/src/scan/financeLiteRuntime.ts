@@ -1,4 +1,8 @@
+// 스캔 화면의 연간 계정(전 종목)과 분기 계정(선택한 회사).
+// 매출·이익·자본과 그 비율은 터미널의 연간 표(dashboards/finance.json)를 그대로 사용하고, 나머지 계정만 finance-lite 에서 읽는다.
+import { loadJson } from '@dartlab/ui-runtime/data/dartlabData';
 import { readParquetRows, type FetchLike, type RangeRequestStat } from '@dartlab/ui-runtime/data/parquet/hfRange';
+import type { FinanceCompany, FinanceFile, Num } from '../terminal/lib/types';
 import {
 	FINANCE_ACCOUNTS,
 	FINANCE_COMPLETED_YEARS,
@@ -65,23 +69,16 @@ export async function loadFinanceLiteRuntime(
 }
 
 async function readFinanceLite(fetchFn: FetchLike): Promise<FinanceLiteRuntimeResult> {
-	const data = await readParquetRows<FinanceLiteRow>(FINANCE_LITE_PATH, {
-		columns: [
-			'stockCode',
-			'bsns_year',
-			'reprt_nm',
-			'sj_div',
-			'fs_nm',
-			'account_id',
-			'account_nm',
-			'thstrm_amount',
-			'thstrm_add_amount'
-		],
-		filter: { reprt_nm: { $eq: '4분기' } },
-		fetchFn
-	});
+	const [data, annual] = await Promise.all([
+		readParquetRows<FinanceLiteRow>(FINANCE_LITE_PATH, {
+			columns: ['stockCode', 'bsns_year', 'reprt_nm', 'sj_div', 'fs_nm', 'account_id', 'account_nm', 'thstrm_amount'],
+			filter: { reprt_nm: { $eq: '4분기' } },
+			fetchFn
+		}),
+		loadJson<FinanceFile>('dashboards/finance.json', { fetchFn, required: true })
+	]);
 	return {
-		rows: buildFinanceRows(data.rows),
+		rows: buildFinanceRows(data.rows, annual!),
 		years: [...FINANCE_COMPLETED_YEARS],
 		requests: data.requests,
 		sourcePath: FINANCE_LITE_PATH
@@ -138,6 +135,9 @@ async function readCompanyFinanceLitePeriods(
 	return buildCompanyFinancePeriods(data.rows, limit);
 }
 
+/** 현금흐름표에 있지만 기간 금액이 아니라 잔액인 계정. */
+const CASH_BALANCES = new Set(['cash_and_cash_equivalents_at_the_end_of_year', 'cash_and_cash_equivalents_beginning']);
+
 type CompanyFinancePeriodWork = CompanyFinancePeriodRow & {
 	cumulativeValues: Record<string, number>;
 };
@@ -153,7 +153,8 @@ export function buildCompanyFinancePeriods(rows: FinanceLiteRow[], limit = 8): C
 		if (!account) continue;
 		const amount = numberOrNull(row.thstrm_amount);
 		if (amount == null) continue;
-		const cumulativeAmount = numberOrNull(row.thstrm_add_amount);
+		// 손익계산서의 당기 금액은 1~3분기가 3개월, 사업보고서가 연간이다. 현금흐름표는 모든 분기가 연초부터의 누적이다.
+		const ytd = quarter === 4 || account.statement === 'CF' ? amount : numberOrNull(row.thstrm_add_amount);
 		const period = `${year}Q${quarter}`;
 		const priority = rowPriority(account, row);
 		const priorityKey = `${period}:${account.id}`;
@@ -170,21 +171,19 @@ export function buildCompanyFinancePeriods(rows: FinanceLiteRow[], limit = 8): C
 				cumulativeValues: {}
 			} satisfies CompanyFinancePeriodWork);
 		out.values[account.id] = amount;
-		if (cumulativeAmount != null) out.cumulativeValues[account.id] = cumulativeAmount;
-		else if (quarter === 4 && account.statement !== 'BS') out.cumulativeValues[account.id] = amount;
+		if (ytd != null) out.cumulativeValues[account.id] = ytd;
 		byPeriod.set(period, out);
 	}
+	// 누적으로 공시한 분기의 3개월 금액은 직전 분기 누적과의 차이다. 직전 분기가 없으면 표시하지 않는다.
 	for (const period of byPeriod.values()) {
-		if (period.quarter !== 4) continue;
-		const q3 = byPeriod.get(`${period.year}Q3`);
-		if (!q3) continue;
-		for (const account of FINANCE_ACCOUNTS) {
-			if (account.statement === 'BS') continue;
-			const fullYear = period.cumulativeValues[account.id];
-			const throughQ3 = q3.cumulativeValues[account.id];
-			if (typeof fullYear === 'number' && typeof throughQ3 === 'number') {
-				period.values[account.id] = fullYear - throughQ3;
-			}
+		if (period.quarter === 1) continue;
+		const prior = byPeriod.get(`${period.year}Q${period.quarter - 1}`)?.cumulativeValues ?? {};
+		for (const { id, statement } of FINANCE_ACCOUNTS) {
+			if (statement === 'BS' || CASH_BALANCES.has(id) || (statement === 'IS' && period.quarter < 4)) continue;
+			const now = period.cumulativeValues[id];
+			const before = prior[id];
+			if (now != null && before != null) period.values[id] = now - before;
+			else delete period.values[id];
 		}
 	}
 	return Array.from(byPeriod.values())
@@ -193,13 +192,31 @@ export function buildCompanyFinancePeriods(rows: FinanceLiteRow[], limit = 8): C
 		.map(({ period, label, year, quarter, values }) => ({ period, label, year, quarter, values }));
 }
 
-export function buildFinanceRows(rows: FinanceLiteRow[]): Array<Record<string, unknown> & { id: string }> {
+/** 터미널의 연간 표와 같은 값을 사용하는 항목. 표에 없는 회사와 연도는 비워 둔다. */
+function setAnnual(out: Record<string, unknown>, c: FinanceCompany | undefined, at: number, year: string) {
+	const won = (v: Num | undefined): Num => (v == null ? null : Math.round(v * 1e12)); // 표의 단위는 조원이다
+	const totals = c?.bs.totals;
+	out[financeMetricKey('sales', year)] = won(c?.is.sales[at]);
+	out[financeMetricKey('operating_profit', year)] = won(c?.is.op[at]);
+	out[financeMetricKey('net_income', year)] = won(c?.is.net[at]);
+	out[financeMetricKey('total_stockholders_equity', year)] = won(totals?.totalEquity[at]);
+	out[financeMetricKey('current_assets', year)] = won(totals?.currAsset[at]);
+	out[financeMetricKey('current_liabilities', year)] = won(totals?.currLiab[at]);
+	out[financeRatioKey('op_margin', year)] = c?.is.opMargin[at] ?? null;
+	out[financeRatioKey('roe', year)] = c?.ratios.roe[at] ?? null;
+	out[financeRatioKey('debt_ratio', year)] = c?.ratios.debtRatio[at] ?? null;
+}
+
+export function buildFinanceRows(
+	rows: FinanceLiteRow[],
+	annual: FinanceFile
+): Array<Record<string, unknown> & { id: string }> {
 	const byStock = new Map<string, Record<string, unknown> & { id: string }>();
 	const seenPriority = new Map<string, number>();
 	for (const row of rows) {
 		if (String(row.reprt_nm ?? '') !== '4분기') continue;
 		const year = String(row.bsns_year ?? '');
-		if (!(FINANCE_COMPLETED_YEARS as readonly string[]).includes(year)) continue;
+		if (!FINANCE_COMPLETED_YEARS.includes(year)) continue;
 		const stockCode = String(row.stockCode ?? '').trim();
 		if (!stockCode) continue;
 		const account = matchAccount(row);
@@ -215,7 +232,12 @@ export function buildFinanceRows(rows: FinanceLiteRow[]): Array<Record<string, u
 		out[metricKey] = amount;
 		byStock.set(stockCode, out);
 	}
-	for (const row of byStock.values()) addDerivedMetrics(row);
+	for (const code of new Set([...byStock.keys(), ...Object.keys(annual.companies)])) {
+		const out = byStock.get(code) ?? { id: code };
+		byStock.set(code, out);
+		for (const year of FINANCE_COMPLETED_YEARS) setAnnual(out, annual.companies[code], annual.years.indexOf(year), year);
+		addDerivedMetrics(out);
+	}
 	return Array.from(byStock.values());
 }
 
@@ -275,20 +297,15 @@ function addDerivedMetrics(row: Record<string, unknown>) {
 		const sales = num(row[financeMetricKey('sales', year)]);
 		const op = num(row[financeMetricKey('operating_profit', year)]);
 		const net = num(row[financeMetricKey('net_income', year)]);
-		const equity = num(row[financeMetricKey('total_stockholders_equity', year)]);
 		const currentAssets = num(row[financeMetricKey('current_assets', year)]);
 		const currentLiabilities = num(row[financeMetricKey('current_liabilities', year)]);
-		const noncurrentLiabilities = num(row[financeMetricKey('noncurrent_liabilities', year)]);
 		const opexKey = financeMetricKey('operating_expenses', year);
 		const opex = num(row[opexKey]);
 		const gross = num(row[financeMetricKey('gross_profit', year)]);
 		const derivedOpex = gross != null && op != null ? gross - op : null;
 		if (opex == null && derivedOpex != null && derivedOpex >= 0) row[opexKey] = derivedOpex;
 
-		row[financeRatioKey('op_margin', year)] = ratio(op, sales);
 		row[financeRatioKey('net_margin', year)] = ratio(net, sales);
-		row[financeRatioKey('roe', year)] = ratio(net, equity);
-		row[financeRatioKey('debt_ratio', year)] = ratio(sum(currentLiabilities, noncurrentLiabilities), equity);
 		row[financeRatioKey('current_ratio', year)] = ratio(currentAssets, currentLiabilities);
 	}
 	row[financeGrowthKey('sales_cagr')] = cagr(row, 'sales');
@@ -323,13 +340,8 @@ function num(value: unknown): number | null {
 	return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
-function sum(a: number | null, b: number | null): number | null {
-	if (a == null && b == null) return null;
-	return (a ?? 0) + (b ?? 0);
-}
-
 function ratio(numerator: number | null, denominator: number | null): number | null {
-	if (numerator == null || denominator == null || denominator === 0) return null;
+	if (numerator == null || denominator == null || denominator <= 0) return null;
 	return (numerator / denominator) * 100;
 }
 

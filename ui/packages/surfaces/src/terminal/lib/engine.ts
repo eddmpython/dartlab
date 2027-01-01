@@ -29,6 +29,7 @@ import type {
 	Hist,
 	RiskCatalogItem,
 } from './types';
+import { multiplesFrom, ownersShare, PBR_MAX, PER_MAX, type Multiples } from '@dartlab/ui-runtime/data/valuation';
 import { RISK_RULES, evalRiskCatalog, type RiskRuleCtx } from './riskRules';
 import { INDUSTRY_TAILWIND_MAP, classifyTailwind } from './macroMappings';
 
@@ -121,7 +122,8 @@ function lastNonNull(arr: Num[] | undefined): { v: number; i: number } | null {
 }
 function median(a: Num[]): number | null {
 	const s = a.filter((x): x is number => x != null && Number.isFinite(x)).sort((x, y) => x - y);
-	return s.length ? s[Math.floor(s.length / 2)] : null;
+	const mid = (s.length - 1) / 2;
+	return s.length ? (s[Math.floor(mid)] + s[Math.ceil(mid)]) / 2 : null;
 }
 // 정렬값 배열 5분위(p10~p90) 선형보간 · 시장/전체 유니버스 분포곡선을 모집단 배열에서 라이브 산출(prebuild 불필요).
 // 표본 < 10 이면 null · 분포 신뢰 부족(02 정직 가드 "n<10 분포 숨김"). DistCurve 는 band null 이면 미렌더.
@@ -312,6 +314,7 @@ export function createEngine(raw: RawData): Engine {
 	const ecoByCode: Record<string, EcoNode> = {};
 	for (const n of raw.eco?.nodes || []) ecoByCode[n.id] = n;
 	const years = raw.finance?.years || ['2021', '2022', '2023', '2024', '2025'];
+	const yearsOf = (fin: FinanceCompany): string[] => fin.years ?? years;
 	const nullSeries = (): Num[] => years.map(() => null);
 	function emptyFinanceCompany(): FinanceCompany {
 		return {
@@ -370,15 +373,13 @@ export function createEngine(raw: RawData): Engine {
 	function nodeLatest(node: EcoNode | undefined): Latest | null {
 		const l = node?.latest;
 		if (!node || !l) return null;
-		const owners = l.ownersNetIncome != null && l.ownersEquity != null;
 		return {
 			asOf: l.asOf,
 			basis: `${l.asOf} · 12개월`,
 			priceable: l.currency === 'KRW',
 			revenue: l.revenue ?? null,
 			assets: l.assets ?? null,
-			income: (owners ? l.ownersNetIncome : l.netIncome) ?? null,
-			equity: (owners ? l.ownersEquity : l.equity) ?? null,
+			...ownersShare(l),
 			totalIncome: l.netIncome ?? null,
 			cash: { op: l.operatingCashflow ?? null, inv: l.investingCashflow ?? null, fin: l.financingCashflow ?? null },
 			roe: node.roe ?? null,
@@ -398,11 +399,12 @@ export function createEngine(raw: RawData): Engine {
 		const ratio = (a: Num, b: Num): Num => (a != null && b != null && b > 0 ? (a / b) * 100 : null);
 		const income = won(fin.is.net);
 		const equity = won(T.totalEquity);
-		const last = at === years.length - 1;
+		const fy = yearsOf(fin);
+		const last = at === fy.length - 1;
 		const cash = (v: Num): Num => (last && v != null ? v * 1e12 : null);
 		return {
-			asOf: years[at],
-			basis: `FY${years[at]}`,
+			asOf: fy[at],
+			basis: `FY${fy[at]}`,
 			priceable: true,
 			revenue: won(fin.is.sales),
 			assets: won(T.totalAsset),
@@ -451,23 +453,13 @@ export function createEngine(raw: RawData): Engine {
 		};
 	}
 
-	// 회사 전체의 시가총액 · 순이익과 자본에는 우선주 몫이 포함되므로 앞 다섯 자리가 같은 우선주를 합산한다.
-	const classCaps = new Map<string, number>();
-	for (const [code, row] of Object.entries(raw.prices.data)) {
-		if (/^\d\w{5}$/.test(code) && row.marketCap) classCaps.set(code.slice(0, 5), (classCaps.get(code.slice(0, 5)) ?? 0) + row.marketCap);
-	}
-	// PER·PBR·PSR · 시가총액 ÷ 최신 기준 금액. 적자, 자본잠식, 외화 공시 회사는 계산하지 않는다.
-	function multiplesOf(code: string): { per: Num; pbr: Num; psr: Num } {
+	// PER·PBR·PSR · 계산은 스캔, 보고서와 함께 사용하는 multiplesFrom 이 한다.
+	const overCap = multiplesFrom(raw.prices.data);
+	function multiplesOf(code: string): Multiples {
 		const l = latestOf(code);
-		const own = raw.prices.data[code]?.marketCap;
-		const cap = own && (classCaps.get(code.slice(0, 5)) ?? own);
-		const over = (amount: Num): Num => (l?.priceable && cap && amount != null && amount > 0 ? cap / amount : null);
-		return { per: over(l?.income ?? null), pbr: over(l?.equity ?? null), psr: over(l?.revenue ?? null) };
+		return overCap(code, l?.priceable ? l : null);
 	}
-	// 분포와 중앙값에서 제외하는 극단값 · 순이익이나 자본이 0 에 가까운 회사의 배수
 	const typical = (v: Num, max: number): v is number => v != null && v < max;
-	const PER_MAX = 200;
-	const PBR_MAX = 60;
 
 	// 업종 비교 가격 · 업종 중앙값 PER 과 PBR 을 이 회사의 주당 순이익과 주당 자본에 적용한 두 가격의 범위다.
 	// 두 배수를 모두 계산할 수 있는 회사만 표시한다. PBR 하나로 계산하면 적자 회사가 저평가로 표시된다.
@@ -697,7 +689,7 @@ export function createEngine(raw: RawData): Engine {
 	// 실 재무추세: finance(연간) + quarters(분기). 합성 없음.
 	function trendFromFinance(fin: RawData['finance']['companies'][string]): TrendSeries {
 		return {
-			periods: years,
+			periods: yearsOf(fin),
 			sales: fin.is.sales.slice(),
 			op: fin.is.op.slice(),
 			net: fin.is.net.slice(),
@@ -726,7 +718,7 @@ export function createEngine(raw: RawData): Engine {
 
 	// ui/web 재무카드 · finance.json 5Y 에서 계산 (DuckDB 불필요, 즉시)
 	function computeFinancials(fin: FinanceCompany, l: Latest | null): Financials {
-		const yrs = years;
+		const yrs = yearsOf(fin);
 		const sales = fin.is.sales;
 		const net = fin.is.net;
 		const T = fin.bs.totals;
@@ -769,10 +761,7 @@ export function createEngine(raw: RawData): Engine {
 				roe: l?.roe ?? null
 			},
 			assetMix, fundMix,
-			cf: {
-				op: tril(cash.op), inv: tril(cash.inv), fin: tril(cash.fin),
-				fcf: cash.op != null && cash.inv != null ? tril(cash.op + cash.inv) : null
-			}
+			cf: { op: tril(cash.op), inv: tril(cash.inv), fin: tril(cash.fin) }
 		};
 	}
 
@@ -797,7 +786,8 @@ export function createEngine(raw: RawData): Engine {
 		const eco = ecoByCode[code];
 		if (!idx && !eco) return null;
 		const node = eco || ({} as EcoNode);
-		const yrs = rev(years);
+		const fy = yearsOf(fin);
+		const yrs = rev(fy);
 		const name = idx ? idx.corpName : code;
 		const industry = idx ? idx.industry : 'misc';
 		const last = px?.currentPrice ?? null;
@@ -833,16 +823,14 @@ export function createEngine(raw: RawData): Engine {
 				{ kr: '자본총계', en: 'Total equity', id: 'totalEquity', vals: rev(T.totalEquity) }
 			] as StatementRow[]
 		};
-		// 현금흐름표: 마지막 사업연도. FCF=영업+투자. opening/closing 은 표시하지 않는다.
+		// 현금흐름표: 마지막 사업연도. opening/closing 은 표시하지 않는다.
 		const cf = fin.cf || ({} as RawData['finance']['companies'][string]['cf']);
-		const fcf = cf.op != null && cf.inv != null ? +(cf.op + cf.inv).toFixed(6) : null;
 		const cashflow = {
 			periods: [yrs[0]],
 			rows: [
 				{ kr: '영업활동현금흐름', en: 'CFO', id: 'cfo', vals: [num(cf.op)] },
 				{ kr: '투자활동현금흐름', en: 'CFI', id: 'cfi', vals: [num(cf.inv)] },
-				{ kr: '재무활동현금흐름', en: 'CFF', id: 'cff', vals: [num(cf.fin)] },
-				{ kr: '잉여현금흐름', en: 'Free cash flow', id: 'fcf', vals: [fcf] }
+				{ kr: '재무활동현금흐름', en: 'CFF', id: 'cff', vals: [num(cf.fin)] }
 			] as StatementRow[]
 		};
 
@@ -866,7 +854,7 @@ export function createEngine(raw: RawData): Engine {
 		];
 
 		const salesCagr = cagr(fin.is.sales);
-		const span = `${years[0]}~${years[years.length - 1]}`;
+		const span = `${fy[0]}~${fy[fy.length - 1]}`;
 		const opmArr = fin.is.opMargin.filter((v): v is number => v != null);
 		const opmDelta = opmArr.length >= 2 ? opmArr[opmArr.length - 1] - opmArr[0] : null;
 		const credit = deriveCredit(now);
@@ -883,7 +871,7 @@ export function createEngine(raw: RawData): Engine {
 				{ kr: '수익성', en: 'Profitability', verdict: { kr: `영업이익률 ${pctText(opm)}, ${span} ${signed(opmDelta, 1, 'pp')}`, en: `OP margin ${pctText(opm)}, ${span} ${signed(opmDelta, 1, 'pp')}` }, tone: tn(opm != null && opm > 5), delta: pctText(opm) },
 				{ kr: '성장성', en: 'Growth', verdict: { kr: `${span} 매출 연평균 ${signed(salesCagr, 1, '%')}`, en: `${span} revenue CAGR ${signed(salesCagr, 1, '%')}` }, tone: tn(salesCagr != null && salesCagr > 0), delta: signed(salesCagr, 1, '%') },
 				{ kr: '안정성', en: 'Stability', verdict: { kr: `부채비율 ${pctText(dr, 0)} · 유동 ${pctText(cr, 0)}`, en: `Debt ${pctText(dr, 0)} · current ${pctText(cr, 0)}` }, tone: tn(dr != null && dr < 150), delta: pctText(dr, 0) },
-				{ kr: '현금흐름', en: 'Cash flow', verdict: { kr: `영업CF ${cash(cashNow.op)} · FCF ${cash(cashNow.fcf)}`, en: `CFO ${cash(cashNow.op)} · FCF ${cash(cashNow.fcf)}` }, tone: tn(cashNow.fcf != null && cashNow.fcf > 0), delta: cashNow.fcf != null ? (cashNow.fcf >= 0 ? 'FCF+' : 'FCF-') : '·' },
+				{ kr: '현금흐름', en: 'Cash flow', verdict: { kr: `영업CF ${cash(cashNow.op)} · 투자CF ${cash(cashNow.inv)}`, en: `CFO ${cash(cashNow.op)} · CFI ${cash(cashNow.inv)}` }, tone: tn(cashNow.op != null && cashNow.op > 0), delta: cashNow.op != null ? (cashNow.op >= 0 ? 'CFO+' : 'CFO-') : '·' },
 				{ kr: '가치평가', en: 'Valuation', verdict: { kr: `PER ${timesText(per, 1)} · PBR ${timesText(pbr, 2)}`, en: `PER ${timesText(per, 1)} · PBR ${timesText(pbr, 2)}` }, tone: 'neutral' as Tone, delta: timesText(per, 1) }
 			]
 		};

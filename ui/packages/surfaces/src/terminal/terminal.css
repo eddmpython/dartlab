@@ -378,7 +378,7 @@
 .dlTerm main.board { flex: 1; min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr) 496px; gap: 3px; padding: 3px; }
 .dlTerm .col { display: flex; flex-direction: column; gap: 3px; min-height: 0; overflow-y: auto; overflow-x: hidden; padding-right: 2px; }
 .dlTerm .col > * { flex: 0 0 auto; }
-.dlTerm .rowSplit { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; align-items: stretch; }
+.dlTerm .rowSplit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; align-items: stretch; }
 .dlTerm .rowSplit > .panel { min-height: 0; }
 
 /* PANEL */
@@ -1406,7 +1406,7 @@
 .dlTerm .twChip:hover { border-color: var(--amber); }
 
 /* 현금흐름 실수치 + 모멘텀 델타 (RightStack 거버넌스) */
-.dlTerm .cfRow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--bd); margin-top: 1px; }
+.dlTerm .cfRow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--bd); margin-top: 1px; }
 .dlTerm .cfCell { background: var(--panel); padding: 4px 7px; display: flex; flex-direction: column; gap: 1px; }
 .dlTerm .cfCell span { font-family: var(--cond); font-size: 8px; color: var(--dimmer); letter-spacing: 0.5px; text-transform: uppercase; }
 .dlTerm .cfCell b { font-size: 11px; }

@@ -42,7 +42,13 @@
 	} from '@dartlab/ui-surfaces/scan';
 	import { getPublicRuntime } from '$lib/runtime/publicRuntime';
 	import { loadJson } from '@dartlab/ui-runtime/data/dartlabData';
-	import { loadHfValuationMap, withLatestQuote, type ValuationRuntimeMetrics } from '@dartlab/ui-runtime/data/valuation';
+	import {
+		loadKrPrices,
+		multiplesFrom,
+		valueBase,
+		type LatestAmounts,
+		type PriceFields
+	} from '@dartlab/ui-runtime/data/valuation';
 	import { GOV_ATTRIBUTION, type ProductIndexItem, type ScanScreenSpec } from '@dartlab/ui-contracts';
 	import type { ChangeMetrics } from '$lib/data/changesRuntime';
 	import type { PriceTrend } from '$lib/data/priceRuntime';
@@ -122,12 +128,11 @@
 	let dartDb = $state<DartDb | null>(null);
 	let dbBootStarted = false;
 	let priceMetricsStarted = false;
-	let valuationStarted = false;
 	let runtimeWorker: Worker | null = null;
 	let priceWorker: Worker | null = null;
 	let changesWorker: Worker | null = null;
 	let priceTrends = $state.raw<Record<string, PriceTrend>>({});
-	let valuationMap = $state.raw<Map<string, ValuationRuntimeMetrics>>(new Map());
+	let krPrices = $state.raw<Record<string, PriceFields>>({});
 	let changesMap = $state.raw<Map<string, ChangeMetrics>>(new Map());
 	let financeMap = $state.raw<Map<string, Partial<ScanNode>>>(new Map());
 	let productMap = $state.raw<Map<string, ProductIndexItem>>(new Map());
@@ -213,13 +218,12 @@
 	});
 
 	// ── Merge ecosystem with parquet maps ─────────────
-	// 가격은 시세 요약(정부)과 네이버 가운데 기준일이 더 최신인 쪽을 쓴다.
+	// 가격과 PER·PBR 은 터미널, 보고서와 같은 함수로 계산한다.
+	let multiplesOf = $derived(multiplesFrom(krPrices));
 	let pricedNodes = $derived(
 		baseNodes.map((n) => {
-			const quote = valuationMap.get(n.id);
-			if (!quote) return n;
-			const { per, pbr, dividendYield } = quote;
-			return { ...withLatestQuote(n, quote), per, pbr, dividendYield } as ScanNode;
+			const { per, pbr } = multiplesOf(n.id, valueBase(n.latest as LatestAmounts | undefined));
+			return { ...n, ...krPrices[n.id], per, pbr } as ScanNode;
 		})
 	);
 	let krNodes = $derived(
@@ -486,9 +490,7 @@
 	async function ensureLoaders(loaders: RuntimeLoader[]) {
 		for (const loader of loaders) {
 			if (loaderReady.has(loader) || loaderLoading.has(loader)) continue;
-			if (loader === 'valuation') {
-				void bootValuationRuntime();
-			} else if (loader === 'priceTrend') {
+			if (loader === 'priceTrend') {
 				void bootPriceMetrics();
 			} else if (loader === 'finance5y') {
 				void bootFinance5yRuntime();
@@ -603,6 +605,7 @@
 	async function bootRuntime() {
 		runtimeState = 'loading';
 		runtimeError = null;
+		markLoaderLoading('valuation', true); // 가격과 배수는 시작할 때 항상 읽는다
 		if (typeof Worker !== 'undefined') {
 			try {
 				bootRuntimeWorker();
@@ -646,12 +649,9 @@
 				return;
 			}
 			if (msg.type === 'sidecars') {
-				hfNodes = msg.nodes ?? hfNodes;
-				runtimeIndustries = msg.industries ?? runtimeIndustries;
+				krPrices = msg.prices;
 				runtimeMeta = msg.meta ?? runtimeMeta;
-				window.setTimeout(() => {
-					if (!loaderReady.has('valuation') && !loaderLoading.has('valuation')) void bootValuationRuntime();
-				}, 0);
+				markLoaderReady('valuation');
 				return;
 			}
 			if (msg.type === 'finance5y') {
@@ -666,6 +666,7 @@
 			if (msg.type === 'error') {
 				runtimeError = msg.error ?? '데이터 로드 실패';
 				runtimeState = 'error';
+				markLoaderError('valuation', runtimeError ?? '');
 				if (hfNodes.length === 0) void bootRuntimeFallback();
 			}
 		};
@@ -682,31 +683,12 @@
 	async function bootRuntimeSidecars() {
 		const [prices, meta] = await Promise.all([
 			// 원본·캐시는 publicJsonPolicy SSOT. 화면별 우선순위 override 금지.
-			loadJson<PriceSnapshotFile>('map/prices-snapshot.json', { fetchFn: fetch }),
+			loadKrPrices<{ data: Record<string, PriceFields> }>(fetch),
 			loadJson<any>('map/meta.json', { fetchFn: fetch })
 		]);
-		hfNodes = mergePriceSnapshot(hfNodes, prices);
+		krPrices = prices?.data ?? {};
 		runtimeMeta = meta ?? runtimeMeta;
-		window.setTimeout(() => {
-			if (!loaderReady.has('valuation') && !loaderLoading.has('valuation')) void bootValuationRuntime();
-		}, 0);
-	}
-
-	function bootValuationRuntime() {
-		if (valuationStarted || loaderReady.has('valuation') || loaderLoading.has('valuation')) return;
-		valuationStarted = true;
-		markLoaderLoading('valuation', true);
-		window.setTimeout(() => {
-			void loadHfValuationMap(fetch)
-				.then((valuations) => {
-					valuationMap = valuations;
-					markLoaderReady('valuation');
-				})
-				.catch((err) => {
-					valuationStarted = false;
-					markLoaderError('valuation', err instanceof Error ? err.message : String(err));
-				});
-		}, 0);
+		markLoaderReady('valuation');
 	}
 
 	function openDataExplorer() {
@@ -854,11 +836,6 @@
 		}
 	}
 
-	interface PriceSnapshotFile {
-		builtAt?: string;
-		data?: Record<string, Record<string, unknown>>;
-	}
-
 	function financeRowsToMap(rows: Array<Record<string, unknown> & { id?: string }>): Map<string, Partial<ScanNode>> {
 		const map = new Map<string, Partial<ScanNode>>();
 		for (const row of rows) {
@@ -868,10 +845,6 @@
 			map.set(id, rest as Partial<ScanNode>);
 		}
 		return map;
-	}
-
-	function mergePriceSnapshot(nodes: ScanNode[], snapshot: PriceSnapshotFile | null): ScanNode[] {
-		return nodes.map((node) => ({ ...node, ...snapshot?.data?.[node.id] }));
 	}
 
 	function changeRecordToMap(record: Record<string, ChangeMetrics>): Map<string, ChangeMetrics> {

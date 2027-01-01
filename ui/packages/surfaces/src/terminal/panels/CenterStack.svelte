@@ -666,7 +666,7 @@
 
 <div class="rowSplit">
 	<!-- DUPONT ROE 분해 -->
-	<Panel {lang} className="eValuation" prov="derived" title={{ kr: 'DuPont ROE 분해', en: 'DUPONT ROE' }} sub={{ kr: `지배주주 순이익률 × 자산회전 × 레버리지 · ${co.fundamentals.basis}`, en: `owners' margin × turn × leverage · ${co.fundamentals.basis}` }} flush>
+	<Panel {lang} className="eValuation" prov="derived" title={{ kr: 'DuPont ROE 분해', en: 'DUPONT ROE' }} sub={{ kr: `지배주주 기준 · ${co.fundamentals.basis}`, en: `owners' share · ${co.fundamentals.basis}` }} flush>
 		{#snippet right()}<b class={'mono ' + dpTone}>{dp.roe != null ? dp.roe.toFixed(1) + '%' : '·'}</b>{/snippet}
 		<div class="dupontRow">
 			{#each dupontFactors as fct (fct.k)}
@@ -688,7 +688,7 @@
 	</Panel>
 	<!-- VALUATION -->
 	{#if v}
-		<Panel {lang} className="eValuation" prov="derived" title={{ kr: '밸류에이션 위치', en: 'VALUATION' }} sub={{ kr: `업종 중앙값 대비 · 재무 ${v.basis} · 주가 ${co.price.asOf}`, en: `vs peer median · ${v.basis} · price ${co.price.asOf}` }} flush>
+		<Panel {lang} className="eValuation" prov="derived" title={{ kr: '밸류에이션 위치', en: 'VALUATION' }} sub={{ kr: `${v.basis} · 주가 ${co.price.asOf.slice(5)}`, en: `${v.basis} · price ${co.price.asOf.slice(5)}` }} flush>
 			{#snippet right()}
 				{const cheap = $derived(v.upside != null && v.upside > 8)}
 				{const rich = $derived(v.upside != null && v.upside < -8)}

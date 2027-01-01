@@ -50,9 +50,13 @@ export async function loadTerminalRaw(fetchFn: typeof fetch): Promise<{ raw: Raw
 			loadJson<IndexRow[]>('map/search-index-us.json', opt)
 		]);
 	// US 회사를 KR 생태계 raw 에 합류 · buildCompany 는 finance+prices 가 있어야 co 를 만든다(둘 다 병합).
-	const mergedFinance: FinanceFile = finance
-		? { ...finance, companies: { ...finance.companies, ...(financeUs?.companies ?? {}) } }
-		: (financeUs ?? { years: [], companies: {} });
+	// 두 시장은 연간 보고서를 내는 시기가 달라 파일의 사업연도도 다를 수 있으므로 회사에 자기 연도를 붙인다.
+	const usYears = financeUs?.years ?? [];
+	const usCompanies = Object.entries(financeUs?.companies ?? {}).map(([code, c]) => [code, { ...c, years: usYears }]);
+	const mergedFinance: FinanceFile = {
+		years: finance?.years ?? usYears,
+		companies: { ...finance?.companies, ...Object.fromEntries(usCompanies) }
+	};
 	const mergedPrices: PricesFile = prices
 		? { ...prices, data: { ...prices.data, ...(pricesUs?.data ?? {}) } }
 		: (pricesUs ?? { data: {} });

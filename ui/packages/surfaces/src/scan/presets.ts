@@ -13,6 +13,7 @@
 
 import { SCAN_SCREEN_PRESETS, type ScanScreenSpec } from '@dartlab/ui-contracts';
 
+import { FINANCE_LATEST_YEAR } from './financeAccounts';
 import { screenDefinitionToPreset } from './specEngine';
 import type { FilterCond, SortKey } from './types';
 import type { MetricKey } from './metrics';
@@ -57,9 +58,9 @@ const BUILTIN_PRESETS: Preset[] = [
 		cols: [
 			'profGrade',
 			'revenue',
-			'fin_sales_2025',
-			'fin_operating_profit_2025',
-			'fin_ratio_op_margin_2025',
+			`fin_sales_${FINANCE_LATEST_YEAR}`,
+			`fin_operating_profit_${FINANCE_LATEST_YEAR}`,
+			`fin_ratio_op_margin_${FINANCE_LATEST_YEAR}`,
 			'fin_growth_sales_cagr'
 		],
 		loaders: ['finance5y']
@@ -80,9 +81,9 @@ const BUILTIN_PRESETS: Preset[] = [
 		cols: [
 			'qualGrade',
 			'icr',
-			'fin_ratio_roe_2025',
-			'fin_ratio_debt_ratio_2025',
-			'fin_ratio_current_ratio_2025'
+			`fin_ratio_roe_${FINANCE_LATEST_YEAR}`,
+			`fin_ratio_debt_ratio_${FINANCE_LATEST_YEAR}`,
+			`fin_ratio_current_ratio_${FINANCE_LATEST_YEAR}`
 		],
 		loaders: ['finance5y']
 	},
@@ -101,8 +102,8 @@ const BUILTIN_PRESETS: Preset[] = [
 		cols: [
 			'revCagr',
 			'growthGrade',
-			'fin_sales_2025',
-			'fin_operating_profit_2025',
+			`fin_sales_${FINANCE_LATEST_YEAR}`,
+			`fin_operating_profit_${FINANCE_LATEST_YEAR}`,
 			'fin_growth_sales_cagr',
 			'fin_growth_operating_profit_cagr',
 			'fin_growth_sales_yoy_latest'
@@ -123,10 +124,10 @@ const BUILTIN_PRESETS: Preset[] = [
 		cols: [
 			'debtGrade',
 			'icr',
-			'fin_ratio_debt_ratio_2025',
-			'fin_ratio_current_ratio_2025',
-			'fin_current_liabilities_2025',
-			'fin_noncurrent_liabilities_2025'
+			`fin_ratio_debt_ratio_${FINANCE_LATEST_YEAR}`,
+			`fin_ratio_current_ratio_${FINANCE_LATEST_YEAR}`,
+			`fin_current_liabilities_${FINANCE_LATEST_YEAR}`,
+			`fin_noncurrent_liabilities_${FINANCE_LATEST_YEAR}`
 		],
 		loaders: ['finance5y']
 	},
@@ -141,7 +142,7 @@ const BUILTIN_PRESETS: Preset[] = [
 			{ metric: 'opMargin', op: '>=', value: 10 }
 		],
 		sorts: [{ key: 'roe', dir: 'desc' }],
-		cols: ['profGrade', 'fin_ratio_op_margin_2025', 'fin_ratio_roe_2025', 'fin_growth_operating_profit_cagr'],
+		cols: ['profGrade', `fin_ratio_op_margin_${FINANCE_LATEST_YEAR}`, `fin_ratio_roe_${FINANCE_LATEST_YEAR}`, 'fin_growth_operating_profit_cagr'],
 		loaders: ['finance5y']
 	},
 	{
@@ -159,7 +160,7 @@ const BUILTIN_PRESETS: Preset[] = [
 			{ key: 'marketShare', dir: 'desc' },
 			{ key: 'revenue', dir: 'desc' }
 		],
-		cols: ['marketShare', 'industryRank', 'fin_sales_2025', 'fin_growth_sales_cagr'],
+		cols: ['marketShare', 'industryRank', `fin_sales_${FINANCE_LATEST_YEAR}`, 'fin_growth_sales_cagr'],
 		loaders: ['finance5y']
 	},
 	{

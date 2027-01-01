@@ -2,7 +2,7 @@
 	interface Props {
 		// meta.json.dataAsOf { finance: 마지막 재무 공시 접수일, reviews: 마지막 분석글 작성일 }
 		dataAsOf: Record<string, string | null | undefined> | null | undefined;
-		// "compact" (4 소스 abbr) | "dot" (한 점만) | "full" (상세 툴팁)
+		// "compact" (재무 공시 접수일) | "dot" (한 점만) | "full" (원천별 날짜)
 		variant?: 'compact' | 'dot' | 'full';
 		title?: string;
 	}
@@ -55,10 +55,8 @@
 			});
 	});
 
-	// "대표" 나이 = 가장 오래된 소스 (보수적)
-	let representative = $derived(
-		sources.length ? sources.reduce((a, b) => ((a.hours ?? 0) > (b.hours ?? 0) ? a : b)) : null
-	);
+	// 화면의 숫자는 재무 공시에서 나오므로 그 접수일을 대표로 표시한다. 분석글 작성일은 설명에만 적는다.
+	let representative = $derived(sources.find((s) => s.key === 'finance') ?? null);
 
 	let tooltip = $derived(
 		sources.map((s) => `${s.label}: ${s.iso?.slice(0, 10)} (${s.ageStr})`).join('\n') ||
@@ -72,8 +70,8 @@
 	<div class="compact" title={title || tooltip}>
 		{#if representative}
 			<span class="chip">
-				<span class="chip-k">데이터 업데이트</span>
-				<span class="chip-v" style:color={representative.color}>{representative.ageStr}</span>
+				<span class="chip-k">{representative.label}</span>
+				<span class="chip-v" style:color={representative.color}>{representative.iso.slice(0, 10)}</span>
 			</span>
 		{/if}
 	</div>

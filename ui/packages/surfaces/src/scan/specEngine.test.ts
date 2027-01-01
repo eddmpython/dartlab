@@ -1,7 +1,7 @@
 import { SCAN_SCREEN_PRESETS } from '@dartlab/ui-contracts';
 import { describe, expect, it } from 'vitest';
 
-import { financeMetricKey, financeRatioKey } from './financeAccounts';
+import { FINANCE_COMPLETED_YEARS, FINANCE_LATEST_YEAR, financeMetricKey, financeRatioKey } from './financeAccounts';
 import { materializeScreenSpec } from './specEngine';
 import type { ScanNode } from './types';
 import { buildVerdictGrid } from './verdict';
@@ -16,19 +16,19 @@ describe('저장된 JSON screen spec 브라우저 실행', () => {
 		const nodes = [
 			node('A', {
 				icr: 3,
-				[financeMetricKey('cash_and_cash_equivalents', '2025')]: 100,
-				[financeMetricKey('shortterm_borrowings', '2025')]: 20,
-				[financeMetricKey('total_stockholders_equity', '2025')]: 200,
-				[financeRatioKey('debt_ratio', '2025')]: 50,
-				[financeRatioKey('current_ratio', '2025')]: 200
+				[financeMetricKey('cash_and_cash_equivalents', FINANCE_LATEST_YEAR)]: 100,
+				[financeMetricKey('shortterm_borrowings', FINANCE_LATEST_YEAR)]: 20,
+				[financeMetricKey('total_stockholders_equity', FINANCE_LATEST_YEAR)]: 200,
+				[financeRatioKey('debt_ratio', FINANCE_LATEST_YEAR)]: 50,
+				[financeRatioKey('current_ratio', FINANCE_LATEST_YEAR)]: 200
 			}),
 			node('B', {
 				icr: 1,
-				[financeMetricKey('cash_and_cash_equivalents', '2025')]: 10,
-				[financeMetricKey('shortterm_borrowings', '2025')]: 20,
-				[financeMetricKey('total_stockholders_equity', '2025')]: 200,
-				[financeRatioKey('debt_ratio', '2025')]: 50,
-				[financeRatioKey('current_ratio', '2025')]: 200
+				[financeMetricKey('cash_and_cash_equivalents', FINANCE_LATEST_YEAR)]: 10,
+				[financeMetricKey('shortterm_borrowings', FINANCE_LATEST_YEAR)]: 20,
+				[financeMetricKey('total_stockholders_equity', FINANCE_LATEST_YEAR)]: 200,
+				[financeRatioKey('debt_ratio', FINANCE_LATEST_YEAR)]: 50,
+				[financeRatioKey('current_ratio', FINANCE_LATEST_YEAR)]: 200
 			})
 		];
 		const projection = materializeScreenSpec(nodes, definition.spec);
@@ -40,7 +40,7 @@ describe('저장된 JSON screen spec 브라우저 실행', () => {
 
 	it('복리 성장 spec이 3년 시계열과 업종 백분위를 계산한다', () => {
 		const definition = SCAN_SCREEN_PRESETS.find((item) => item.id === 'resilientCompounders')!;
-		const years = ['2022', '2023', '2024', '2025'];
+		const years = FINANCE_COMPLETED_YEARS;
 		const build = (id: string, sales: number[], op: number[], debt: number[], roe: number[]) => {
 			const values: Record<string, number> = {};
 			for (let index = 0; index < years.length; index++) {

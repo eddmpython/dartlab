@@ -126,6 +126,17 @@ describe('분기 단독 값 환산', () => {
 		expect(at('26Q2')).toBeCloseTo(at('26Q1')! * (29 / 54), 6);
 	});
 
+	it('설비투자를 음수로 공시한 회사도 영업현금흐름에서 뺀다', () => {
+		const CAPEX = 'ifrs-full_PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities';
+		const rows = [1, 2].flatMap((q) => [
+			{ ...flow('IS', 'ifrs-full_Revenue', '매출액', 2026, q, 100e8), thstrm_add_amount: q * 100e8 },
+			flow('CF', CFO, '영업활동현금흐름', 2026, q, q * 30e8),
+			flow('CF', CAPEX, '유형자산의 취득', 2026, q, q * -10e8)
+		]);
+		const card = bundleFromRows(rows)?.views.quarter?.cards.find((c) => c.key === 'fcfTrend');
+		expect(card?.series[0]?.data).toEqual([0.002, 0.002]);
+	});
+
 	it('판관비 합계 행이 없으면 판매비와 일반관리비를 더한다', () => {
 		const rows: RawRow[] = [
 			asset('CFS', 2025, '11013', 100),

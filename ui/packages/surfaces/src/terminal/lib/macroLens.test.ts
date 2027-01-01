@@ -104,7 +104,7 @@ const companyFixture = (overrides: Partial<Company> = {}): Company => ({
 		dupont: { netMargin: null, assetTurn: null, equityMult: null, roe: null },
 		assetMix: [],
 		fundMix: [],
-		cf: { op: null, inv: null, fin: null, fcf: null }
+		cf: { op: null, inv: null, fin: null }
 	},
 	trendAnnual: { periods: ['2025'], sales: [], op: [], net: [], opMargin: [], freq: 'annual' },
 	trendQuarter: null,
