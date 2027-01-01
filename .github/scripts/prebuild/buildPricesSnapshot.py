@@ -151,7 +151,13 @@ def loadWindow(asOf: date) -> pl.DataFrame:
 
 
 def buildRows(window: pl.DataFrame) -> dict[str, dict]:
-    """종목별 시세 요약 — 2,500여 그룹 Python 루프 (행수 ~70만, 수 초)."""
+    """종목별 시세 요약 — 2,500여 그룹 Python 루프 (행수 ~70만, 수 초).
+
+    일별 자료에는 거래가 없는 종목도 매일 들어 있으므로, 최근 일주일 동안 없는 종목은 상장폐지된 것이다. 마지막 며칠의
+    정리매매 수익률이 현재 수익률로 집계되지 않도록 제외한다.
+    """
+    latest = datetime.strptime(window["BAS_DD"].max(), "%Y%m%d")
+    listed = (latest - timedelta(days=7)).strftime("%Y%m%d")
     return {
         str(code): snapshotRow(
             grp["TDD_CLSPRC"].to_list(),
@@ -162,6 +168,7 @@ def buildRows(window: pl.DataFrame) -> dict[str, dict]:
             marketCap=grp["MKTCAP"][-1],
         )
         for (code,), grp in window.partition_by("ISU_CD", as_dict=True).items()
+        if grp["BAS_DD"][-1] >= listed
     }
 
 

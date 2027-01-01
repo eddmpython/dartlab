@@ -72,6 +72,13 @@ def testNewListingCodeWithLettersIsIncluded(snap, monkeypatch):
     assert rows["0001A0"]["currentPrice"] == 2000
 
 
+def testDelistedStockIsExcluded(snap, monkeypatch):
+    """제일바이오는 2026년 2월 정리매매 뒤 상장폐지됐는데 1개월 수익률 15,284%인 현재 종목으로 발행되고 있었다."""
+    delisted = _shard(date(2026, 2, 20), [2080] * 22 + [625000, 320000], code="052670")
+    _serve(snap, monkeypatch, pl.concat([_shard(date(2026, 12, 30), [1000] * 30), delisted]))
+    assert list(snap.buildRows(snap.loadWindow(date(2027, 1, 1)))) == ["000660"]
+
+
 def testHaltedStockHasNoZeroLow(snap, monkeypatch):
     _serve(snap, monkeypatch, _shard(date(2026, 12, 30), [1000] * 30, traded=False))
     row = snap.buildRows(snap.loadWindow(date(2027, 1, 1)))["000660"]
