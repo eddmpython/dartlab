@@ -43,7 +43,7 @@ const BUILTIN_PRESETS: Preset[] = [
 		id: 'real-money-makers',
 		title: '진짜 돈 버는 회사',
 		subtitle: '4축 흑자 + 수익성',
-		desc: '영업이익률 + ROE + 매출 YoY + 흑자 4축 동시 만족 · 실력으로 돈 버는 회사',
+		desc: '영업이익률 + ROE + 분기 매출 YoY + 흑자 4축 동시 만족 · 실력으로 돈 버는 회사',
 		category: 'theme',
 		conds: [
 			{ metric: 'opMargin', op: '>=', value: 5 },
@@ -91,7 +91,7 @@ const BUILTIN_PRESETS: Preset[] = [
 		id: 'growth-and-safety',
 		title: '성장 + 안전',
 		subtitle: '매출 성장 + 부채 통제',
-		desc: 'CAGR 15%↑ + 부채 80%↓ + 매출 YoY 10%↑ · 빠르게 크면서 빚 안 늘리는 회사',
+		desc: 'CAGR 15%↑ + 부채 80%↓ + 분기 매출 YoY 10%↑ · 빠르게 크면서 빚 안 늘리는 회사',
 		category: 'theme',
 		conds: [
 			{ metric: 'revCagr', op: '>=', value: 15 },

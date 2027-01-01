@@ -104,13 +104,13 @@
 	}
 
 	const ROWS: Row[] = [
-		{ section: '규모', key: 'revenue', label: '매출', valueOf: (c) => c.node?.revenue, fmt: fmtKor },
+		{ section: '규모', key: 'revenue', label: '매출(12개월)', valueOf: (c) => c.node?.revenue, fmt: fmtKor },
 		{ section: '규모', key: 'marketShare', label: '상장사매출비중', valueOf: (c) => c.node?.marketShare, fmt: (v) => pct(v, 1) },
 		{ section: '규모', key: 'industryRank', label: '산업 순위', valueOf: (c) => c.node?.industryRank, fmt: (v) => v ? `${v}위` : '-' },
 		{ section: '수익성', key: 'roe', label: 'ROE', valueOf: (c) => c.node?.roe, fmt: pct, metric: 'roe' },
 		{ section: '수익성', key: 'opMargin', label: '영업이익률', valueOf: (c) => c.node?.opMargin, fmt: pct, metric: 'opMargin' },
 		{ section: '수익성', key: 'roeDelta', label: 'ROE YoY', valueOf: (c) => c.node?.roeDelta, fmt: (v) => v != null ? `${v > 0 ? '+' : ''}${v}%p` : '-' },
-		{ section: '성장', key: 'revenueYoyPct', label: '매출 YoY', valueOf: (c) => c.node?.revenueYoyPct, fmt: (v) => v != null ? `${v > 0 ? '+' : ''}${v}%` : '-' },
+		{ section: '성장', key: 'revenueYoyPct', label: '분기 매출 YoY', valueOf: (c) => c.node?.revenueYoyPct, fmt: (v) => v != null ? `${v > 0 ? '+' : ''}${v}%` : '-' },
 		{ section: '성장', key: 'revCagr', label: '매출 CAGR 3Y', valueOf: (c) => c.node?.revCagr, fmt: pct, metric: 'revCagr' },
 		{ section: '건전성', key: 'debtRatio', label: '부채비율', valueOf: (c) => c.node?.debtRatio, fmt: (v) => pct(v, 0), metric: 'debtRatio' },
 		{ section: '건전성', key: 'debtRatioDelta', label: '부채 YoY', valueOf: (c) => c.node?.debtRatioDelta, fmt: (v) => v != null ? `${v > 0 ? '+' : ''}${v}%p` : '-' },

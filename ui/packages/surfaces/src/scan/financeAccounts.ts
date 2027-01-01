@@ -420,12 +420,12 @@ export function buildFinanceMetricDefs(): MetricDef[] {
 	]);
 	const span = `${FINANCE_COMPLETED_YEARS[0]}~${FINANCE_LATEST_YEAR}년`;
 	const growthDefs: MetricDef[] = [
-		['sales_cagr', '매출 CAGR', `${span} 매출액 연평균 성장률.`, true],
-		['operating_profit_cagr', '영업이익 CAGR', `${span} 영업이익 연평균 성장률.`, true],
-		['net_income_cagr', '순이익 CAGR', `${span} 당기순이익 연평균 성장률.`, true],
-		['sales_yoy_latest', '매출 YoY', '최근 2개 연도 매출액 변화율.', true],
-		['operating_profit_yoy_latest', '영업이익 YoY', '최근 2개 연도 영업이익 변화율.', true],
-		['net_income_yoy_latest', '순이익 YoY', '최근 2개 연도 당기순이익 변화율.', true]
+		['sales_cagr', '연간 매출 CAGR', `${span} 매출액 연평균 성장률.`, true],
+		['operating_profit_cagr', '연간 영업이익 CAGR', `${span} 영업이익 연평균 성장률.`, true],
+		['net_income_cagr', '연간 순이익 CAGR', `${span} 당기순이익 연평균 성장률.`, true],
+		['sales_yoy_latest', '연간 매출 YoY', `${FINANCE_LATEST_YEAR}년 매출액의 전년 대비 변화율.`, true],
+		['operating_profit_yoy_latest', '연간 영업이익 YoY', `${FINANCE_LATEST_YEAR}년 영업이익의 전년 대비 변화율.`, true],
+		['net_income_yoy_latest', '연간 순이익 YoY', `${FINANCE_LATEST_YEAR}년 당기순이익의 전년 대비 변화율.`, true]
 	].map(
 		([id, label, definition, higherBetter]): MetricDef => ({
 			key: financeGrowthKey(String(id)),

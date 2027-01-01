@@ -942,7 +942,7 @@ export function createEngine(raw: RawData): Engine {
 			{ kr: 'ROE', en: 'ROE', v: node.latest ? (node.roeDelta ?? null) : yearly(fin.ratios.roe), unit: '%p' },
 			{ kr: '영업이익률', en: 'OP margin', v: node.latest ? (node.opMarginDelta ?? null) : yearly(fin.is.opMargin), unit: '%p' },
 			{ kr: '부채비율', en: 'Debt ratio', v: node.latest ? (node.debtRatioDelta ?? null) : yearly(fin.ratios.debtRatio), unit: '%p', invert: true },
-			{ kr: '매출 YoY', en: 'Revenue YoY', v: node.latest ? (node.revenueYoyPct ?? null) : salesYearly, unit: '%' }
+			{ kr: node.latest ? '분기 매출 YoY' : '매출 YoY', en: node.latest ? 'Quarterly revenue YoY' : 'Revenue YoY', v: node.latest ? (node.revenueYoyPct ?? null) : salesYearly, unit: '%' }
 		];
 
 		const co: Company = {

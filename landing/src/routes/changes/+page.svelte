@@ -52,7 +52,7 @@
 	function copyMarkdown(entries: any[], title: string) {
 		const header = `# ${title} · dartlab ${data.movers.asOf}\n\n`;
 		const tableHead =
-			'| 회사 | 종목코드 | 산업 | ROE | ROE YoY | 매출 YoY | 신호 |\n' +
+			'| 회사 | 종목코드 | 산업 | ROE | ROE YoY | 분기 매출 YoY | 신호 |\n' +
 			'|---|---|---|---|---|---|---|\n';
 		const rows = entries.map(mdRow).join('\n');
 		const footer = `\n\n> 출처: dartlab ${base || ''}/changes · ${data.movers.disclaimer}\n`;
@@ -134,7 +134,7 @@
 						<th>산업</th>
 						<th class="num">ROE</th>
 						<th class="num">ROE Δ</th>
-						<th class="num">매출 YoY</th>
+						<th class="num">분기 매출 YoY</th>
 						<th class="num">부채 Δ</th>
 						<th>신호</th>
 						<th></th>

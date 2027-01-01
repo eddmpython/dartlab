@@ -1286,12 +1286,12 @@ def buildMovers(
             },
             "revenueSpike": {
                 "title": "매출 급증 (YoY +30% 이상)",
-                "description": "전년 대비 매출이 크게 성장한 기업. 신제품/시장 확대 가능성.",
+                "description": "최신 분기 매출이 작년 같은 분기보다 30% 이상 증가한 기업. 신제품/시장 확대 가능성.",
                 "entries": _top_by(revenue_spike, "revenueYoyPct"),
             },
             "revenueDrop": {
                 "title": "매출 급락 (YoY -20% 이하)",
-                "description": "전년 대비 매출이 크게 감소한 기업. 수요 둔화/고객사 이탈 의심.",
+                "description": "최신 분기 매출이 작년 같은 분기보다 20% 이상 감소한 기업. 수요 둔화/고객사 이탈 의심.",
                 "entries": _top_by(revenue_drop, "revenueYoyPct"),
             },
             "debtStress": {

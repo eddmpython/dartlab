@@ -225,17 +225,17 @@
 		{:else}
 			{const normRoe = $derived(standing(node.roe, 'roe'))}
 			<div class="t1-verdict auto">
-				{#if node.roe !== null && node.roe !== undefined}ROE {pct(node.roe)}{#if normRoe} (상위 {(100 - normRoe.score).toFixed(0)}%){/if}{/if}{#if node.revenueYoyPct !== null && node.revenueYoyPct !== undefined} · 매출 YoY {node.revenueYoyPct > 0 ? '+' : ''}{node.revenueYoyPct.toFixed(1)}%{/if}{#if node.debtGrade} · {node.debtGrade}{/if}
+				{#if node.roe !== null && node.roe !== undefined}ROE {pct(node.roe)}{#if normRoe} (상위 {(100 - normRoe.score).toFixed(0)}%){/if}{/if}{#if node.revenueYoyPct !== null && node.revenueYoyPct !== undefined} · 분기 매출 YoY {node.revenueYoyPct > 0 ? '+' : ''}{node.revenueYoyPct.toFixed(1)}%{/if}{#if node.debtGrade} · {node.debtGrade}{/if}
 			</div>
 		{/if}
 		<div class="t1-grid">
 			{#if node.revenue}
 				<div class="t1-cell">
-					<div class="t1-k">매출</div>
+					<div class="t1-k">매출(12개월)</div>
 					<div class="t1-v">{fmtKor(node.revenue)}</div>
 					{#if node.revenueYoyPct !== null && node.revenueYoyPct !== undefined}
 						<div class="t1-d" style:color={node.revenueYoyPct > 0 ? 'var(--cc-good)' : 'var(--cc-bad)'}>
-							YoY {node.revenueYoyPct > 0 ? '+' : ''}{node.revenueYoyPct.toFixed(1)}%
+							분기 YoY {node.revenueYoyPct > 0 ? '+' : ''}{node.revenueYoyPct.toFixed(1)}%
 						</div>
 					{/if}
 				</div>
@@ -361,7 +361,7 @@
 		<!-- enriched JSON 없는 회사 (top500 외) · 노드 정보만 표시 -->
 		{#if node.revenue}
 			<div class="section">
-				<h3>매출</h3>
+				<h3>매출(12개월)</h3>
 				<div class="fin-cell">
 					<div class="fin-v">{fmtKor(node.revenue)}</div>
 				</div>
@@ -394,7 +394,7 @@
 					{ key: 'roe', metric: 'roe', label: 'ROE', val: node.roe, grade: node.profGrade, delta: node.roeDelta, deltaUnit: '%p', fmt: (v: number) => pct(v) },
 					{ key: 'op', metric: 'opMargin', label: '영업이익률', val: node.opMargin, grade: '', delta: node.opMarginDelta, deltaUnit: '%p', fmt: (v: number) => pct(v) },
 					{ key: 'debt', metric: 'debtRatio', label: '부채비율', val: node.debtRatio, grade: node.debtGrade, delta: node.debtRatioDelta, deltaUnit: '%p', fmt: (v: number) => pct(v, 0) },
-					{ key: 'cagr', metric: 'revCagr', label: '매출 CAGR', val: node.revCagr, grade: node.growthGrade, delta: null, deltaUnit: '', fmt: (v: number) => pct(v) }
+					{ key: 'cagr', metric: 'revCagr', label: '매출 3년 CAGR', val: node.revCagr, grade: node.growthGrade, delta: null, deltaUnit: '', fmt: (v: number) => pct(v) }
 				] as row (row.key)}
 					{#if row.val !== null && row.val !== undefined}
 						{const norm = $derived(standing(row.val, row.metric))}
@@ -441,7 +441,7 @@
 				{#if node.revenueYoyPct !== null && node.revenueYoyPct !== undefined}
 					<div class="scan-row">
 						<div class="scan-line1">
-							<span class="scan-k">매출 YoY</span>
+							<span class="scan-k">분기 매출 YoY</span>
 							<span
 								class="scan-v"
 								style:color={node.revenueYoyPct > 0 ? 'var(--cc-good)' : 'var(--cc-bad)'}
@@ -449,7 +449,7 @@
 								{node.revenueYoyPct > 0 ? '+' : ''}{node.revenueYoyPct.toFixed(1)}%
 							</span>
 							<span class="scan-grade">
-								{#if node.latest}{node.latest.asOf} 분기{/if}
+								{node.latest?.asOf ?? ''}
 							</span>
 						</div>
 					</div>

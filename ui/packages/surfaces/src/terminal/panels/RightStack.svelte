@@ -630,7 +630,7 @@
 	// 전년 대비 모멘텀 델타 (방향 신호). inv=true → 낮을수록 양호(부채). null 은 사전 제거(타입 확정).
 	const govDeltas = $derived(
 		([
-			{ l: lang === 'en' ? 'Rev YoY' : '매출 YoY', v: e.revenueYoyPct ?? null, u: '%', inv: false },
+			{ l: lang === 'en' ? 'Quarterly rev YoY' : '분기 매출 YoY', v: e.revenueYoyPct ?? null, u: '%', inv: false },
 			{ l: 'ROE Δ', v: e.roeDelta ?? null, u: '%p', inv: false },
 			{ l: lang === 'en' ? 'OPM Δ' : '영업益 Δ', v: e.opMarginDelta ?? null, u: '%p', inv: false },
 			{ l: lang === 'en' ? 'Debt Δ' : '부채 Δ', v: e.debtRatioDelta ?? null, u: '%p', inv: true }

@@ -17,7 +17,7 @@
 	};
 	const LABEL: Record<Metric, string> = {
 		roe: 'ROE 변화(전년 대비)',
-		revenue: '매출 변화(전년 대비)',
+		revenue: '분기 매출 변화(전년 대비)',
 		debtDelta: '부채비율 변화(전년 대비)',
 		debt: '부채비율'
 	};

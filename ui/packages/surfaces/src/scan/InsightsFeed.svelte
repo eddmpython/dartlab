@@ -206,7 +206,7 @@
 				<span class="card-title">ROE 급상승 회사</span>
 				<button type="button" class="card-cta" onclick={applyRoeRising}>전체 보기 →</button>
 			</div>
-			<div class="card-desc">전기 대비 ROE 개선. 없으면 현재 ROE 상위 표시</div>
+			<div class="card-desc">1년 전 12개월과 비교한 ROE 개선. 없으면 현재 ROE 상위 표시</div>
 			<ul class="card-list">
 				{#each roeRising as r (r.n.id)}
 					<li>
@@ -275,7 +275,7 @@
 				<span class="card-title">매출액 증가 회사</span>
 				<button type="button" class="card-cta" onclick={applyRevenueRising}>전체 보기 →</button>
 			</div>
-			<div class="card-desc">매출 YoY 증가 상위. 없으면 CAGR·매출 규모 기준 폴백</div>
+			<div class="card-desc">작년 같은 분기와 비교한 매출 증가 상위. 없으면 CAGR·매출 규모 기준 폴백</div>
 			<ul class="card-list">
 				{#each revenueRising as r (r.n.id)}
 					<li>

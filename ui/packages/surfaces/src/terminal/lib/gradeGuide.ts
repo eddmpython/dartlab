@@ -12,12 +12,12 @@ export interface GradeGuideEntry {
 
 export const GRADE_GUIDE: Record<string, GradeGuideEntry> = {
 	prof: {
-		kr: { what: '돈을 버는 힘 · 영업이익률·ROE 수준', basis: '최근 영업이익률과 자기자본이익률을 등급 사다리에 대응(공시 재무 기준)' },
-		en: { what: 'Earning power · OP margin & ROE level', basis: 'Latest OP margin and ROE mapped to the ladder (from filed financials)' }
+		kr: { what: '돈을 버는 힘 · 영업이익률·ROE 수준', basis: '최근 12개월 영업이익률과 ROE를 등급 사다리에 대응(공시 재무 기준)' },
+		en: { what: 'Earning power · OP margin & ROE level', basis: 'OP margin and ROE for the latest 12 months mapped to the ladder (from filed financials)' }
 	},
 	growth: {
-		kr: { what: '외형 성장 · 매출 추세', basis: '다년 매출 증가율(CAGR/YoY)을 사다리에 대응' },
-		en: { what: 'Top-line growth · revenue trajectory', basis: 'Multi-year revenue growth (CAGR/YoY) mapped to the ladder' }
+		kr: { what: '외형 성장 · 매출과 영업이익 추세', basis: '최근 12개월 매출과 영업이익의 3년 연평균 성장률 가운데 큰 값을 사다리에 대응' },
+		en: { what: 'Growth · revenue and operating income trajectory', basis: 'The higher of the 3-year growth rates (CAGR) of 12-month revenue and operating income mapped to the ladder' }
 	},
 	gov: {
 		kr: { what: '거버넌스 · 지배구조·공시 충실도', basis: 'scan ecosystem 거버넌스 신호를 A~E 5단으로 대응' },
@@ -32,8 +32,8 @@ export const GRADE_GUIDE: Record<string, GradeGuideEntry> = {
 		en: { what: 'Short-term solvency · liquidity', basis: 'Current ratio and short-term coverage signals mapped to the ladder' }
 	},
 	debt: {
-		kr: { what: '재무 안정 · 부채비율·이자보상배율(레버리지·상환 능력)', basis: '부채비율·단기채무·이자보상배율(ICR) 신호를 4단(안전/관찰/주의/고위험)으로 대응' },
-		en: { what: 'Solvency · leverage & interest coverage', basis: 'Debt ratio / short-term debt / ICR mapped to 4 tiers (safe→high-risk)' }
+		kr: { what: '재무 안정 · 단기 상환 부담과 이자 지급 능력', basis: '사채의 1년 이내 만기 비중·단기사채와 기업어음 잔액·이자보상배율(ICR)을 4단(안전/관찰/주의/고위험)으로 대응. 부채비율은 사용하지 않음' },
+		en: { what: 'Solvency · near-term repayment & interest coverage', basis: 'Share of bonds due within a year / short-term notes and CP / ICR mapped to 4 tiers (safe→high-risk). Debt ratio is not used' }
 	},
 	eff: {
 		kr: { what: '효율성 · 자산을 매출로 돌리는 회전 속도', basis: '자산회전율·현금전환주기(CCC) 신호를 4단(우수/양호/보통/비효율)으로 대응. 회전 무의미 업종은 "해당없음"(척도 밖·중립)' },

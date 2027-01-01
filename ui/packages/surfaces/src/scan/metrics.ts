@@ -136,7 +136,7 @@ const baseMetrics: MetricDef[] = [
 		group: 'income',
 		type: 'number',
 		unit: '억원',
-		definition: '직전 사업연도 매출액. 표시는 억원 단위로 고정.',
+		definition: '최근 12개월 매출액. 미국 회사는 최근 회계연도. 표시는 억원 단위로 고정.',
 		higherBetter: true,
 		source: 'ecosystem',
 		format: wonAsEok,
@@ -148,7 +148,7 @@ const baseMetrics: MetricDef[] = [
 		group: 'income',
 		type: 'number',
 		unit: '%',
-		definition: '영업이익 ÷ 매출액.',
+		definition: '최근 12개월 영업이익 ÷ 매출액. 미국 회사는 최근 회계연도.',
 		higherBetter: true,
 		source: 'ecosystem',
 		format: pct()
@@ -159,29 +159,29 @@ const baseMetrics: MetricDef[] = [
 		group: 'income',
 		type: 'number',
 		unit: '%',
-		definition: '당기순이익 ÷ 자본총계.',
+		definition: '최근 12개월 지배주주순이익 ÷ 최신 분기말 지배주주지분. 미국 회사는 최근 회계연도.',
 		higherBetter: true,
 		source: 'ecosystem',
 		format: pct()
 	},
 	{
 		key: 'revenueYoyPct',
-		label: '매출 YoY',
+		label: '분기 매출 YoY',
 		group: 'income',
 		type: 'number',
 		unit: '%',
-		definition: '직전 사업연도 매출 성장률.',
+		definition: '최신 분기 매출과 작년 같은 분기 매출의 비교.',
 		higherBetter: true,
 		source: 'ecosystem',
 		format: pct(true)
 	},
 	{
 		key: 'revCagr',
-		label: '매출 CAGR',
+		label: '매출 3년 CAGR',
 		group: 'income',
 		type: 'number',
 		unit: '%',
-		definition: '장기 매출 연평균 성장률.',
+		definition: '최근 12개월 매출의 3년 연평균 성장률.',
 		higherBetter: true,
 		source: 'ecosystem',
 		format: pct(true)
@@ -192,7 +192,7 @@ const baseMetrics: MetricDef[] = [
 		group: 'health',
 		type: 'number',
 		unit: '%',
-		definition: '부채총계 ÷ 자본총계.',
+		definition: '최신 분기말 부채총계 ÷ 자본총계. 미국 회사는 최근 회계연도 말.',
 		higherBetter: false,
 		source: 'ecosystem',
 		format: pct()
@@ -203,7 +203,7 @@ const baseMetrics: MetricDef[] = [
 		group: 'health',
 		type: 'number',
 		unit: '배',
-		definition: '영업이익 ÷ 이자비용.',
+		definition: '최근 12개월 영업이익 ÷ 이자비용. 이자비용을 표시하지 않은 회사는 금융비용.',
 		higherBetter: true,
 		source: 'ecosystem',
 		format: (v) => (typeof v === 'number' ? fmtMul(v, 1) : '·')
@@ -223,7 +223,7 @@ const baseMetrics: MetricDef[] = [
 		label: '부채 등급',
 		group: 'health',
 		type: 'enum',
-		definition: '부채 위험 등급.',
+		definition: '사채의 1년 이내 만기 비중, 단기사채와 기업어음 잔액, 이자보상배율로 판정한 등급. 부채비율은 사용하지 않는다.',
 		values: ['안전', '관찰', '주의', '고위험'],
 		higherBetter: true,
 		source: 'ecosystem'
@@ -233,7 +233,7 @@ const baseMetrics: MetricDef[] = [
 		label: '성장 등급',
 		group: 'health',
 		type: 'enum',
-		definition: '성장성 등급.',
+		definition: '최근 12개월 매출과 영업이익의 3년 연평균 성장률 가운데 큰 값으로 판정한 등급.',
 		values: ['고성장', '성장', '정체', '역성장'],
 		higherBetter: true,
 		source: 'ecosystem'
@@ -330,7 +330,7 @@ const baseMetrics: MetricDef[] = [
 		group: 'workforce',
 		type: 'number',
 		unit: '명',
-		definition: '직전 사업연도 평균 임직원 수.',
+		definition: '최신 연도 정기보고서의 직원 수. 정규직과 계약직의 합계.',
 		source: 'ecosystem',
 		format: (v) => (typeof v === 'number' ? `${v.toLocaleString('ko-KR')}명` : '·'),
 		distribution: 'log'
@@ -341,7 +341,7 @@ const baseMetrics: MetricDef[] = [
 		group: 'changes',
 		type: 'number',
 		unit: '%p',
-		definition: '직전 사업연도 ROE 변화.',
+		definition: '최근 12개월 ROE 와 1년 전 12개월 ROE 의 차이.',
 		higherBetter: true,
 		source: 'ecosystem',
 		format: (v) => (typeof v === 'number' ? fmtPct(v, { withSign: true, suffix: '%p' }) : '·')
@@ -352,7 +352,7 @@ const baseMetrics: MetricDef[] = [
 		group: 'changes',
 		type: 'number',
 		unit: '%p',
-		definition: '직전 사업연도 영업이익률 변화.',
+		definition: '최근 12개월 영업이익률과 1년 전 12개월 영업이익률의 차이.',
 		higherBetter: true,
 		source: 'ecosystem',
 		format: (v) => (typeof v === 'number' ? fmtPct(v, { withSign: true, suffix: '%p' }) : '·')
@@ -363,7 +363,7 @@ const baseMetrics: MetricDef[] = [
 		group: 'changes',
 		type: 'number',
 		unit: '%p',
-		definition: '직전 사업연도 부채비율 변화. 음수는 개선.',
+		definition: '최신 분기말과 1년 전 같은 분기말의 부채비율 차이. 음수는 개선.',
 		higherBetter: false,
 		source: 'ecosystem',
 		format: (v) => (typeof v === 'number' ? fmtPct(v, { withSign: true, suffix: '%p' }) : '·')
