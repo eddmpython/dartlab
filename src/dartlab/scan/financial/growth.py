@@ -223,7 +223,7 @@ def _computeGrowth(target: pl.DataFrame, scCol: str) -> pl.DataFrame:
 
     exponent = pl.lit(1.0) / pl.col("years")
 
-    def cagrExpr(old: str, new: str) -> pl.Expr:
+    def _cagr(old: str, new: str) -> pl.Expr:
         """양수인 시작값과 종료값에만 CAGR 벡터식을 적용한다."""
 
         valid = (pl.col(old) > 0) & (pl.col(new) > 0)
@@ -231,9 +231,9 @@ def _computeGrowth(target: pl.DataFrame, scCol: str) -> pl.DataFrame:
 
     result = result.with_columns(
         pl.col("_revenueNow").round(0).alias("revenue"),
-        cagrExpr("_revenueOld", "_revenueNow").alias("revenueCagr"),
-        cagrExpr("_operatingIncomeOld", "_operatingIncomeNow").alias("opIncomeCagr"),
-        cagrExpr("_netIncomeOld", "_netIncomeNow").alias("netIncomeCagr"),
+        _cagr("_revenueOld", "_revenueNow").alias("revenueCagr"),
+        _cagr("_operatingIncomeOld", "_operatingIncomeNow").alias("opIncomeCagr"),
+        _cagr("_netIncomeOld", "_netIncomeNow").alias("netIncomeCagr"),
     )
     best = pl.max_horizontal("revenueCagr", "opIncomeCagr")
     result = result.with_columns(

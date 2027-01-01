@@ -274,14 +274,33 @@ def _fetchKind() -> pl.DataFrame:
 def loadKindMirror() -> pl.DataFrame | None:
     """KIND 를 받지 못했을 때 HF 데이터셋의 상장목록 미러를 읽는다.
 
-    ``kindlist.yml`` 이 KIND 에서 받은 같은 목록을 ``metadata/corpList.parquet`` 로 올려 둔다.
-    KIND 가 접속을 막거나 끊겨도 종목코드와 회사명 해석이 죽지 않게 하는 대체 경로다.
-    huggingface_hub 미설치, 네트워크 실패, 빈 파일, 종목코드 열이 없으면 None.
+    Capabilities: KIND 접속 없이 상장법인 목록을 제공한다.
+    AIContext: KIND 가 접속을 막아도 종목코드와 회사명을 연결하는 대체 경로다.
+    Guide: 일반 조회는 getKindList 를 사용한다. 산업지도처럼 KIND 를 요청하지 않는 작업만 직접 호출한다.
+    When: KIND 가 비었거나, GitHub 실행 환경에서 상장목록이 필요할 때.
+    How: kindlist.yml 이 KIND 에서 받아 올린 ``metadata/corpList.parquet`` 를 내려받아 읽는다.
 
     Returns
     -------
     pl.DataFrame | None
         ``_fetchKind`` 와 같은 열의 상장법인 목록. 읽지 못하면 None.
+
+    Raises
+    ------
+    없음
+        huggingface_hub 미설치, 네트워크 실패, 빈 파일, 종목코드 열 부재는 원인을 기록하고 None 을 반환한다.
+
+    Example
+    -------
+    >>> listing = loadKindMirror()  # doctest: +SKIP
+
+    Requires
+    --------
+    네트워크 (HF 데이터셋 ``metadata/corpList.parquet``).
+
+    See Also
+    --------
+    getKindList : 캐시와 KIND 를 먼저 확인하는 상장목록 조회.
     """
     try:
         from huggingface_hub import hf_hub_download
