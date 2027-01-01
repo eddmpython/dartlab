@@ -22,6 +22,11 @@ export function detectOneOff(values: Num[], yearCols: string[]): { year: string;
 	return null;
 }
 
+// 마지막 기간의 값. 비어 있으면 이전 기간의 값으로 대체하지 않는다. 대체하면 지난 분기 값이 최신 분기로 표시된다.
+export function latestOf(values: Num[]): Num {
+	return values[values.length - 1] ?? null;
+}
+
 // ── 시계열 해석 헬퍼(사전적 정의가 아니라 *이 회사 값*을 읽어 주는 문장) ──────
 export function finite(values: Num[]): number[] {
 	return values.filter((v): v is number => v != null && Number.isFinite(v));

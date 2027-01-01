@@ -6,7 +6,8 @@ import type {
 	TerminalFinance,
 	IndexRow,
 	ValuationSnapshot,
-	Num
+	Num,
+	StmtKind
 } from '@dartlab/ui-contracts';
 import { loadJson } from '@dartlab/ui-runtime/data/dartlabData';
 import type { ReportBlock, ReportModel, ReportResult, ReportSection, OverviewModel, OverviewTake, Thesis, ThesisPillar } from './model';
@@ -28,7 +29,7 @@ import type {
 import { KR_INDEX_PRESETS } from '@dartlab/ui-contracts';
 import { pYear, fmtPct, fmtPctSigned, fmtMult, fmtAmt1, scaleAmt, fmtScaled, fmtRange, fmtShares, fmtWon, fmtPay, fmtNum, withRo, withIGa, withEulReul, currencyOf, type Currency } from './format';
 import { calcBeta, yearEndCloses, priceSummary } from './market';
-import { coverage, detectOneOff, finite, readTrend, cagr } from './series';
+import { coverage, detectOneOff, finite, latestOf, readTrend, cagr } from './series';
 import { topPctLabel, valuationPos, buildValPeer, peerCompareTable, type IndDist, type PeerCtx, type ValPeer } from './peer';
 import { quarterWindow, annualWindow, type QWindow } from './window';
 
@@ -72,8 +73,15 @@ function downsample(arr: number[], target = 80): number[] {
 }
 
 
+// 한 뷰에서 지정한 기간의 계정 금액이나 비율을 읽는다. 그 기간이 없으면 null 이다.
+function valueAt(tf: TerminalFinance | null, kind: StmtKind | 'ratios', key: string, period: string): Num {
+	const i = tf ? tf.periods.map(pYear).indexOf(period) : -1;
+	if (!tf || i < 0) return null;
+	return (kind === 'ratios' ? tf.ratios : tf.statements[kind]).find((r) => r.key === key)?.values[i] ?? null;
+}
+
 // 흐름표 · 계정 × 기간 + YoY 열 (+ 선택 TTM 열). 금액(조) 자동 스케일. flow 계정 전용. 분기/연간 공용.
-// ttm: 윈도 마지막 *정상* 분기에 정렬된 TTM(직전 4분기 합) 값 · 제외된 오염분기를 포함하지 않게 호출부에서 정렬.
+// ttm: 표의 마지막 분기까지의 최근 12개월 금액.
 function quarterFlowTable(
 	rows: { label: string; values: Num[]; yoyOf?: Num[]; ttm?: Num }[],
 	qw: QWindow,
@@ -96,11 +104,11 @@ function quarterFlowTable(
 		if (hasTtm) rec['TTM'] = r.ttm != null && Number.isFinite(r.ttm) ? fmtScaled(r.ttm, scale) : '-';
 		// YoY = 최신 분기 전년동기 대비(열 하나로 압축 · 표 폭 관리)
 		const yseries = qw.yoy(r.yoyOf ?? r.values);
-		const lastY = lastNonNull(yseries);
+		const lastY = latestOf(yseries);
 		rec['YoY'] = lastY != null ? fmtPctSigned(lastY) : '-';
 		return rec;
 	});
-	return { type: 'table', label: `${caption}${hasTtm ? ' · TTM=직전 4분기 합(최신 정상분기 정렬)' : ''} · YoY=${yoyLabel}`, data, unit };
+	return { type: 'table', label: `${caption}${hasTtm ? ' · TTM=최근 12개월 합계' : ''} · YoY=${yoyLabel}`, data, unit };
 }
 
 function amtTable(
@@ -154,37 +162,38 @@ function buildEarningsPower(
 	tfx: TerminalFinance, // 본문 시간축 뷰(분기 우선)
 	win: QWindow, // 본문 윈도(분기 8개 또는 연간 6개)
 	tfA: TerminalFinance | null, // 연간 보충용
-	tfT: TerminalFinance | null, // TTM(직전 4분기 합) · 계절성 평탄화 절대수준
+	tfT: TerminalFinance | null, // TTM(최근 12개월) · 계절성 평탄화 절대수준
 	kind: '분기' | '연간',
 	ctx: { corpName: string; peer: PeerCtx | null; cur: Currency }
 ): { sections: ReportSection[]; findings: ReportModel['keyFindings']; closing: ReportModel['closing']; kpis: ReportModel['headlineKpis']; conclusion: string } {
 	const { corpName, peer, cur } = ctx;
 	const money = (v: Num): string => fmtAmt1(v, cur); // 문장·KPI 금액(미국 회사는 '억 달러')
 	const isRow = (k: string): Num[] => tfx.statements.IS.find((r) => r.key === k)?.values ?? [];
-	// TTM 값을 윈도 마지막 *정상* 분기에 정렬(제외된 오염분기 포함 방지).
-	const ttmAt = (k: string): Num => { if (!tfT) return null; const idx = tfT.periods.indexOf(win.periods[win.periods.length - 1]); if (idx < 0) return null; const s = tfT.statements.IS.find((r) => r.key === k)?.values ?? []; return s[idx] ?? null; };
 	const cfRow = (k: string): Num[] => tfx.statements.CF.find((r) => r.key === k)?.values ?? [];
 	const bsRow = (k: string): Num[] => tfx.statements.BS.find((r) => r.key === k)?.values ?? [];
 	const rRow = (k: string): Num[] => tfx.ratios.find((r) => r.key === k)?.values ?? [];
 	const P = win.periods;
 	const lastP = P[P.length - 1];
+	const ttmAt = (k: string): Num => valueAt(tfT, 'IS', k, lastP);
 	const yoyTag = kind === '분기' ? '전년 동기' : '전년';
+	// 업종 분포는 최근 12개월 비율로 만든다. 회사 값도 같은 기준으로 비교한다.
+	const yearRatio = (k: string): Num => valueAt(tfT ?? tfx, 'ratios', k, lastP);
+	const yearWord = tfT ? '최근 12개월' : '연간';
 	const periodWord = kind === '분기' ? '분기' : '연도';
 
-	const revLast = lastNonNull(win.pick(isRow('revenue')));
-	const opmLast = lastNonNull(win.pick(rRow('opm')));
-	const npmLast = lastNonNull(win.pick(rRow('npm')));
-	const revYoyLast = lastNonNull(win.yoy(isRow('revenue')));
-	const opYoyLast = lastNonNull(win.yoy(isRow('operatingIncome')));
-	const eqL = lastNonNull(win.pick(rRow('earningsQuality')));
-	const niLast = lastNonNull(win.pick(isRow('netIncome')));
-	// ROE 는 분기 단독 연율화 금지 → 연간(tfA) 최신값 사용(라벨 명시).
-	const roeAnnual = tfA ? lastNonNull(tfA.ratios.find((r) => r.key === 'roe')?.values ?? []) : null;
+	const revLast = latestOf(win.pick(isRow('revenue')));
+	const opmLast = latestOf(win.pick(rRow('opm')));
+	const npmLast = latestOf(win.pick(rRow('npm')));
+	const revYoyLast = latestOf(win.yoy(isRow('revenue')));
+	const opYoyLast = latestOf(win.yoy(isRow('operatingIncome')));
+	const eqL = latestOf(win.pick(rRow('earningsQuality')));
+	const niLast = latestOf(win.pick(isRow('netIncome')));
+	const roeLast = yearRatio('roe');
 
 	const sections: ReportSection[] = [];
 	const findings: ReportModel['keyFindings'] = [];
 
-	// ── S1 분기 손익 추이 (간판) · 분기 + TTM(직전 4분기 합, 계절성 평탄화) ──
+	// ── S1 분기 손익 추이 (간판) · 분기 + TTM(최근 12개월, 계절성 평탄화) ──
 	const isTbl = quarterFlowTable(
 		[
 			{ label: '매출액', values: isRow('revenue'), ttm: ttmAt('revenue') },
@@ -206,7 +215,7 @@ function buildEarningsPower(
 	const opmW = finite(win.pick(rRow('opm')));
 	const opmLo = opmW.length ? Math.min(...opmW) : null;
 	const opmHi = opmW.length ? Math.max(...opmW) : null;
-	const ttmClause = ttmRev != null ? ` 직전 4분기 합(TTM)으로는 매출 ${money(ttmRev)}·영업이익 ${withRo(money(ttmOp))}, 계절성을 평탄화한 연환산 체력은 이 수준입니다.` : '';
+	const ttmClause = ttmRev != null ? ` 최근 12개월(TTM)으로는 매출 ${money(ttmRev)}·영업이익 ${withRo(money(ttmOp))}, 계절성을 평탄화한 연환산 체력은 이 수준입니다.` : '';
 	const s1lead = `${corpName}의 최근 ${kind}(${lastP}) 매출은 ${withRo(money(revLast))} ${yoyTag} 대비 ${fmtPctSigned(revYoyLast)}, 영업이익률 ${fmtPct(opmLast)}·순이익률 ${fmtPct(npmLast)}입니다.${ttmClause} 아래 표는 매출에서 영업이익·순이익으로 이어지는 손익 구조를 ${kind}별로 보여줍니다(TTM 열은 계절성 평탄화 절대수준, YoY는 ${yoyTag} 대비).`;
 	const s1: ReportBlock[] = [{ type: 'text', text: s1lead }];
 	if (isTbl) s1.push(isTbl);
@@ -227,11 +236,12 @@ function buildEarningsPower(
 		`수익성 비율 추이 (${kind})`
 	);
 	// 마진 브리지 · Δ영업이익률을 원가율 vs 판관비율로 귀속(OPM=매출총이익률−판관비율 항등).
-	const gpmW = finite(win.pick(rRow('gpm')));
+	const opmCells = win.pick(rRow('opm'));
+	const gpmCells = win.pick(rRow('gpm'));
 	let bridge = '';
-	if (opmW.length >= 2 && gpmW.length >= 2) {
-		const dOpm = opmW[opmW.length - 1] - opmW[opmW.length - 2];
-		const dGpm = gpmW[gpmW.length - 1] - gpmW[gpmW.length - 2];
+	if ([opmCells, gpmCells].every((cells) => cells.at(-1) != null && cells.at(-2) != null)) {
+		const dOpm = (opmCells.at(-1) as number) - (opmCells.at(-2) as number);
+		const dGpm = (gpmCells.at(-1) as number) - (gpmCells.at(-2) as number);
 		const dSga = dGpm - dOpm;
 		if (Math.abs(dOpm) >= 0.3) {
 			bridge = ` 직전 ${periodWord} 대비 영업이익률 변화(${fmtPctSigned(dOpm)}p)는 주로 ${Math.abs(dGpm) >= Math.abs(dSga) ? '매출원가율' : '판관비율'} 쪽에서 비롯됐습니다.`;
@@ -253,16 +263,13 @@ function buildEarningsPower(
 		findings.push({ key: '마진', finding: `영업이익률 ${fmtPct(opmLast)} (최근 ${opmW.length}${periodWord} ${fmtPct(opmLo)}~${fmtPct(opmHi)})${bridge ? ' · 변화는 ' + (bridge.includes('원가') ? '원가' : '판관비') + ' 주도' : ''}.`, sourceEngine: 'analysis' });
 	}
 
-	// ── S2.5 동종업종 비교 (연간 · industryStats 분포 대비 백분위) ──
-	if (peer && tfA) {
-		const annOpm = lastNonNull(tfA.ratios.find((r) => r.key === 'opm')?.values ?? []);
-		const annNpm = lastNonNull(tfA.ratios.find((r) => r.key === 'npm')?.values ?? []);
-		const annRoe = lastNonNull(tfA.ratios.find((r) => r.key === 'roe')?.values ?? []);
+	// ── S2.5 동종업종 비교 (최근 12개월 · industryStats 분포 대비 백분위) ──
+	if (peer) {
 		const pc = peerCompareTable(
 			[
-				{ label: '영업이익률', value: annOpm, key: 'opMargin', goodHigh: true, fmt: (v) => fmtPct(v) },
-				{ label: '순이익률', value: annNpm, key: 'netMargin', goodHigh: true, fmt: (v) => fmtPct(v) },
-				{ label: 'ROE', value: annRoe, key: 'roe', goodHigh: true, fmt: (v) => fmtPct(v) }
+				{ label: '영업이익률', value: yearRatio('opm'), key: 'opMargin', goodHigh: true, fmt: (v) => fmtPct(v) },
+				{ label: '순이익률', value: yearRatio('npm'), key: 'netMargin', goodHigh: true, fmt: (v) => fmtPct(v) },
+				{ label: 'ROE', value: roeLast, key: 'roe', goodHigh: true, fmt: (v) => fmtPct(v) }
 			],
 			peer
 		);
@@ -272,8 +279,8 @@ function buildEarningsPower(
 			// 관점 교차 · 마진 위치 vs ROE(자본효율) 위치의 갭(레버리지·자산효율 함의).
 			const cross = opmPh && roePh && Math.abs(opmPh.top - roePh.top) >= 15 ? ` 영업이익률(${topPctLabel(opmPh)})과 ROE(${topPctLabel(roePh)})의 위치 차이는 자산효율·레버리지에서 갈린다는 뜻으로, 재무안정성·자본배분과 함께 보십시오.` : '';
 			const lead = opmPh
-				? `${corpName}의 영업이익률(연간 ${opmPh.valFmt})은 ${peer.name} 업종(유효표본 ${opmPh.n}사·결손 제외) 중 ${topPctLabel(opmPh)}로, 업종 중앙값(${opmPh.median}) 대비 ${opmPh.top <= 40 ? '뚜렷이 높은' : opmPh.top <= 60 ? '중간 수준의' : '낮은'} 수익성입니다. 자기 이력만으로는 알 수 없는 *업종 내 위치*를 더한 것으로, 동종업종 분포 대비 백분위일 뿐 목표주가·투자판단이 아닙니다.${cross}`
-				: `아래는 ${peer.name} 분포 대비 위치입니다(연간 기준).`;
+				? `${corpName}의 영업이익률(${yearWord} ${opmPh.valFmt})은 ${peer.name} 업종(유효표본 ${opmPh.n}사·결손 제외) 중 ${topPctLabel(opmPh)}로, 업종 중앙값(${opmPh.median}) 대비 ${opmPh.top <= 40 ? '뚜렷이 높은' : opmPh.top <= 60 ? '중간 수준의' : '낮은'} 수익성입니다. 자기 이력만으로는 알 수 없는 *업종 내 위치*를 더한 것으로, 동종업종 분포 대비 백분위일 뿐 목표주가·투자판단이 아닙니다.${cross}`
+				: `아래는 ${peer.name} 분포 대비 위치입니다(${yearWord} 기준).`;
 			sections.push({ key: 'peerCompare', title: '동종업종 비교 -- 업종에서 어디 서 있나', sourceEngine: 'industry', blocks: [{ type: 'text', text: lead }, pc.block] });
 			if (opmPh) findings.push({ key: '업종비교', finding: `영업이익률 ${peer.name} 업종(${opmPh.n}사) 중 ${topPctLabel(opmPh)}${roePh ? ` · ROE ${topPctLabel(roePh)}` : ''} (중앙값 ${opmPh.median}).`, sourceEngine: 'industry' });
 		}
@@ -316,20 +323,13 @@ function buildEarningsPower(
 			: '최신 기간 순이익이 적자이거나 데이터가 부족해 현금화 배율은 산출하지 않았습니다(억지 채움 없음).';
 		const s4: ReportBlock[] = [{ type: 'text', text: s4text }, eqTbl];
 
-		// 운전자본·현금전환주기(CCC) · 재고·매출채권·매입채무 회전일. 분기=91일·연간=365일.
-		const days = kind === '분기' ? 91 : 365;
-		const rcv = win.pick(bsRow('receivables'));
-		const inv = win.pick(bsRow('inventories'));
-		const pay = win.pick(bsRow('payables'));
-		const revW = win.pick(isRow('revenue'));
-		const cogsW = win.pick(isRow('costOfSales'));
-		// 평균잔액((기초+기말)/2) · BS 시점값을 flow 분모에 맞춰 평균(DuPont avgDen 규율과 일관, 기관 지적).
-		const avgBal = (s: Num[], i: number): Num => { const c = s[i]; if (c == null || !Number.isFinite(c)) return null; const p = i > 0 ? s[i - 1] : null; return p != null && Number.isFinite(p) ? ((c as number) + (p as number)) / 2 : (c as number); };
-		const dayR = (nv: Num, dv: Num): Num => (nv != null && dv != null && (dv as number) > 0 ? +(((nv as number) / (dv as number)) * days).toFixed(0) : null);
-		const dso = revW.map((_, i) => dayR(avgBal(rcv, i), revW[i]));
-		const dio = cogsW.map((_, i) => dayR(avgBal(inv, i), cogsW[i]));
-		const dpo = cogsW.map((_, i) => dayR(avgBal(pay, i), cogsW[i]));
-		const cccS = dso.map((_, i) => (dso[i] != null && dpo[i] != null ? +((dso[i] as number) + ((dio[i] as number) ?? 0) - (dpo[i] as number)).toFixed(0) : null));
+		// 운전자본·현금전환주기(CCC) · 터미널과 산업지도가 사용하는 최근 12개월 기준 일수.
+		const cccCard = tfx.cards.find((c) => c.key === 'ccc')?.series ?? [];
+		const daysOf = (name: string): Num[] => win.pick(cccCard.find((s) => s.name === name)?.data ?? []);
+		const cccS = daysOf('CCC');
+		const dso = daysOf('DSO');
+		const dio = daysOf('DIO');
+		const dpo = daysOf('DPO');
 		const cccTbl = reportTable(
 			P,
 			[
@@ -341,10 +341,10 @@ function buildEarningsPower(
 			'운전자본(일)',
 			'현금전환주기 (일수)'
 		);
-		const cccLast = lastNonNull(cccS);
+		const cccLast = latestOf(cccS);
 		if (cccTbl) {
 			const cccRead = readTrend(cccS, false, kind); // CCC↑ = 운전자본 부담↑ = 약화
-			s4.push({ type: 'text', text: `현금전환주기(CCC = 매출채권회전일 + 재고회전일 − 매입채무회전일)는 영업에서 현금이 묶였다 풀리는 데 걸리는 일수입니다. ${cccLast != null ? `최신 ${kind} ${fmtNum(cccLast, '일')}이고, ` : ''}${cccRead ?? '추이는 아래 표와 같습니다'}.${kind === '분기' ? ' 재고일수 급증은 수요 둔화의 선행 신호로 함께 봅니다(일수는 분기 매출·매출원가 기준이라 계절성이 섞입니다).' : ''}` });
+			s4.push({ type: 'text', text: `현금전환주기(CCC = 매출채권회전일 + 재고회전일 − 매입채무회전일)는 영업에서 현금이 묶였다 풀리는 데 걸리는 일수입니다. ${cccLast != null ? `최신 ${kind} ${fmtNum(cccLast, '일')}이고, ` : ''}${cccRead ?? '추이는 아래 표와 같습니다'}.${kind === '분기' ? ' 재고일수 급증은 수요 둔화의 선행 신호로 함께 봅니다(일수는 최근 12개월 매출·매출원가 기준입니다).' : ''}` });
 			s4.push(cccTbl as ReportBlock);
 		}
 		sections.push({ key: 'earningsQuality', title: '이익의 질 · 운전자본 -- 번 돈이 현금으로 돌아오나', sourceEngine: 'analysis', blocks: s4 });
@@ -382,7 +382,7 @@ function buildEarningsPower(
 				const ic = eqAvg + (liabAvg != null && clAvg != null ? Math.max(0, liabAvg - clAvg) : 0);
 				return ic > 0 ? +((nopat / ic) * 100).toFixed(1) : null;
 			});
-			const roicL = lastNonNull(aRoic);
+			const roicL = latestOf(aRoic);
 			const { unit: annUnit, scale } = scaleAmt(aRev, cur);
 			const annTbl: ReportBlock = {
 				type: 'table',
@@ -401,12 +401,12 @@ function buildEarningsPower(
 				title: '연간 추세 -- 장기 그림 (보충)',
 				sourceEngine: 'analysis',
 				blocks: [
-					{ type: 'text', text: `분기는 최신 모멘텀을, 연간은 장기 추세를 봅니다. 최근 ${aw.periods.length}년 매출은 연평균 ${fmtPctSigned(aRevCagr)} 성장했고, ROE ${fmtPct(roeAnnual)}·ROIC ${fmtPct(roicL)} 수준입니다. ROIC(투하자본이익률 = 세후영업이익 ÷ 투하자본)는 레버리지에 덜 오염된 *순수 자본효율*로, 자본조달비용(WACC)을 지속 웃돌면 자본배분이 가치를 창출한다고 봅니다(연율화는 연간 기준, 분기 단독 연율화 안 함).` },
+					{ type: 'text', text: `분기는 최신 모멘텀을, 연간은 장기 추세를 봅니다. 최근 ${aw.periods.length}년 매출은 연평균 ${fmtPctSigned(aRevCagr)} 성장했고, 최근 사업연도 ROE ${fmtPct(latestOf(aRoe))}·ROIC ${fmtPct(roicL)} 수준입니다. ROIC(투하자본이익률 = 세후영업이익 ÷ 투하자본)는 레버리지에 덜 오염된 *순수 자본효율*로, 자본조달비용(WACC)을 지속 웃돌면 자본배분이 가치를 창출한다고 봅니다(연율화는 연간 기준, 분기 단독 연율화 안 함).` },
 					annTbl,
 					{ type: 'text', text: `※ ROIC = 영업이익×(1−실효세율) ÷ 투하자본(평균잔액 기준 자기자본+비유동부채). 투하자본은 BS 표준계정에서 근사한 값으로, 정밀 ROIC(영업투하자본·리스 조정 등)와는 차이가 있을 수 있습니다.` }
 				]
 			});
-			if (roicL != null) findings.push({ key: '자본효율', finding: `ROIC ${fmtPct(roicL)} · ROE ${fmtPct(roeAnnual)} (ROIC는 레버리지 덜 오염된 자본효율).`, sourceEngine: 'analysis' });
+			if (roicL != null) findings.push({ key: '자본효율', finding: `최근 사업연도 ROIC ${fmtPct(roicL)} · ROE ${fmtPct(latestOf(aRoe))} (ROIC는 레버리지 덜 오염된 자본효율).`, sourceEngine: 'analysis' });
 		}
 	}
 
@@ -415,12 +415,12 @@ function buildEarningsPower(
 		{ label: '영업이익률', value: fmtPct(opmLast) },
 		{ label: '순이익률', value: fmtPct(npmLast) },
 		{ label: `매출 ${yoyTag}比`, value: fmtPctSigned(revYoyLast) },
-		{ label: 'ROE (연간)', value: fmtPct(roeAnnual) },
+		{ label: `ROE (${yearWord})`, value: fmtPct(roeLast) },
 		{ label: '이익품질(CFO/NI)', value: fmtMult(eqL) }
 	];
 	// 현금화 문장 · 순이익이 흑자일 때만 배율로 말하고, 배율이 음수(영업현금흐름 마이너스)면 '뒷받침'이라 쓰지 않는다.
-	// ROE 는 괄호 꼬리 대신 따로 한 문장으로 둔다('습니다 (연간 ROE 18.1%).' 처럼 문장 뒤에 괄호가 붙지 않게).
-	const roeLine = roeAnnual != null ? ` 연간 ROE는 ${fmtPct(roeAnnual)}입니다.` : '';
+	// ROE 는 괄호 꼬리 대신 따로 한 문장으로 둔다('습니다 (ROE 18.1%).' 처럼 문장 뒤에 괄호가 붙지 않게).
+	const roeLine = roeLast != null ? ` ${yearWord} ROE는 ${fmtPct(roeLast)}입니다.` : '';
 	const eqHealthy = eqL != null && niLast != null && (niLast as number) > 0;
 	const cashLine = (!eqHealthy
 		? '순이익이 적자이거나 자료가 부족해 현금화 배율은 산출하지 않았습니다.'
@@ -476,7 +476,7 @@ function buildLiquidity(
 	win: QWindow,
 	kind: '분기' | '연간',
 	tfA: TerminalFinance | null, // 자본배분(연간)·배당충당
-	tfT: TerminalFinance | null, // TTM(직전 4분기 합)
+	tfT: TerminalFinance | null, // TTM(최근 12개월)
 	ctx: { corpName: string; peer: PeerCtx | null; cur: Currency },
 	debt: { ladder: { buckets: Num[]; shortTerm: Num; year: string } | null } | null,
 	sr: ShareholderReturnYear[] | null
@@ -486,13 +486,14 @@ function buildLiquidity(
 	const money = (v: Num): string => fmtAmt1(v, cur);
 	const isRow = (k: string): Num[] => tfx.statements.IS.find((r) => r.key === k)?.values ?? [];
 	const cfRow = (k: string): Num[] => tfx.statements.CF.find((r) => r.key === k)?.values ?? [];
-	// TTM 값 · 윈도 마지막 정상 분기 정렬(제외된 오염분기 미포함).
-	const ttmCfAt = (k: string): Num => { if (!tfT) return null; const idx = tfT.periods.indexOf(win.periods[win.periods.length - 1]); if (idx < 0) return null; const s = tfT.statements.CF.find((r) => r.key === k)?.values ?? []; return s[idx] ?? null; };
-	const ttmFcfV = ((): Num => { if (!tfT) return null; const idx = tfT.periods.indexOf(win.periods[win.periods.length - 1]); if (idx < 0) return null; const op = tfT.statements.CF.find((r) => r.key === 'cfOperating')?.values?.[idx]; const cx = tfT.statements.CF.find((r) => r.key === 'capex')?.values?.[idx]; return op != null ? (op as number) - (cx != null ? (cx as number) : 0) : null; })();
 	const rRow = (k: string): Num[] => tfx.ratios.find((r) => r.key === k)?.values ?? [];
 	const cardSeries = (k: string): Num[] => tfx.cards.find((c) => c.key === k)?.series?.[0]?.data ?? [];
 	const P = win.periods;
 	const lastP = P[P.length - 1];
+	const ttmCfAt = (k: string): Num => valueAt(tfT, 'CF', k, lastP);
+	const ttmCapex = ttmCfAt('capex');
+	const ttmCfo = ttmCfAt('cfOperating');
+	const ttmFcfV = ttmCfo != null && ttmCapex != null ? ttmCfo - ttmCapex : null;
 	const periodWord = kind === '분기' ? '분기' : '연도';
 	const snapWord = kind === '분기' ? '분기말' : '기말';
 
@@ -502,12 +503,12 @@ function buildLiquidity(
 	const icr = oiAll.map((v, i) => (v != null && fcAll[i] != null && (fcAll[i] as number) > 0 ? (v as number) / (fcAll[i] as number) : null));
 	const fcf = win.pick(cardSeries('fcfTrend'));
 
-	const drL = lastNonNull(win.pick(rRow('debtRatio')));
-	const crL = lastNonNull(win.pick(rRow('currentRatio')));
-	const erL = lastNonNull(win.pick(rRow('equityRatio')));
-	const icrL = lastNonNull(icr);
-	const fcfL = lastNonNull(fcf);
-	const cfoL = lastNonNull(win.pick(cfRow('cfOperating')));
+	const drL = latestOf(win.pick(rRow('debtRatio')));
+	const crL = latestOf(win.pick(rRow('currentRatio')));
+	const erL = latestOf(win.pick(rRow('equityRatio')));
+	const icrL = latestOf(icr);
+	const fcfL = latestOf(fcf);
+	const cfoL = latestOf(win.pick(cfRow('cfOperating')));
 
 	const sections: ReportSection[] = [];
 	const findings: ReportModel['keyFindings'] = [];
@@ -530,7 +531,7 @@ function buildLiquidity(
 	const capexW = win.pick(cfRow('capex'));
 	const revWl = win.pick(isRow('revenue'));
 	const capexInt = capexW.map((v, i) => (v != null && revWl[i] != null && (revWl[i] as number) > 0 ? +(((v as number) / (revWl[i] as number)) * 100).toFixed(1) : null));
-	const capexIntL = lastNonNull(capexInt);
+	const capexIntL = latestOf(capexInt);
 	const fcfRead = readTrend(fcf, true, kind);
 	const s1: ReportBlock[] = [
 		{
@@ -610,24 +611,20 @@ function buildLiquidity(
 		findings.push({ key: '안정성', finding: `부채비율 ${fmtPct(drL)}${drTag} · 유동비율 ${fmtPct(crL)} · 자기자본비율 ${fmtPct(erL)}.`, sourceEngine: 'analysis' });
 	}
 
-	// ── S3.5 동종업종 비교 (연간 · 안정성·운전자본 백분위) ──
-	if (peer && tfA) {
-		const annDr = lastNonNull(tfA.ratios.find((r) => r.key === 'debtRatio')?.values ?? []);
-		const annCr = lastNonNull(tfA.ratios.find((r) => r.key === 'currentRatio')?.values ?? []);
-		// CCC 는 peer 비교에서 제외 · 회사값은 평균잔액, industryStats CCC 빌드 정의 미확인이라
-		// 사과-오렌지 비교 위험(기관 무결성 지적). 부채비율·유동비율(정의 명확)만 업종 좌표화.
+	// ── S3.5 동종업종 비교 (안정성 백분위) ──
+	if (peer) {
 		const pc = peerCompareTable(
 			[
-				{ label: '부채비율', value: annDr, key: 'debtRatio', goodHigh: false, fmt: (v) => fmtPct(v) },
-				{ label: '유동비율', value: annCr, key: 'currentRatio', goodHigh: true, fmt: (v) => fmtPct(v) }
+				{ label: '부채비율', value: drL, key: 'debtRatio', goodHigh: false, fmt: (v) => fmtPct(v) },
+				{ label: '유동비율', value: crL, key: 'currentRatio', goodHigh: true, fmt: (v) => fmtPct(v) }
 			],
 			peer
 		);
 		if (pc) {
 			const drPh = pc.phrases.find((p) => p.label === '부채비율');
 			const lead = drPh
-				? `${corpName}의 부채비율(연간 ${drPh.valFmt})은 ${peer.name} 업종(유효표본 ${drPh.n}사·결손 제외) 중 안정성 ${topPctLabel(drPh)}로, 업종 중앙값(${drPh.median}) 대비 ${drPh.top <= 40 ? '재무가 견고한' : drPh.top <= 60 ? '중간 수준의' : '레버리지가 높은'} 편입니다. 절대 임계치(부채비율 200%)는 업종 무관 일반 기준이라, 자본집약 업종에서는 이 업종 분포 위치가 더 적절한 좌표입니다(목표주가·투자판단 아님).`
-				: `아래는 ${peer.name} 분포 대비 안정성 위치입니다(연간 기준).`;
+				? `${corpName}의 부채비율(${lastP} 기말 ${drPh.valFmt})은 ${peer.name} 업종(유효표본 ${drPh.n}사·결손 제외) 중 안정성 ${topPctLabel(drPh)}로, 업종 중앙값(${drPh.median}) 대비 ${drPh.top <= 40 ? '재무가 견고한' : drPh.top <= 60 ? '중간 수준의' : '레버리지가 높은'} 편입니다. 절대 임계치(부채비율 200%)는 업종 무관 일반 기준이라, 자본집약 업종에서는 이 업종 분포 위치가 더 적절한 좌표입니다(목표주가·투자판단 아님).`
+				: `아래는 ${peer.name} 분포 대비 안정성 위치입니다(${lastP} 기말 기준).`;
 			sections.push({ key: 'peerSolvency', title: '동종업종 비교 -- 안정성은 업종에서 어디쯤', sourceEngine: 'industry', blocks: [{ type: 'text', text: lead }, pc.block] });
 			if (drPh) findings.push({ key: '업종안정성', finding: `부채비율 ${peer.name} 업종(${drPh.n}사) 중 안정성 ${topPctLabel(drPh)} (중앙값 ${drPh.median}).`, sourceEngine: 'industry' });
 		}
@@ -1391,7 +1388,7 @@ export async function buildReport(
 	if (!fin) return { skipped: true, stockCode: code, reason: '재무 데이터셋이 없습니다(미상장·미공시).' };
 	const tf = annualView(fin); // 연간 · 연 1회 확정 항목(배당·소유·인력·감사) + 장기추세 보충 섹션
 	const tfQ = fin.views.quarter ?? null; // 분기 · 손익·현금·효율 본문의 주(主) 시간축
-	const tfT = fin.views.ttm ?? null; // TTM · 직전 4분기 합(계절성 평탄화 절대수준)
+	const tfT = fin.views.ttm ?? null; // TTM · 최근 12개월(계절성 평탄화 절대수준)
 	if ((!tf || !tf.periods.length) && (!tfQ || !tfQ.periods.length))
 		return { skipped: true, stockCode: code, reason: '재무 데이터가 없습니다.' };
 
@@ -1514,7 +1511,7 @@ export async function buildReport(
 			note: `재무·주가·정기보고 공시를 ${scope}재무제표 기준으로 계산했습니다.`
 		},
 		assumptionsNote:
-			`${scopeNote} · 손익·현금흐름은 ${qw ? '단일분기(누계 YTD는 차분 정규화)·전년동기(YoY) 비교·TTM(직전 4분기 합) 병기' : '연간'} · 재무상태표는 기말 시점값 · 수익성 비율의 연율화는 연간 기준(분기 단독 연율화 안 함) · 운전자본 회전일은 평균잔액·${qw ? '분기(91일)' : '연간(365일)'} 기준이라 계절성 영향 · 동종업종 백분위는 industryStats 분포(연간) 대비 좌표(목표주가 아님) · 사업부문(세그먼트) 분해는 공시 주석 인코딩 의존으로 이 버전에서는 제공하지 않습니다(추정 대신 비표기) · 표 단위는 자릿수에 따라 조/억 자동 스케일 · 공시 항목이 빈약한 행은 자동 생략 · 일회성 손익이 큰 기간은 각주 표시 · 재무건전성 점검은 브라우저 재무비율(Python 신용등급 dCR 아님)${qw && qw.excluded.length ? ` · ⚠ 최신 ${qw.excluded.map((e) => e.period).join('·')}는 영업이익률이 본업 범위를 크게 벗어나(데이터 정합성 의심) 분석 윈도에서 제외` : ''}.`,
+			`${scopeNote} · 손익·현금흐름은 ${qw ? '단일분기(누적 금액만 공시한 분기는 직전 누적과의 차이)·전년동기(YoY) 비교·TTM(최근 12개월 = 당해 누적 + 직전 연간 - 전년 동기 누적) 병기' : '연간'} · 재무상태표는 기말 시점값 · ROE와 운전자본 회전일은 최근 12개월 손익을 기말 잔액과 비교(지배주주 구분이 있는 회사의 ROE는 지배주주 순이익 ÷ 지배주주지분) · 동종업종 백분위는 같은 기준의 업종 분포 대비 좌표(목표주가 아님) · 사업부문(세그먼트) 분해는 공시 주석 인코딩 의존으로 이 버전에서는 제공하지 않습니다(추정 대신 비표기) · 표 단위는 자릿수에 따라 조/억 자동 스케일 · 공시 항목이 빈약한 행은 자동 생략 · 일회성 손익이 큰 기간은 각주 표시 · 재무건전성 점검은 브라우저 재무비율(Python 신용등급 dCR 아님).`,
 		qualityLabel: built.sections.length >= 3 ? 'verified' : 'conditional',
 		focusQuestions: persp.focusQuestions
 	};
@@ -1581,7 +1578,7 @@ export async function buildOverview(rt: DartLabRuntime, code: string): Promise<O
 
 	const parts: string[] = [`${first.corpName}를 ${PERSPECTIVES.map((p) => p.label).join('·')} 다섯 관점으로 봤습니다.`];
 	const clauses: string[] = [];
-	if (marginTop) clauses.push(`수익력은 동종업종 ${marginTop}로 업종 상위권`);
+	if (marginTop) clauses.push(`수익력은 동종업종 ${marginTop}`);
 	if (drTop) clauses.push(`재무 안정성은 ${drTop}`);
 	if (clauses.length) parts.push(clauses.join('이고, ') + '입니다.');
 	const tail: string[] = [];

@@ -121,5 +121,5 @@ export function peerCompareTable(
 		if (rank) { phrases.push({ label: r.label, top: rank.top, tail: rank.tail, median: r.fmt(d!.median), goodHigh: r.goodHigh, valFmt: r.fmt(r.value), n: rank.n }); maxN = Math.max(maxN, rank.n); }
 	}
 	if (!data.length) return null;
-	return { block: { type: 'table', label: `동종업종 비교 · ${peer.name} (지표별 유효 표본 n≈${maxN}사, 연간·결손 제외)`, snapshot: true, data }, phrases };
+	return { block: { type: 'table', label: `동종업종 비교 · ${peer.name} (지표별 유효 표본 n≈${maxN}사, 결손 제외)`, snapshot: true, data }, phrases };
 }
