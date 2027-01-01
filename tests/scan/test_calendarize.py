@@ -107,6 +107,16 @@ def test_filedFiscalMonth(tmp_path, filed, expected):
     assert _filedFiscalMonth(pf) == expected
 
 
+def test_filedFiscalMonth_markerAndBrokenFile(tmp_path):
+    """공시가 없다는 표시만 있는 파일(189350)이나 읽을 수 없는 파일 하나가 전체 수집을 중단시키지 않는다."""
+    marker, broken = tmp_path / "189350.parquet", tmp_path / "000001.parquet"
+    pl.DataFrame(
+        {"bsns_year": ["2025"], "reprt_nm": ["4분기"], "fs_nm": ["연결"], "collect_status": ["no_data"]}
+    ).write_parquet(marker)
+    broken.write_bytes(b"")
+    assert [_filedFiscalMonth(marker), _filedFiscalMonth(broken)] == [12, 12]
+
+
 def _filings(*rows: tuple[str, str, str], code: str = "001720") -> pl.DataFrame:
     """(연도, 분기 이름, 접수일) 로 만든 보고서 목록."""
     return pl.DataFrame(

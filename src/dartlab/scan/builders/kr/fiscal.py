@@ -198,23 +198,28 @@ def _filedFiscalMonth(pf: Path) -> int:
         기준 연도 안에 접수했으면 12월 결산이 아니므로 접수월에서 석 달을 뺀 달, 그 밖에는 12.
 
     Raises:
-        polars.exceptions.PolarsError: 파일을 읽을 수 없을 때.
+        없음. 읽을 수 없거나 공시가 없다는 표시만 저장한 파일은 등록된 12월을 사용한다.
 
     Examples:
         >>> _filedFiscalMonth(Path("021880.parquet"))
         3
     """
-    latest = (
-        pl.scan_parquet(pf)
-        .filter(pl.col("reprt_code") == "11011")
-        .select(pl.col("bsns_year", "rcept_no").cast(pl.Utf8))
-        .drop_nulls()
-        .unique()
-        .collect(engine="streaming")
-        .sort("bsns_year", "rcept_no")
-        .tail(1)
-        .rows()
-    )
+    try:
+        filed = pl.scan_parquet(pf)
+        if not {"bsns_year", "reprt_code", "rcept_no"} <= set(filed.collect_schema().names()):
+            return 12
+        latest = (
+            filed.filter(pl.col("reprt_code") == "11011")
+            .select(pl.col("bsns_year", "rcept_no").cast(pl.Utf8))
+            .drop_nulls()
+            .unique()
+            .collect(engine="streaming")
+            .sort("bsns_year", "rcept_no")
+            .tail(1)
+            .rows()
+        )
+    except (pl.exceptions.PolarsError, OSError):
+        return 12
     return int(latest[0][1][4:6]) - 3 if latest and latest[0][1].startswith(latest[0][0]) else 12
 
 
