@@ -1,21 +1,20 @@
 """네이버 글로벌 주식 — US/글로벌 주가 fallback (Yahoo 다음 2순위).
 
 네이버 웹 스크래핑 (api.stock.naver.com). 공식 API 아님.
-Reuters Code 체계: NASDAQ → .O, NYSE → 접미사 없음.
+Reuters Code 체계: NASDAQ → .O, NYSE·AMEX → 접미사 없음, 클래스주 → 소문자(BRK-B 는 BRKb).
 
 사용 시 주의:
     - **호출 간 2~4초 강제 딜레이** — 서버 보호 (asyncio.Lock으로 경쟁 방지)
     - Reuters Code 캐싱: 종목당 첫 호출만 5개 suffix 시도, 이후 캐시 히트
-    - dayCandle 110개 하드 제한 → **endTime 페이징**으로 최대 1100일 수집
     - Yahoo v8 실패(429 rate limit) 시 이 모듈이 자동으로 이어받음
 
 fallback 위치:
     yahoo_chart(1순위) → **naver_global(2순위)** → fmp(3순위)
 
 데이터 범위:
-    - dayCandle: 최대 ~1100일 (페이징 10회 × 110개)
-    - weekCandle: ~2년
-    - monthCandle: ~9년
+    - 일봉: 기간 조회(``/day?startDateTime=&endDateTime=``) 1회로 2015년부터 전부. 주식 분할만 반영한 가격.
+    - ``periodType=monthCandle`` 은 봉 110개가 한도라 쓰지 않는다. 2년이 넘는 일봉 요청에 월봉을 돌려주어
+      2026-06 미국 회사별 이력 1,107개가 월봉으로 저장됐다.
 """
 
 from __future__ import annotations
@@ -23,8 +22,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import random
+import re
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from ..types import PriceSnapshot, SourceUnavailableError
 
@@ -101,6 +101,13 @@ def _parsePriceNumber(value: object, field: str) -> float | None:
     return parsed
 
 
+def _reutersCodes(ticker: str) -> list[str]:
+    """종목의 Reuters Code 후보. 이미 확인한 종목은 그 코드 하나다."""
+    known = _REUTERS_CACHE.get(ticker)
+    base = re.sub(r"-([A-Z])$", lambda share: share[1].lower(), ticker)
+    return [known] if known else [f"{base}{suffix}" for suffix in _SUFFIXES]
+
+
 async def _resolveReutersCode(ticker: str, client, *, raiseOnFailure: bool = False) -> str | None:
     """ticker → 네이버 Reuters Code (캐시 우선).
 
@@ -120,9 +127,8 @@ async def _resolveReutersCode(ticker: str, client, *, raiseOnFailure: bool = Fal
         return _REUTERS_CACHE[ticker]
 
     failures: list[Exception] = []
-    for suffix in _SUFFIXES:
+    for code in _reutersCodes(ticker):
         await _throttle()
-        code = f"{ticker}{suffix}"
         url = f"{_API_BASE}/stock/{code}/basic"
         try:
             resp = await client.get(url, headers={"Accept": "application/json"})
@@ -262,22 +268,6 @@ async def fetchPrice(
     )
 
 
-def _historyPeriod(start: str, end: str) -> str:
-    period_type = "dayCandle"
-    if start:
-        from datetime import date
-        from datetime import datetime as _dt
-
-        start_dt = _dt.strptime(start, "%Y-%m-%d").date()
-        end_dt = _dt.strptime(end, "%Y-%m-%d").date() if end else date.today()
-        span_days = (end_dt - start_dt).days
-        if span_days > 730:
-            period_type = "monthCandle"
-        elif span_days > 365:
-            period_type = "weekCandle"
-    return period_type
-
-
 def _historyPage(infos: list) -> list[dict]:
     page_rows: list[dict] = []
     for p in infos:
@@ -316,20 +306,13 @@ async def fetchHistory(
     limit: int | None = None,
     **kwargs,
 ) -> list[dict]:
-    """네이버 글로벌 → OHLCV 히스토리.
+    """네이버 글로벌 → 일봉 OHLCV 히스토리.
 
-    Capabilities: US/Global Naver chart API → 일/주/월 OHLCV list[dict].
+    Capabilities: US/Global Naver chart API → 일봉 OHLCV list[dict].
     AIContext: US gather.history fallback (FMP 보조 + 한국 사용자 표시).
-    Guide: chart API 110개 하드 제한 — 기간 따라 dayCandle/weekCandle/monthCandle 자동.
+    Guide: 기간과 무관하게 항상 일봉이다. 가격은 주식 분할만 반영한다(배당 미반영).
     When: US 종목의 한국어 라벨 OHLCV 필요 시.
-    How: api.stock.naver.com chart → periodType 자동 선택 → list[dict].
-
-    네이버 글로벌 chart API는 periodType별 110개 하드 제한.
-    요청 기간에 따라 자동 선택:
-      - 1년 이내: dayCandle (약 110 거래일 = 6개월)
-      - 1~2년: weekCandle (약 110주 = 2년)
-      - 2년 이상: monthCandle (약 110개월 = 9년)
-    start 미지정이면 dayCandle (하위호환).
+    How: api.stock.naver.com chart 기간 조회 1회 → list[dict].
 
     Parameters
     ----------
@@ -338,9 +321,9 @@ async def fetchHistory(
     client
         비동기 HTTP 클라이언트.
     start : str
-        시작일 (YYYY-MM-DD). 빈 문자열이면 필터 없음.
+        시작일 (YYYY-MM-DD). 빈 문자열이면 최근 1년.
     end : str
-        종료일 (YYYY-MM-DD). 빈 문자열이면 필터 없음.
+        종료일 (YYYY-MM-DD). 빈 문자열이면 오늘.
     market : str
         시장 코드. 기본값 ``"US"``.
     limit : int | None
@@ -363,7 +346,7 @@ async def fetchHistory(
     Raises
     ------
     SourceUnavailableError
-        Reuters code 확인, 네트워크, 응답 형식 또는 행 파싱에 실패한 경우.
+        네트워크, 응답 형식 또는 행 파싱에 실패한 경우.
 
     Example
     -------
@@ -371,76 +354,28 @@ async def fetchHistory(
 
     Requires
     --------
-    네트워크 + Reuters Code 매핑 + 호출 간 2~4 초 throttle. dayCandle 110 일 하드 제한 —
-    endTime 페이징 (최대 10 회 = 1100 일).
+    네트워크 + 호출 간 2~4 초 throttle. 없는 Reuters Code 는 빈 배열로 응답한다.
 
     See Also
     --------
     sources/history.fetch : 호출 체인 (Yahoo primary → naverGlobal fallback).
     yahooChart.fetchHistory · fdr.fetchHistory · fmp.fetchHistory : 동행 source.
     """
-    code = await _resolveReutersCode(stockCode, client, raiseOnFailure=True)
-    if not code:
-        return []
-
-    # 요청 기간 길이로 periodType 자동 선택
-    period_type = _historyPeriod(start, end)
-
-    # 페이징: dayCandle 110개 제한 → endTime으로 이전 데이터 반복 요청
-    all_rows: list[dict] = []
-    end_time = ""  # 빈 문자열 = 최신부터
-    max_pages = 10 if period_type == "dayCandle" else 3
-
-    for _page in range(max_pages):
+    first = start.replace("-", "") or (date.today() - timedelta(days=365)).strftime("%Y%m%d")
+    last = end.replace("-", "") or date.today().strftime("%Y%m%d")
+    rows: list[dict] = []
+    for code in _reutersCodes(stockCode):
         await _throttle()
-        url = f"{_API_BASE}/chart/foreign/item/{code}?periodType={period_type}&count=500"
-        if end_time:
-            url += f"&endTime={end_time}"
+        url = f"{_API_BASE}/chart/foreign/item/{code}/day?startDateTime={first}&endDateTime={last}"
         try:
             resp = await client.get(url, headers={"Accept": "application/json"})
             data = resp.json()
         except (SourceUnavailableError, ValueError) as exc:
             raise SourceUnavailableError(f"Naver global history 요청 실패: {stockCode}") from exc
-
-        if not isinstance(data, dict):
-            raise SourceUnavailableError("Naver global history 응답 schema가 객체가 아닙니다")
-        if "priceInfos" not in data:
-            raise SourceUnavailableError("Naver global history 응답에 priceInfos가 없습니다")
-        infos = data["priceInfos"]
-        if not isinstance(infos, list):
-            raise SourceUnavailableError("Naver global history priceInfos가 배열이 아닙니다")
-        if not infos:
+        if not isinstance(data, list):
+            raise SourceUnavailableError("Naver global history 응답 schema가 배열이 아닙니다")
+        if data:
+            _REUTERS_CACHE[stockCode] = code
+            rows = sorted(_historyPage(data), key=lambda row: row["date"])
             break
-
-        page_rows = _historyPage(infos)
-
-        all_rows.extend(page_rows)
-
-        # start 날짜 이전 데이터까지 도달했으면 중단
-        if start and page_rows and page_rows[0]["date"] <= start:
-            break
-
-        # 다음 페이지: 현재 페이지의 가장 오래된 날짜를 endTime으로
-        oldest = infos[0].get("localDate", "")
-        if not oldest or oldest == end_time:
-            break  # 더 이상 이전 데이터 없음
-        end_time = oldest
-
-    # 중복 제거 + 정렬
-    seen: set[str] = set()
-    unique_rows: list[dict] = []
-    for r in all_rows:
-        if r["date"] not in seen:
-            seen.add(r["date"])
-            unique_rows.append(r)
-    unique_rows.sort(key=lambda r: r["date"])
-
-    # 날짜 범위 필터
-    if start:
-        unique_rows = [r for r in unique_rows if r["date"] >= start]
-    if end:
-        unique_rows = [r for r in unique_rows if r["date"] <= end]
-
-    if limit is not None and limit > 0:
-        return unique_rows[-limit:]
-    return unique_rows
+    return rows[-limit:] if limit is not None and limit > 0 else rows

@@ -219,23 +219,23 @@ def _historyRows(timestamps: list, series: dict[str, list]) -> list[dict]:
             o = opens[i] if i < len(opens) and opens[i] is not None else None
             h = highs[i] if i < len(highs) and highs[i] is not None else None
             lo = lows[i] if i < len(lows) and lows[i] is not None else None
+            raw = closes[i] if i < len(closes) else None
             # 수정주가 우선, 없으면 종가
-            c = (
-                adj_closes[i]
-                if i < len(adj_closes) and adj_closes[i] is not None
-                else (closes[i] if i < len(closes) else None)
-            )
+            c = adj_closes[i] if i < len(adj_closes) and adj_closes[i] is not None else raw
             v = volumes[i] if i < len(volumes) and volumes[i] is not None else 0
 
             if o is None or c is None:
                 continue
 
+            # Yahoo 는 배당 조정을 종가(adjclose)에만 반영한다. 나머지 가격에 같은 비율을 곱하지 않으면 종가가
+            # 저가보다 낮아진다(MSFT 는 2015년 이후 봉의 90%가 그랬다).
+            k = float(c) / float(raw) if raw else 1.0
             rows.append(
                 {
                     "date": dt_str,
-                    "open": round(float(o), 4),
-                    "high": round(float(h), 4) if h else round(float(o), 4),
-                    "low": round(float(lo), 4) if lo else round(float(o), 4),
+                    "open": round(float(o) * k, 4),
+                    "high": round(float(h or o) * k, 4),
+                    "low": round(float(lo or o) * k, 4),
                     "close": round(float(c), 4),
                     "volume": int(v),
                 }
@@ -287,9 +287,9 @@ async def fetchHistory(
     list[dict]
         날짜 오름차순 OHLCV 행 목록. 각 dict:
             date : str — 거래일 ("YYYY-MM-DD")
-            open : float — 시가 (해당 통화)
-            high : float — 고가
-            low : float — 저가
+            open : float. 시가 (해당 통화, 종가와 같은 비율로 조정)
+            high : float. 고가 (같은 비율로 조정)
+            low : float. 저가 (같은 비율로 조정)
             close : float — 종가 (수정주가, 액면분할/배당 반영)
             volume : int — 거래량 (주)
         정상 응답에 데이터가 없으면 빈 리스트.

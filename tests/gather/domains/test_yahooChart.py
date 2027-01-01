@@ -70,6 +70,26 @@ def test_fetch_history_malformed_quote_raises() -> None:
         asyncio.run(yahooChart.fetchHistory("AAPL", BadClient()))
 
 
+def testHistoryAdjustsWholeCandle() -> None:
+    """종가만 배당을 반영하면 종가가 저가보다 낮은 봉이 된다. 종가 100달러가 배당 조정으로 80달러가 된 날이다."""
+    from dartlab.gather.domains import yahooChart
+
+    class Client:
+        async def get(self, *_args, **_kwargs):
+            quote = {"open": [99.0], "high": [102.0], "low": [98.0], "close": [100.0], "volume": [5]}
+            indicators = {"quote": [quote], "adjclose": [{"adjclose": [80.0]}]}
+
+            class Reply:
+                def json(self):
+                    return {"chart": {"result": [{"timestamp": [1420209000], "indicators": indicators}], "error": None}}
+
+            return Reply()
+
+    (row,) = asyncio.run(yahooChart.fetchHistory("MSFT", Client()))
+    assert (row["open"], row["high"], row["low"], row["close"]) == (79.2, 81.6, 78.4, 80.0)
+    assert row["date"] == "2015-01-02" and row["volume"] == 5
+
+
 def test_fetch_price_network_failure_preserves_cause() -> None:
     """Yahoo price 요청 장애 원인이 fallback caller까지 전달된다."""
     from dartlab.gather.domains import yahooChart
