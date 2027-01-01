@@ -131,7 +131,28 @@ def _savePendingFilings(dataDir: str, targetFilings: dict, failures: list[dict] 
 #  분류하는 부작용이 있어 폐기. partial은 batchCollect 단계에서 처리한다.)
 
 
-def _reportNmToFinanceKey(reportNm: str) -> tuple[str, str] | None:
+# 종목별 결산월. main 이 corpProfile 에서 채운다. 없는 종목은 12월 결산으로 본다.
+_FISCAL_MONTHS: dict[str, int] = {}
+
+
+def _loadFiscalMonths() -> dict[str, int]:
+    """종목별 결산월(dart/scan/corpProfile.parquet)."""
+    from dartlab.scan.builders.kr.corpProfile import _loadFiscalMonthMap, _profilePath
+    from dartlab.scan.io.parquet import _downloadScanFile
+
+    path = _profilePath()
+    if not path.exists():
+        _downloadScanFile(path.parent, path.name)
+    return _loadFiscalMonthMap()
+
+
+def _financeKey(row: dict) -> tuple[str, str] | None:
+    """공시 목록의 한 행이 가리키는 (bsns_year, reprt_code)."""
+    fiscalMonth = _FISCAL_MONTHS.get(str(row.get("stock_code", "")), 12)
+    return _reportNmToFinanceKey(str(row.get("report_nm", "")), fiscalMonth)
+
+
+def _reportNmToFinanceKey(reportNm: str, fiscalMonth: int = 12) -> tuple[str, str] | None:
     """보고서명 → (bsns_year, reprt_code) 매핑.
 
     예: "사업보고서 (2025.12)" → ("2025", "11011")
@@ -152,12 +173,10 @@ def _reportNmToFinanceKey(reportNm: str) -> tuple[str, str] | None:
     if normalized.startswith("반기보고서"):
         return (year, "11012")
     if normalized.startswith("분기보고서"):
-        # 분기는 (2025.03) → Q1, (2025.09) → Q3
-        month = yearMatch.group(2)
-        if month == "03":
-            return (year, "11013")
-        if month == "09":
-            return (year, "11014")
+        # 결산 후 석 달째가 1분기, 아홉 달째가 3분기다. 12월 결산이면 3월과 9월, 신영증권(3월 결산)이면 6월과 12월이다.
+        elapsed = (int(yearMatch.group(2)) - fiscalMonth) % 12
+        code = {3: "11013", 9: "11014"}.get(elapsed)
+        return (year, code) if code else None
     return None
 
 
@@ -195,7 +214,7 @@ def _keyMissingRows(
     for row in rows:
         if _ATTACHMENT_ONLY_RE.match(str(row.get("report_nm", ""))):
             continue
-        key = _reportNmToFinanceKey(str(row.get("report_nm", "")))
+        key = _financeKey(row)
         if key is None:
             if str(row.get("rcept_no", "") or "") not in existing:
                 missing.append(row)
@@ -392,7 +411,7 @@ def _verifyCollectedRcepts(
                 rceptNo = str(row.get("rcept_no", "") or "")
                 if not rceptNo:
                     continue
-                if cat in ("finance", "report") and _reportNmToFinanceKey(str(row.get("report_nm", ""))) is None:
+                if cat in ("finance", "report") and _financeKey(row) is None:
                     continue
                 expected.append(row)
 
@@ -512,6 +531,7 @@ def main():
     os.makedirs(dataDir, exist_ok=True)
 
     print(f"[syncRecent] lookback={lookbackDays}일, categories={categories}, dataDir={dataDir}")
+    _FISCAL_MONTHS.update(_loadFiscalMonths())
 
     # 0단계: 이전 실행에서 잘린/실패 종목 우선 회수
     # pending.txt: API 한도 초과로 큐에 남은 종목
@@ -589,7 +609,7 @@ def main():
                 continue
             ks: set[tuple[str, str]] = set()
             for r in rows:
-                k = _reportNmToFinanceKey(r["report_nm"])
+                k = _financeKey(r)
                 if k is not None:
                     ks.add(k)
             if ks:

@@ -466,6 +466,26 @@ def test_reportNm_to_finance_key():
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    ("stockCode", "reportNm", "expected"),
+    [
+        ("001720", "분기보고서 (2026.06)", ("2026", "11013")),  # 신영증권, 3월 결산
+        ("001720", "분기보고서 (2025.12)", ("2025", "11014")),
+        ("189690", "분기보고서 (2026.09)", ("2026", "11013")),  # 포시에스, 6월 결산
+        ("189690", "분기보고서 (2026.03)", ("2026", "11014")),
+        ("003610", "분기보고서 (2026.06)", ("2026", "11014")),  # 방림, 9월 결산
+        ("005930", "분기보고서 (2026.09)", ("2026", "11014")),
+        ("005930", "분기보고서 (2026.06)", None),
+    ],
+)
+def test_quarterly_report_follows_the_fiscal_year_end(monkeypatch, stockCode, reportNm, expected):
+    """같은 달의 분기보고서라도 결산월에 따라 1분기와 3분기가 다르다. 구분하지 않아 2026년 분기보고서가 수집에서 빠졌다."""
+    syncRecent = _load_sync_recent_module()
+    monkeypatch.setattr(syncRecent, "_FISCAL_MONTHS", {"001720": 3, "189690": 6, "003610": 9})
+    assert syncRecent._financeKey({"stock_code": stockCode, "report_nm": reportNm}) == expected
+
+
+@pytest.mark.unit
 def test_sync_recent_verifies_expected_rcept_after_collection(tmp_path):
     """수집 대상 rcept_no가 parquet에 없으면 업로드 전 실패로 잡아야 한다."""
     import polars as pl

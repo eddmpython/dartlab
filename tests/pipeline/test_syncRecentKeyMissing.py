@@ -143,6 +143,7 @@ def test_syncPreservesUnfinishedQueueAndPassesFilingIdentity(monkeypatch, tmp_pa
     targets = {"266690": {"finance": [row], "report": []}}
     monkeypatch.setattr(mod, "_discoverNewFilings", lambda *args: ({"266690"}, targets))
     monkeypatch.setattr(mod, "_cloneCategory", lambda *args: 0)
+    monkeypatch.setattr(mod, "_loadFiscalMonths", dict)
 
     def collect(codes, **kwargs):
         state = mod._stateDir(str(tmp_path / "data"))
