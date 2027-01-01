@@ -9,7 +9,6 @@
     "src/dartlab/macro/crisis/rrCrisisDB.py::matchRrHistorical::topK",
     "src/dartlab/macro/narrative/narrative.py::analyzeNarrative::lookbackDays",
     "src/dartlab/pipeline/seed.py::_isFresh::size",
-    "src/dartlab/pipeline/stages/edgarPrices.py::runEdgarPricesDaily::lookbackDays",
     "src/dartlab/providers/_common/tableParser.py::parseNotesTable::section",
     "src/dartlab/providers/dart/company.py::_storyImpl::section",
     "src/dartlab/providers/dart/search/api.py::search::topK",

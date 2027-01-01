@@ -1,33 +1,63 @@
 name: EDGAR Prices Backfill (Yahoo deep history)
 
-# US 주가 딥백필 — 회사별 일별 OHLCV 전체이력(~11년) Yahoo per-ticker bake → edgar/prices/company/{ticker}.parquet.
-# 멱등 재개(resume) — 이미 HF 에 있는 ticker 는 건너뛰고 남은 것만 분할. 5h 잡 한도에 일부 못 끝내도
-# 재dispatch 하면 누적 완결(필요 시 N 회).
+# 미국 회사별 일봉 전체 이력(2015~) → edgar/prices/company/{ticker}.parquet. 최근 400일은 edgarPricesDaily 가 맡고,
+# 차트는 그 이전 구간에 이 파일을 쓴다.
 #
-# 설계 (정공):
-#   bake (matrix 16 샤드) : 샤드마다 distinct runner IP → Yahoo throttle 회피(병렬). 남은 유니버스만
-#                           16-stride 분할(~157/샤드 → 5h 여유). 로컬만 굽고(upload=False) GitHub artifact 로
-#                           올림. HF 미접촉 → 샤드 간 commit 충돌 0.
-#   publish (단일 잡)      : ① 새 샤드 parquet HF 발행 ② HF 전체 company parquet 다운로드 → deep 스냅샷
-#                           (실수익률·52주·변동성) 빌드해 prices-snapshot-us.json 에 머지 발행. daily 는
-#                           currentPrice 만 패치하므로 returns 정본은 여기(deep). if: always() — 일부 샤드
-#                           실패해도 가용분 발행(부분 진행 보존).
-#   유니버스 = search-us(도달 가능 ~3771)만 — 못 여는 종목 그래프는 낭비라 제외.
+#   plan    : 파일이 없거나 마지막 발행이 maxAgeDays 보다 오래된 종목을 고른다. 파일이 있다는 이유로 건너뛰면 처음
+#             받은 날의 이력이 그대로 남는다(2026-06 이후 갱신이 멈췄고 월봉으로 받은 회사도 그대로였다).
+#   bake    : 16개 러너가 나눠 받는다. 러너마다 IP 가 달라 종목별 조회 한도를 나눠 쓴다. HF 에는 쓰지 않는다.
+#   publish : 작업 하나가 모아서 발행한다. 일부 러너가 실패해도 받은 만큼 발행하고 나머지는 다음 실행이 받는다.
 
 on:
+  schedule:
+    - cron: '0 9 * * 0'   # 매주 일요일 UTC 09:00. 30일이 지난 파일만 다시 받으므로 대부분의 주에는 할 일이 적다
   workflow_dispatch:
     inputs:
-      pauseSeconds:
-        description: 'ticker 간 페이싱(초) — throttle 완화'
-        default: '1.5'
+      maxAgeDays:
+        description: '마지막 발행이 이 일수보다 오래된 회사를 다시 받는다(0=전부)'
+        default: '30'
         type: string
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: hf-edgar-prices-company
+  cancel-in-progress: false
 
 jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      tickers: ${{ steps.pick.outputs.tickers }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+      - name: Set up Python
+        run: uv python install 3.12
+      - name: Install dependencies
+        run: uv sync
+      - name: Pick missing and stale companies
+        id: pick
+        run: |
+          uv run python -X utf8 -c "
+          import os
+          from dartlab.pipeline.stages.edgarPrices import staleTickers
+          tickers = staleTickers(maxAgeDays=int(os.environ['MAX_AGE_DAYS']))
+          print(f'다시 받을 회사 {len(tickers)}개')
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as out:
+              print('tickers=' + ' '.join(tickers), file=out)
+          "
+        env:
+          MAX_AGE_DAYS: ${{ inputs.maxAgeDays || '30' }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+
   bake:
-    runs-on: ubuntu-latest
+    needs: plan
+    if: needs.plan.outputs.tickers != ''
+    runs-on: ubuntu-24.04
     timeout-minutes: 330
     strategy:
       fail-fast: false
@@ -41,41 +71,34 @@ jobs:
         run: uv python install 3.12
       - name: Install dependencies
         run: uv sync
-      - name: Bake shard ${{ matrix.shard }} (Yahoo per-ticker, resume-skip, local only)
+      - name: Bake shard ${{ matrix.shard }} (local only)
         run: |
           uv run python -X utf8 -c "
-          import json, os
-          from huggingface_hub import hf_hub_download, HfApi
-          from dartlab.core.hfRetry import retryHfCall
+          import os
           from dartlab.pipeline.stages.edgarPrices import runEdgarPrices
-          tok = os.environ['HF_TOKEN']
-          # 도달 가능 유니버스 = search-us(HF). 16샤드 동시 startup 의 HF 429(1000요청/5분)는 retryHfCall 백오프로 흡수.
-          p = retryHfCall(hf_hub_download, 'eddmpython/dartlab-data', 'landing/map/search-index-us.json', repo_type='dataset', token=tok)
-          uni = [r['stockCode'] for r in json.load(open(p, encoding='utf-8')) if r.get('stockCode')]
-          # 이미 HF 에 있는 company parquet = baked → 제외(멱등 resume). 남은 것만 16-stride 분할(부하 균형).
-          allf = retryHfCall(HfApi(token=tok).list_repo_files, 'eddmpython/dartlab-data', repo_type='dataset')
-          done = {f.split('/')[-1][:-8].upper() for f in allf if f.startswith('edgar/prices/company/') and f.endswith('.parquet')}
-          remaining = [t for t in uni if str(t).upper() not in done]
-          shard = remaining[${{ matrix.shard }}::16]
-          print(f'shard ${{ matrix.shard }}/16: {len(shard)} tickers (remaining {len(remaining)}, done {len(done)}, universe {len(uni)})')
-          res = runEdgarPrices(tickers=shard, pauseSeconds=float('${{ github.event.inputs.pauseSeconds || '1.5' }}'), writeSnapshotFlag=False, upload=False)
-          print('ok', res.report.ok, 'skip', res.report.skip, 'err', res.report.err)
+          shard = os.environ['TICKERS'].split()[${{ matrix.shard }}::16]
+          report = runEdgarPrices(tickers=shard, pauseSeconds=1.5, upload=False).report
+          print('ok', report.ok, 'skip', report.skip, 'err', report.err)
+          if report.err > report.ok:
+              raise SystemExit('절반 넘게 받지 못했습니다')
           "
         env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          TICKERS: ${{ needs.plan.outputs.tickers }}
           DARTLAB_DATA_DIR: ${{ github.workspace }}/data
       - name: Upload shard artifact
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: prices-shard-${{ matrix.shard }}
           path: data/edgar/prices/company/
           if-no-files-found: ignore
           retention-days: 2
+          overwrite: true  # 실패한 러너만 다시 실행할 때 같은 이름으로 올린다
 
   publish:
-    needs: bake
-    if: always()
-    runs-on: ubuntu-latest
+    needs: [plan, bake]
+    if: ${{ !cancelled() && needs.plan.outputs.tickers != '' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v6
@@ -91,29 +114,15 @@ jobs:
           pattern: prices-shard-*
           path: data/edgar/prices/company
           merge-multiple: true
-      - name: Publish company parquets + deep snapshot to HF (single committer)
+      - name: Publish company parquets to HF (single committer)
         run: |
           uv run python -X utf8 -c "
-          import glob, os
+          from pathlib import Path
           from dartlab.pipeline.hfUpload import uploadCategoryToHf
-          from dartlab.pipeline.stages.edgarPrices import buildSnapshotFromCompanyDir, _writeSnapshot
-          tok = os.environ['HF_TOKEN']
-          # 1) 새 샤드 parquet 발행
-          files = sorted(os.path.basename(f) for f in glob.glob('data/edgar/prices/company/*.parquet'))
-          print(f'publishing {len(files)} new company parquets')
-          if files:
-              n = uploadCategoryToHf('edgarPriceCompany', changedFiles=files, token=tok)
-              print('uploaded', n)
-          # 2) deep 스냅샷 — 이번 런 로컬 artifact(새 baked)만으로 빌드(HF 대량 다운로드 429 회피).
-          #    _writeSnapshot 가 기존 HF 스냅샷을 base 로 머지 → 과거 baked·daily 행 보존, 이번 분만 deep 갱신.
-          #    과거 baked 전체의 deep seed 는 1회성 로컬 작업이 담당(daily 는 currentPrice 만 패치라 안 덮음).
-          snap = buildSnapshotFromCompanyDir('data/edgar/prices/company')
-          print(f'deep snapshot rows (this run): {len(snap)}')
-          if snap:
-              _writeSnapshot(snap, upload=True, token=tok)
-              print('snapshot merged (deep returns)')
-          else:
-              print('no new parquets — bake 전부 skip/실패?')
+          files = sorted(p.name for p in Path('data/edgar/prices/company').glob('*.parquet'))
+          if not files:
+              raise SystemExit('받은 이력이 없습니다')
+          print('uploaded', uploadCategoryToHf('edgarPriceCompany', changedFiles=files))
           "
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}

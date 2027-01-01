@@ -61,6 +61,7 @@ MONITORED_WORKFLOWS = [
     "EDGAR Filings Content Sync (allFilings content_raw)",  # US 공시 본문 per-day (cron 30 3, 시간 예산형)
     "EDGAR Proxy Sync (governance 3-table)",  # US 지배구조 3 표 (cron 0 10 화)
     "EDGAR Prices Daily (Polygon increment)",  # US 주가 증분 (cron 0 23)
+    "EDGAR Prices Backfill (Yahoo deep history)",  # US 회사별 전체 이력 (cron 0 9 일)
     "Notify Watch Earnings",  # 어닝 왓처 발송 (매시 평일)
     "Expectation Cycle",  # 거시 기대 발행+채점 (매월 5 일)
     "Lens Product Build",  # lens 제품 빌드 (cron 30 17 일)
@@ -292,6 +293,7 @@ STALE_AFTER_HOURS: dict[str, float] = {
     "EDGAR Prices Daily (Polygon increment)": 30,  # 매일 23:00 UTC.
     "Notify Watch Earnings": 60,  # 평일 매시. 금 23:00 -> 월 00:00 주말 갭 49h 초과분만.
     "EDGAR Proxy Sync (governance 3-table)": 180,  # 매주 화 10:00 UTC. 7 일 + 12h.
+    "EDGAR Prices Backfill (Yahoo deep history)": 180,  # 매주 일 09:00 UTC. 7 일 + 12h.
     "Lens Product Build": 180,  # 매주 일 17:30 UTC. 7 일 + 12h.
     "Expectation Cycle": 792,  # 매월 5 일 21:00 UTC. 31 일 + 2 일.
 }

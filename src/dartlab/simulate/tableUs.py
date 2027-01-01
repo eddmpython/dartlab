@@ -56,36 +56,41 @@ _EMPTY_PX = {
 
 
 def _pricesRaw(baseDir: Path | None) -> pl.DataFrame:
-    """edgar/prices → (code=ticker, date, high, low, close, vol). recent.parquet(ticker 열) +
-    company/<TICKER>.parquet(ticker=파일명). 둘 다 concat, 중복 제거."""
+    """edgar/prices → (code=ticker, date, high, low, close, vol).
+
+    전 종목 최근 이력(daily.parquet)이 있는 기간은 그것만 쓰고 그 이전은 company/<TICKER>.parquet 로 잇는다. 두 파일은
+    배당과 분할을 반영한 기준이 달라 겹치는 날을 섞으면 없는 급등락이 생긴다. 그래서 회사별 파일은 이력이 시작하는
+    날의 종가가 같아지도록 비율로 맞춘다(거래대금은 그대로).
+    """
     base = dataDir(baseDir) / "edgar/prices"
-    frames = []
     cols = ["date", "high", "low", "close", "volume"]
-    order = ["code", "date", "high", "low", "close", "vol"]
-    if (base / "recent.parquet").exists():
-        r = pl.read_parquet(base / "recent.parquet", columns=["ticker", *cols])
-        frames.append(r.rename({"ticker": "code", "volume": "vol"}).select(order))
-    comp = base / "company"
-    if comp.exists() and any(comp.glob("*.parquet")):
-        c = (
-            pl.scan_parquet(str(comp / "*.parquet"), include_file_paths="fp", extra_columns="ignore")
-            .select(*cols, "fp")
-            .collect(engine="streaming")
-            .with_columns(code=pl.col("fp").str.extract(r"([^/\\]+)\.parquet$"))
-            .rename({"volume": "vol"})
-            .select(order)
+    recent = archive = pl.DataFrame(schema=_EMPTY_PX)
+    if (base / "daily.parquet").exists():
+        recent = _cleanPrices(pl.read_parquet(base / "daily.parquet", columns=["ticker", *cols]), pl.col("ticker"))
+    if any((base / "company").glob("*.parquet")):
+        raw = pl.scan_parquet(str(base / "company/*.parquet"), include_file_paths="fp", extra_columns="ignore")
+        archive = _cleanPrices(
+            raw.select(*cols, "fp").collect(engine="streaming"), pl.col("fp").str.extract(r"([^/\\]+)\.parquet$")
         )
-        frames.append(c)
-    if not frames:
-        return pl.DataFrame(schema=_EMPTY_PX)
-    df = pl.concat(frames, how="vertical")
+    joint = recent.join(archive, on=["code", "date"], suffix="Old").sort("date").unique("code", keep="first")
+    ratio = pl.col("ratio").fill_null(1.0)
+    older = (
+        archive.join(recent.group_by("code").agg(first=pl.col("date").min()), on="code", how="left")
+        .filter(pl.col("first").is_null() | (pl.col("date") < pl.col("first")))
+        .join(joint.select("code", ratio=pl.col("close") / pl.col("closeOld")), on="code", how="left")
+        .with_columns(pl.col("high", "low", "close") * ratio, pl.col("vol") / ratio)
+        .select(list(_EMPTY_PX))
+    )
+    return pl.concat([recent, older])
+
+
+def _cleanPrices(frame: pl.DataFrame, code: pl.Expr) -> pl.DataFrame:
     return (
-        df.with_columns(
+        frame.select(
+            code.alias("code"),
             pl.col("date").cast(pl.Utf8),
-            pl.col("high").cast(pl.Float64),
-            pl.col("low").cast(pl.Float64),
-            pl.col("close").cast(pl.Float64),
-            pl.col("vol").cast(pl.Float64),
+            pl.col("high", "low", "close").cast(pl.Float64),
+            pl.col("volume").cast(pl.Float64).alias("vol"),
         )
         .filter((pl.col("close") > 0) & (pl.col("high") > 0) & (pl.col("low") > 0))
         .unique(["code", "date"])

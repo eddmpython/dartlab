@@ -42,9 +42,32 @@ def test_dailyHighLow_preserves_market_units_and_excludes_inverted_ranges(tmp_pa
             "volume": [50, 50],
         }
     )
-    data.write_parquet(us / "recent.parquet")
+    data.write_parquet(us / "daily.parquet")
     data.select(
         BAS_DD="date", ISU_CD="ticker", TDD_HGPRC="high", TDD_LWPRC="low", TDD_CLSPRC="close", MKTCAP=pl.lit(900)
     ).write_parquet(kr / "2024.parquet")
     assert table.dailyHighLow(tmp_path).rows() == [("20240105", "A", 12, 8, 10, 900)]
     assert tableUs.dailyHighLow(tmp_path).rows() == [("20240105", "A", 12, 8, 10, 500)]
+
+
+def test_usPrices_prefer_recent_history_and_align_older_company_file(tmp_path):
+    """배당을 반영한 회사별 파일과 반영하지 않은 최근 이력을 섞으면 이어지는 날에 없는 급등락이 생긴다."""
+    base = tmp_path / "edgar/prices"
+    (base / "company").mkdir(parents=True)
+
+    def bars(days, close, volume):
+        return pl.DataFrame({"date": days, "high": close, "low": close, "close": close, "volume": volume})
+
+    adjusted = bars(["20240103", "20240104", "20240105", "20240108"], [45.0, 46.0, 47.0, 48.0], [200] * 4)
+    adjusted.write_parquet(base / "company/A.parquet")
+    adjusted.write_parquet(base / "company/OLD.parquet")
+    bars(["20240105", "20240108", "20240109"], [94.0, 96.0, 97.0], [100] * 3).with_columns(
+        ticker=pl.lit("A")
+    ).write_parquet(base / "daily.parquet")
+
+    prices = tableUs.dailyPrices(tmp_path).sort("code", "date")
+    one = prices.filter(pl.col("code") == "A")
+    assert one["date"].to_list() == ["20240103", "20240104", "20240105", "20240108", "20240109"]
+    assert one["close"].to_list() == [90.0, 92.0, 94.0, 96.0, 97.0]
+    assert one["mktcap"].to_list()[:2] == [9000.0, 9200.0]  # 거래대금은 원래 파일과 같다
+    assert prices.filter(pl.col("code") == "OLD")["close"].to_list() == [45.0, 46.0, 47.0, 48.0]

@@ -53,6 +53,7 @@ on:
       - EDGAR Filings Content Sync (allFilings content_raw)
       - EDGAR Proxy Sync (governance 3-table)
       - EDGAR Prices Daily (Polygon increment)
+      - EDGAR Prices Backfill (Yahoo deep history)
       - Notify Watch Earnings
       - Expectation Cycle
       - Lens Product Build

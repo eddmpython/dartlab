@@ -109,8 +109,6 @@
     "src/dartlab/mcp/config.py::installMcpConfig",
     "src/dartlab/pipeline/stages/dartZip.py::_seedChangedFromHf",
     "src/dartlab/pipeline/stages/dartZip.py::_seedPanelFromHf",
-    "src/dartlab/pipeline/stages/edgarPrices.py::_writeSnapshot",
-    "src/dartlab/pipeline/stages/edgarPrices.py::buildSnapshotFromCompanyDir",
     "src/dartlab/providers/dart/builder/filingsCatalog.py::_normalizeDocumentText",
     "src/dartlab/providers/dart/checks.py::_ensureData",
     "src/dartlab/providers/dart/ops/calendar.py::_parseDate",

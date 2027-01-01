@@ -1,13 +1,11 @@
-"""빈 종목과 빈 날짜에는 게시할 산출물이 없다."""
+"""빈 종목 목록에는 게시할 산출물이 없다."""
 
 import pytest
 
-from dartlab.pipeline.stages.edgarPrices import runEdgarPrices, runEdgarPricesDaily
+from dartlab.pipeline.stages.edgarPrices import runEdgarPrices
 
 pytestmark = pytest.mark.unit
 
 
-def testEmptyUniverseAndTradingCalendar():
+def testEmptyUniverse():
     assert runEdgarPrices(tickers=[], upload=False).report.skip == 1
-    daily = runEdgarPricesDaily(dates=[], polygonKey="test", upload=False)
-    assert not daily.changedFiles
