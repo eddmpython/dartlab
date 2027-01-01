@@ -365,66 +365,39 @@ def _writeScanFixtures(dataRoot: Path) -> None:
     scanDir.mkdir(parents=True, exist_ok=True)
     codes = [f"{index:06d}" for index in range(100_000, 100_000 + _SCAN_FIXTURE_COMPANY_COUNT)]
 
-    financeRows: list[dict[str, str | None]] = []
+    accounts = (
+        ("IS", "ifrs-full_Revenue", "매출액", 1_000_000_000),
+        ("IS", "ifrs-full_ProfitLoss", "당기순이익", 100_000_000),
+        ("BS", "ifrs-full_Equity", "자본총계", 500_000_000),
+    )
+    financeRows = []
     for index, stockCode in enumerate(codes):
-        common = {
-            "stockCode": stockCode,
-            "bsns_year": "2025",
-            "reprt_nm": "4분기",
-            "fs_nm": "연결재무제표",
-            "thstrm_add_amount": None,
-        }
-        financeRows.extend(
-            (
-                {
-                    **common,
-                    "sj_div": "IS",
-                    "account_id": "ifrs-full_Revenue",
-                    "account_nm": "매출액",
-                    "thstrm_amount": str(1_000_000_000 + index * 1_000_000),
-                },
-                {
-                    **common,
-                    "sj_div": "IS",
-                    "account_id": "ifrs-full_ProfitLoss",
-                    "account_nm": "당기순이익",
-                    "thstrm_amount": str(100_000_000 + index * 100_000),
-                },
-                {
-                    **common,
-                    "sj_div": "BS",
-                    "account_id": "ifrs-full_Equity",
-                    "account_nm": "자본총계",
-                    "thstrm_amount": str(500_000_000 + index * 500_000),
-                },
-            )
-        )
-        prior = {**common, "bsns_year": "2024"}
-        financeRows.extend(
-            (
-                {
-                    **prior,
-                    "sj_div": "IS",
-                    "account_id": "ifrs-full_Revenue",
-                    "account_nm": "매출액",
-                    "thstrm_amount": str(900_000_000 + index * 900_000),
-                },
-                {
-                    **prior,
-                    "sj_div": "IS",
-                    "account_id": "ifrs-full_ProfitLoss",
-                    "account_nm": "당기순이익",
-                    "thstrm_amount": str(90_000_000 + index * 90_000),
-                },
-                {
-                    **prior,
-                    "sj_div": "BS",
-                    "account_id": "ifrs-full_Equity",
-                    "account_nm": "자본총계",
-                    "thstrm_amount": str(450_000_000 + index * 450_000),
-                },
-            )
-        )
+        for year, scale in (("2024", 9), ("2025", 10)):
+            for statement, accountId, accountName, base in accounts:
+                annual = base * scale // 10 * (1000 + index) // 1000
+                balance = statement == "BS"
+                common = {
+                    "stockCode": stockCode,
+                    "bsns_year": year,
+                    "fs_nm": "연결재무제표",
+                    "sj_div": statement,
+                    "account_id": accountId,
+                    "account_nm": accountName,
+                }
+                # 4분기 금액은 사업보고서에서 3분기 누적을 뺀 값이므로 두 보고서가 모두 있어야 한다.
+                thirdQuarter = {
+                    "reprt_nm": "3분기",
+                    "reprt_code": "11014",
+                    "thstrm_amount": str(annual if balance else annual // 4),
+                    "thstrm_add_amount": None if balance else str(annual // 4 * 3),
+                }
+                fullYear = {
+                    "reprt_nm": "4분기",
+                    "reprt_code": "11011",
+                    "thstrm_amount": str(annual),
+                    "thstrm_add_amount": None,
+                }
+                financeRows += [{**common, **thirdQuarter}, {**common, **fullYear}]
     pl.DataFrame(financeRows).write_parquet(scanDir / "finance.parquet")
 
     pl.DataFrame(
