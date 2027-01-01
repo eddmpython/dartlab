@@ -93,7 +93,7 @@ L3: axis / recipe
 | EDGAR full-submission text | edgar/ | panel/{ticker}.parquet | 공시 수평화 보드 + 소문자 native 재무 키 |
 | KR OHLCV (공공데이터포털) | gov/ | prices/date/{YYYY} + prices/company/{code} | quant 30+ + scan + 차트 |
 | KR 지수 (공공데이터포털) | gov/ | indices/date/{YYYY} + indices/index/{key} | benchmarkMap + macro |
-| US OHLCV (Polygon · Yahoo Finance · 네이버) | edgar/ | prices/daily (전 종목 최근 400일) + prices/company/{ticker} (전체 이력) | 차트 + 시세 요약 + simulate |
+| US OHLCV (Polygon · Yahoo Finance · 네이버) | edgar/ | prices/daily (전 종목 최근 45일) + prices/company/{ticker} (전체 이력) | 차트 + 시세 요약 + simulate |
 | KRX events | krx/ | events/* | _adjustPrice (split/dividend) |
 | 한은 macro | macro/ | (외부 API) | macro 12 axis |
 

@@ -1,5 +1,5 @@
 // US(EDGAR 유니버스) 일별 OHLCV. 두 발행 파일을 종목별로 읽어 잇는다.
-//   edgar/prices/daily.parquet            전 종목 최근 400일(Polygon 일별, 매일 갱신). 종목 구간만 범위 읽기
+//   edgar/prices/daily.parquet            전 종목 최근 45일(Polygon 일별, 매일 갱신). 종목 구간만 범위 읽기
 //   edgar/prices/company/{ticker}.parquet 회사별 전체 이력(Yahoo, 막히면 네이버). 통파일
 // 두 파일은 배당과 분할을 반영한 기준이 다르다. 겹치는 기간은 매일 갱신하는 쪽만 쓰고, 그 이전 이력은 이어지는 날의
 // 종가가 같아지도록 맞춘다(joinEdgarCandles). Yahoo 는 429(per-IP)·CORS 라 브라우저가 직접 부르지 않는다.
@@ -77,7 +77,7 @@ export async function loadEdgarDaily(ticker: string, core?: DataCore): Promise<C
 			origin: 'hfRange',
 			path: 'edgar/prices/daily.parquet',
 			// columns 를 주지 않는다. 종목 순으로 정렬된 행 그룹 하나를 통째로 받는 편이 열마다 나눠 받는 것보다 요청이 적다
-			// (37MB 파일에서 3회 674KB, 열을 고르면 9회).
+			// (37MB 시험 파일에서 3회 674KB, 열을 고르면 9회).
 			filter: { ticker: { $eq: t } },
 			cacheKey: `edgar.prices.daily:${t}`,
 			cache: { scope: 'memory', ttlMs: 20 * 60_000, maxEntries: 128 }

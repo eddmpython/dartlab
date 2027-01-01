@@ -114,7 +114,7 @@ lastUpdated: '2026-10-12'
 - EDGAR finance 공개 발행은 SEC ticker map과 상장 universe의 교집합이 비면 중단한다. 필터 실패를 전체 filer 발행으로 해석하지 않아 HF 디렉터리 10,000 파일 제한을 다시 밟지 않는다.
 - EDGAR panel은 영향 ticker만 HF에서 선택 seed하며 전체 panel tree를 Actions cache에 넣지 않는다. 대형 panel cache가 bulk, finance, freshness cache를 축출해 재실행을 전량 변환으로 바꾸는 것을 막는다.
 - Gov Price와 Gov Index는 로컬 또는 HF date shard에서 마지막 보유일부터 어제까지 빠진 평일을 모두 찾아 받는다. 며칠을 멈췄든 입력 없이 다음 실행이 채운다. 빠진 날이 없으면(같은 날 backstop) 공공데이터포털 호출과 HF 재발행을 생략하고, 행 수가 기준 미만인 날은 다시 받는다.
-- EDGAR Prices Daily도 발행된 최근 400일 이력에서 빠진 평일을 모두 채운다. 국내와 미국의 시세 요약은 기준일, 52주 범위, 종목 수를 검사해(`dartlab.pipeline.priceSnapshot.checkSnapshot`) 통과하지 못하면 발행하지 않고 실패로 끝낸다.
+- EDGAR Prices Daily도 최근 400일 이력에서 빠진 평일을 모두 채운다. 이 이력은 워크플로 캐시에만 보관하고 최근 45일만 공개한다. 국내와 미국의 시세 요약은 기준일, 52주 범위, 종목 수를 검사해(`dartlab.pipeline.priceSnapshot.checkSnapshot`) 통과하지 못하면 발행하지 않고 실패로 끝낸다.
 
 ★ 운영자 상시 규칙: 이 파이프라인은 하루 1회 헬스 체크(자동=Data Audit). 세션 체크 3점: Notify Watch run 초록+assert 통과 / HF reports.parquet 최신 / 열린 pipeline-failure Issue.
 

@@ -1,9 +1,10 @@
 name: EDGAR Prices Daily (Polygon increment)
 
-# 미국 전 종목 최근 400일 일봉(edgar/prices/daily.parquet)에서 빠진 평일을 Polygon 으로 채우고, 그 이력 하나로
-# 시세 요약(landing/map/prices-snapshot-us.json)을 계산한다. 평소에는 새 날만, 며칠 멈췄거나 이력이 짧으면 빠진 날을
-# 모두 조회하므로 입력이 없다(무료 한도 분당 5회라 400일을 처음 채울 때 약 1시간). 요약이 발행 전 검사를 통과하지
-# 못하거나 조회에 실패한 날이 있으면 실패로 끝난다. 400일 이전 이력은 edgarPricesBackfill 이 맡는다.
+# 미국 전 종목 최근 400일 이력에서 빠진 평일을 Polygon 으로 채우고, 그 이력 하나로 시세 요약
+# (landing/map/prices-snapshot-us.json)을 계산한다. 이력은 캐시에만 보관하고 최근 45일만 edgar/prices/daily.parquet 로
+# 공개한다. 평소에는 새 날만, 며칠 멈췄거나 캐시가 삭제되면 빠진 날을 모두 조회하므로 입력이 없다(무료 한도 분당 5회라
+# 400일을 처음 채울 때 약 1시간). 요약이 발행 전 검사를 통과하지 못하거나 조회에 실패한 날이 있으면 실패로 끝난다.
+# 45일 이전 이력은 edgarPricesBackfill 이 맡는다.
 
 on:
   schedule:
@@ -29,6 +30,12 @@ jobs:
         run: uv python install 3.12
       - name: Install dependencies
         run: uv sync
+      - name: Restore price history
+        uses: actions/cache/restore@v5
+        with:
+          path: data/edgar/prices/history.parquet
+          key: dartlab-edgar-prices-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: dartlab-edgar-prices-
       - name: Fill missing days and rebuild snapshot
         run: |
           uv run python -X utf8 -c "
@@ -41,3 +48,10 @@ jobs:
           POLYGON_API_KEY: ${{ secrets.POLYGON_API_KEY }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           DARTLAB_DATA_DIR: ${{ github.workspace }}/data
+      # 일부 날짜를 받지 못해 실패한 실행도 받은 만큼 보관해 다음 실행이 이어 받는다.
+      - name: Save price history
+        if: always() && hashFiles('data/edgar/prices/history.parquet') != ''
+        uses: actions/cache/save@v5
+        with:
+          path: data/edgar/prices/history.parquet
+          key: dartlab-edgar-prices-${{ github.run_id }}-${{ github.run_attempt }}

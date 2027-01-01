@@ -2,13 +2,14 @@
 
   ① ``edgar/prices/company/{ticker}.parquet`` 회사별 일봉 전체 이력(2015~). 종목마다 한 번씩 조회하므로
      백필 워크플로가 오래된 파일부터 나눠 받는다(``runEdgarPrices``).
-  ② ``edgar/prices/daily.parquet`` 전 종목 최근 400일 일봉. Polygon 조회 1회가 하루치 전 종목이다
+  ② ``edgar/prices/daily.parquet`` 전 종목 최근 45일 일봉. Polygon 조회 1회가 하루치 전 종목이다
      (``runEdgarPricesDaily``). 브라우저는 종목 하나의 구간만 읽으므로 종목 순으로 정렬한다.
   ③ ``landing/map/prices-snapshot-us.json`` 현재가·수익률·52주·변동성 요약(국내 ``prices-snapshot.json`` 동형).
-     반드시 ②만으로 계산한다. 다른 시점에 받은 ①의 값과 섞으면 현재가가 52주 범위를 벗어난다.
+     Polygon 최근 400일 이력 하나로 계산한다. 다른 시점에 받은 ①의 값과 섞으면 현재가가 52주 범위를 벗어난다.
+     이 이력은 공개하지 않고 워크플로 캐시(``history.parquet``)에만 보관한다.
 
-차트는 ②가 있는 기간은 ②를, 그 이전은 ①을 쓴다. ②가 1년 넘게 덮으므로 ①의 갱신이 늦어도 빈 구간이 생기지
-않는다. 수집은 gather 에 위임하고 본 모듈은 날짜·종목 선택, 병합, 발행만 한다.
+차트는 ②가 있는 기간은 ②를, 그 이전은 ①을 쓴다. ①은 30일이 지나면 다시 받으므로 두 기간이 겹친다. 수집은
+gather 에 위임하고 본 모듈은 날짜·종목 선택, 병합, 발행만 한다.
 """
 
 from __future__ import annotations
@@ -30,12 +31,14 @@ _REPO = "eddmpython/dartlab-data"
 _COMPANY_DIR = "edgar/prices/company"
 # 이전 파일 recent.parquet 은 이어 쓰지 않는다. 6일치뿐이고 우선주와 보통주가 같은 기호로 섞여 있다(TPC).
 _DAILY_PATH = "edgar/prices/daily.parquet"
+_HISTORY_PATH = "edgar/prices/history.parquet"  # 로컬 전용. 워크플로 캐시가 실행 사이에 보관한다
 _TICKERS_PATH = "edgar/tickers/tickers.parquet"
 _SEARCH_PATH = "landing/map/search-index-us.json"
 _SNAPSHOT_PATH = "landing/map/prices-snapshot-us.json"
 
 _POLYGON_PACE_SECONDS = 13.0  # 무료 5콜/분 → 12s/콜 + 여유
-_HISTORY_DAYS = 400  # ②의 보관 달력일. 1년 수익률(252거래일)과 휴장일까지 덮는다
+_HISTORY_DAYS = 400  # 계산용 이력의 달력일. 1년 수익률(252거래일)과 휴장일까지 덮는다
+_PUBLIC_DAYS = 45  # ②의 달력일. Polygon 자료의 공개 범위를 차트 연결에 필요한 기간으로 제한한다
 _MIN_TRADING_DAYS = 240  # 이보다 적으면 52주 값을 계산하지 않는다
 _MIN_TICKERS = 5000  # SEC 종목 목록이 이보다 짧으면 잘린 파일로 본다
 _ROW_GROUP_SIZE = 8_000  # 약 30종목. 브라우저가 한 종목을 읽을 때 받는 양을 정한다
@@ -345,11 +348,11 @@ def runEdgarPricesDaily(
     token=None,
     polygonKey: str | None = None,
 ) -> StageResult:
-    """최근 400일 이력에서 빠진 평일을 Polygon 으로 채우고 시세 요약을 다시 계산한다.
+    """최근 400일 이력에서 빠진 평일을 Polygon 으로 채우고 시세 요약과 최근 45일 공개 파일을 다시 만든다.
 
     평소에는 어제 하루만 조회한다. 며칠을 놓쳤거나 이력이 짧으면 빠진 날을 모두 조회한다(분당 5회 한도라 하루치에
-    13초, 400일을 처음 채우면 약 1시간). 발행 전 검사를 통과하지 못하면 요약은 발행하지 않는다. 이력은 합치기만 해
-    줄지 않으므로 받은 만큼 발행하고, 다음 실행이 남은 날을 이어 받는다.
+    13초, 400일을 처음 채우면 약 1시간). 보관한 이력이 없으면 공개 파일에서 시작한다. 발행 전 검사를 통과하지
+    못하면 요약은 발행하지 않는다. 이력은 합치기만 해 줄지 않으므로 다음 실행이 남은 날을 이어 받는다.
 
     Args:
         today: 실행일(UTC). None=오늘.
@@ -381,8 +384,12 @@ def runEdgarPricesDaily(
     window = [today - timedelta(days=n) for n in range(1, _HISTORY_DAYS + 1)]
     weekdays = [day.strftime("%Y%m%d") for day in window if day.weekday() < 5]
 
-    published = _hfFile(_DAILY_PATH, token)
-    stored = None if published is None else pl.read_parquet(published).filter(pl.col("ticker").is_in(listed))
+    path = _hfFile(_DAILY_PATH, token)
+    published = None if path is None else pl.read_parquet(path)
+    local = Path(cfg.dataDir) / _HISTORY_PATH
+    stored = pl.read_parquet(local) if local.exists() else published
+    if stored is not None:
+        stored = stored.filter(pl.col("ticker").is_in(listed))
     held = [] if stored is None else _heldDates(stored)
     anchor = held[-1:]  # 마지막 보유일을 다시 받아 분할 기준을 맞춘다
     frames: list[pl.DataFrame] = []
@@ -416,9 +423,11 @@ def runEdgarPricesDaily(
         .sort(["ticker", "date"])
     )
     days = history["date"].n_unique()
-    daily = Path(cfg.dataDir) / _DAILY_PATH
-    daily.parent.mkdir(parents=True, exist_ok=True)
-    history.write_parquet(daily, compression="zstd", statistics=True, row_group_size=_ROW_GROUP_SIZE)
+    local.parent.mkdir(parents=True, exist_ok=True)
+    history.write_parquet(local, compression="zstd")
+    recent = history.filter(pl.col("date") >= (today - timedelta(days=_PUBLIC_DAYS)).strftime("%Y%m%d"))
+    daily = local.with_name(Path(_DAILY_PATH).name)
+    recent.write_parquet(daily, compression="zstd", statistics=True, row_group_size=_ROW_GROUP_SIZE)
     snapshot, rows = _writeSnapshot(history)
     print(f"[edgarPricesDaily] {days}거래일 {history.height}행, {len(rows)}종목", flush=True)
 
@@ -427,7 +436,8 @@ def runEdgarPricesDaily(
     problems = checkSnapshot(rows, today=today, previous={t: before[t] for t in listed if t in before})
     if days < _MIN_TRADING_DAYS:
         problems.append(f"이력이 {days}거래일이라 52주 값을 계산할 수 없습니다")
-    if upload and res.report.ok > len(anchor):  # 새로 받은 거래일이 있을 때만
+    unpublished = set(recent["date"]) - set([] if published is None else _heldDates(published))
+    if upload and unpublished:
         files = {_DAILY_PATH: daily} if problems else {_DAILY_PATH: daily, _SNAPSHOT_PATH: snapshot}
         _publish(files, f"갱신: edgar/prices {history['date'].max()} ({days}거래일, {len(rows)}종목)", token)
     if problems:

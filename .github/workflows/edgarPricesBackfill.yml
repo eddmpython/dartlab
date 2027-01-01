@@ -1,6 +1,6 @@
 name: EDGAR Prices Backfill (Yahoo deep history)
 
-# 미국 회사별 일봉 전체 이력(2015~) → edgar/prices/company/{ticker}.parquet. 최근 400일은 edgarPricesDaily 가 맡고,
+# 미국 회사별 일봉 전체 이력(2015~) → edgar/prices/company/{ticker}.parquet. 최근 45일은 edgarPricesDaily 가 맡고,
 # 차트는 그 이전 구간에 이 파일을 쓴다.
 #
 #   plan    : 파일이 없거나 마지막 발행이 maxAgeDays 보다 오래된 종목을 고른다. 파일이 있다는 이유로 건너뛰면 처음

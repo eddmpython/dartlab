@@ -84,17 +84,27 @@ def us(monkeypatch, tmp_path):
     return env
 
 
-def _stored(env, days: list[str]) -> None:
-    frames = [env.market.rows(day, splitKnown=False) for day in days if day not in HOLIDAYS]
-    env.publish(prices._DAILY_PATH, pl.concat(frames))
+def _rows(env, days: list[str]) -> pl.DataFrame:
+    return pl.concat([env.market.rows(day, splitKnown=False) for day in days if day not in HOLIDAYS])
 
 
-def testDailyKeepsPublishedHistoryAndFillsEveryMissingDay(us):
-    """빈 러너에서도 발행본에 이어 붙인다. 6일치만 남아 있던 발행본의 앞 공백도 입력 없이 채운다."""
-    _stored(us, _weekdays(8))
+def _keep(env, days: list[str]) -> None:
+    """이전 실행이 캐시에 보관한 이력."""
+    path = env.tmp / "data" / prices._HISTORY_PATH
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _rows(env, days).write_parquet(path)
+
+
+def _history(env) -> pl.DataFrame:
+    return pl.read_parquet(env.tmp / "data" / prices._HISTORY_PATH)
+
+
+def testDailyStartsFromThePublishedFileAndFillsEveryMissingDay(us):
+    """캐시가 없는 러너에서도 발행본에 이어 붙인다. 6일치만 남아 있던 발행본의 앞 공백도 입력 없이 채운다."""
+    us.publish(prices._DAILY_PATH, _rows(us, _weekdays(8)))
     res = prices.runEdgarPricesDaily(today=TODAY, polygonKey="k")
 
-    history = us.sent[prices._DAILY_PATH]
+    history = _history(us)
     expected = [d for d in _weekdays() if d not in HOLIDAYS]
     assert history.filter(pl.col("ticker") == "AAPL")["date"].to_list() == expected
     assert history["ticker"].unique().sort().to_list() == LISTED  # SEC 목록에 없는 워런트는 뺀다
@@ -102,18 +112,39 @@ def testDailyKeepsPublishedHistoryAndFillsEveryMissingDay(us):
     assert res.report.err == 0 and res.report.skip == len(HOLIDAYS)
 
 
+def testOnlyRecentDaysArePublic(us):
+    """Polygon 자료는 차트 연결에 필요한 45일만 공개한다. 수익률을 계산하는 400일 이력은 발행하지 않는다."""
+    _keep(us, _weekdays()[:-1])
+    prices.runEdgarPricesDaily(today=TODAY, polygonKey="k")
+    assert set(us.sent) == {prices._DAILY_PATH, prices._SNAPSHOT_PATH}
+    public = us.sent[prices._DAILY_PATH]
+    assert (public["date"].min(), public["date"].max()) == ("20261116", "20261230")
+    assert _history(us)["date"].min() < "20251201"
+
+
 def testDailyAsksOnlyForNewDayWhenHistoryIsComplete(us):
-    _stored(us, _weekdays()[:-1])
+    _keep(us, _weekdays()[:-1])
     prices.runEdgarPricesDaily(today=TODAY, polygonKey="k")
     assert us.market.asked == ["20261229", "20261230", *sorted(HOLIDAYS, reverse=True)]
-    assert us.sent[prices._DAILY_PATH]["date"].n_unique() == len(_weekdays()) - len(HOLIDAYS)
+    assert _history(us)["date"].n_unique() == len(_weekdays()) - len(HOLIDAYS)
+
+
+def testUnpublishedDaysAreSentEvenIfAlreadyReceived(us):
+    """받은 다음 발행에 실패한 날을 다음 실행이 발행한다. 새로 발행할 날이 없으면 커밋하지 않는다."""
+    _keep(us, _weekdays())
+    us.publish(prices._DAILY_PATH, _rows(us, _weekdays(40)[:-1]))
+    prices.runEdgarPricesDaily(today=TODAY, polygonKey="k")
+    assert us.sent[prices._DAILY_PATH]["date"].max() == "20261230"
+
+    us.publish(prices._DAILY_PATH, us.sent[prices._DAILY_PATH])
+    us.sent.clear()
+    prices.runEdgarPricesDaily(today=TODAY, polygonKey="k")
+    assert us.sent == {}
 
 
 def testDailyRefetchesDayWithFewTickers(us):
     """장애로 일부 종목만 저장된 날을 받은 날로 보지 않는다."""
-    days = _weekdays()
-    _stored(us, days)
-    frame = pl.read_parquet(us.published[prices._DAILY_PATH])
+    frame = _rows(us, _weekdays(40))
     us.publish(prices._DAILY_PATH, frame.filter((pl.col("date") != "20261215") | (pl.col("ticker") == "AAPL")))
     prices.runEdgarPricesDaily(today=TODAY, polygonKey="k")
     assert "20261215" in us.market.asked and "20261214" not in us.market.asked
@@ -122,7 +153,7 @@ def testDailyRefetchesDayWithFewTickers(us):
 
 def testSnapshotUsesOneHistoryForPriceAndRange(us):
     """현재가만 최신이고 52주 고저는 6월인 행이 나오지 않는다. 상장이 끝난 종목이 빠지는 것은 감소로 세지 않는다."""
-    _stored(us, _weekdays(8))
+    us.publish(prices._DAILY_PATH, _rows(us, _weekdays(8)))
     old = {"currentPrice": 1, "week52High": 2, "week52Low": 1}
     gone = [f"OLD{n}" for n in range(20)]
     us.publish(prices._TICKERS_PATH, pl.DataFrame({"ticker": LISTED + gone}))
@@ -138,26 +169,26 @@ def testSnapshotUsesOneHistoryForPriceAndRange(us):
 def testSplitKeepsHistoryContinuous(us):
     """10대 1 분할을 그대로 이어 붙이면 하루 만에 90% 폭락한 것으로 보인다."""
     us.market.splitOn = "20261230"
-    _stored(us, _weekdays()[:-1])
+    _keep(us, _weekdays()[:-1])
     prices.runEdgarPricesDaily(today=TODAY, polygonKey="k")
-    split = us.sent[prices._DAILY_PATH].filter(pl.col("ticker") == "SPLIT").sort("date")
+    split = _history(us).filter(pl.col("ticker") == "SPLIT").sort("date")
     assert split["close"].pct_change().abs().max() < 0.05
     assert split["volume"].unique().to_list() == [10000]
     assert us.sent[prices._SNAPSHOT_PATH]["data"]["SPLIT"]["week52High"] == 52.5
 
 
 def testFailedDaysAreReportedAndKeptForNextRun(us):
-    """실패한 날은 오류로 집계하고, 받은 날은 발행해 다음 실행이 이어 받는다."""
-    _stored(us, _weekdays(8))
+    """실패한 날은 오류로 집계하고, 받은 날은 보관해 다음 실행이 이어 받는다."""
+    us.publish(prices._DAILY_PATH, _rows(us, _weekdays(8)))
     us.market.broken = {"20261201", "20261202"}
     res = prices.runEdgarPricesDaily(today=TODAY, polygonKey="k")
     assert res.report.err == 2 and "429" in res.report.failures[0]
-    assert "20261201" not in us.sent[prices._DAILY_PATH]["date"]
+    assert "20261201" not in _history(us)["date"] and "20261203" in _history(us)["date"]
 
 
 def testShortHistoryPublishesNoSnapshot(us):
     """대부분의 날을 받지 못하면 52주 값을 만들지 않고 오류로 끝낸다. 받은 이력은 남긴다."""
-    _stored(us, _weekdays(8))
+    us.publish(prices._DAILY_PATH, _rows(us, _weekdays(8)))
     us.market.broken = {d for d in _weekdays() if d < "20261001"}
     with pytest.raises(SystemExit, match="거래일이라 52주"):
         prices.runEdgarPricesDaily(today=TODAY, polygonKey="k")
@@ -166,7 +197,9 @@ def testShortHistoryPublishesNoSnapshot(us):
 
 def testStoppedSourceFails(us):
     """조회는 되지만 새 날이 계속 비어 있으면 성공으로 끝내지 않는다."""
-    _stored(us, [d for d in _weekdays() if d < "20261201"])
+    days = [d for d in _weekdays() if d < "20261201"]
+    _keep(us, days)
+    us.publish(prices._DAILY_PATH, _rows(us, days[-20:]))
     us.market.closed.update(d for d in _weekdays() if d >= "20261201")
     with pytest.raises(SystemExit, match="20261130"):
         prices.runEdgarPricesDaily(today=TODAY, polygonKey="k")
@@ -255,6 +288,13 @@ def _stub(monkeypatch, name: str, result) -> list[dict]:
 
     monkeypatch.setattr(prices, name, call)
     return calls
+
+
+def testDailyWorkflowKeepsTheHistoryBetweenRuns():
+    path = Path(__file__).resolve().parents[2] / ".github/workflows/edgarPricesDaily.yml"
+    steps = yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"]["daily"]["steps"]
+    caches = [step["with"]["path"] for step in steps if "actions/cache/" in step.get("uses", "")]
+    assert caches == [f"data/{prices._HISTORY_PATH}"] * 2
 
 
 @pytest.mark.parametrize(("err", "code"), [(0, 0), (1, "20261201: RuntimeError")])
