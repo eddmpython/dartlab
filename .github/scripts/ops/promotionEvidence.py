@@ -85,7 +85,7 @@ def verifyEvidence(
 
 
 def _verify(base: str, candidate: str, runId: int, attempt: int, automatic: bool) -> None:
-    repo = _read("gh", "repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner")
+    repo = _read("gh", "api", "repos/:owner/:repo", "--jq", ".full_name")
     if automatic:
         _require(
             os.environ.get("GITHUB_JOB") == "advance"

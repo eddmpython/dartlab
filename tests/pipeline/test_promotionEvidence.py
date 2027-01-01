@@ -103,7 +103,7 @@ original = subprocess.check_output
 def read(args, **kwargs):
     if args[0] != "gh":
         return original(args, **kwargs)
-    if args[1] == "repo":
+    if args[2] == "repos/:owner/:repo":
         return "local/dartlab"
     assert args[2].startswith("repos/local/dartlab/actions/runs/42")
     if os.getenv("OTHER"):
