@@ -26,6 +26,14 @@ def _read(*args: str) -> str:
     return subprocess.check_output(args, encoding="utf-8").strip()
 
 
+def _repoName() -> str:
+    """저장소 이름을 읽는다. gh repo view 는 GraphQL이므로 거절되면 같은 값을 REST로 읽는다."""
+    try:
+        return _read("gh", "repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner")
+    except subprocess.CalledProcessError:
+        return _read("gh", "api", "repos/:owner/:repo", "--jq", ".full_name")
+
+
 def _gates(commit: str) -> set[str]:
     jobs = yaml.safe_load(_read("git", "show", f"{commit}:{WORKFLOW}"))["jobs"]
     matrix = jobs["gate"]["strategy"]["matrix"]["include"]
@@ -85,7 +93,7 @@ def verifyEvidence(
 
 
 def _verify(base: str, candidate: str, runId: int, attempt: int, automatic: bool) -> None:
-    repo = _read("gh", "repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner")
+    repo = _repoName()
     if automatic:
         _require(
             os.environ.get("GITHUB_JOB") == "advance"

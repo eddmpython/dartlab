@@ -95,6 +95,20 @@ def _write(path, text):
     path.chmod(0o755)
 
 
+def testRepoNameReadsRestWhenGraphqlIsRefused(monkeypatch):
+    """gh repo view 가 거절된 세션에서도 같은 저장소 이름을 REST로 읽는다."""
+    module = _module()
+
+    def read(*args):
+        if args[1] == "repo":
+            raise subprocess.CalledProcessError(1, args)
+        assert args[:3] == ("gh", "api", "repos/:owner/:repo")
+        return REPO
+
+    monkeypatch.setattr(module, "_read", read)
+    assert module._repoName() == REPO
+
+
 # Python의 gh 요청은 실행 JSON으로 대체한다. 전송 도중 사례에서만 별도 정상 push를 먼저 완료한다.
 FAKE_API = """
 import os, subprocess
