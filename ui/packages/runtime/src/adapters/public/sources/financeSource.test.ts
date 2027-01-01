@@ -273,3 +273,75 @@ describe('DART 연결 영업이익 원문 대조', () => {
 		expect(gap?.views.ttm?.statements.IS.find(r => r.key === 'operatingIncome')?.values.at(-1) ?? null).toBeNull();
 	});
 });
+
+describe('최근 12개월 지표는 산업지도·스캔과 같은 기준이다', () => {
+	const REVENUE = 'ifrs-full_Revenue', NET = 'ifrs-full_ProfitLoss', OWNERS = 'ifrs-full_ProfitLossAttributableToOwnersOfParent';
+	const at = (series: (number | null)[] | undefined) => series?.at(-1) ?? null;
+	const ratioOf = (bundle: ReturnType<typeof bundleFromRows>, mode: 'quarter' | 'ttm', key: string) =>
+		at(bundle?.views[mode]?.ratios.find((r) => r.key === key)?.values);
+	// 2025년 3분기 누적 700·연간 1,000, 2026년 3분기 석 달 400·누적 950(1·2분기를 재작성해 석 달의 합 900과 다르다)
+	const year = (id: string, nm: string, scale: number): RawRow[] =>
+		([[2025, 3, 250, 700], [2025, 4, 1000, null], [2026, 1, 240, 240], [2026, 2, 260, 500], [2026, 3, 400, 950]] as const).map(
+			([y, q, amount, ytd]) => ({ ...flow('IS', id, nm, y, q, amount * scale), thstrm_add_amount: ytd == null ? null : ytd * scale })
+		);
+	const balance = (id: string, nm: string, amount: number): RawRow[] =>
+		[[2025, 3], [2025, 4], [2026, 1], [2026, 2], [2026, 3]].map(([y, q]) => ({ ...asset('CFS', y!, codeOf(q!), amount), account_id: id, account_nm: nm }));
+	const rows = [
+		...year(REVENUE, '매출액', 1e9),
+		...year(NET, '당기순이익', 1e8),
+		...year(OWNERS, '지배기업의 소유주에게 귀속되는 당기순이익', 6e7),
+		...balance('ifrs-full_Assets', '자산총계', 2e12),
+		...balance('ifrs-full_Equity', '자본총계', 1e12),
+		...balance('ifrs-full_EquityAttributableToOwnersOfParent', '지배기업 소유주지분', 5e11)
+	];
+
+	it('당해 누적 + 직전 연간 - 전년 동기 누적으로 계산한다', () => {
+		const ttm = bundleFromRows(rows, 'CFS', 'KRW')?.views.ttm;
+		expect(at(ttm?.statements.IS.find((r) => r.key === 'revenue')?.values)).toBe(1.25);
+	});
+
+	it('ROE 는 지배주주 순이익 ÷ 지배주주지분이고 분기 모드에서도 12개월이다', () => {
+		const bundle = bundleFromRows(rows, 'CFS', 'KRW');
+		expect(ratioOf(bundle, 'ttm', 'roe')).toBe(15); // 75 ÷ 500
+		expect(ratioOf(bundle, 'quarter', 'roe')).toBe(15);
+		expect(ratioOf(bundle, 'quarter', 'npm')).toBe(10); // 이익률은 분기 모드에서 그 분기의 값이다
+	});
+
+	it('지배주주를 구분하지 않는 회사만 전체 금액을 사용한다', () => {
+		const single = rows.filter((r) => r.account_id !== OWNERS && r.account_id !== 'ifrs-full_EquityAttributableToOwnersOfParent');
+		expect(ratioOf(bundleFromRows(single, 'CFS', 'KRW'), 'ttm', 'roe')).toBe(12.5); // 125 ÷ 1,000
+		const partial = rows.filter((r) => r.account_id !== OWNERS || r.bsns_year !== 2025);
+		expect(ratioOf(bundleFromRows(partial, 'CFS', 'KRW'), 'ttm', 'roe')).toBeNull();
+	});
+
+	it('전년 같은 분기 보고서가 없으면 다른 분기로 대체하지 않는다', () => {
+		const gap = rows.filter((r) => r.bsns_year !== 2025 || r.reprt_code !== codeOf(3));
+		expect(ratioOf(bundleFromRows(gap, 'CFS', 'KRW'), 'quarter', 'roe')).toBeNull();
+	});
+});
+
+describe('계정명으로 찾는 계정', () => {
+	const unused = '-표준계정코드 미사용-';
+	const only = (sj: 'IS' | 'CF', id: string, nm: string, key: string) =>
+		stmt(bundleFromRows([asset('CFS', 2026, '11013', 1e12), flow(sj, id, nm, 2026, 1, 5e12)], 'CFS', 'KRW'), sj, key).at(-1) ?? null;
+
+	it.each([
+		['IS', 'ifrs-full_InvestmentIncome', '투자영업수익', 'revenue'],
+		['IS', 'dart_OperatingIncomeInsurance', '보험영업수익', 'revenue'],
+		['IS', 'ifrs-full_ProfitLossBeforeTax', '법인세비용차감전순이익(손실)', 'netIncome'],
+		['IS', 'ifrs-full_ProfitLossBeforeTax', '법인세비용차감전순이익(손실)', 'incomeTax'],
+		['CF', unused, '영업활동으로 인한 자산 부채의 변동', 'cfOperating']
+	] as const)('%s %s %s 는 %s 가 아니다', (sj, id, nm, key) => {
+		expect(only(sj, id, nm, key)).toBeNull();
+	});
+
+	it.each([
+		['IS', 'Ⅰ. 매출액', 'revenue'],
+		['IS', '수익(매출액)', 'revenue'],
+		['IS', '연결 분기순이익(손실)', 'netIncome'],
+		['CF', '영업활동으로 인한 순현금흐름', 'cfOperating'],
+		['CF', '투자활동으로부터의 순현금유출', 'cfInvesting']
+	] as const)('%s %s 는 %s 다', (sj, nm, key) => {
+		expect(only(sj, unused, nm, key)).toBe(5);
+	});
+});

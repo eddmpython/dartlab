@@ -7,7 +7,7 @@
 	import type { Company, Lang } from '../lib/types';
 	import { GRADE_SCALE } from '../lib/engine';
 	import { GRADE_GUIDE, CF_PATTERN_GUIDE, CF_PATTERN_SIGNS } from '../lib/gradeGuide';
-	import { txc, gradeClass } from '../ui/helpers';
+	import { txc, gradeClass, creditMissing } from '../ui/helpers';
 	import RadarChart from '../../map/components/RadarChart.svelte';
 
 	interface Props {
@@ -39,8 +39,8 @@
 	<div class="scrModal geModal">
 		<div class="scrHead">
 			<span class="scrTitle">{lang === 'en' ? 'SCAN GRADE · why this grade' : '스캔 등급 · 왜 이 등급인가'}</span>
-			<span class={'geBand ' + tcls(vd.band.tone)}>{txc(vd.band, lang)} <b class="mono">{vd.composite}</b></span>
-			<span class="geCredit"><i>{lang === 'en' ? 'credit' : '신용'}</i> <b class="tCredit mono">{co.credit.grade}</b></span>
+			<span class={'geBand ' + tcls(vd.band.tone)}>{txc(vd.band, lang)} {#if vd.composite != null}<b class="mono">{vd.composite}</b>{/if}</span>
+			{#if co.credit}<span class="geCredit"><i>{lang === 'en' ? 'credit' : '신용'}</i> <b class="tCredit mono">{co.credit.grade}</b></span>{/if}
 			<button class="scrClose" onclick={onClose} aria-label="close">✕</button>
 		</div>
 
@@ -58,9 +58,13 @@
 			<div class="geWhy">
 				<div class="geCred">
 					<span class="geCredK">{lang === 'en' ? 'credit' : '신용'}</span>
-					<b class="tCredit mono">{co.credit.grade}</b>
-					<span class="geCredX">{lang === 'en' ? 'health' : '건전도'} <b class="mono">{co.credit.healthScore}/100</b></span>
-					<span class="geCredX">PD <b class="mono">{co.credit.pd}</b></span>
+					{#if co.credit}
+						<b class="tCredit mono">{co.credit.grade}</b>
+						<span class="geCredX">{lang === 'en' ? 'health' : '건전도'} <b class="mono">{co.credit.healthScore}/100</b></span>
+						<span class="geCredX">PD <b class="mono">{co.credit.pd}</b></span>
+					{:else}
+						<span class="geCredX">{creditMissing(co, lang)}</span>
+					{/if}
 				</div>
 				{#if vd.strengths.length}
 					<div class="geGroup">
@@ -75,7 +79,7 @@
 					</div>
 				{/if}
 				<!-- 신용등급(dCR) 구성 · 레이더 우측 여백 채움 + 헤더 신용등급의 근거(5요소 0~100). -->
-				{#if co.credit.tracks?.length}
+				{#if co.credit}
 					<div class="geCredTracks">
 						<span class="geGl">{lang === 'en' ? 'Credit factors' : '신용 구성'}</span>
 						{#each co.credit.tracks as t (t.en)}

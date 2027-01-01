@@ -242,6 +242,28 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 		return first != null && second != null && third != null ? amount - (first + second + third) : null;
 	};
 
+	// 최근 12개월 = 당해 누적 + 직전 연간 - 전년 동기 누적. 산업지도와 스캔의 공통 계산(src/dartlab/scan/io/accounts.py)과
+	// 같은 식이다. 누적액 대신 분기 단독액을 발행하는 EDGAR 는 연속한 네 분기의 합이다.
+	const trailing = (key: string, y: number, q: number): Num => {
+		if (q === 4) return rawV(key, y, 4);
+		if (dart) {
+			const ytd = (year: number): Num => {
+				const point = grid[key]?.get(`${year}-${q}`);
+				return !point ? null : point.sj === 'CF' ? point.amt : point.cumulative ?? null;
+			};
+			const now = ytd(y), before = ytd(y - 1), full = rawV(key, y - 1, 4);
+			return now != null && before != null && full != null ? now + full - before : null;
+		}
+		let sum = 0;
+		for (let k = 0; k < 4; k++) {
+			const order = 4 * y + q - 1 - k;
+			const v = standalone(key, Math.floor(order / 4), (order % 4) + 1);
+			if (v == null) return null;
+			sum += v;
+		}
+		return sum;
+	};
+
 	// SCE 브리지 (모드 무관 · 최신 연간 1개 스냅샷). OCI 폴백 = 같은 연도 CIS 연간(총포괄−순이익).
 	const ociFromCis = (y: number): Num => {
 		const tci = rawV('cisComprehensive', y, 4);
@@ -285,23 +307,12 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 		if (used.length === 0) return null;
 		const periods = used.map((p) => (isAnnual ? `FY${String(p.y).slice(2)}` : `${String(p.y).slice(2)}Q${p.q}`));
 
-		// 값: BS = 시점. flow(IS·CF) = annual 연간 / quarter 단일분기 / ttm 직전 4분기 합.
+		// 값: BS = 시점. flow(IS·CF) = annual 연간 / quarter 단일분기 / ttm 최근 12개월.
 		const periodValue = (key: string, p: typeof used[number] | undefined): Num => {
 			if (!p) return null;
 			if (isStock(key)) return rawV(key, p.y, p.q);
 			if (isAnnual) return rawV(key, p.y, 4); // 사업보고서 flow = 연간 누계 원본 (standalone 은 Q4 석달치라 FY 라벨과 불일치)
-			if (mode === 'quarter') return standalone(key, p.y, p.q);
-			let s = 0;
-			for (let k = 0; k < 4; k++) {
-				const gi = p.gi - k;
-				if (gi < 0) return null;
-				const a = allPk[gi];
-				if (!a || 4 * (p.y - a.y) + p.q - a.q !== k) return null;
-				const v = standalone(key, a.y, a.q);
-				if (v == null) return null;
-				s += v;
-			}
-			return s;
+			return mode === 'quarter' ? standalone(key, p.y, p.q) : trailing(key, p.y, p.q);
 		};
 		const valAtIdx = (key: string, i: number) => periodValue(key, used[i]);
 		// 표시 범위 밖의 전년 동기도 동일한 분기·연간·최근 4분기 기준으로 계산한다.
@@ -312,16 +323,25 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 		// 반올림돼 실제값(1,147억)이 1,150억으로 틀리게 보였다. 대형주는 6자리여도 표시 단계에서 동일 반올림.
 		const ser = (key: string): Num[] => used.map((_, i) => { const v = valAtIdx(key, i); return v == null ? null : +(v / TRILLION).toFixed(6); });
 		const raw = (key: string): Num[] => used.map((_, i) => valAtIdx(key, i));
-		const ratio = (numK: string, denK: string, scale = 100, avgDen = false): Num[] => {
-			const n = raw(numK);
-			const d = raw(denK);
-			return used.map((_, i) => {
-				const nn = n[i];
-				let dd = d[i];
-				if (avgDen && i > 0 && d[i - 1] != null && dd != null) dd = (dd + d[i - 1]!) / 2;
-				return nn != null && dd != null && dd !== 0 ? +((nn / dd) * scale).toFixed(1) : null;
-			});
-		};
+		const divide = (n: Num[], d: Num[], scale = 100, digits = 1): Num[] =>
+			used.map((_, i) => (n[i] != null && d[i] != null && d[i]! > 0 ? +((n[i]! / d[i]!) * scale).toFixed(digits) : null));
+		const ratio = (numK: string, denK: string, scale = 100): Num[] => divide(raw(numK), raw(denK), scale);
+		// 자본과 자산의 수익률, 회전, 운전자본 일수는 모든 모드에서 최근 12개월 손익을 기말 잔액과 비교한다.
+		// 한 분기 금액을 잔액으로 나누면 연간 값의 4분의 1이 되어 산업지도·스캔의 같은 지표와 달라진다.
+		const year = (key: string): Num[] => used.map((p) => (isStock(key) ? rawV(key, p.y, p.q) : trailing(key, p.y, p.q)));
+		const revYear = year('revenue');
+		const niYear = year('netIncome');
+		const assetsEnd = year('assets');
+		// 지배주주 몫을 구분해 공시한 기간은 지배주주 순이익과 지분을, 구분하지 않은 기간은 전체 금액을 사용한다.
+		// 구분해 공시했지만 12개월을 합산할 수 없는 기간은 전체 금액으로 대체하지 않는다.
+		const ownersNi = year('ownersNetIncome');
+		const ownersEq = year('ownersEquity');
+		const equityEnd = year('equity');
+		const split = used.map((p, i) => ownersEq[i] != null && rawV('ownersNetIncome', p.y, p.q) != null);
+		const holderNi = used.map((_, i) => (split[i] ? ownersNi[i] : niYear[i]) ?? null);
+		const holderEq = used.map((_, i) => (split[i] ? ownersEq[i] : equityEnd[i]) ?? null);
+		const roe = divide(holderNi, holderEq);
+		const roa = divide(niYear, assetsEnd);
 		const yoy = (key: string): Num[] => {
 			const v = raw(key);
 			return used.map((_, i) => {
@@ -350,30 +370,24 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 			});
 		};
 		const gpRatio = (): Num[] => {
-			const g = grossProfitSer();
-			const rev = raw('revenue');
-			return used.map((_, i) => (g[i] != null && rev[i] ? +((g[i]! / rev[i]!) * 100).toFixed(1) : null));
+			return divide(grossProfitSer(), raw('revenue'));
 		};
 
 		const C = { rev: '#5b9bf0', op: '#fb923c', net: '#34d399', good: '#34d399', warn: '#fbbf24', purple: '#a78bfa', red: '#f0616f', blue: '#60a5fa', cyan: '#22d3ee', dim: '#64748b' };
 
-		// FCF (원 단위) + raw 시리즈 분모 비율 (CF 마진용)
+		// FCF (원 단위)
 		const fcfRaw = used.map((_, i) => { const op = valAtIdx('cfOperating', i); const cx = valAtIdx('capex', i); return op != null && cx != null ? op - cx : null; });
-		const ratioOfSeries = (numRaw: Num[], denKey: string, scale = 100): Num[] => { const d = raw(denKey); return used.map((_, i) => (numRaw[i] != null && d[i] ? +((numRaw[i]! / d[i]!) * scale).toFixed(1) : null)); };
 
-		// 현금전환주기 · DSO·DPO 필수, DIO 결측(재고 미계상)은 0 처리. 분기=91일, 연간/TTM=365일.
+		// 현금전환주기 = 매출채권 일수 + 재고 일수 - 매입채무 일수. 세 잔액이 모두 공시된 기간만 계산한다.
 		// (메인 16카드의 CCC 카드와 현금·투자 탭이 공유 · cards 배열보다 먼저 계산)
-		const days = mode === 'quarter' ? 91 : 365;
 		const rcv = raw('receivables');
 		const inv = raw('inventories');
 		const pay = raw('payables');
-		const revRaw = raw('revenue');
-		const cogsRaw = raw('costOfSales');
-		const dayRatio = (n: Num, d: Num): Num => (n != null && d != null && d > 0 ? +((n / d) * days).toFixed(1) : null);
-		const dso = used.map((_, i) => dayRatio(rcv[i] ?? null, revRaw[i] ?? null));
-		const dio = used.map((_, i) => dayRatio(inv[i] ?? null, cogsRaw[i] ?? null));
-		const dpo = used.map((_, i) => dayRatio(pay[i] ?? null, cogsRaw[i] ?? null));
-		const ccc = used.map((_, i) => (dso[i] != null && dpo[i] != null ? +(dso[i]! + (dio[i] ?? 0) - dpo[i]!).toFixed(1) : null));
+		const cogsYear = year('costOfSales');
+		const dso = divide(rcv, revYear, 365);
+		const dio = divide(inv, cogsYear, 365);
+		const dpo = divide(pay, cogsYear, 365);
+		const ccc = used.map((_, i) => (dso[i] != null && dio[i] != null && dpo[i] != null ? +(dso[i]! + dio[i]! - dpo[i]!).toFixed(1) : null));
 
 		// 메인·탭 공유 카드 4종 · 16카드 승격분 (수익성·현금 탭에도 동일 객체 재사용, 정의 1곳)
 		const costStructureCard: FinCard = { key: 'costStructure', title: '비용구조', unit: '조', stacked: true, series: [
@@ -389,13 +403,13 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 			{ name: '영업CF', data: ser('cfOperating'), color: C.good, type: 'bar' },
 			{ name: 'CFO/NI(배)', data: used.map((_, i) => (cfoRaw[i] != null && niRaw[i] != null && niRaw[i]! > 0 ? +(cfoRaw[i]! / niRaw[i]!).toFixed(2) : null)), color: C.cyan, type: 'line', axis: 'r' }
 		] };
-		const dupontCard: FinCard = { key: 'dupont', title: 'ROE 분해 (DuPont)', unit: '%', series: [
-			{ name: 'ROE', data: ratio('netIncome', 'equity', 100, true), color: C.net, type: 'bar' },
-			{ name: '순이익률', data: ratio('netIncome', 'revenue'), color: C.cyan, type: 'line' },
-			{ name: '자산회전(회)', data: ratio('revenue', 'assets', 1, true), color: C.blue, type: 'line', axis: 'r' },
-			{ name: '레버리지(배)', data: ratio('assets', 'equity', 1), color: C.red, type: 'line', axis: 'r' }
+		const dupontCard: FinCard = { key: 'dupont', title: 'ROE 분해 (DuPont, 12개월)', unit: '%', series: [
+			{ name: 'ROE', data: roe, color: C.net, type: 'bar' },
+			{ name: '순이익률', data: divide(holderNi, revYear), color: C.cyan, type: 'line' },
+			{ name: '자산회전(회)', data: divide(revYear, assetsEnd, 1, 2), color: C.blue, type: 'line', axis: 'r' },
+			{ name: '레버리지(배)', data: divide(assetsEnd, holderEq, 1, 2), color: C.red, type: 'line', axis: 'r' }
 		] };
-		const cccCard: FinCard = { key: 'ccc', title: '현금전환주기', unit: '일', series: [
+		const cccCard: FinCard = { key: 'ccc', title: '현금전환주기 (12개월)', unit: '일', series: [
 			{ name: 'CCC', data: ccc, color: C.purple, type: 'bar' },
 			{ name: 'DSO', data: dso, color: C.blue, type: 'line' },
 			{ name: 'DIO', data: dio, color: C.warn, type: 'line' },
@@ -475,7 +489,7 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 			cashConversionCard,
 			{ key: 'cfMargin', title: '현금마진', unit: '%', series: [
 				{ name: 'CFO/매출', data: ratio('cfOperating', 'revenue'), color: C.good, type: 'line' },
-				{ name: 'FCF/매출', data: ratioOfSeries(fcfRaw, 'revenue'), color: C.warn, type: 'line' }
+				{ name: 'FCF/매출', data: divide(fcfRaw, raw('revenue')), color: C.warn, type: 'line' }
 			] },
 			{ key: 'fcfTrend', title: 'FCF', unit: '조', series: [
 				{ name: 'FCF', data: fcfRaw.map(v => v == null ? null : v / TRILLION), color: C.warn, type: 'line' },
@@ -483,9 +497,9 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 				{ name: 'CAPEX', data: compose(['capex', -1]), color: C.dim, type: 'line' }
 			] },
 			// 3행 · 효율
-			{ key: 'returnTrend', title: 'ROE·ROA', unit: '%', series: [
-				{ name: 'ROE', data: ratio('netIncome', 'equity', 100, true), color: C.net, type: 'line' },
-				{ name: 'ROA', data: ratio('netIncome', 'assets', 100, true), color: C.blue, type: 'line' }
+			{ key: 'returnTrend', title: 'ROE·ROA (12개월)', unit: '%', series: [
+				{ name: 'ROE', data: roe, color: C.net, type: 'line' },
+				{ name: 'ROA', data: roa, color: C.blue, type: 'line' }
 			] },
 			dupontCard,
 			cccCard,
@@ -627,7 +641,7 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 				cashConversionCard,
 				{ key: 'workingCapital', title: '운전자본', unit: '조', series: [
 					{ name: '순운전자본', data: compose(['receivables', 1], ['inventories', 1], ['payables', -1]), color: C.blue, type: 'bar' },
-					{ name: 'NWC/매출%', data: used.map((_, i) => { const n = (rcv[i] ?? 0) + (inv[i] ?? 0) - (pay[i] ?? 0); return rcv[i] != null && pay[i] != null && revRaw[i] != null && revRaw[i]! > 0 ? +((n / revRaw[i]!) * 100).toFixed(1) : null; }), color: C.warn, type: 'line', axis: 'r' }
+					{ name: 'NWC/매출% (12개월)', data: divide(used.map((_, i) => (rcv[i] != null && pay[i] != null ? rcv[i]! + (inv[i] ?? 0) - pay[i]! : null)), revYear), color: C.warn, type: 'line', axis: 'r' }
 				] },
 				cccCard,
 				{ key: 'capexCycle', title: '투자 사이클', unit: '조', series: [
@@ -665,8 +679,8 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 		const statements: Record<StmtKind, StmtRow[]> = { IS: mkStmt(STMT_DEF.IS), BS: mkStmt(STMT_DEF.BS), CF: mkStmt(STMT_DEF.CF) };
 		// 핵심 비율 시계열 · 재무제표와 동일 기간 축. 수익성·안정성·현금. (% · 이익품질만 배)
 		const ratios: StmtRow[] = [
-			{ key: 'roe', kr: 'ROE', en: 'ROE', unit: '%', values: ratio('netIncome', 'equity', 100, true) },
-			{ key: 'roa', kr: 'ROA', en: 'ROA', unit: '%', values: ratio('netIncome', 'assets', 100, true) },
+			{ key: 'roe', kr: 'ROE (12개월)', en: 'ROE (12M)', unit: '%', values: roe },
+			{ key: 'roa', kr: 'ROA (12개월)', en: 'ROA (12M)', unit: '%', values: roa },
 			{ key: 'gpm', kr: '매출총이익률', en: 'Gross margin', unit: '%', values: gpRatio() },
 			{ key: 'opm', kr: '영업이익률', en: 'Operating margin', unit: '%', values: ratio('operatingIncome', 'revenue') },
 			{ key: 'npm', kr: '순이익률', en: 'Net margin', unit: '%', values: ratio('netIncome', 'revenue') },

@@ -33,7 +33,7 @@
 	import { viewerEntry } from '../lib/viewerEntry.svelte'; // 중앙 "공시뷰어" 버튼 신호 구독
 	import { disclosureFocus } from '../lib/disclosureFocus.svelte'; // 주가차트 공시 dot 클릭 → 그 날짜 행 스크롤+하이라이트
 	// 정량재무제표 = 공시뷰어 FinanceDialog 그대로 (한몸두입구) · 셸 주입 lazy 로더, 터미널 청크 무증가
-	import { tx, txc, chgClass, gradeClass, sign, toneClass, fmtNum } from '../ui/helpers';
+	import { tx, txc, chgClass, creditMissing, gradeClass, sign, toneClass, fmtNum } from '../ui/helpers';
 	import { fmtKRW } from '../lib/engine';
 	import { lossSummary, controlShiftSummary, type ControlShift } from '../lib/holdings'; // 타법인출자 lossPct(앵커)·control-shift(지배이동) 순수계산
 	import type { ListedLookup } from '../lib/holdings'; // 피출자사명→상장 종목 해소 hook 타입
@@ -604,6 +604,7 @@
 							: m.v.toFixed(1) + (m.unit === '%' ? '%' : '');
 
 	const cr = $derived(co.credit);
+	const ratioText = (v: number | null, digits: number): string => (v == null ? '·' : v.toFixed(digits) + '%');
 	const ch = $derived(co.changes);
 	const chMax = $derived(Math.max(...ch.map((c) => (c.v == null ? 0 : Math.abs(c.v))), 1));
 	const peers = $derived(co.peers);
@@ -643,7 +644,6 @@
 	rt.company.productIndex().then((m) => (corpMeta = m));
 	const homepage = $derived(corpMeta?.[co.code]?.homepage ?? null);
 	const homepageHost = $derived(homepage ? homepage.replace(/^https?:\/\//, '').replace(/\/$/, '') : '');
-	const conf = $derived(cr.healthScore >= 70 ? 'HIGH' : 'MEDIUM');
 	// 오른쪽 칸 묶음 · 보고서와 같은 5관점과 사업·공시. 맨 위 단추가 그 묶음 머리로 이동한다.
 	const SECTIONS = [
 		{ id: 'profit', kr: '수익성', en: 'Profit' },
@@ -850,9 +850,13 @@
 <div class="rowSplit">
 	<!-- CREDIT -->
 	<Panel {lang} className="eCredit" prov="derived" title={{ kr: '신용분석', en: 'CREDIT' }} sub={{ kr: '비공식', en: 'unofficial' }} flush>
-		<div class="creditTop"><div class="creditGrade"><span class="cgVal tCredit">{cr.grade}</span><span class="cgSub">{lang === 'en' ? 'health' : '건전도'} <b class={toneClass(cr.tone)}>{cr.healthScore}</b>/100 · PD <b class="tNeu">{cr.pd}</b></span></div></div>
-		<div class="creditTracks">{#each cr.tracks as t (t.en)}<div class="ctRow"><span class="ctName">{txc(t, lang)}</span><div class="ctTrack"><div class="ctFill" style={`width:${t.score}%`}></div></div><span class="ctVal mono">{t.score}</span></div>{/each}</div>
-		<div class="creditDiv">{lang === 'en' ? `Debt ${cr.basis.debtRatio != null ? cr.basis.debtRatio.toFixed(0) + '%' : '·'}, current ${cr.basis.curr != null ? cr.basis.curr + '%' : '·'}. Heuristic dCR · not official.` : `부채비율 ${cr.basis.debtRatio != null ? cr.basis.debtRatio.toFixed(0) + '%' : '·'}, 유동비율 ${cr.basis.curr != null ? cr.basis.curr + '%' : '·'}. 휴리스틱 dCR · 공식등급 아님.`}</div>
+		{#if cr}
+			<div class="creditTop"><div class="creditGrade"><span class="cgVal tCredit">{cr.grade}</span><span class="cgSub">{lang === 'en' ? 'health' : '건전도'} <b class={toneClass(cr.tone)}>{cr.healthScore}</b>/100 · PD <b class="tNeu">{cr.pd}</b></span></div></div>
+			<div class="creditTracks">{#each cr.tracks as t (t.en)}<div class="ctRow"><span class="ctName">{txc(t, lang)}</span><div class="ctTrack"><div class="ctFill" style={`width:${t.score}%`}></div></div><span class="ctVal mono">{t.score}</span></div>{/each}</div>
+			<div class="creditDiv">{lang === 'en' ? `Debt ${cr.basis.debtRatio.toFixed(0)}%, current ${cr.basis.curr}%. ${cr.basis.asOf}. Heuristic dCR · not official.` : `부채비율 ${cr.basis.debtRatio.toFixed(0)}%, 유동비율 ${cr.basis.curr}%. ${cr.basis.asOf} 기준. 휴리스틱 dCR · 공식등급 아님.`}</div>
+		{:else}
+			<div class="storyEmpty">{creditMissing(co, lang)}</div>
+		{/if}
 	</Panel>
 	<!-- CHANGES -->
 	<Panel {lang} className="eChanges" prov="derived" title={{ kr: '전년 대비 변화', en: 'YoY CHANGES' }} flush>
@@ -1167,11 +1171,11 @@
 	</Panel>
 	<!-- SUMMARY (derived, 정직: 가짜 tool-call 제거) -->
 	<Panel {lang} className="eAnalysis" prov="derived" title={{ kr: 'dartlab 요약', en: 'DARTLAB SUMMARY' }} flush>
-		{#snippet right()}<span class="conf">CONF <b class={conf === 'HIGH' ? 'tUp' : 'tWarn'}>{conf}</b></span>{/snippet}
+		{#snippet right()}<span class="conf">{co.fundamentals.basis}</span>{/snippet}
 		<div class="aiQ">▸ {lang === 'en' ? `${co.name.kr} financial health` : `${co.name.kr} 재무건전성`}</div>
 		<div class="aiAnswer">{lang === 'en'
-			? `Derived dCR ${cr.grade} (health ${cr.healthScore}/100, PD ${cr.pd}). OP margin ${co.fundamentals.opm != null ? co.fundamentals.opm.toFixed(1) + '%' : '·'}, ROE ${co.fundamentals.roe != null ? co.fundamentals.roe.toFixed(1) + '%' : '·'}, debt ${co.fundamentals.dr != null ? co.fundamentals.dr.toFixed(0) + '%' : '·'}. All from real finance/ecosystem/prices data.`
-			: `dartlab 파생 신용 ${cr.grade} (건전도 ${cr.healthScore}/100, PD ${cr.pd}). 영업이익률 ${co.fundamentals.opm != null ? co.fundamentals.opm.toFixed(1) + '%' : '·'}, ROE ${co.fundamentals.roe != null ? co.fundamentals.roe.toFixed(1) + '%' : '·'}, 부채비율 ${co.fundamentals.dr != null ? co.fundamentals.dr.toFixed(0) + '%' : '·'}. 모두 finance/ecosystem/prices 실데이터 산출.`}</div>
+			? `${cr ? `Derived dCR ${cr.grade} (health ${cr.healthScore}/100, PD ${cr.pd}). ` : ''}OP margin ${ratioText(co.fundamentals.opm, 1)}, ROE ${ratioText(co.fundamentals.roe, 1)}, debt ${ratioText(co.fundamentals.dr, 0)}. Filings as of ${co.fundamentals.basis}, price as of ${co.price.asOf}.`
+			: `${cr ? `dartlab 파생 신용 ${cr.grade} (건전도 ${cr.healthScore}/100, PD ${cr.pd}). ` : ''}영업이익률 ${ratioText(co.fundamentals.opm, 1)}, ROE ${ratioText(co.fundamentals.roe, 1)}, 부채비율 ${ratioText(co.fundamentals.dr, 0)}. 재무 ${co.fundamentals.basis}, 주가 ${co.price.asOf} 기준.`}</div>
 	</Panel>
 </div>
 

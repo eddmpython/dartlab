@@ -449,7 +449,7 @@
 								{node.revenueYoyPct > 0 ? '+' : ''}{node.revenueYoyPct.toFixed(1)}%
 							</span>
 							<span class="scan-grade">
-								{#if node.deltaYear}{node.deltaYear - 1}→{node.deltaYear}{/if}
+								{#if node.latest}{node.latest.asOf} 분기{/if}
 							</span>
 						</div>
 					</div>
@@ -642,8 +642,8 @@
 		dartlab 은 공시·재무 데이터를 시각화합니다. 투자 자문 아님. 투자 결정은
 		<a href="https://dart.fss.or.kr/" target="_blank" rel="noopener">DART 원본</a>
 		과 증권사 리포트와 함께 내리세요.
-		{#if dataAsOf?.dart || dataAsOf?.finance}
-			<span class="src">· 데이터 최대 3h 지연</span>
+		{#if dataAsOf?.finance}
+			<span class="src">· {dataAsOf.finance.slice(0, 10)} 접수 공시까지 반영</span>
 		{/if}
 	</div>
 </div>

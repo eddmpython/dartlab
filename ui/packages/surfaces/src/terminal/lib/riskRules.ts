@@ -210,7 +210,7 @@ export const RISK_RULES: RiskRule[] = [
 			const dr = e.debtRatio;
 			const med = median('debtRatio');
 			const gated = med != null ? dr != null && dr > med : true; // 분포 부재(local) = 게이트 통과
-			const yr = e.deltaYear ? ' (' + e.deltaYear + ')' : '';
+			const yr = e.latest ? ' (' + e.latest.asOf + ')' : '';
 			const d = '+' + dd.toFixed(0) + '%p' + (dr != null ? ' → 부채비율 ' + pct0(dr) : '') + yr;
 			if (dd > 30 && gated) return { lv: 'yellow', kr: '부채비율 급증', en: 'Debt spike', d };
 			return { lv: 'clear', d };

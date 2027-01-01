@@ -184,7 +184,7 @@
 		let i = a.periods.length - 1;
 		while (i > 0 && rev[i] == null && op[i] == null) i--;
 		const cur = finBundle?.currency ?? co.currency;
-		const money = (v: Num) => (v == null ? '·' : cur === 'USD' ? fmtMoney(v * 1e12, 'USD') : (v < 0 ? '-' : '') + fmtMoney(Math.abs(v) * 1e12, 'KRW'));
+		const money = (v: Num) => fmtMoney(v == null ? null : v * 1e12, cur);
 		const chg = (s: Num[]): { d: string; t: string } => {
 			const c = s[i], p = i > 0 ? s[i - 1] : null;
 			if (c == null || p == null) return { d: '', t: '' };
@@ -659,7 +659,7 @@
 
 <div class="rowSplit">
 	<!-- DUPONT ROE 분해 -->
-	<Panel {lang} className="eValuation" prov="derived" title={{ kr: 'DuPont ROE 분해', en: 'DUPONT ROE' }} sub={{ kr: '순이익률 × 자산회전 × 레버리지', en: 'margin × turn × leverage' }} flush>
+	<Panel {lang} className="eValuation" prov="derived" title={{ kr: 'DuPont ROE 분해', en: 'DUPONT ROE' }} sub={{ kr: `지배주주 순이익률 × 자산회전 × 레버리지 · ${co.fundamentals.basis}`, en: `owners' margin × turn × leverage · ${co.fundamentals.basis}` }} flush>
 		{#snippet right()}<b class={'mono ' + dpTone}>{dp.roe != null ? dp.roe.toFixed(1) + '%' : '·'}</b>{/snippet}
 		<div class="dupontRow">
 			{#each dupontFactors as fct (fct.k)}
@@ -681,15 +681,15 @@
 	</Panel>
 	<!-- VALUATION -->
 	{#if v}
-		<Panel {lang} className="eValuation" prov="derived" title={{ kr: '밸류에이션 위치', en: 'VALUATION' }} sub={{ kr: '업종 중앙값 대비', en: 'vs peer median' }} flush>
+		<Panel {lang} className="eValuation" prov="derived" title={{ kr: '밸류에이션 위치', en: 'VALUATION' }} sub={{ kr: `업종 중앙값 대비 · 재무 ${v.basis} · 주가 ${co.price.asOf}`, en: `vs peer median · ${v.basis} · price ${co.price.asOf}` }} flush>
 			{#snippet right()}
 				{const cheap = $derived(v.upside != null && v.upside > 8)}
 				{const rich = $derived(v.upside != null && v.upside < -8)}
 				<span class={cheap ? 'tUp' : rich ? 'tDn' : 'tNeu'}>{v.upside != null ? (v.upside >= 0 ? '+' : '') + v.upside.toFixed(0) + '%' : '·'}</span>
 			{/snippet}
 			<div class="valTop">
-				<div class="valCell"><div class="vl">PER</div><div class={'vv ' + (v.per != null && v.perMed && v.per <= v.perMed ? 'tUp' : 'tDn')}>{v.per != null ? v.per.toFixed(1) + 'x' : '·'}</div><div class="vsub">{lang === 'en' ? 'peer med' : '업종중앙'} {v.perMed != null ? v.perMed.toFixed(1) + 'x' : '·'}</div></div>
-				<div class="valCell"><div class="vl">PBR</div><div class={'vv ' + (v.pbr != null && v.pbrMed && v.pbr <= v.pbrMed ? 'tUp' : 'tDn')}>{v.pbr != null ? v.pbr.toFixed(2) + 'x' : '·'}</div><div class="vsub">{lang === 'en' ? 'peer med' : '업종중앙'} {v.pbrMed != null ? v.pbrMed.toFixed(2) + 'x' : '·'}</div></div>
+				<div class="valCell"><div class="vl">PER</div><div class={'vv ' + (v.per == null || !v.perMed ? 'tNeu' : v.per <= v.perMed ? 'tUp' : 'tDn')}>{v.per != null ? v.per.toFixed(1) + 'x' : '·'}</div><div class="vsub">{lang === 'en' ? 'peer med' : '업종중앙'} {v.perMed != null ? v.perMed.toFixed(1) + 'x' : '·'}</div></div>
+				<div class="valCell"><div class="vl">PBR</div><div class={'vv ' + (v.pbr == null || !v.pbrMed ? 'tNeu' : v.pbr <= v.pbrMed ? 'tUp' : 'tDn')}>{v.pbr != null ? v.pbr.toFixed(2) + 'x' : '·'}</div><div class="vsub">{lang === 'en' ? 'peer med' : '업종중앙'} {v.pbrMed != null ? v.pbrMed.toFixed(2) + 'x' : '·'}</div></div>
 			</div>
 			{#if v.fairMid != null && valBand}
 				<div class="fairBand">
@@ -701,7 +701,7 @@
 				</div>
 			{/if}
 			<div class="valVerdict">
-				{#if v.upside == null}{lang === 'en' ? 'Fair value n/a.' : '적정가 산출 불가.'}
+				{#if v.upside == null}{lang === 'en' ? 'No fair value: both PER and PBR are needed (loss, capital impairment, foreign-currency filings or missing accounts).' : 'PER과 PBR을 모두 계산할 수 있는 회사만 적정가를 표시합니다. 적자, 자본잠식, 외화 공시, 미공시 항목이 있으면 계산하지 않습니다.'}
 				{:else if v.upside > 8}{lang === 'en' ? `Below peer multiples · ~+${v.upside.toFixed(0)}% to fair value.` : `업종 중앙값 대비 저평가 · 적정가까지 약 +${v.upside.toFixed(0)}% 여력.`}
 				{:else if v.upside < -8}{lang === 'en' ? `Above peer median · ${Math.abs(v.upside).toFixed(0)}% rich.` : `업종 중앙값 대비 고평가 · 약 ${Math.abs(v.upside).toFixed(0)}% 비쌈.`}
 				{:else}{lang === 'en' ? 'Roughly in line with peers.' : '업종 평균 수준의 밸류에이션.'}{/if}

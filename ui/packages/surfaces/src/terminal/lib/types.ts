@@ -248,6 +248,26 @@ export interface IndexRow {
 	revenue: Num;
 }
 
+/** 산업지도 노드의 최신 재무 금액. 손익과 현금흐름은 최근 12개월, 잔액은 최신 기말이며 공시 통화의 기본 단위다. */
+export interface LatestFinancials {
+	/** 공시 통화. 원화가 아니면(예: 두산밥캣 USD) 원화 주가와 나눈 배수를 계산하지 않는다. */
+	currency: string;
+	/** 기준 분기. 예: '2026Q3' */
+	asOf: string;
+	revenue?: number;
+	operatingIncome?: number;
+	netIncome?: number;
+	ownersNetIncome?: number;
+	operatingCashflow?: number;
+	investingCashflow?: number;
+	financingCashflow?: number;
+	assets?: number;
+	currentAssets?: number;
+	liabilities?: number;
+	currentLiabilities?: number;
+	equity?: number;
+	ownersEquity?: number;
+}
 export interface EcoNode {
 	id: string;
 	label?: string;
@@ -292,7 +312,7 @@ export interface EcoNode {
 	opMarginDelta?: Num;
 	debtRatioDelta?: Num;
 	revenueYoyPct?: Num;
-	deltaYear?: string | null;
+	latest?: LatestFinancials | null;
 }
 export interface EcosystemFile {
 	version?: string;
@@ -390,7 +410,7 @@ export interface Credit {
 	pd: string;
 	tone: Tone;
 	tracks: CreditTrack[];
-	basis: { debtRatio: Num; curr: Num; opm: Num };
+	basis: { debtRatio: number; curr: number; opm: number; asOf: string };
 }
 export interface RiskFlag {
 	lv: 'red' | 'yellow' | 'green';
@@ -478,6 +498,8 @@ export interface Valuation {
 	upside: Num;
 	last: number;
 	perPos: string | null;
+	/** 계산에 사용한 재무 기준. 예: '2026Q3 · 12개월' */
+	basis: string;
 }
 export interface Tailwind {
 	key: string;
@@ -491,7 +513,8 @@ export interface Tailwind {
 	tone: Tone;
 }
 export interface Verdict {
-	composite: number;
+	/** 등급 축이 하나도 없으면 null */
+	composite: number | null;
 	band: { kr: string; en: string; tone: Tone };
 	strengths: Bilingual[];
 	concerns: Bilingual[];
@@ -534,10 +557,10 @@ export interface Financials {
 	equityMult: Num[]; // 자산/자본
 	deRatio: Num[]; // 부채/자본 %
 	currRatio: Num[]; // 유동자산/유동부채 %
-	dupont: { netMargin: Num; assetTurn: Num; equityMult: Num; roe: Num }; // 최신
+	dupont: { netMargin: Num; assetTurn: Num; equityMult: Num; roe: Num }; // 최신 기준 · 지배주주 순이익률 × 자산회전 × 자산/지배주주지분 = ROE
 	assetMix: StackSeg[]; // 최신 자산 구성
 	fundMix: StackSeg[]; // 최신 부채+자본 구성
-	cf: { op: Num; inv: Num; fin: Num; fcf: Num };
+	cf: { op: Num; inv: Num; fin: Num; fcf: Num }; // 최신 기준(조)
 }
 export interface Company {
 	code: string;
@@ -567,7 +590,8 @@ export interface Company {
 		vol: Num;
 		asOf: string;
 	};
-	fundamentals: { per: Num; pbr: Num; psr: Num; npm: Num; roe: Num; opm: Num; dr: Num };
+	/** 최신 재무 비율과 배수. basis 는 재무 기준(예: '2026Q3 · 12개월', 'FY2025') */
+	fundamentals: { per: Num; pbr: Num; psr: Num; npm: Num; roe: Num; opm: Num; dr: Num; cr: Num; basis: string };
 	financials: Financials;
 	trendAnnual: TrendSeries;
 	trendQuarter: TrendSeries | null;
@@ -575,7 +599,8 @@ export interface Company {
 	balance: Statement;
 	cashflow: Statement;
 	ratios: RatioRow[];
-	credit: Credit;
+	/** 다섯 항목 중 하나라도 공시되지 않으면 null */
+	credit: Credit | null;
 	analysis: { summary: Bilingual; tracks: AnalysisTrack[] };
 	macroExposure: MacroExposurePayload | null;
 	peers: Peer[];

@@ -5,8 +5,8 @@
 // 복수 충족 시 배열 순서가 우선순위 체인: 주의형 > 회복형 > 성장형 > 수익형 > 우량형 (첫 매치 1개만 표시 ·
 // 하방 신호 은폐 비용이 비대칭적으로 커서 주의형 최우선, 상태변화(회복) > 정적 라벨).
 //
-// ⛔ 기준식 사용 금지 필드 (씨데이터 전수 실측): EcoNode.debtRatio·auditRisk·px.beta·px.foreignPct = 전수 null,
-//    revenueYoyPct = 빈티지 오염(YTD/연간 혼합). 부채비율은 반드시 finance.json ratios 에서 읽는다.
+// 비율과 증감은 산업지도 노드의 값(최근 12개월 손익, 최신 기말 잔액, 작년 같은 분기 대비 증감)을 사용한다.
+// 노드에 없는 현금성자산과 차입금만 finance.json 의 최근 사업연도에서 읽는다.
 // ⚠ JS 코어션 함정: null >= -5 는 true · 모든 수치 비교는 `v != null && v >= 임계` 형태 강제.
 import type { EcoNode, FinanceCompany, PriceRow } from './types';
 
@@ -29,7 +29,7 @@ export const FIN_TYPES: FinTypeDef[] = [
 	{
 		name: '회복형',
 		tone: 'up',
-		criteriaKr: 'ROE ≥ 2% 이고 ROE 증감 ≥ +5%p 이며 전기 ROE(= 당기 ROE − 증감) < 0 · 적자에서 흑자로 전환',
+		criteriaKr: 'ROE ≥ 2% 이고 작년 같은 분기 대비 ROE 증감 ≥ +5%p 이며 작년 ROE(= 현재 ROE − 증감) < 0 · 적자에서 흑자로 전환',
 		criteriaEn: 'ROE ≥ 2%, ROE delta ≥ +5%p, prior ROE (= ROE − delta) < 0 · loss-to-profit turnaround'
 	},
 	{
@@ -59,7 +59,7 @@ export const FIN_TYPES: FinTypeDef[] = [
 	{
 		name: '개선형',
 		tone: 'up',
-		criteriaKr: '영업이익률 증감 ≥ +3%p 이고 영업이익률 > 0 이고 ROE > 0 · 이미 흑자인데 마진이 확장 중 (부호 전환은 회복형 소관)',
+		criteriaKr: '작년 같은 분기 대비 영업이익률 증감 ≥ +3%p 이고 영업이익률 > 0 이고 ROE > 0 · 이미 흑자인데 마진이 확장 중 (부호 전환은 회복형 소관)',
 		criteriaEn: 'OP margin delta ≥ +3%p with positive OP margin and ROE · margin expansion while already profitable'
 	},
 	{
@@ -83,17 +83,11 @@ export const FIN_TYPES: FinTypeDef[] = [
 	{
 		name: '우량형',
 		tone: 'neutral',
-		criteriaKr: '부채비율 ≤ 50% (최신 연간 재무제표) 이고 유동성 등급 우수·양호 이고 수익성 등급 보통 이상',
-		criteriaEn: 'Debt ratio ≤ 50% (latest annual statements), liquidity grade good+, profitability grade fair+'
+		criteriaKr: '부채비율 ≤ 50% (최신 분기 말) 이고 유동성 등급 우수·양호 이고 수익성 등급 보통 이상',
+		criteriaEn: 'Debt ratio ≤ 50% (latest quarter end), liquidity grade good+, profitability grade fair+'
 	}
 ];
 const T = Object.fromEntries(FIN_TYPES.map((t) => [t.name, t])) as Record<string, FinTypeDef>;
-
-function lastNonNull(arr?: (number | null)[]): number | null {
-	if (!arr) return null;
-	for (let i = arr.length - 1; i >= 0; i--) if (arr[i] != null) return arr[i];
-	return null;
-}
 
 export interface FinTypeResult {
 	primary: FinTypeDef | null; // 우선순위 체인 첫 매치 · 모든 화면이 이것만 표시 (화면 간 불일치 금지)
@@ -107,7 +101,7 @@ export function finTypeOf(n: EcoNode, fin?: FinanceCompany, px?: PriceRow): FinT
 	if (signals.filter(Boolean).length >= 2) hits.push(T['주의형']);
 	// 회복형 · 전기 ROE 를 roe−roeDelta 로 결정론 복원해 부호 전환(적자→흑자)을 요구
 	if (n.roe != null && n.roeDelta != null && n.roe >= 2 && n.roeDelta >= 5 && n.roe - n.roeDelta < 0) hits.push(T['회복형']);
-	// 역성장 · revCagr 는 3년 CAGR 라 빈티지 안전 (revenueYoyPct 는 YTD/연간 혼합 오염으로 금지)
+	// 역성장 · 한 분기의 증감이 아니라 3년 추세로 판정한다
 	if (n.revCagr != null && n.revCagr <= -15) hits.push(T['역성장']);
 	// 고변동 · 85 ≈ 유니버스 p90 (p50=53 실측). 판정이 아니라 진폭 경고라 warn tone.
 	if (px?.volatility1y != null && px.volatility1y >= 85) hits.push(T['고변동']);
@@ -119,19 +113,18 @@ export function finTypeOf(n: EcoNode, fin?: FinanceCompany, px?: PriceRow): FinT
 	if (n.opMarginDelta != null && n.opMargin != null && n.roe != null && n.opMarginDelta >= 3 && n.opMargin > 0 && n.roe > 0) hits.push(T['개선형']);
 	// 수익형 · opMargin 12 = 유니버스 상위 ~15-18% 컷
 	if (n.opMargin != null && n.roe != null && n.opMargin >= 12 && n.roe >= 0) hits.push(T['수익형']);
-	// 현금부자 · finance.json bs 최신 비결측. 차입 계정 결측은 0(무차입) 취급 · cash 가 있어야만 판정
-	const cash = lastNonNull(fin?.bs?.assets?.cash);
-	const ta = lastNonNull(fin?.bs?.totals?.totalAsset);
-	if (cash != null && ta != null && ta > 0) {
-		const debtSum = (lastNonNull(fin?.bs?.liab?.shortDebt) ?? 0) + (lastNonNull(fin?.bs?.liab?.longDebt) ?? 0) + (lastNonNull(fin?.bs?.liab?.bonds) ?? 0);
-		if ((cash - debtSum) / ta >= 0.2) hits.push(T['현금부자']);
+	// 현금부자 · 현금성자산과 총자산이 함께 있는 가장 최근 사업연도. 그 연도에 차입 계정이 없으면 무차입으로 계산한다.
+	const cash = fin?.bs.assets?.cash;
+	const assets = fin?.bs.totals.totalAsset;
+	const y = cash && assets ? assets.findLastIndex((v, k) => v != null && v > 0 && cash[k] != null) : -1;
+	if (cash && assets && y >= 0) {
+		const debt = ['shortDebt', 'longDebt', 'bonds'].reduce((sum, key) => sum + (fin?.bs.liab?.[key]?.[y] ?? 0), 0);
+		if (((cash[y] as number) - debt) / (assets[y] as number) >= 0.2) hits.push(T['현금부자']);
 	}
 	// 신고가 · 1년 수익률 양수 가드 (저점 반등 중 고점 닿는 노이즈 차단)
 	if (px?.week52High != null && px.currentPrice != null && px.currentPrice >= px.week52High * 0.95 && (px.return1y ?? 0) > 0) hits.push(T['신고가']);
-	// 우량형 · 부채비율은 finance.json ratios 최신 비결측 (EcoNode.debtRatio 는 전수 null)
-	const d = lastNonNull(fin?.ratios?.debtRatio);
 	if (
-		d != null && d <= 50 &&
+		n.debtRatio != null && n.debtRatio <= 50 &&
 		(n.liqGrade === '우수' || n.liqGrade === '양호') &&
 		(n.profGrade === '우수' || n.profGrade === '양호' || n.profGrade === '보통')
 	) hits.push(T['우량형']);

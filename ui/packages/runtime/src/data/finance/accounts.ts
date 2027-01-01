@@ -10,50 +10,63 @@
 export interface StdAcct {
 	key: string;
 	sj: 'IS' | 'BS' | 'CF' | 'CIS';
-	ids: string[]; // account_id (IFRS) 우선
-	kw: string[]; // account_nm 키워드 fallback
-	ex?: string[]; // nm 매칭 제외 키워드 · includes 포함매칭의 오선택 차단 (예: longDebt 가 '유동성장기차입금'을 잡는 사고)
+	ids: string[]; // 표준계정코드. 앞에 적은 코드부터 선택하고, 없으면 계정명을 사용한다
+	kw: string[]; // 표준계정코드가 없는 행에 사용하는 계정명. plainName 이 이 이름으로 시작할 때만 일치한다
+	ex?: string[]; // 기준 이름으로 시작하지만 다른 계정인 이름
 }
 
-// ── 28 표준계정 (accounts.py _STANDARDS 포팅) ──
+// 번호, 괄호, 공백을 제거하고 당기·분기·반기와 연결 표기를 통일한 계정명. 이름이 포함되기만 해도 일치시키면
+// 투자영업수익이 매출로, 법인세비용차감전순이익이 순이익으로, 비유동자산이 유동자산으로 선택된다.
+function plainName(nm: string): string {
+	return nm
+		.replace(/\s/g, '')
+		.replace(/^(?:[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫIVX]+|\d+)[.,]/, '')
+		.replace(/^수익\(매출액\)/, '매출액')
+		.replace(/\([^)]*\)/g, '')
+		.replace(/^연결/, '')
+		.replace(/^(?:당기|분기|반기)(?:연결)?/, '당기')
+		.replace(/^(영업|투자|재무)활동(?:으로인한|으로부터의|에서의|의)?(?:순?현금흐름(?:액|합계|유입)?|순현금(?:유입|유출))$/, '$1활동현금흐름');
+}
+
+// ── 표준계정 (accounts.py _STANDARDS 포팅) ──
 export const STD: StdAcct[] = [
 	// IS
-	{ key: 'revenue', sj: 'IS', ids: ['ifrs-full_Revenue', 'ifrs_Revenue'], kw: ['매출액', '영업수익', '수익(매출액)'] },
+	{ key: 'revenue', sj: 'IS', ids: ['ifrs-full_Revenue', 'ifrs_Revenue'], kw: ['매출액', '영업수익'] },
 	{ key: 'costOfSales', sj: 'IS', ids: ['ifrs-full_CostOfSales', 'ifrs_CostOfSales'], kw: ['매출원가'] },
 	{ key: 'grossProfit', sj: 'IS', ids: [], kw: ['매출총이익'] },
-	{ key: 'operatingIncome', sj: 'IS', ids: ['dart_OperatingIncomeLoss', 'ifrs-full_ProfitLossFromOperatingActivities', 'ifrs_OperatingProfitLoss'], kw: ['영업이익', '영업이익(손실)'], ex: ['반영전', '반영 전'] },
-	{ key: 'netIncome', sj: 'IS', ids: ['ifrs-full_ProfitLoss', 'ifrs_ProfitLoss'], kw: ['당기순이익', '당기순이익(손실)', '순이익'] },
+	{ key: 'operatingIncome', sj: 'IS', ids: ['dart_OperatingIncomeLoss', 'ifrs-full_ProfitLossFromOperatingActivities', 'ifrs_OperatingProfitLoss'], kw: ['영업이익'], ex: ['반영전'] },
+	{ key: 'netIncome', sj: 'IS', ids: ['ifrs-full_ProfitLoss', 'ifrs_ProfitLoss'], kw: ['당기순이익', '순이익'], ex: ['귀속'] },
+	{ key: 'ownersNetIncome', sj: 'IS', ids: ['ifrs-full_ProfitLossAttributableToOwnersOfParent', 'ifrs_ProfitLossAttributableToOwnersOfParent'], kw: [] },
 	{ key: 'sga', sj: 'IS', ids: ['dart_TotalSellingGeneralAdministrativeExpenses', 'ifrs-full_SellingGeneralAndAdministrativeExpense'], kw: ['판매비와관리비', '판매관리비'] },
 	{ key: 'financeIncome', sj: 'IS', ids: ['ifrs-full_FinanceIncome', 'ifrs_FinanceIncome'], kw: ['금융수익'] },
 	{ key: 'financeCosts', sj: 'IS', ids: ['ifrs-full_FinanceCosts', 'ifrs_FinanceCosts'], kw: ['금융비용'] },
-	{ key: 'incomeTax', sj: 'IS', ids: ['ifrs-full_IncomeTaxExpenseContinuingOperations', 'ifrs_IncomeTaxExpense'], kw: ['법인세비용'] },
+	{ key: 'incomeTax', sj: 'IS', ids: ['ifrs-full_IncomeTaxExpenseContinuingOperations', 'ifrs_IncomeTaxExpense'], kw: ['법인세비용', '당기법인세비용', '계속영업법인세비용'], ex: ['차감전'] },
 	// BS
 	{ key: 'assets', sj: 'BS', ids: ['ifrs-full_Assets', 'ifrs_Assets'], kw: ['자산총계'] },
 	{ key: 'currentAssets', sj: 'BS', ids: ['ifrs-full_CurrentAssets', 'ifrs_CurrentAssets'], kw: ['유동자산'] },
 	{ key: 'cash', sj: 'BS', ids: ['ifrs-full_CashAndCashEquivalents', 'ifrs_CashAndCashEquivalents'], kw: ['현금및현금성자산', '현금성자산'] },
-	{ key: 'inventories', sj: 'BS', ids: ['ifrs-full_Inventories', 'ifrs_Inventories'], kw: ['재고자산'] },
-	{ key: 'receivables', sj: 'BS', ids: ['ifrs-full_TradeAndOtherCurrentReceivables', 'dart_ShortTermTradeReceivable'], kw: ['매출채권'] },
+	{ key: 'inventories', sj: 'BS', ids: ['ifrs-full_Inventories', 'ifrs_Inventories'], kw: ['재고자산', '유동재고자산'] },
+	{ key: 'receivables', sj: 'BS', ids: ['dart_ShortTermTradeReceivable', 'ifrs-full_CurrentTradeReceivables', 'ifrs-full_TradeAndOtherCurrentReceivables', 'ifrs-full_TradeAndOtherReceivables'], kw: ['매출채권', '유동매출채권', '유동성매출채권', '단기매출채권'], ex: ['외의'] },
 	{ key: 'liabilities', sj: 'BS', ids: ['ifrs-full_Liabilities', 'ifrs_Liabilities'], kw: ['부채총계'] },
 	{ key: 'currentLiabilities', sj: 'BS', ids: ['ifrs-full_CurrentLiabilities', 'ifrs_CurrentLiabilities'], kw: ['유동부채'] },
-	{ key: 'payables', sj: 'BS', ids: ['ifrs-full_TradeAndOtherCurrentPayables', 'dart_ShortTermTradePayables'], kw: ['매입채무'] },
-	{ key: 'shortDebt', sj: 'BS', ids: ['ifrs-full_ShorttermBorrowings', 'ifrs_ShorttermBorrowings'], kw: ['단기차입금'], ex: ['유동성'] },
-	// '유동성장기차입금'.includes('장기차입금')=true 라 ex 가드 없이는 longDebt 가 유동성 행을
-	// 오선택/이중계상 · 차입 3분해(shortDebt·currentLtDebt·longDebt)의 정합 전제.
-	{ key: 'longDebt', sj: 'BS', ids: ['ifrs-full_LongtermBorrowings', 'ifrs_LongtermBorrowings'], kw: ['장기차입금', '사채'], ex: ['유동성'] },
+	{ key: 'payables', sj: 'BS', ids: ['dart_ShortTermTradePayables', 'ifrs-full_TradeAndOtherCurrentPayablesToTradeSuppliers', 'ifrs-full_TradeAndOtherPayablesToTradeSuppliers', 'ifrs-full_TradeAndOtherCurrentPayables', 'ifrs-full_TradeAndOtherPayables'], kw: ['매입채무', '유동매입채무', '단기매입채무'], ex: ['외의'] },
+	{ key: 'shortDebt', sj: 'BS', ids: ['ifrs-full_ShorttermBorrowings', 'ifrs_ShorttermBorrowings'], kw: ['단기차입금'] },
+	{ key: 'longDebt', sj: 'BS', ids: ['ifrs-full_LongtermBorrowings', 'ifrs_LongtermBorrowings'], kw: ['장기차입금', '사채'] },
 	{ key: 'currentLtDebt', sj: 'BS', ids: [], kw: ['유동성장기차입금', '유동성장기부채', '유동성사채'] },
 	{ key: 'equity', sj: 'BS', ids: ['ifrs-full_Equity', 'ifrs_Equity'], kw: ['자본총계'] },
-	{ key: 'capitalStock', sj: 'BS', ids: ['ifrs-full_IssuedCapital', 'ifrs_IssuedCapital', 'dart_IssuedCapital'], kw: ['자본금'], ex: ['잉여금'] },
+	{ key: 'ownersEquity', sj: 'BS', ids: ['ifrs-full_EquityAttributableToOwnersOfParent', 'ifrs_EquityAttributableToOwnersOfParent'], kw: [] },
+	{ key: 'capitalStock', sj: 'BS', ids: ['ifrs-full_IssuedCapital', 'ifrs_IssuedCapital', 'dart_IssuedCapital'], kw: ['자본금', '보통주자본금'] },
 	{ key: 'capitalSurplus', sj: 'BS', ids: ['ifrs-full_SharePremium', 'dart_AdditionalPaidInCapital', 'ifrs_SharePremium'], kw: ['자본잉여금', '주식발행초과금'] },
-	{ key: 'retainedEarnings', sj: 'BS', ids: ['ifrs-full_RetainedEarnings', 'ifrs_RetainedEarnings'], kw: ['이익잉여금'] },
+	{ key: 'retainedEarnings', sj: 'BS', ids: ['ifrs-full_RetainedEarnings', 'ifrs_RetainedEarnings'], kw: ['이익잉여금', '미처분이익잉여금'] },
 	// CF
-	{ key: 'cfOperating', sj: 'CF', ids: ['ifrs-full_CashFlowsFromUsedInOperatingActivities', 'ifrs_CashFlowsFromUsedInOperatingActivities'], kw: ['영업활동현금흐름', '영업활동'] },
-	{ key: 'cfInvesting', sj: 'CF', ids: ['ifrs-full_CashFlowsFromUsedInInvestingActivities', 'ifrs_CashFlowsFromUsedInInvestingActivities'], kw: ['투자활동현금흐름', '투자활동'] },
-	{ key: 'cfFinancing', sj: 'CF', ids: ['ifrs-full_CashFlowsFromUsedInFinancingActivities', 'ifrs_CashFlowsFromUsedInFinancingActivities'], kw: ['재무활동현금흐름', '재무활동'] },
+	{ key: 'cfOperating', sj: 'CF', ids: ['ifrs-full_CashFlowsFromUsedInOperatingActivities', 'ifrs_CashFlowsFromUsedInOperatingActivities'], kw: ['영업활동현금흐름'] },
+	{ key: 'cfInvesting', sj: 'CF', ids: ['ifrs-full_CashFlowsFromUsedInInvestingActivities', 'ifrs_CashFlowsFromUsedInInvestingActivities'], kw: ['투자활동현금흐름'] },
+	{ key: 'cfFinancing', sj: 'CF', ids: ['ifrs-full_CashFlowsFromUsedInFinancingActivities', 'ifrs_CashFlowsFromUsedInFinancingActivities'], kw: ['재무활동현금흐름'] },
 	{ key: 'capex', sj: 'CF', ids: ['ifrs-full_PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities', 'dart_PurchaseOfPropertyPlantAndEquipment'], kw: ['유형자산의취득', '유형자산취득'] },
-	{ key: 'dividendsPaid', sj: 'CF', ids: ['ifrs-full_DividendsPaidClassifiedAsFinancingActivities', 'ifrs_DividendsPaid'], kw: ['배당금지급'] },
+	{ key: 'dividendsPaid', sj: 'CF', ids: ['ifrs-full_DividendsPaidClassifiedAsFinancingActivities', 'ifrs_DividendsPaid'], kw: ['배당금지급', '배당금의지급'] },
 	// CIS · 포괄손익계산서 원본 레인. 단일 포괄손익 회사(카카오류)의 손익 폴백·포괄손익 격차·SCE OCI 폴백.
-	{ key: 'cisNetIncome', sj: 'CIS', ids: ['ifrs-full_ProfitLoss', 'ifrs_ProfitLoss'], kw: ['당기순이익', '분기순이익', '반기순이익'] },
-	{ key: 'cisComprehensive', sj: 'CIS', ids: ['ifrs-full_ComprehensiveIncome', 'ifrs_ComprehensiveIncome'], kw: ['총포괄손익', '총포괄이익'] }
+	{ key: 'cisNetIncome', sj: 'CIS', ids: ['ifrs-full_ProfitLoss', 'ifrs_ProfitLoss'], kw: ['당기순이익'], ex: ['귀속'] },
+	{ key: 'cisComprehensive', sj: 'CIS', ids: ['ifrs-full_ComprehensiveIncome', 'ifrs_ComprehensiveIncome'], kw: ['총포괄손익', '총포괄이익', '당기총포괄손익', '당기총포괄이익'] }
 ];
 
 export const STD_BY_KEY: Record<string, StdAcct> = Object.fromEntries(STD.map((s) => [s.key, s]));
@@ -129,10 +142,13 @@ export function num(v: unknown): number | null {
 	return null;
 }
 
-// 표준계정 × (year,q) 격자 · STD 별 독립 매칭(행 소비/순서 의존 없음). id 매칭 우선, 없으면 nm 키워드.
-// 같은 셀 다중 후보 시 account_detail='-' 우선·ord 최소. financeSource buildBundle 의 인라인 로직과 동일.
+// 표준계정 × (year,q) 격자 · STD 별 독립 매칭(행 소비/순서 의존 없음). 표준계정코드 순서, 계정명 순으로 선택하고
+// 같은 코드의 후보가 여럿이면 account_detail='-' 우선·ord 최소. financeSource buildBundle 의 인라인 로직과 동일.
 export function buildGrid(parsed: Parsed[]): Record<string, Map<string, Parsed>> {
-	const score = (x: Parsed, byId: boolean) => (byId ? 0 : 1000) + (x.detail === '-' || x.detail === '' ? 0 : 100) + Math.min(x.ord, 99);
+	const score = (x: Parsed, ids: string[]) => {
+		const at = ids.indexOf(x.id);
+		return 1000 * (at < 0 ? ids.length : at) + (x.detail === '-' || x.detail === '' ? 0 : 100) + Math.min(x.ord, 99);
+	};
 	const grid: Record<string, Map<string, Parsed>> = {};
 	for (const s of STD) {
 		const m = new Map<string, Parsed>();
@@ -140,12 +156,13 @@ export function buildGrid(parsed: Parsed[]): Record<string, Map<string, Parsed>>
 		for (const p of parsed) {
 			if (p.sj !== s.sj) continue;
 			const idHit = s.ids.length > 0 && s.ids.includes(p.id);
-			const nmHit = !idHit && s.kw.some((k) => p.nm.includes(k)) && !s.ex?.some((x) => p.nm.includes(x));
+			const nm = idHit ? '' : plainName(p.nm);
+			const nmHit = !idHit && s.kw.some((k) => nm.startsWith(k)) && !s.ex?.some((x) => nm.includes(x));
 			if (!idHit && !nmHit) continue;
 			const pk = `${p.year}-${p.q}`;
 			const cur = m.get(pk);
-			const priority = score(p, idHit);
-			const best = cur ? score(cur, s.ids.includes(cur.id)) : Infinity;
+			const priority = score(p, s.ids);
+			const best = cur ? score(cur, s.ids) : Infinity;
 			if (priority < best) {
 				m.set(pk, p);
 				disputed.delete(pk);
@@ -185,8 +202,9 @@ function fillSumFallback(parsed: Parsed[], grid: Record<string, Map<string, Pars
 			const rows = f.parts.map((id) => best.get(`${id}|${pk}`));
 			if (rows.some((r) => !r)) continue;
 			const first = rows[0]!;
-			const quarter = rows.every((r) => r!.quarter != null) ? rows.reduce((s, r) => s + r!.quarter!, 0) : null;
-			target.set(pk, { ...first, id: `sum:${f.key}`, nm: rows.map((r) => r!.nm).join('+'), detail: '-', quarter, amt: rows.reduce((s, r) => s + r!.amt, 0) });
+			const sum = (pick: (r: Parsed) => number | null | undefined) =>
+				rows.every((r) => pick(r!) != null) ? rows.reduce((s, r) => s + pick(r!)!, 0) : null;
+			target.set(pk, { ...first, id: `sum:${f.key}`, nm: rows.map((r) => r!.nm).join('+'), detail: '-', quarter: sum((r) => r.quarter), cumulative: sum((r) => r.cumulative), amt: sum((r) => r.amt)! });
 		}
 	}
 }

@@ -1,6 +1,6 @@
 <script lang="ts">
 	interface Props {
-		// meta.json.dataAsOf { dart, finance, reviews, taxonomy }
+		// meta.json.dataAsOf { finance: 마지막 재무 공시 접수일, reviews: 마지막 분석글 작성일 }
 		dataAsOf: Record<string, string | null | undefined> | null | undefined;
 		// "compact" (4 소스 abbr) | "dot" (한 점만) | "full" (상세 툴팁)
 		variant?: 'compact' | 'dot' | 'full';
@@ -36,13 +36,7 @@
 	}
 
 	// 소스별 레이블
-	const LABELS: Record<string, string> = {
-		dart: 'DART',
-		finance: '재무',
-		reviews: '분석글',
-		taxonomy: '분류',
-		scan: 'Scan'
-	};
+	const LABELS: Record<string, string> = { finance: '재무 공시', reviews: '분석글' };
 
 	let sources = $derived.by(() => {
 		if (!dataAsOf) return [];

@@ -1,6 +1,7 @@
 import { MACRO_SERIES, type MacroLatest, type MacroSeriesDef, type FinCard, type FinSeries, type Num, type MacroPoint, type MacroSimFile } from '@dartlab/ui-contracts';
 import type { CoMover } from './coMovement';
 import type { Company, Lang, MacroExposureIndicatorPayload, MacroExposureQualityPayload, MacroFile, MacroRegimeModel, MacroRegimePayload, MacroSide, MacroTransmissionEdge, MacroTransmissionPayload, Tailwind, Tone } from './types';
+import { fmtMoney } from './engine';
 import { EDGE_SECTOR_TO_TAILWIND, CURRENT_MACRO_EDGE_SECTOR_KEYS, classifyTailwind, hasNegativeTailwind } from './macroMappings';
 
 export type MacroLensTab = 'dashboard' | 'transmission' | 'sources';
@@ -1254,7 +1255,7 @@ function buildCheckpoints(co: Company, L: LFn): MacroCheckpointView[] {
 		{
 			id: 'cashFlow',
 			label: L('현금흐름 흡수', 'Cash-flow absorption'),
-			value: fcf == null ? '·' : `${fcf.toFixed(2)}${L('조', 'tn')}`,
+			value: fmtMoney(fcf == null ? null : fcf * 1e12, co.currency),
 			tone: fcf == null ? 'neutral' : fcf > 0 ? 'good' : 'warn',
 			reason: L('마진·수요 충격이 실제 현금흐름을 잠식하는지 확인', 'Whether margin and demand shocks erode actual cash flow'),
 			source: 'company.financials.cf.fcf'
