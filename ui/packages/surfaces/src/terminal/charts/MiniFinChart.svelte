@@ -268,7 +268,9 @@
 	});
 	const headSuffix = $derived.by(() => {
 		if (isHeat) { const h = heatHead; return h ? ` · ${heat.rows[h.r]} ${heat.cols[h.c]}` : ''; }
-		return hoverI >= 0 ? ' · ' + (isWf ? (wfBars[hoverI]?.name ?? '') : periods[hoverI]) : '';
+		if (isWf) return hoverI >= 0 ? ` · ${wfBars[hoverI]?.name ?? ''}` : '';
+		// 최신 기간의 값이 없으면 앞선 기간의 값을 표시하므로 그 기간을 함께 적는다.
+		return hoverI >= 0 || (headI >= 0 && headI < n - 1) ? ` · ${periods[headI]}` : '';
 	});
 </script>
 

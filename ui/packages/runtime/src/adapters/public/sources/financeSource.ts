@@ -298,10 +298,11 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 	// 최근 12개월 = 당해 누적 + 직전 연간 - 전년 동기 누적. 산업지도와 스캔의 공통 계산(src/dartlab/scan/io/accounts.py)과
 	// 같은 식이다. 누적액 대신 분기 단독액을 발행하는 EDGAR 는 연속한 네 분기의 합이다.
 	const trailing = (key: string, y: number, q: number): Num => {
-		if (q === 4) return rawV(key, y, 4);
+		// 시점마다 그때 공시된 기준으로 계산한다. 연간 금액만 재작성한 금액을 쓰면 추이의 한 시점만 기준이 달라진다.
+		const whole = (year: number): Num => total(filed[key]?.get(`${year}-4`) ?? later[key]?.get(`${year}-4`));
+		if (q === 4) return whole(y);
 		if (dart) {
-			const now = total(grid[key]?.get(`${y}-${q}`)), before = comparable(key, y - 1, q);
-			const full = total(filed[key]?.get(`${y - 1}-4`) ?? later[key]?.get(`${y - 1}-4`));
+			const now = total(grid[key]?.get(`${y}-${q}`)), before = comparable(key, y - 1, q), full = whole(y - 1);
 			const sum = now != null && before != null && full != null ? now + full - before : null;
 			// 사업보고서만 기준을 바꾸고 이후 보고서를 재작성하지 않은 회사다(아이톡시). 계산할 수 있는 금액이 공시되지 않았다.
 			return key === 'revenue' && sum != null && sum < 0 ? null : sum;
@@ -314,6 +315,23 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 			sum += v;
 		}
 		return sum;
+	};
+
+	// 표시 모드의 금액. 잔액은 시점, 흐름은 연간 · 석 달 · 최근 12개월이다.
+	const amount = (mode: FinMode, key: string, y: number, q: number): Num =>
+		isStock(key) || mode === 'annual' ? rawV(key, y, q) : mode === 'quarter' ? standalone(key, y, q) : trailing(key, y, q);
+
+	// 전년 대비(%)는 한 보고서에 함께 공시된 두 금액을 비교한다. 표시 금액은 다음 해 보고서의 금액이 우선이므로 전년 금액은 이미 같은
+	// 보고서의 것이고, 올해 금액은 원래 보고서에서 읽는다. 4분기와 최근 12개월은 작년 보고서의 금액으로 계산하므로, 올해 보고서가 작년
+	// 금액을 재작성했으면 같은 기준의 전년 금액이 없다.
+	const growth = (mode: FinMode, key: string, y: number, q: number): Num => {
+		const whole = isStock(key) || (q === 4 && mode !== 'quarter'), derived = !whole && (q === 4 || mode === 'ttm');
+		const own = filed[key]?.get(`${y}-${q}`), shown = amount(mode, key, y, q);
+		const prev = whole ? rawV(key, y - 1, q) : amount(mode, key, y - 1, q);
+		if (shown == null || prev == null || prev === 0) return null;
+		if (derived && restated(total(filed[key]?.get(`${y - 1}-${q}`)), total(later[key]?.get(`${y - 1}-${q}`)))) return null;
+		const cur = (whole ? own?.amt : derived ? null : own?.quarter) ?? shown;
+		return +(((cur - prev) / Math.abs(prev)) * 100).toFixed(1);
 	};
 
 	// SCE 브리지 (모드 무관 · 최신 연간 1개 스냅샷). OCI 폴백 = 같은 연도 CIS 연간(총포괄−순이익).
@@ -329,19 +347,15 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 	const seasonality = ((): FinCard | null => {
 		if (!hasInterim) return null;
 		const years = [...new Set(allPk.map((p) => p.y))].sort((a, b) => a - b);
-		const vq = (y: number, q: number): Num => standalone('revenue', y, q);
 		const heatRows: string[] = [];
 		const vals: Num[][] = [];
 		const yoyG: Num[][] = [];
 		for (const y of years.slice(-8).reverse()) {
-			const rv = [1, 2, 3, 4].map((q) => vq(y, q));
+			const rv = [1, 2, 3, 4].map((q) => standalone('revenue', y, q));
 			if (!rv.some((v) => v != null)) continue;
 			heatRows.push(annualLabel(y));
 			vals.push(rv.map(v => v == null ? null : v / TRILLION));
-			yoyG.push(rv.map((cur, i) => {
-				const prev = vq(y - 1, i + 1);
-				return cur != null && prev != null && Math.abs(prev) > 1e-9 ? +(((cur - prev) / Math.abs(prev)) * 100).toFixed(1) : null;
-			}));
+			yoyG.push([1, 2, 3, 4].map((q) => growth('quarter', 'revenue', y, q)));
 		}
 		if (heatRows.length < 2) return null;
 		return { key: 'seasonality', title: '분기 매출 히트맵 (색=YoY)', unit: '조', kind: 'heatmap', series: [], heat: { rows: heatRows, cols: ['Q1', 'Q2', 'Q3', 'Q4'], vals, yoy: yoyG } };
@@ -359,16 +373,7 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 		if (used.length === 0) return null;
 		const periods = used.map((p) => (isAnnual ? annualLabel(p.y) : calendarQuarter(p.y, p.q, yearEnd).slice(2)));
 
-		// 값: BS = 시점. flow(IS·CF) = annual 연간 / quarter 단일분기 / ttm 최근 12개월.
-		const periodValue = (key: string, p: typeof used[number] | undefined): Num => {
-			if (!p) return null;
-			if (isStock(key)) return rawV(key, p.y, p.q);
-			if (isAnnual) return rawV(key, p.y, 4); // 사업보고서 flow = 연간 누계 원본 (standalone 은 Q4 석달치라 FY 라벨과 불일치)
-			return mode === 'quarter' ? standalone(key, p.y, p.q) : trailing(key, p.y, p.q);
-		};
-		const valAtIdx = (key: string, i: number) => periodValue(key, used[i]);
-		// 표시 범위 밖의 전년 동기도 동일한 분기·연간·최근 4분기 기준으로 계산한다.
-		const priorYear = used.map(p => available.find(a => a.y === p.y - 1 && a.q === p.q));
+		const valAtIdx = (key: string, i: number): Num => { const p = used[i]; return p ? amount(mode, key, p.y, p.q) : null; };
 
 		// 계정 시리즈 · 조 KRW 환산 (BS 시점, flow 모드별).
 		// 정밀도 12자리(=1원). 백만 원으로 반올림하면 매출이 수백만 원인 회사의 전년 대비가 산업지도와 달라진다. 반올림은 표시할 때 한다.
@@ -379,7 +384,7 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 		const ratio = (numK: string, denK: string, scale = 100): Num[] => divide(raw(numK), raw(denK), scale);
 		// 자본과 자산의 수익률, 회전, 운전자본 일수는 모든 모드에서 최근 12개월 손익을 기말 잔액과 비교한다.
 		// 한 분기 금액을 잔액으로 나누면 연간 값의 4분의 1이 되어 산업지도·스캔의 같은 지표와 달라진다.
-		const year = (key: string): Num[] => used.map((p) => (isStock(key) ? rawV(key, p.y, p.q) : trailing(key, p.y, p.q)));
+		const year = (key: string): Num[] => used.map((p) => amount(isAnnual ? mode : 'ttm', key, p.y, p.q));
 		const revYear = year('revenue');
 		const niYear = year('netIncome');
 		const assetsEnd = year('assets');
@@ -392,15 +397,7 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 		const holderEq = used.map((_, i) => (split[i] ? ownersEq[i] : equityEnd[i]) ?? null);
 		const roe = divide(holderNi, holderEq);
 		const roa = divide(niYear, assetsEnd);
-		// 전년 대비는 한 보고서에 함께 공시된 두 금액을 비교한다. 표시 금액은 다음 해 보고서의 금액이 우선이므로 전년 금액은 이미 같은
-		// 보고서의 것이고, 올해 금액은 원래 보고서에서 읽는다. 사업보고서에서 전년을 재작성했으면 같은 기준의 전년 4분기가 없다.
-		const yoy = (key: string): Num[] => used.map((p, i) => {
-			const flow = !isStock(key) && mode !== 'ttm', own = flow ? filed[key]?.get(p.pk) : undefined, yearEnd = `${p.y - 1}-4`;
-			const cur = (isAnnual ? own?.amt : p.q < 4 ? own?.quarter : null) ?? valAtIdx(key, i);
-			const broken = flow && mode === 'quarter' && p.q === 4 && restated(filed[key]?.get(yearEnd)?.amt ?? null, later[key]?.get(yearEnd)?.amt ?? null);
-			const prev = broken ? null : periodValue(key, priorYear[i]);
-			return cur != null && prev != null && prev !== 0 ? +(((cur - prev) / Math.abs(prev)) * 100).toFixed(1) : null;
-		});
+		const yoy = (key: string): Num[] => used.map((p) => growth(mode, key, p.y, p.q));
 		const compose = (...parts: [string, number][]): Num[] =>
 			used.map((_, i) => {
 				let s = 0;

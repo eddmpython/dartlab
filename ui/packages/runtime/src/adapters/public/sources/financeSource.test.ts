@@ -354,7 +354,8 @@ describe('최근 12개월 지표는 산업지도·스캔과 같은 기준이다'
 	it('사업보고서와 같은 기준의 누적을 빼고, 전년 대비는 같은 보고서의 두 금액을 비교한다', () => {
 		// 삼성바이오로직스(억 원). 2025년 11월 분할한 사업을 사업보고서부터 제외하고 2026년 보고서에서 2025년 분기 금액을 재작성했다.
 		const filed: [number, number, number, number | null, (number | null)?, number?][] = [
-			[2024, 3, 11871, 32909], [2024, 4, 45473, null], [2025, 1, 12983, 12983], [2025, 2, 12899, 25882], [2025, 3, 16602, 42484, 11871, 32909],
+			[2024, 1, 9469, 9469], [2024, 2, 11569, 21038], [2024, 3, 11871, 32909], [2024, 4, 45473, null],
+			[2025, 1, 12983, 12983, 9469, 9469], [2025, 2, 12899, 25882, 11569, 21038], [2025, 3, 16602, 42484, 11871, 32909],
 			[2025, 4, 45570, null, 34971], [2026, 1, 12571, 12571, 9995, 9995], [2026, 2, 13209, 25780, 10142, 20138], [2026, 3, 14903, 40684, 12575, 32713]
 		];
 		const won = (v: number | null | undefined) => (v == null ? null : v * 1e8);
@@ -364,11 +365,15 @@ describe('최근 12개월 지표는 산업지도·스캔과 같은 기준이다'
 		}));
 		const bundle = bundleFromRows(split, 'CFS', 'KRW');
 		const row = (mode: 'quarter' | 'ttm' | 'annual') => bundle!.views[mode]!.statements.IS.find((r) => r.key === 'revenue')!;
-		expect(at(row('ttm').values)).toBe(5.3541); // 40,684 + 45,570 - 32,713. 원래 누적을 빼면 4.377조 원이다
-		expect(row('quarter').values).toEqual([1.1871, 1.2564, 0.9995, 1.0142, 1.2575, 1.2857, 1.2571, 1.3209, 1.4903]);
+		// 2024년 4분기~2026년 3분기. 마지막은 40,684 + 45,570 - 32,713이다. 원래 누적을 빼면 4.377조 원이 된다.
+		expect(row('ttm').values).toEqual([4.5473, 4.8987, 5.0317, 5.5048, 4.557, 4.8146, 5.1212, 5.3541]);
+		expect(row('quarter').values).toEqual([0.9469, 1.1569, 1.1871, 1.2564, 0.9995, 1.0142, 1.2575, 1.2857, 1.2571, 1.3209, 1.4903]);
 		// 2025년 4분기는 같은 기준의 전년 4분기 금액이 공시되지 않아 비운다. 2025년 3분기는 그 보고서의 두 금액을 비교한다.
-		expect(row('quarter').yoy).toEqual([null, null, null, null, 39.9, null, 25.8, 30.2, 18.5]);
+		expect(row('quarter').yoy).toEqual([null, null, null, null, 37.1, 11.5, 39.9, null, 25.8, 30.2, 18.5]);
 		expect([row('annual').values, row('annual').yoy]).toEqual([[3.4971, 4.557], [null, 30.3]]);
+		// 2026년 12개월은 분할한 사업을 제외한 금액이고 1년 전 12개월은 포함한 금액이다. 그대로 비교하면 -2.7%가 된다.
+		expect(row('ttm').yoy).toEqual([null, null, null, null, 30.3, null, null, null]);
+		expect(bundle!.views.quarter!.tabCards.profitability.find((c) => c.key === 'seasonality')?.heat?.yoy[1]).toEqual([37.1, 11.5, 39.9, null]);
 	});
 
 	it('취득액을 음수로 공시한 회사도 12개월 합계를 양수로 계산한다', () => {
