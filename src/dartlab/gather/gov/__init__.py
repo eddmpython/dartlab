@@ -5,8 +5,8 @@
 fetch → 회사/KRX-raw/KRX-지수 schema 정규화.
 
 엔드포인트:
-    주가  apis.data.go.kr/1160100/service/GetStockSecuritiesInfoService/getStockPriceInfo
-    지수  apis.data.go.kr/1160100/service/GetMarketIndexInfoService/getStockMarketIndex
+    주가  apis.data.go.kr/1160100/GetStockSecuritiesInfoService_V3/getStockPriceInfo_V3
+    지수  apis.data.go.kr/1160100/GetMarketIndexInfoService_V3/getStockMarketIndex_V3
 인증키(`DATA_GO_KR_KEY`, 디코딩 키)는 환경변수 자동 read 없음 — 운영자 cron/명시 전달만.
 """
 

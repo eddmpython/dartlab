@@ -221,6 +221,72 @@ def test_get_does_not_retry_fatal_400(monkeypatch: pytest.MonkeyPatch) -> None:
     assert client.calls == 1
 
 
+class _ReplyClient:
+    """요청 주소를 기록하고 정해 둔 응답을 돌려준다."""
+
+    def __init__(self, status: int, payload: dict | str) -> None:
+        self.status = status
+        self.payload = payload
+        self.urls: list[str] = []
+
+    def get(self, url, params=None):
+        self.urls.append(url)
+        body = {"json": self.payload} if isinstance(self.payload, dict) else {"text": self.payload}
+        return httpx.Response(self.status, request=httpx.Request("GET", url, params=params), **body)
+
+
+_SERVICE_GONE = {
+    "OpenAPI_ServiceResponse": {
+        "cmmMsgHeader": {
+            "errMsg": "NO_OPENAPI_SERVICE_ERROR",
+            "returnAuthMsg": "해당 오픈API 서비스가 없거나 폐기됨",
+            "returnReasonCode": "12",
+        }
+    }
+}
+
+
+@pytest.mark.parametrize("status", [400, 200])
+def testGovErrorKeepsBodyAndHidesKey(status: int) -> None:
+    """2026-12-08부터의 폐기 응답은 원인이 기록되지 않아 수집 중단의 이유를 알 수 없었다."""
+    from dartlab.gather.gov import govApi
+
+    key = "abc+/DEF=="  # 주소에는 %2B, %2F, %3D로 바뀌어 저장소 비밀 가림이 적용되지 않는다
+    with pytest.raises((httpx.HTTPStatusError, RuntimeError)) as excInfo:
+        govApi.fetchGovBydd("20261207", apiKey=key, client=_ReplyClient(status, _SERVICE_GONE))
+
+    message = str(excInfo.value)
+    assert "NO_OPENAPI_SERVICE_ERROR" in message and "getStockPriceInfo" in message
+    assert key not in message and "abc%2B" not in message and "serviceKey" not in message
+
+
+def testGovUnreadableBodyIsReported() -> None:
+    """JSON을 요청했는데 XML 오류가 온 경우에도 본문을 남긴다."""
+    from dartlab.gather.gov import govApi
+
+    client = _ReplyClient(200, "<OpenAPI_ServiceResponse><errMsg>SERVICE ERROR</errMsg></OpenAPI_ServiceResponse>")
+    with pytest.raises(RuntimeError, match="SERVICE ERROR"):
+        govApi.fetchGovIndex("20261207", apiKey="key", client=client)
+
+
+@pytest.mark.parametrize("wrapped", [True, False])
+def testGovUsesLiveAddressAndReadsBothBodyShapes(wrapped: bool) -> None:
+    """폐기된 /service/ 주소 대신 V3를 부르고, 명세의 최상위 body와 실제 응답의 response.body를 모두 읽는다."""
+    from dartlab.gather.gov import govApi
+
+    payload = {
+        "header": {"resultCode": "00", "resultMsg": "NORMAL SERVICE."},
+        "body": {"totalCount": "1", "items": {"item": [{"basDt": "20261230", "srtnCd": "000660", "clpr": "1129000"}]}},
+    }
+    client = _ReplyClient(200, {"response": payload} if wrapped else payload)
+    assert govApi.fetchGovBydd("20261230", apiKey="key", client=client)["clpr"].to_list() == [1129000.0]
+    govApi.fetchGovIndex("20261230", apiKey="key", client=client)
+    assert client.urls == [
+        "https://apis.data.go.kr/1160100/GetStockSecuritiesInfoService_V3/getStockPriceInfo_V3",
+        "https://apis.data.go.kr/1160100/GetMarketIndexInfoService_V3/getStockMarketIndex_V3",
+    ]
+
+
 def test_get_honors_retry_after(monkeypatch: pytest.MonkeyPatch) -> None:
     from dartlab.gather.gov import govApi
 

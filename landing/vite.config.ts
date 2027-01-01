@@ -250,7 +250,7 @@ function readRepoEnv(): Record<string, string> {
 }
 
 // 공공데이터포털 금융위원회_주식시세정보 (디코딩 키 → encodeURIComponent). 전체 이력 → Candle[] 정규화.
-const GOV_ENDPOINT = 'https://apis.data.go.kr/1160100/service/GetStockSecuritiesInfoService/getStockPriceInfo';
+const GOV_ENDPOINT = 'https://apis.data.go.kr/1160100/GetStockSecuritiesInfoService_V3/getStockPriceInfo_V3';
 async function fetchGovCandles(code: string, key: string) {
 	const candles: { t: string; o: number; h: number; l: number; c: number; v: number }[] = [];
 	const seen = new Set<string>();

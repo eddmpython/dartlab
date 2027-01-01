@@ -17,14 +17,17 @@ import os
 import time
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
+from urllib.parse import quote, quote_plus
 
 import httpx
 import polars as pl
 
 log = logging.getLogger(__name__)
 
-_GOV_ENDPOINT = "https://apis.data.go.kr/1160100/service/GetStockSecuritiesInfoService/getStockPriceInfo"
-_GOV_INDEX_ENDPOINT = "https://apis.data.go.kr/1160100/service/GetMarketIndexInfoService/getStockMarketIndex"
+# 명세: https://www.data.go.kr/data/15094808/openapi.do (주식), 15094807 (지수). 경로에 /service/ 가 있던 이전 주소는
+# 2026-12 에 폐기돼 NO_OPENAPI_SERVICE_ERROR(코드 12)를 반환한다. 필드 이름은 이전과 같다.
+_GOV_ENDPOINT = "https://apis.data.go.kr/1160100/GetStockSecuritiesInfoService_V3/getStockPriceInfo_V3"
+_GOV_INDEX_ENDPOINT = "https://apis.data.go.kr/1160100/GetMarketIndexInfoService_V3/getStockMarketIndex_V3"
 _GOV_RETRYABLE_STATUS = {429, 500, 502, 503, 504}
 # 재시도 대기(초, 끝값 반복). 한 번 대기는 env DARTLAB_GOV_RETRY_MAX_SINGLE_WAIT_SECONDS(기본 60)로
 # 한 번 더 자른다. apis.data.go.kr 의 TCP 연결 불통이 (2, 5, 10, 20) 과 5회 시도(약 3분)보다 길어
@@ -168,9 +171,14 @@ def _marketGroupFromIdxCsf(idxCsf: str | None) -> str:
     return "KRX"
 
 
+def _responseRoot(data: dict) -> dict:
+    """header·body 를 담은 객체. 실제 응답은 response 아래, V3 명세는 최상위에 둔다."""
+    return (data or {}).get("response") or data or {}
+
+
 def _parseItems(data: dict) -> list[dict]:
     """gov JSON 응답 → item dict 리스트 (단일 item 도 리스트화, 빈 응답 [])."""
-    body = (data or {}).get("response", {}).get("body", {}) or {}
+    body = _responseRoot(data).get("body") or {}
     items = (body.get("items") or {}).get("item")
     if not items:
         return []
@@ -178,8 +186,7 @@ def _parseItems(data: dict) -> list[dict]:
 
 
 def _totalCount(data: dict) -> int:
-    body = (data or {}).get("response", {}).get("body", {}) or {}
-    raw = body.get("totalCount")
+    raw = (_responseRoot(data).get("body") or {}).get("totalCount")
     if raw is None:
         raise ValueError("gov 응답에 totalCount가 없습니다")
     try:
@@ -255,6 +262,28 @@ def _isRetryable(exc: Exception) -> bool:
     return False
 
 
+def _readJson(resp: httpx.Response, *, apiKey: str) -> dict:
+    """정상 응답의 JSON 을 반환한다. 오류면 응답 본문을 담아 올린다.
+
+    httpx 의 raise_for_status 는 주소 전체를 메시지에 넣는다. 주소에는 인증키가 %2B 같은 형태로 들어가
+    GitHub 의 비밀 가림도 적용되지 않으므로 호출 이름과 본문만 남긴다.
+    """
+    text = " ".join(resp.text.split())
+    for key in {apiKey, quote(apiKey, safe=""), quote_plus(apiKey)}:
+        text = text.replace(key, "***")
+    message = f"gov API {resp.request.url.path.rsplit('/', 1)[-1]} 오류 {resp.status_code}: {text[:300]}"
+    if resp.is_error:
+        raise httpx.HTTPStatusError(message, request=resp.request, response=resp)
+    try:
+        data = resp.json()
+    except ValueError as exc:
+        raise RuntimeError(message) from exc
+    code = (_responseRoot(data).get("header") or {}).get("resultCode", "00")
+    if "OpenAPI_ServiceResponse" in data or str(code) not in ("00", "0"):
+        raise RuntimeError(message)
+    return data
+
+
 def _get(params: dict, *, apiKey: str, client: httpx.Client | None, endpoint: str = _GOV_ENDPOINT) -> dict:
     """단일 gov 호출을 transient 재시도 후 JSON으로 반환한다."""
     query = {"serviceKey": apiKey, "resultType": "json", **params}
@@ -264,15 +293,14 @@ def _get(params: dict, *, apiKey: str, client: httpx.Client | None, endpoint: st
         attempts = _retryAttempts()
         for attempt in range(attempts):
             try:
-                resp = cl.get(endpoint, params=query)
-                resp.raise_for_status()
-                return resp.json()
+                return _readJson(cl.get(endpoint, params=query), apiKey=apiKey)
             except Exception as exc:
                 if not _isRetryable(exc) or attempt == attempts - 1:
                     raise
                 wait = _retryWait(exc, attempt)
-                status = getattr(getattr(exc, "response", None), "status_code", None) or type(exc).__name__
-                log.warning("gov API %s, %.1f초 후 재시도 (%d/%d)", status, wait, attempt + 1, attempts - 1)
+                log.warning(
+                    "%s: %s, %.1f초 후 재시도 (%d/%d)", type(exc).__name__, exc, wait, attempt + 1, attempts - 1
+                )
                 time.sleep(wait)
     finally:
         if own:
