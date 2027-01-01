@@ -77,17 +77,17 @@ export const RISK_RULES: RiskRule[] = [
 		kr: '성장성',
 		en: 'Growth',
 		axis: 'growth',
-		whatKr: '외형이 자라는가 · 매출 추세',
-		whatEn: 'Is the top line growing · revenue trend',
+		whatKr: '외형이 자라는가 · 3년 매출 추세',
+		whatEn: 'Is the top line growing · 3-year revenue trend',
 		thresholdKr: '성장 등급 "급감"·"역성장" → yellow (매출 감소는 경기순환성 · 단독 red 아님, 주의)',
 		thresholdEn: 'Growth grade "collapse"·"decline" → yellow (revenue drop is cyclical · caution, not red)',
 		source: 'EcoNode.growthGrade (detail: revCagr)',
 		hard: false,
 		evaluate: ({ e }) => {
-			const d = e.revCagr != null ? pct0(e.revCagr) : '';
+			const d = e.revCagr != null ? '연 ' + pct0(e.revCagr) : ''; // 3년 연평균. 전년 대비(매출 YoY)와 방향이 다를 수 있다
 			// 급감을 red→yellow 강등: 다운사이클 한 해에 27% 가 점등 → red 알람으로는 cry-wolf. 구조적 부실은 적자/유동성/부채가 red 로 잡음.
-			if (e.growthGrade === '급감') return { lv: 'yellow', kr: '매출 급감', en: 'Revenue collapse', d };
-			if (e.growthGrade === '역성장') return { lv: 'yellow', kr: '매출 역성장', en: 'Revenue decline', d };
+			if (e.growthGrade === '급감') return { lv: 'yellow', kr: '3년 매출 급감', en: '3Y revenue collapse', d };
+			if (e.growthGrade === '역성장') return { lv: 'yellow', kr: '3년 매출 감소', en: '3Y revenue decline', d };
 			if (e.growthGrade != null) return { lv: 'clear', d };
 			return null;
 		}
