@@ -53,12 +53,13 @@ describe('loadKrPrices', () => {
 		// 파일의 조회 시각은 시간대 표시가 없는 UTC 다. 07:31 은 한국 시각 16:31이다.
 		const snapshotAt = new Date('2026-12-31T07:31:25.147Z');
 		const naver = { current: 1129000n, marketCap: 797976200000000, per: 4.32, pbr: 2.6, dividendYield: 1.96, snapshotAt };
-		parquet.rows = [{ stockCode: '000660', ...naver }, { stockCode: '0001A0', ...naver }];
+		parquet.rows = [{ stockCode: '000660', ...naver }, { stockCode: '0001A0', ...naver }, { stockCode: '999990', ...naver, current: 0 }];
 		const fetchFn = async () => Response.json({ count: 2, data: { '000660': hynix, '005930': { ...hynix, currentPrice: 188800 } } });
 		const file = await loadKrPrices<{ count: number; data: Record<string, PriceFields> }>(fetchFn as typeof fetch);
 		expect(file?.data['000660']).toMatchObject({ currentPrice: 1129000, priceQuotedAt: '2026-12-31 16:31', dividendYield: 1.96 });
 		expect(file?.data['005930']).toMatchObject({ currentPrice: 188800, priceUpdated: '20261204', dividendYield: null });
 		expect(file?.data['0001A0']).toMatchObject({ currentPrice: 1129000 }); // 요약에 없고 네이버에만 있는 종목
+		expect(file?.data['999990']).toBeUndefined(); // 가격이 없는 종목
 	});
 });
 

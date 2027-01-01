@@ -490,7 +490,7 @@
 			<span class="symName">{co.name.kr}</span>
 		</div>
 		<div class="symCodeRow"><span class="symBadge kr">{co.marketLabel}</span><span class="symCode">{co.code}</span></div>
-		<div class="symMeta">{tx(co.sector, lang)}{co.stage ? ' · ' + co.stage : ''}{co.role ? ' · ' + co.role : ''} · DART</div>
+		<div class="symMeta">{tx(co.sector, lang)}{co.stage ? ' · ' + co.stage : ''}{co.role ? ' · ' + co.role : ''} · {co.currency === 'USD' ? 'EDGAR' : 'DART'}</div>
 	</div>
 	<!-- 중간 · 회사 기본정보 2줄(대표·결산월 / 상장일·본사) 위 / 주요제품 아래(좌), 회사 네비 세로 스택(우). 우측 가격정보와 ~3행 높이 정렬. -->
 	<div class="symProd">

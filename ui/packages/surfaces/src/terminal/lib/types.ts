@@ -247,6 +247,9 @@ export interface IndexRow {
 	corpName: string;
 	industry: string;
 	stage?: string;
+	/** 미국 회사만 'US' 다. */
+	market?: string;
+	/** 한국은 억원, 미국은 조 달러 단위다. */
 	revenue: Num;
 }
 

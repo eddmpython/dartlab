@@ -20,7 +20,7 @@ function rawWithUs(): RawData {
 		macro: null,
 		meta: null,
 		prices: { data: { AAPL: aaplPx } },
-		index: [{ stockCode: 'AAPL', corpName: 'Apple Inc.', industry: 'Nasdaq', revenue: 0.4162 }],
+		index: [{ stockCode: 'AAPL', corpName: 'Apple Inc.', industry: 'Nasdaq', market: 'US', revenue: 0.4162 }],
 		eco: null,
 		quarters: null,
 		industryStats: null
@@ -83,6 +83,7 @@ describe('US terminal reach', () => {
 		// 가격/재무가 흘러든다 · currentPrice, 매출 시리즈 존재
 		expect(co?.price.last).toBe(293.08);
 		expect(co?.income.rows.find((r) => r.id === 'sales')?.vals.some((v) => v != null)).toBe(true);
+		expect(co).toMatchObject({ marketLabel: 'US', peers: [{ code: 'AAPL', revenue: 416_200_000_000 }] });
 	});
 
 	it('검색 유니버스에도 없는 회사만 buildCompany null', () => {
@@ -107,7 +108,7 @@ describe('terminal search universe parity', () => {
 		expect(co?.income.rows.find((r) => r.id === 'sales')?.vals.every((v) => v == null)).toBe(true);
 	});
 
-	it('동종업종 매출은 ecosystem(원)과 search-index(억 원)에서 온 회사가 같은 단위(억 원)다', () => {
+	it('동종업종 매출은 ecosystem(원)과 search-index(억 원)에서 온 회사가 같은 단위(원)다', () => {
 		const raw = rawWithPriceOnlyIndexedCompany();
 		raw.index = [
 			{ stockCode: '099410', corpName: '동방선기', industry: 'machinery', revenue: null },
@@ -115,8 +116,8 @@ describe('terminal search universe parity', () => {
 		];
 		raw.eco = { nodes: [{ id: '099410', label: '동방선기', industry: 'machinery', revenue: 25_000_000_000 }] } as unknown as RawData['eco'];
 		expect(createEngine(raw).buildCompany('099410')?.peers.map((peer) => [peer.code, peer.revenue])).toEqual([
-			['042660', 107_760],
-			['099410', 250]
+			['042660', 10_776_000_000_000],
+			['099410', 25_000_000_000]
 		]);
 	});
 

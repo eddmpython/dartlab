@@ -107,7 +107,8 @@ export async function loadKrPrices<F extends { data: Record<string, PriceFields>
 	const data: Record<string, PriceFields> = {};
 	for (const code of new Set([...Object.keys(file.data), ...quotes.keys()])) {
 		const quote = quotes.get(code);
-		data[code] = { ...withLatestQuote(file.data[code] ?? {}, quote), dividendYield: quote?.dividendYield ?? null };
+		const row: PriceFields = withLatestQuote(file.data[code] ?? {}, quote);
+		if (row.currentPrice) data[code] = { ...row, dividendYield: quote?.dividendYield ?? null };
 	}
 	return { ...file, data };
 }

@@ -683,7 +683,12 @@ export function createEngine(raw: RawData): Engine {
 			.filter((r) => r.industry === industry)
 			.sort((a, b) => (b.revenue || 0) - (a.revenue || 0))
 			.slice(0, 8)
-			.map((r) => ({ code: r.stockCode, name: r.corpName, revenue: r.revenue, self: r.stockCode === code }));
+			.map((r) => ({
+				code: r.stockCode,
+				name: r.corpName,
+				revenue: r.revenue == null ? null : r.revenue * (r.market === 'US' ? 1e12 : 1e8),
+				self: r.stockCode === code
+			}));
 	}
 
 	// 실 재무추세: finance(연간) + quarters(분기). 합성 없음.
@@ -877,7 +882,7 @@ export function createEngine(raw: RawData): Engine {
 		};
 
 		const blog = raw.meta?.blog ? raw.meta.blog[code] : undefined;
-		const marketLabel = MARKET_LABEL[node.market || ''] || 'KRX';
+		const marketLabel = MARKET_LABEL[node.market || ''] || (currency === 'USD' ? 'US' : 'KRX');
 		// ── 종합(composite) 축의 동종업종 백분위 · 등급을 매긴 *근거* ──
 		// 핵심: 원시지표(영업이익률 등) 백분위가 아니라 *축 자체*를 백분위한다. 같은 축에서 동종사들의 등급을
 		// gradeScore(0~1)로 환산해 회사 순위를 낸다. "이 축에서 업종 상위 N%" = 그 등급의 근거.
