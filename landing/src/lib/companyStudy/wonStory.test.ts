@@ -38,7 +38,7 @@ describe('매출 100원 비교', () => {
 		const rental = wonStory(study, pick('021240'), pick('284740'));
 		expect(rental.lead.title).toEqual(['100원을 팔아 18원을 남겼지만', '영업에서 현금 5원이 나갔습니다']);
 		expect(rental.scenes.map((scene) => scene.answer)).toEqual([
-			'재무활동으로 9.8원을 조달했습니다', '2년 전에는 8.7원이 들어왔습니다', '100원 중 41원이 해외 지역에서 발생했습니다'
+			'재무활동으로 9.8원을 조달했습니다', '2024년 1~9월에는 8.7원이 들어왔습니다', '100원 중 41원이 해외 지역에서 발생했습니다'
 		]);
 		expect(rental.scenes[0].detail).toBe('쿠쿠홈시스의 보유 현금은 10.1원 감소했습니다.');
 		expect(rental.width).toBe(28);
