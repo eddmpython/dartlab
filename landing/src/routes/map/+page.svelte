@@ -1298,7 +1298,7 @@
 			<div class="movers-banner">
 				<span class="m-icon">⚡</span>
 				<span class="m-text">
-					이번 회계연도 급변 <strong>{moversCount}건</strong> 감지 · ROE 개선/악화 · 매출 급증/급락 · 부채 스트레스
+					최근 1년 급변 <strong>{moversCount}건</strong> 감지 · ROE 개선/악화 · 매출 급증/급락 · 부채 스트레스
 				</span>
 				<a class="m-cta" href="{base}/changes">상세 보기 →</a>
 				<button class="m-close" onclick={() => (moversDismissed = true)} aria-label="닫기">✕</button>

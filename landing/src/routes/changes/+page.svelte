@@ -71,7 +71,7 @@
 	<meta property="og:title" content="변화 감지 · dartlab" />
 	<meta
 		property="og:description"
-		content="한국 상장사 이번 회계연도 급변 Top. ROE·매출·부채 6 카테고리 자동 감지."
+		content="한국 상장사 최근 1년 급변 Top. ROE·매출·부채 6 카테고리 자동 감지."
 	/>
 	<meta property="og:image" content="https://eddmpython.github.io/dartlab/og-image.png" />
 	<meta property="og:image:width" content="1200" />
@@ -90,7 +90,8 @@
 			<a class="back" href="{base}/map">← 산업지도</a>
 			<h1>변화 감지</h1>
 			<p class="lead">
-				한국 상장사 중 이번 회계연도에 <strong>유의미하게 변한</strong> 회사를 카테고리별로.
+				한국 상장사 중 최근 1년 사이 <strong>유의미하게 변한</strong> 회사를 카테고리별로. ROE는 최근 12개월과 1년 전 12개월, 매출은
+				최신 분기와 작년 같은 분기, 부채비율은 최신 분기말과 작년 같은 분기말을 비교합니다.
 			</p>
 		</div>
 		{#if data.meta?.dataAsOf}

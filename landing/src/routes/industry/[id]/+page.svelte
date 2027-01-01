@@ -193,7 +193,7 @@
 		</div>
 		{#if indMoversTotal > 0}
 			<a class="movers-pill" href="{base}/changes">
-				이 산업 이번 회계연도 급변 <strong>{indMoversTotal}건</strong> · 상세 보기 →
+				이 산업 최근 1년 급변 <strong>{indMoversTotal}건</strong> · 상세 보기 →
 			</a>
 		{/if}
 	</header>

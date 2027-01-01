@@ -12,7 +12,7 @@
 				전 상장사 · 모든 산업 · 모든 공급망 관계를 한 화면에.
 				버블을 클릭해 산업으로 드릴다운, 종목을 선택해 5년 재무 ·
 				공급망 HHI · AI 분석 · 심층 보고서까지 카드 하나로.
-				<strong>이번 회계연도 급변동 자동 감지.</strong>
+				<strong>최근 1년 급변동 자동 감지.</strong>
 			</p>
 			<div class="ctas">
 				<Button href="{base}/map">산업지도 열기 →</Button>

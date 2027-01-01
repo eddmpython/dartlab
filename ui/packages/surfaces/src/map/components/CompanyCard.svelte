@@ -271,7 +271,7 @@
 			{#if moverSignal}
 				{const sigLabel = $derived(({ profitImprove: '수익성 개선', profitDecline: '수익성 악화', revenueSpike: '매출 급증', revenueDrop: '매출 급락', debtStress: '부채 스트레스', extremeWarning: '극단 경고' })[moverSignal] || moverSignal)}
 				{const sigType = $derived(moverSignal.includes('Improve') || moverSignal === 'revenueSpike' ? 'good' : moverSignal === 'extremeWarning' ? 'warn' : 'bad')}
-				<span class="priority-badge mover {sigType}" title="이번 회계연도 급변 감지">
+				<span class="priority-badge mover {sigType}" title="최근 1년 급변 감지">
 					⚡ {sigLabel}
 				</span>
 			{/if}
