@@ -62,6 +62,16 @@ def testSplitDoesNotChangeReturnsOrRange(snap, monkeypatch):
     assert row["currentPrice"] == 3500 and row["marketCap"] == 3500000
 
 
+def testNewListingCodeWithLettersIsIncluded(snap, monkeypatch):
+    """2024년 이후 상장사의 코드에는 영문이 들어간다(0001A0). 숫자 6자리만 받으면 시세가 없는 회사가 된다."""
+    last = date(2026, 12, 30)
+    frame = pl.concat([_shard(last, [1000] * 30), _shard(last, [2000] * 30, code="A0001A0")])
+    _serve(snap, monkeypatch, frame)
+    rows = snap.buildRows(snap.loadWindow(date(2027, 1, 1)))
+    assert sorted(rows) == ["0001A0", "000660"]
+    assert rows["0001A0"]["currentPrice"] == 2000
+
+
 def testHaltedStockHasNoZeroLow(snap, monkeypatch):
     _serve(snap, monkeypatch, _shard(date(2026, 12, 30), [1000] * 30, traded=False))
     row = snap.buildRows(snap.loadWindow(date(2027, 1, 1)))["000660"]

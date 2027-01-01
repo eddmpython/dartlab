@@ -131,12 +131,17 @@ def loadWindow(asOf: date) -> pl.DataFrame:
     if not frames:
         raise SystemExit("[snapshot] date 샤드 0건 — 원천 부재")
     numeric = ["TDD_CLSPRC", "TDD_HGPRC", "TDD_LWPRC", "ACC_TRDVOL", "MKTCAP", "FLUC_RT"]
-    # ISU_CD: gov 시대 'A'+코드 / KRX 이관분 코드 단독 혼재 — 'A' 제거 후 6자리만 (buildGovData 규약 동일)
+    # ISU_CD: 'A'+코드와 코드 단독이 섞여 있다. 'A'를 제거하고 숫자로 시작하는 6자리 코드만 남긴다.
+    # 2024년 이후 상장사는 0001A0처럼 영문이 들어간 코드를 받는다(buildGovData와 같은 기준).
     raw = (
         pl.concat(frames, how="diagonal_relaxed")
         .select("BAS_DD", pl.col("ISU_CD").cast(pl.Utf8).str.replace(r"^A", ""), *numeric)
         .with_columns(pl.col(numeric).cast(pl.Float64, strict=False))
-        .filter(pl.col("ISU_CD").str.contains(r"^\d{6}$") & (pl.col("BAS_DD") >= cutoff) & (pl.col("TDD_CLSPRC") > 0))
+        .filter(
+            pl.col("ISU_CD").str.contains(r"^\d[0-9A-Z]{5}$")
+            & (pl.col("BAS_DD") >= cutoff)
+            & (pl.col("TDD_CLSPRC") > 0)
+        )
         .unique(subset=["BAS_DD", "ISU_CD"], keep="last")
         .sort(["ISU_CD", "BAS_DD"])
     )

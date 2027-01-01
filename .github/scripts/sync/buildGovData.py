@@ -258,12 +258,13 @@ _KRXRAW_TO_STD = {
 def _stdFromKrxRaw(df: pl.DataFrame) -> pl.DataFrame:
     """date 샤드 KRX raw → 회사 표준 schema (stockCode 6자리, 수치 Float64).
 
-    ISU_CD 는 gov 시대 'A'+코드 / KRX 이관분 코드 단독 혼재 — 선행 'A' 제거 후 6자리만 채택.
+    ISU_CD 는 'A'+코드와 코드 단독이 섞여 있다. 선행 'A' 를 제거하고 숫자로 시작하는 6자리 코드만 채택한다.
+    2024년 이후 상장사는 0001A0 처럼 영문이 들어간 코드를 받는다.
     """
     cols = [c for c in _KRXRAW_TO_STD if c in df.columns]
     out = df.select(["ISU_CD", *cols]).rename({c: _KRXRAW_TO_STD[c] for c in cols})
     out = out.with_columns(pl.col("ISU_CD").cast(pl.Utf8).str.replace(r"^A", "").alias("stockCode")).drop("ISU_CD")
-    out = out.filter(pl.col("stockCode").str.contains(r"^\d{6}$"))
+    out = out.filter(pl.col("stockCode").str.contains(r"^\d[0-9A-Z]{5}$"))
     floatCols = [v for k, v in _KRXRAW_TO_STD.items() if v not in ("date", "name", "market") and v in out.columns]
     return out.with_columns([pl.col(c).cast(pl.Float64, strict=False) for c in floatCols])
 
