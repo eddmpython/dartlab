@@ -515,3 +515,94 @@ def test_collect_report_target_period_refreshes_existing_api_type(tmp_path, monk
     assert "old-dividend" not in rcepts
     assert "old-employee" in rcepts
     assert "old-annual" in rcepts
+
+
+def _serveOpenDart(monkeypatch, tmp_path) -> list[tuple[str, str, str, str]]:
+    """가짜 OpenDART 서버를 연결하고 받은 요청 목록을 돌려준다. 2025년 사업보고서 연결 재무제표만 응답한다."""
+    import httpx
+    import polars as pl
+
+    import dartlab
+    from dartlab.gather.dart import batch, corpCode
+
+    requested: list[tuple[str, str, str, str]] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        params = request.url.params
+        key = (params["corp_code"], params["bsns_year"], params["reprt_code"], params["fs_div"])
+        requested.append(key)
+        if key[1:] != ("2025", "11011", "CFS"):
+            return httpx.Response(200, json={"status": "013", "message": "조회된 데이타가 없습니다."})
+        row = {
+            "rcept_no": "20260310000001",
+            "reprt_code": "11011",
+            "bsns_year": "2025",
+            "corp_code": key[0],
+            "sj_div": "IS",
+            "account_id": "ifrs-full_Revenue",
+            "account_nm": "매출액",
+            "thstrm_amount": "1000",
+        }
+        return httpx.Response(200, json={"status": "000", "list": [row]})
+
+    async def noWait(_client) -> None:
+        return None
+
+    realClient = httpx.AsyncClient
+    transport = httpx.MockTransport(respond)
+    monkeypatch.setattr(batch.httpx, "AsyncClient", lambda **kwargs: realClient(transport=transport, **kwargs))
+    monkeypatch.setattr(batch.AsyncDartClient, "_throttle", noWait)
+    monkeypatch.setattr(
+        corpCode,
+        "_memCache",
+        pl.DataFrame(
+            {
+                "corp_code": ["00126380", "00164779"],
+                "corp_name": ["삼성전자", "SK하이닉스"],
+                "stock_code": ["005930", "000660"],
+            }
+        ),
+    )
+    monkeypatch.setattr(dartlab.config, "dataDir", str(tmp_path))
+    monkeypatch.delenv("DART_API_KEY", raising=False)
+    monkeypatch.setenv("DART_API_KEYS", "stub")
+    return requested
+
+
+def test_public_collect_saves_response_and_skips_saved_period(monkeypatch, tmp_path) -> None:
+    """공개 collect는 응답을 저장하고 이미 저장한 기간을 다시 요청하지 않는다."""
+    import polars as pl
+
+    import dartlab
+
+    requested = _serveOpenDart(monkeypatch, tmp_path)
+
+    assert dartlab.collect("005930", categories=["finance"]) == {"005930": {"finance": 1}}
+    saved = pl.read_parquet(tmp_path / "dart" / "finance" / "005930.parquet")
+    assert saved.select("stock_code", "corp_name", "bsns_year", "fs_nm", "thstrm_amount").rows() == [
+        ("005930", "삼성전자", "2025", "연결재무제표", "1000")
+    ]
+
+    requested.clear()
+    assert dartlab.collect("005930", categories=["finance"]) == {"005930": {"finance": 0}}
+    assert requested
+    assert ("2025", "11011") not in {(year, report) for _corp, year, report, _fs in requested}
+
+
+def test_public_collect_all_requests_only_missing_listed_companies(monkeypatch, tmp_path) -> None:
+    """공개 collectAll은 저장된 회사와 코넥스 회사를 제외하고 미수집 회사만 요청한다."""
+    from types import SimpleNamespace
+
+    import polars as pl
+
+    import dartlab
+    from dartlab.core import listingResolver
+
+    requested = _serveOpenDart(monkeypatch, tmp_path)
+    listing = pl.DataFrame({"종목코드": ["005930", "000660", "999990"], "시장구분": ["유가", "유가", "코넥스"]})
+    monkeypatch.setattr(listingResolver, "getListingResolver", lambda: SimpleNamespace(kindList=lambda: listing))
+    dartlab.collect("005930", categories=["finance"])
+    requested.clear()
+
+    assert dartlab.collectAll(categories=["finance"]) == {"000660": {"finance": 1}}
+    assert {corp for corp, *_rest in requested} == {"00164779"}
