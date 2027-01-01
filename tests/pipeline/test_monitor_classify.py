@@ -961,6 +961,87 @@ def test_main_update_keeps_workflows_already_in_open_issue(monkeypatch):
     assert mod._issueNames(body) == ["Search Index Build", "Data Sync"]
 
 
+def testNotifiesOnlyChangedFailuresAndRetriesUntilAccepted(monkeypatch, capsys):
+    """본문 수정은 GitHub 알림을 보내지 않는다. 장애가 달라질 때만 댓글로 통지하고 접수되지 않으면 다시 보낸다."""
+    mod = _loadMonitor()
+    monkeypatch.setenv("GITHUB_REPOSITORY_OWNER", "owner")
+    sent, receipts = (
+        [],
+        ["", "https://example.test/issues/7#issuecomment-1", "https://example.test/issues/7#issuecomment-2"],
+    )
+    monkeypatch.setattr(mod, "_gh", lambda args, **_kwargs: sent.append(args) or receipts[len(sent) - 1])
+    price = {"name": "Gov Price", "state": "persistent", "dataStalled": True, "url": "u1"}
+    index = {"name": "Gov Index", "state": "stale", "url": "u2"}
+    flaky = {"name": "News", "state": "ok", "rescues": [{}, {}, {}], "url": "u3"}
+
+    assert mod._notifyChanges(7, [], [price, flaky]) == []
+    assert "미접수" in capsys.readouterr().out
+    assert mod._notifyChanges(7, [], [price, flaky]) == ["Gov Price"]
+    body = sent[-1][sent[-1].index("--body") + 1]
+    assert body.startswith("@owner") and "장애 발생 **Gov Price** · 데이터 정지" in body and "News" not in body
+    assert mod._notifyChanges(7, ["Gov Price"], [price, flaky]) == ["Gov Price"] and len(sent) == 2
+    # 실행 중인 작업은 회복으로 처리하지 않는다.
+    assert mod._notifyChanges(7, ["Gov Price"], [dict(price, state="running", dataStalled=False)]) == ["Gov Price"]
+    assert mod._notifyChanges(7, ["Gov Price"], [dict(price, state="ok", dataStalled=False), index]) == ["Gov Index"]
+    body = sent[-1][sent[-1].index("--body") + 1]
+    assert "장애 발생 **Gov Index**" in body and "복구 확인 **Gov Price**" in body and len(sent) == 3
+
+
+def testDeriveSuccessIsNotCollectionRecovery(monkeypatch):
+    """API 를 호출하지 않는 토요일 재배치가 성공해도 시세 수집 장애는 유지된다. 재배치 실패는 그대로 보고한다."""
+    mod = _loadMonitor()
+    workflow = (ROOT / ".github/workflows/buildGovPriceData.yml").read_text(encoding="utf-8")
+    title = workflow.split("run-name: ", 1)[1].splitlines()[0]
+    assert f"&& '{mod.DERIVE_RUN_TITLE}' || 'Gov Price Sync (Bulk)'" in title
+    crons = [line.split("'")[1] for line in workflow.splitlines() if line.strip().startswith("- cron:")]
+    assert crons[-1] in title and "--derive-companies" in workflow
+    derive = {
+        "displayTitle": mod.DERIVE_RUN_TITLE,
+        "conclusion": "success",
+        "status": "completed",
+        "createdAt": _iso(1),
+    }
+    failed = [
+        dict(derive, displayTitle="Gov Price Sync (Bulk)", conclusion="failure", createdAt=_iso(h)) for h in (20, 24)
+    ]
+    monkeypatch.setattr(mod, "_gh", lambda *_a, **_k: json.dumps([derive, *failed]))
+    assert mod._triage(mod._recentRuns("Gov Price Sync (Bulk)"))["state"] == "persistent"
+    monkeypatch.setattr(mod, "_gh", lambda *_a, **_k: json.dumps([dict(derive, conclusion="failure"), *failed]))
+    assert len(mod._recentRuns("Gov Price Sync (Bulk)")) == 3
+
+
+def test_main_notifies_long_running_failure_once(monkeypatch):
+    """통지 기록이 없는 기존 Issue 는 현재 장애를 한 번 알리고, 같은 장애가 이어지면 다시 알리지 않는다."""
+    mod = _loadMonitor()
+    runs = [
+        {
+            "conclusion": "failure",
+            "status": "completed",
+            "databaseId": 10 - i,
+            "url": f"u{10 - i}",
+            "attempt": 1,
+            "createdAt": _iso(1 + 12 * i),
+        }
+        for i in range(3)
+    ]
+    calls, _ = _patchMain(monkeypatch, mod, runs, openIssue=211)
+    view = {"title": "Pipeline failure: Data Sync", "body": "옛 본문"}
+
+    def gh(args, **_kwargs):
+        calls.append(args)
+        if args[:2] == ["issue", "view"]:
+            return json.dumps(view)
+        if args[:2] == ["issue", "edit"]:
+            view["body"] = args[args.index("--body") + 1]
+        return "https://example.test/issues/211#issuecomment-1" if args[:2] == ["issue", "comment"] else ""
+
+    monkeypatch.setattr(mod, "_gh", gh)
+    mod.main()
+    mod.main()
+    assert sum(args[:2] == ["issue", "comment"] for args in calls) == 1
+    assert mod._issueNames(view["body"], mod.ISSUE_NOTIFIED_MARKER) == ["Data Sync"]
+
+
 def testDeliveryWindowUsesFinalResultsAndWholeIncidents(tmp_path, monkeypatch):
     monitor = _loadMonitor()
     runs = [
