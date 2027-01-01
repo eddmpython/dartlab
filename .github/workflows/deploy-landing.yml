@@ -85,13 +85,9 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           DARTLAB_DATA_DIR: ${{ github.workspace }}
 
-      # dashboards 는 git 사본이 최후 폴백 - HF seed 가 있으면 덮어써 신선화 (mapBuild 가 매일 publish).
-      # ⚠ seedFromHf 는 HF 에 dir 부재 시 EntryNotFoundError 크래시 (로컬 실측) - mapBuild 첫 publish
-      # 전·HF 장애 시에도 배포가 죽지 않도록 본 스텝만 내성형 (실패 = git 사본으로 빌드).
-      - name: Seed dashboards from HF (tolerant)
-        # block scalar 필수 - plain scalar 는 'WARN:' 콜론에서 YAML 파싱이 깨진다 (0초 워크플로 failure 실측)
-        run: |
-          uv run python -X utf8 .github/scripts/sync/seedFromHf.py --category dashboards || echo "WARN: dashboards HF seed 실패 - git 사본으로 빌드"
+      # 재무 요약 파일도 HF 가 원본이다. git 사본으로 대신 빌드하면 지난 숫자가 공개되므로 실패하면 배포를 중단한다.
+      - name: Seed dashboards from HF
+        run: uv run python -X utf8 .github/scripts/sync/seedFromHf.py --category dashboards
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           DARTLAB_DATA_DIR: ${{ github.workspace }}
@@ -113,14 +109,10 @@ jobs:
             cp -r landing/map/. landing/static/map/
             rm -rf landing/map
           fi
-          if [ -d landing/dashboards ]; then
-            mkdir -p landing/static/dashboards
-            cp -r landing/dashboards/. landing/static/dashboards/
-            rm -rf landing/dashboards
-            echo "dashboards seeded: $(ls landing/static/dashboards)"
-          else
-            echo "WARN: HF dashboards seed 없음 - git 사본으로 빌드 (mapBuild publish 전 과도기)"
-          fi
+          mkdir -p landing/static/dashboards
+          cp -r landing/dashboards/. landing/static/dashboards/
+          rm -rf landing/dashboards
+          echo "dashboards seeded: $(ls landing/static/dashboards)"
           if [ -d landing/lenses ]; then
             mkdir -p landing/static/lenses
             cp -r landing/lenses/. landing/static/lenses/

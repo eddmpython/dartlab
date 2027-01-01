@@ -187,6 +187,7 @@ jobs:
       - name: Build US terminal aggregates (finance-us + search-us)
         run: |
           uv run python -X utf8 .github/scripts/prebuild/buildFinanceJsonUs.py
+          uv run python -X utf8 .github/scripts/prebuild/checkDashboardNumbers.py --market us
           uv run python -X utf8 .github/scripts/prebuild/buildSearchIndexUs.py
         env:
           DARTLAB_DATA_DIR: ${{ github.workspace }}/data

@@ -103,6 +103,10 @@ landing/static/blog/assets/
 /landing/static/thumbnails/*.svg
 # Industry map generated artifacts - HF SSoT. 빌드/로컬 dev 시 seedFromHf.py --category industryMap 로 내려받음.
 landing/static/map/
+# 재무 요약 파일의 원본은 HF 다. 저장소 사본은 갱신되지 않아 지난 숫자가 발행본을 덮어썼다.
+landing/static/dashboards/finance.json
+landing/static/dashboards/finance-us.json
+landing/static/dashboards/quarters.json
 
 # MkDocs build
 site/

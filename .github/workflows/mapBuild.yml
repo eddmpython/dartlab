@@ -1,10 +1,8 @@
 name: Industry Map Build
 
 # ──────────────────────────────────────────────────────────────
-# scan 프리빌드 완료 후 산업지도 JSON 전체 재생성.
-# ecosystem.json + companies/*.json + industryStats.json 등
-# 결과물은 HF dataset (eddmpython/dartlab-data/landing/map/) 에 업로드.
-# git master 에는 커밋하지 않음 — landing 빌드가 HF 에서 pull.
+# scan 프리빌드 완료 후 산업지도와 재무 요약 JSON 을 다시 만들고, 숫자를 검사한 다음 한 번에 올린다.
+# 결과물은 HF dataset (eddmpython/dartlab-data/landing/{map,dashboards}/) 이 원본이고 git 에는 커밋하지 않는다.
 # ──────────────────────────────────────────────────────────────
 
 on:
@@ -43,16 +41,13 @@ jobs:
       - name: Smoke import (fail fast on src regression)
         run: uv run python -c "import dartlab; print('dartlab', getattr(dartlab, '__version__', 'dev'))"
 
-      - name: Build industry map (all companies) + HF upload
+      - name: Build industry map (all companies)
         run: uv run python -X utf8 .github/scripts/prebuild/buildIndustryMap.py --companies 0
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
 
-      - name: Build dashboard finance.json (Polars batch)
+      - name: Build dashboard finance.json and quarters.json
         run: uv run python -X utf8 .github/scripts/prebuild/buildFinanceJson.py
-
-      - name: Build dashboard quarters.json (Polars batch)
-        run: uv run python -X utf8 .github/scripts/prebuild/buildQuartersJson.py
 
       - name: Build dashboard meta.json
         run: uv run python -X utf8 .github/scripts/prebuild/buildMetaJson.py
@@ -63,53 +58,34 @@ jobs:
       - name: Build story manifest
         run: uv run python -X utf8 .github/scripts/prebuild/buildStoryManifest.py
 
-      # dashboards JSON 은 git 사본만 서빙돼 4/22 에 동결됐던 축 — 빌드 산출물을 HF 로
-      # publish 해야 docs 배포 seed + 클라이언트 HF 폴백이 신선해진다 (map/ 과 동일 구조).
-      - name: Upload dashboards JSON to HF
+      - name: Validate story manifest
+        run: jq empty landing/static/story/manifest.json
+
+      # 값이 비었거나 기준 분기가 지났거나 공시 금액과 다르면 여기서 끝나고, 이전 발행본이 그대로 남는다.
+      - name: Check the numbers before publishing
+        run: uv run python -X utf8 .github/scripts/prebuild/checkDashboardNumbers.py --market kr
+
+      # 산업지도와 재무 요약은 같은 회사 값을 나눠 담으므로 한 커밋으로 올린다. 이 작업이 만든 파일만 올린다.
+      # 폴더 전체를 올리던 때는 git 에 보관된 지난 finance-us.json 이 edgarSync 의 발행본을 매일 덮어썼다.
+      - name: Upload map and dashboards to HF
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           uv run python -X utf8 - <<'EOF'
-          import os, sys
-          sys.path.insert(0, ".github/scripts")
-          from _hfRetry import retryHfCall
+          import os
           from huggingface_hub import HfApi
+          from dartlab.core.dataConfig import HF_REPO
+          from dartlab.core.hfRetry import retryHfCall
 
-          retryHfCall(
+          dashboards = ["finance", "quarters", "meta", "macro"]
+          commit = retryHfCall(
               HfApi(token=os.environ["HF_TOKEN"]).upload_folder,
-              folder_path="landing/static/dashboards",
-              path_in_repo="landing/dashboards",
-              repo_id="eddmpython/dartlab-data",
+              folder_path="landing/static",
+              path_in_repo="landing",
+              repo_id=HF_REPO,
               repo_type="dataset",
-              allow_patterns=["*.json"],
-              commit_message="갱신: dashboards JSON (mapBuild)",
+              allow_patterns=["map/**", *(f"dashboards/{name}.json" for name in dashboards)],
+              commit_message="갱신: 산업지도와 재무 요약 (mapBuild)",
           )
-          print("uploaded landing/static/dashboards -> landing/dashboards")
+          print("uploaded", commit.oid)
           EOF
-
-      - name: Validate map output
-        run: |
-          set -euo pipefail
-          count=$(find landing/static/map/companies -maxdepth 1 -name '*.json' | wc -l)
-          if [ "$count" -lt 2000 ]; then
-            echo "ERROR: companies JSON 개수 $count < 2000 (하한 미달)"
-            exit 1
-          fi
-          for f in atlas.json ecosystem.json meta.json; do
-            path="landing/static/map/$f"
-            if [ ! -f "$path" ]; then
-              echo "ERROR: $path 없음"
-              exit 1
-            fi
-            if ! jq empty "$path" >/dev/null 2>&1; then
-              echo "ERROR: $path JSON 파싱 실패"
-              exit 1
-            fi
-          done
-          atlas_size=$(stat -c%s landing/static/map/atlas.json)
-          if [ "$atlas_size" -lt 1024 ]; then
-            echo "ERROR: atlas.json 크기 $atlas_size < 1024 바이트"
-            exit 1
-          fi
-          jq empty landing/static/story/manifest.json
-          echo "validation OK: companies=$count atlas=${atlas_size}B"
