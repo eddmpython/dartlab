@@ -74,3 +74,17 @@ def test_sync_recent_source_has_no_key_slice_logging() -> None:
 
     assert "apiKey[:" not in source
     assert "{apiKey" not in source
+
+
+@pytest.mark.parametrize("lookbackDays", [7, 85, 86, 700])
+def test_long_lookback_is_split_into_windows_dart_accepts(lookbackDays: int) -> None:
+    """기간 전체를 빠짐없이, 겹치지 않게, 한 구간이 3개월을 넘지 않게 나눈다."""
+    from datetime import datetime, timedelta
+
+    syncRecent = _loadSyncRecent()
+    end = datetime(2027, 1, 1)
+    windows = [tuple(datetime.strptime(day, "%Y%m%d") for day in w) for w in syncRecent._listWindows(end, lookbackDays)]
+
+    covered = [begin + timedelta(days=i) for begin, last in windows for i in range((last - begin).days + 1)]
+    assert sorted(covered) == [end - timedelta(days=i) for i in range(lookbackDays, -1, -1)]
+    assert all((last - begin).days <= 85 for begin, last in windows)

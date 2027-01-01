@@ -29,7 +29,7 @@ on:
         required: false
         type: string
       lookback_days:
-        description: '신규 공시 조회 기간 (일)'
+        description: '공시 조회 기간(일). 과거 누락 보고서를 수집할 때 길게 지정한다'
         default: '85'
         type: string
       mode:

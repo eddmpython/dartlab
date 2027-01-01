@@ -8,7 +8,8 @@
 
 환경변수:
   DART_API_KEYS: DART OpenAPI 키 (쉼표 구분)
-  SYNC_LOOKBACK_DAYS: 신규 공시 조회 기간. 기간 밖 미수집 건은 pending 원장에서 재개.
+  SYNC_LOOKBACK_DAYS: 공시 조회 기간. 기본 85일이고, 과거 누락분을 수집할 때 길게 지정한다(85일씩 나누어 조회).
+    기간 밖 미수집 건은 pending 원장에서 재개.
   SYNC_CATEGORIES: 수집 카테고리 (기본: finance,report)
   DARTLAB_DATA_DIR: 데이터 저장 경로 (기본: ./data)
 """
@@ -222,6 +223,21 @@ def _keyMissingRows(
     return missing
 
 
+# DART 공시 목록은 회사를 지정하지 않으면 한 번에 3개월까지만 조회한다.
+_LIST_WINDOW_DAYS = 85
+
+
+def _listWindows(end: datetime, lookbackDays: int) -> list[tuple[str, str]]:
+    """조회 기간을 DART 가 허용하는 구간으로 나누어 최신 구간부터 (시작일, 종료일)로 반환한다."""
+    start = end - timedelta(days=lookbackDays)
+    windows = []
+    while end >= start:
+        begin = max(start, end - timedelta(days=_LIST_WINDOW_DAYS))
+        windows.append((begin.strftime("%Y%m%d"), end.strftime("%Y%m%d")))
+        end = begin - timedelta(days=1)
+    return windows
+
+
 def _discoverNewFilings(keys: str, lookbackDays: int, dataDir: str) -> tuple[set[str], dict[str, list[dict]]]:
     """최근 N일 정기공시에서 새 보고서 있는 종목 + rcept_no 매핑 반환.
 
@@ -235,8 +251,7 @@ def _discoverNewFilings(keys: str, lookbackDays: int, dataDir: str) -> tuple[set
     from dartlab.core.dataConfig import DATA_RELEASES
     from dartlab.gather.dart.disclosure import listFilings
 
-    end = datetime.now()
-    start = end - timedelta(days=lookbackDays)
+    windows = _listWindows(datetime.now(), lookbackDays)
 
     # 키 로테이션: 여러 키가 있으면 순서대로 시도
     keyList = [k.strip() for k in keys.split(",") if k.strip()]
@@ -247,13 +262,12 @@ def _discoverNewFilings(keys: str, lookbackDays: int, dataDir: str) -> tuple[set
     for keyIndex, apiKey in enumerate(keyList, start=1):
         try:
             client = DartClient(apiKey=apiKey)
-            filings = listFilings(
-                client,
-                corp=None,
-                start=start.strftime("%Y%m%d"),
-                end=end.strftime("%Y%m%d"),
-                filingType="A",
-                fetchAll=True,
+            filings = pl.concat(
+                [
+                    listFilings(client, corp=None, start=begin, end=end, filingType="A", fetchAll=True)
+                    for begin, end in windows
+                ],
+                how="diagonal_relaxed",
             )
             break  # 성공
         except DartApiError as e:
