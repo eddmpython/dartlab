@@ -3,6 +3,7 @@
 // 행 로더(런타임 hyparquet, 차트와 캐시 공유)를 주입한다. 순수 SQL등가 로직(queryRowsFromRaw·pivot·
 // buildSceMatrix)은 financePivot.ts · 테스트 가능. 미주입(또는 행 미가용) = 정직 빈 재무(throw 금지).
 
+import { calendarQuarter, fiscalRows, type RawRow } from '@dartlab/ui-runtime/data/finance/accounts';
 import type { CashEvidence } from '@dartlab/ui-runtime/data/finance/statements';
 import { buildSceMatrix, pivot, queryRowsFromRaw, sceComponent, type RawFinanceRow, type SceQueryRow } from './financePivot';
 import type { FinanceFreq, FinanceKind, FinanceScope, FinanceStatement, SceMatrixData } from './types';
@@ -84,7 +85,15 @@ export async function loadFinanceStatement(
 	if (market !== 'KR') return null; // EDGAR companyfacts → statement 매핑은 후속(별도 스키마)
 	const rows = await loadRows(stockCode);
 	if (!rows) return null; // 행 미가용 · 호출측이 안내
+	return financeStatement(rows, kind, freq, scope);
+}
+
+/** 회사 행 → 표. 12월 결산이 아닌 회사는 사업연도 순서로 계산한 다음 달력 분기로 표시한다. */
+export function financeStatement(rows: RawFinanceRow[], kind: FinanceKind, freq: FinanceFreq, scope: FinanceScope): FinanceStatement {
+	const fiscal = fiscalRows(rows as RawRow[]);
+	const label = (key: string): string =>
+		fiscal.yearEnd === 4 ? key : key.replace(/^(\d{4})Q(\d)/, (_, y, q) => calendarQuarter(+y, +q, fiscal.yearEnd));
 	const evidence = (kind === 'CF' || kind === 'IS' || kind === 'CIS') && freq === 'quarter' ? new Map<string, CashEvidence>() : undefined;
-	const qrows = queryRowsFromRaw(rows, kind, freq, scope, evidence);
-	return pivot(qrows, kind, scope, freq, evidence);
+	const cells = queryRowsFromRaw(fiscal.rows, kind, freq, scope, evidence).map((r) => ({ ...r, period: label(r.period) }));
+	return pivot(cells, kind, scope, freq, evidence && new Map([...evidence].map(([key, e]) => [label(key), e])));
 }

@@ -17,7 +17,10 @@ const FINANCE_LITE_PATH = 'dart/scan/finance-lite.parquet';
 type FinanceLiteRow = Record<string, unknown> & {
 	stockCode?: unknown;
 	bsns_year?: unknown;
+	/** 달력 분기(1분기~4분기). 3월에 결산하는 회사의 사업보고서는 1분기다. */
 	reprt_nm?: unknown;
+	/** 보고서 종류. 11013 1분기, 11012 반기, 11014 3분기, 11011 사업보고서. */
+	reprt_code?: unknown;
 	sj_div?: unknown;
 	fs_nm?: unknown;
 	account_id?: unknown;
@@ -58,6 +61,8 @@ let financePromise: Promise<FinanceLiteRuntimeResult> | null = null;
 const companyFinancePromises = new Map<string, Promise<CompanyFinancePeriodRow[]>>();
 const MAX_COMPANY_FINANCE_CACHE = 24;
 
+const ANNUAL = '11011';
+
 export async function loadFinanceLiteRuntime(
 	fetchFn: FetchLike = fetch
 ): Promise<FinanceLiteRuntimeResult> {
@@ -71,8 +76,8 @@ export async function loadFinanceLiteRuntime(
 async function readFinanceLite(fetchFn: FetchLike): Promise<FinanceLiteRuntimeResult> {
 	const [data, annual] = await Promise.all([
 		readParquetRows<FinanceLiteRow>(FINANCE_LITE_PATH, {
-			columns: ['stockCode', 'bsns_year', 'reprt_nm', 'sj_div', 'fs_nm', 'account_id', 'account_nm', 'thstrm_amount'],
-			filter: { reprt_nm: { $eq: '4분기' } },
+			columns: ['stockCode', 'bsns_year', 'reprt_code', 'sj_div', 'fs_nm', 'account_id', 'account_nm', 'thstrm_amount'],
+			filter: { reprt_code: { $eq: ANNUAL } },
 			fetchFn
 		}),
 		loadJson<FinanceFile>('dashboards/finance.json', { fetchFn, required: true })
@@ -122,6 +127,7 @@ async function readCompanyFinanceLitePeriods(
 			'stockCode',
 			'bsns_year',
 			'reprt_nm',
+			'reprt_code',
 			'sj_div',
 			'fs_nm',
 			'account_id',
@@ -139,6 +145,7 @@ async function readCompanyFinanceLitePeriods(
 const CASH_BALANCES = new Set(['cash_and_cash_equivalents_at_the_end_of_year', 'cash_and_cash_equivalents_beginning']);
 
 type CompanyFinancePeriodWork = CompanyFinancePeriodRow & {
+	report: string;
 	cumulativeValues: Record<string, number>;
 };
 
@@ -154,7 +161,8 @@ export function buildCompanyFinancePeriods(rows: FinanceLiteRow[], limit = 8): C
 		const amount = numberOrNull(row.thstrm_amount);
 		if (amount == null) continue;
 		// 손익계산서의 당기 금액은 1~3분기가 3개월, 사업보고서가 연간이다. 현금흐름표는 모든 분기가 연초부터의 누적이다.
-		const ytd = quarter === 4 || account.statement === 'CF' ? amount : numberOrNull(row.thstrm_add_amount);
+		const report = String(row.reprt_code ?? '');
+		const ytd = report === ANNUAL || account.statement === 'CF' ? amount : numberOrNull(row.thstrm_add_amount);
 		const period = `${year}Q${quarter}`;
 		const priority = rowPriority(account, row);
 		const priorityKey = `${period}:${account.id}`;
@@ -167,6 +175,7 @@ export function buildCompanyFinancePeriods(rows: FinanceLiteRow[], limit = 8): C
 				label: `${year.slice(2)}.${quarter}Q`,
 				year,
 				quarter,
+				report,
 				values: {},
 				cumulativeValues: {}
 			} satisfies CompanyFinancePeriodWork);
@@ -176,13 +185,14 @@ export function buildCompanyFinancePeriods(rows: FinanceLiteRow[], limit = 8): C
 	}
 	// 누적으로 공시한 분기의 3개월 금액은 직전 분기 누적과의 차이다. 직전 분기가 없으면 표시하지 않는다.
 	for (const period of byPeriod.values()) {
-		if (period.quarter === 1) continue;
-		const prior = byPeriod.get(`${period.year}Q${period.quarter - 1}`)?.cumulativeValues ?? {};
+		if (period.report === '11013') continue;
+		const before = Number(period.year) * 4 + period.quarter - 2;
+		const prior = byPeriod.get(`${Math.floor(before / 4)}Q${(before % 4) + 1}`)?.cumulativeValues ?? {};
 		for (const { id, statement } of FINANCE_ACCOUNTS) {
-			if (statement === 'BS' || CASH_BALANCES.has(id) || (statement === 'IS' && period.quarter < 4)) continue;
+			if (statement === 'BS' || CASH_BALANCES.has(id) || (statement === 'IS' && period.report !== ANNUAL)) continue;
 			const now = period.cumulativeValues[id];
-			const before = prior[id];
-			if (now != null && before != null) period.values[id] = now - before;
+			const until = prior[id];
+			if (now != null && until != null) period.values[id] = now - until;
 			else delete period.values[id];
 		}
 	}
@@ -214,7 +224,7 @@ export function buildFinanceRows(
 	const byStock = new Map<string, Record<string, unknown> & { id: string }>();
 	const seenPriority = new Map<string, number>();
 	for (const row of rows) {
-		if (String(row.reprt_nm ?? '') !== '4분기') continue;
+		if (String(row.reprt_code ?? '') !== ANNUAL) continue;
 		const year = String(row.bsns_year ?? '');
 		if (!FINANCE_COMPLETED_YEARS.includes(year)) continue;
 		const stockCode = String(row.stockCode ?? '').trim();

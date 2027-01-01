@@ -4,8 +4,9 @@ import type { FinanceCompany } from '../terminal/lib/types';
 import { completedYears, FINANCE_COMPLETED_YEARS, FINANCE_LATEST_YEAR } from './financeAccounts';
 import { buildCompanyFinancePeriods, buildFinanceRows } from './financeLiteRuntime';
 
+const REPORTS = ['', '11013', '11012', '11014', '11011'];
 const row = (bsns_year: string, q: number, sj_div: string, account_nm: string, thstrm_amount: number, thstrm_add_amount: number | null = null) => ({
-	stockCode: '000660', bsns_year, reprt_nm: `${q}분기`, sj_div, fs_nm: '연결재무제표', account_id: '', account_nm, thstrm_amount, thstrm_add_amount
+	stockCode: '000660', bsns_year, reprt_nm: `${q}분기`, reprt_code: REPORTS[q], sj_div, fs_nm: '연결재무제표', account_id: '', account_nm, thstrm_amount, thstrm_add_amount
 });
 
 it('4월부터 직전 사업연도를 포함한다', () => {
@@ -26,6 +27,15 @@ describe('buildCompanyFinancePeriods', () => {
 	it('직전 분기 누적이 없으면 누적이나 연간 금액을 분기 금액으로 표시하지 않는다', () => {
 		const periods = buildCompanyFinancePeriods([row('2026', 3, 'CF', '영업활동현금흐름', 145.63e12), row('2025', 4, 'CIS', '매출액', 97.15e12)]);
 		expect(periods.map((p) => p.values)).toEqual([{}, {}]);
+	});
+
+	it('3월에 결산하는 회사는 달력 1분기의 사업보고서에서 직전 분기 누적을 뺀다', () => {
+		const filed = (year: string, calendar: number, report: string, amount: number, ytd: number | null) =>
+			({ ...row(year, calendar, 'CIS', '매출액', amount, ytd), reprt_code: report });
+		const periods = buildCompanyFinancePeriods([
+			filed('2025', 4, '11014', 50, 180), filed('2026', 1, '11011', 240, null), filed('2026', 2, '11013', 80, 80)
+		]);
+		expect(periods.map((p) => [p.label, p.values.sales])).toEqual([['25.4Q', 50], ['26.1Q', 60], ['26.2Q', 80]]);
 	});
 });
 

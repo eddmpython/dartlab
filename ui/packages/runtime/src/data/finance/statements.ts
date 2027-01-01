@@ -234,21 +234,15 @@ export function dartIncome(rows: RawFinanceRow[], scope: string, evidence?: Evid
 // 재무표와 차트의 손익 출처와 현금흐름 기준을 일치시킨다.
 export function parseScope(rows: RawRow[], fs: string, dart = true): Parsed[] {
 	const selected = dart ? currentSheets(rows, fs) : [];
-	const out = cashFromSheets(selected);
-	const income = dart ? selected : rows.filter(r => r.fs_div === fs);
-	const hasIs = new Set(income.filter(r => r.sj_div === 'IS').map(r => `${r.bsns_year}-${Q_BY_CODE[text(r.reprt_code)]}`));
-	for (const point of incomeFromSheets(selected)) {
-		out.push(point);
-		if (point.sj === 'CIS' && !hasIs.has(`${point.year}-${point.q}`)) out.push({ ...point, sj: 'IS' });
-	}
+	const out: Parsed[] = [...cashFromSheets(selected), ...incomeFromSheets(selected)];
 	for (const r of rows) {
-		if (r.fs_div !== fs || (dart && ['IS', 'CIS', 'CF'].includes(text(r.sj_div)))) continue;
+		const sj = text(r.sj_div);
+		if (r.fs_div !== fs || (dart && ['IS', 'CIS', 'CF'].includes(sj))) continue;
 		const q = Q_BY_CODE[String(r.reprt_code || '')];
 		const year = Number(r.bsns_year);
 		const amt = num(r.thstrm_amount);
 		if (!q || !Number.isFinite(year) || amt == null) continue;
-		const sjRaw = String(r.sj_div || '');
-		const mk = (sj: string): Parsed => ({
+		out.push({
 			sj,
 			year,
 			q,
@@ -258,11 +252,6 @@ export function parseScope(rows: RawRow[], fs: string, dart = true): Parsed[] {
 			ord: num(r.ord) ?? Number.MAX_SAFE_INTEGER,
 			amt
 		});
-		if (sjRaw === 'CIS') out.push(mk('CIS'));
-		if (sjRaw === 'IS' || sjRaw === 'CIS') {
-			if (sjRaw === 'CIS' && hasIs.has(`${year}-${q}`)) continue;
-			out.push(mk('IS'));
-		} else out.push(mk(sjRaw)); // BS · CF · SCE
 	}
 	return out;
 }

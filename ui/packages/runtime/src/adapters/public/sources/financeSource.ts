@@ -10,12 +10,16 @@ import { moduleFallbackCore, type DataCore } from '../../../data/fetch/request';
 // 28 표준계정·계정매칭·파싱 primitive 는 data/finance/accounts.ts 단일 SSOT (블로그 annual.ts 와 공유).
 import {
 	buildGrid,
+	calendarQuarter,
+	comparedRows,
 	FINANCE_COLUMNS,
+	fiscalRows,
 	isStock,
 	latestFinancePeriod,
 	num,
 	Q_BY_CODE,
 	selectFreshestFinanceScope,
+	type Parsed,
 	type RawRow
 } from '../../../data/finance/accounts';
 
@@ -104,17 +108,18 @@ export function loadFinanceRows(stockCode: string): Promise<RawRow[] | null> {
 // rows → 변환 번들 (scope 판정 + buildBundle). 브라우저는 core read 로, 워커(infra/workers/dataCsv)는
 // hyparquet read 로 같은 rows 를 만들어 이 함수를 공유한다. 변환 SSOT 1개, 베이크 0(런타임-SSOT 정합).
 export function bundleFromRows(rows: RawRow[], scope?: FinScope, currency?: 'KRW' | 'USD'): TerminalFinanceBundle | null {
-	const avail: FinScope[] = (['CFS', 'OFS'] as FinScope[]).filter((s) => latestFinancePeriod(rows, s) != null);
-	if (avail.length === 0) return null;
-	// 자동 = 최신 유효 공시 범위. 같은 기간까지 있으면 연결 우선. 사용자가 지정한 가용 범위는 그대로 유지한다.
-	const fallback = selectFreshestFinanceScope(rows);
-	if (!fallback) return null;
-	const useScope: FinScope = scope && avail.includes(scope) ? scope : fallback;
 	// 로더가 시장을 지정한다. 시장 정보가 없는 기존 호출은 공시 형식으로 판별한다.
 	const dart = currency ? currency === 'KRW' : rows.some((r) =>
 		/^\d{14}$/.test(r.rcept_no ?? '') || r.currency === 'KRW' ||
 		((r.sj_div === 'IS' || r.sj_div === 'CIS') && num(r.thstrm_add_amount) != null));
-	const bundle = buildBundle(rows, useScope, avail, dart);
+	const { rows: ordered, yearEnd } = dart ? fiscalRows(rows) : { rows, yearEnd: 4 };
+	const avail: FinScope[] = (['CFS', 'OFS'] as FinScope[]).filter((s) => latestFinancePeriod(ordered, s) != null);
+	if (avail.length === 0) return null;
+	// 자동 = 최신 유효 공시 범위. 같은 기간까지 있으면 연결 우선. 사용자가 지정한 가용 범위는 그대로 유지한다.
+	const fallback = selectFreshestFinanceScope(ordered);
+	if (!fallback) return null;
+	const useScope: FinScope = scope && avail.includes(scope) ? scope : fallback;
+	const bundle = buildBundle(ordered, useScope, avail, dart, yearEnd);
 	if (bundle && currency) bundle.currency = currency;
 	return bundle;
 }
@@ -196,7 +201,7 @@ function buildSceBridge(rows: RawRow[], fs: string, ociFromCis: (year: number) =
 	return { key: 'sceBridge', title: `자본변동 브리지 · FY${String(year).slice(2)}`, unit: '조', kind: 'waterfall', steps, series: [] };
 }
 
-function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart: boolean): TerminalFinanceBundle | null {
+function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart: boolean, yearEnd: number): TerminalFinanceBundle | null {
 	const parsed = parseScope(rows, fs, dart);
 	const filedDates: Record<string, string> = {}; // 실적 발표 마커는 정정일과 구분해 최초 접수일 사용
 	for (const r of rows) {
@@ -213,6 +218,25 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 	// 표준계정 × (year,q) 매핑 · STD 별 독립 매칭 (row 소비/순서 의존 없음).
 	// id 매칭 우선, 없으면 nm 키워드. 같은 셀 다중 후보 시 account_detail='-' 우선·ord 최소.
 	const grid = buildGrid(parsed);
+	// 수집되지 않은 기간은 다음 해 보고서의 전년 동기 금액으로 채운다(src/dartlab/scan/io/accounts.py 와 같은 규칙).
+	const compared = buildGrid(dart ? parseScope(comparedRows(rows), fs) : []);
+	for (const [key, points] of Object.entries(grid)) {
+		for (const [period, { cumulative, quarter, ...point }] of compared[key] ?? []) {
+			const own: Parsed = points.get(period) ?? point;
+			points.set(period, { ...own, cumulative: own.cumulative ?? cumulative, quarter: own.quarter ?? quarter });
+		}
+		if (!dart || isStock(key)) continue;
+		// 석 달 금액이 없는 분기는 채운 누적의 차이로 계산한다. 계정코드가 다르면 다른 이익일 수 있으므로 빼지 않는다.
+		const ytd = (point: Parsed): Num => (point.sj === 'CF' ? point.amt : point.cumulative) ?? null;
+		for (const [period, point] of points) {
+			const prior = points.get(`${point.year}-${point.q - 1}`);
+			if (point.quarter != null || !prior || prior.id !== point.id || (!/^(?:ifrs|dart)/.test(point.id) && prior.nm !== point.nm)) continue;
+			const now = ytd(point), before = ytd(prior);
+			if (now != null && before != null) points.set(period, { ...point, quarter: now - before });
+		}
+	}
+	// 부채총계를 0으로 제출한 보고서가 있다(사조동아원 2026년 2·3분기). 부채비율 0%로 표시하지 않는다.
+	for (const [period, point] of grid.liabilities ?? []) if (point.amt === 0) grid.liabilities!.delete(period);
 	// 취득액을 음수로 공시하는 회사가 있다(2026년 3분기 67개). 영업현금흐름에서 빼는 금액이므로 양수로 맞춘다.
 	for (const [period, point] of grid.capex ?? []) {
 		if (point.amt < 0) grid.capex!.set(period, { ...point, amt: -point.amt, quarter: point.quarter == null ? point.quarter : -point.quarter });
@@ -311,7 +335,7 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 		// 실제 정식 공시(예: 메모리 슈퍼사이클 분기 급증)를 조용히 삭제해 최신 분기가 누락되는
 		// 회귀를 일으켰다 · 값 기준 파괴적 삭제는 폐지하고, 원본 공시값을 표시한다.
 		if (used.length === 0) return null;
-		const periods = used.map((p) => (isAnnual ? annualLabel(p.y) : `${String(p.y).slice(2)}Q${p.q}`));
+		const periods = used.map((p) => (isAnnual ? annualLabel(p.y) : calendarQuarter(p.y, p.q, yearEnd).slice(2)));
 
 		// 값: BS = 시점. flow(IS·CF) = annual 연간 / quarter 단일분기 / ttm 최근 12개월.
 		const periodValue = (key: string, p: typeof used[number] | undefined): Num => {
@@ -325,9 +349,8 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 		const priorYear = used.map(p => available.find(a => a.y === p.y - 1 && a.q === p.q));
 
 		// 계정 시리즈 · 조 KRW 환산 (BS 시점, flow 모드별).
-		// 정밀도 6자리(=백만원) · toFixed(3)은 0.001조=10억 양자화라 소형주(매출 수백억)는 전 값이 10억 배수로
-		// 반올림돼 실제값(1,147억)이 1,150억으로 틀리게 보였다. 대형주는 6자리여도 표시 단계에서 동일 반올림.
-		const ser = (key: string): Num[] => used.map((_, i) => { const v = valAtIdx(key, i); return v == null ? null : +(v / TRILLION).toFixed(6); });
+		// 정밀도 12자리(=1원). 백만 원으로 반올림하면 매출이 수백만 원인 회사의 전년 대비가 산업지도와 달라진다. 반올림은 표시할 때 한다.
+		const ser = (key: string): Num[] => used.map((_, i) => { const v = valAtIdx(key, i); return v == null ? null : +(v / TRILLION).toFixed(12); });
 		const raw = (key: string): Num[] => used.map((_, i) => valAtIdx(key, i));
 		const divide = (n: Num[], d: Num[], scale = 100, digits = 1): Num[] =>
 			used.map((_, i) => (n[i] != null && d[i] != null && d[i]! > 0 ? +((n[i]! / d[i]!) * scale).toFixed(digits) : null));
@@ -338,12 +361,11 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 		const revYear = year('revenue');
 		const niYear = year('netIncome');
 		const assetsEnd = year('assets');
-		// 지배주주 몫을 구분해 공시한 기간은 지배주주 순이익과 지분을, 구분하지 않은 기간은 전체 금액을 사용한다.
-		// 구분해 공시했지만 12개월을 합산할 수 없는 기간은 전체 금액으로 대체하지 않는다.
+		// 지배주주순이익과 지배주주지분이 모두 있으면 지배주주 몫을, 하나라도 없으면 둘 다 전체 금액을 쓴다(ownersShare 와 같은 기준).
 		const ownersNi = year('ownersNetIncome');
 		const ownersEq = year('ownersEquity');
 		const equityEnd = year('equity');
-		const split = used.map((p, i) => ownersEq[i] != null && rawV('ownersNetIncome', p.y, p.q) != null);
+		const split = used.map((_, i) => ownersNi[i] != null && ownersEq[i] != null);
 		const holderNi = used.map((_, i) => (split[i] ? ownersNi[i] : niYear[i]) ?? null);
 		const holderEq = used.map((_, i) => (split[i] ? ownersEq[i] : equityEnd[i]) ?? null);
 		const roe = divide(holderNi, holderEq);
@@ -361,7 +383,7 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 				let s = 0;
 				let any = false;
 				for (const [k, sign] of parts) { const v = valAtIdx(k, i); if (v != null) { s += sign * v; any = true; } }
-				return any ? +(s / TRILLION).toFixed(6) : null; // 6자리=백만원 (ser 와 동일 · 소형주 FCF 10억 양자화 방지)
+				return any ? +(s / TRILLION).toFixed(12) : null;
 			});
 
 		// 보조: grossProfit 없으면 revenue - costOfSales

@@ -185,75 +185,36 @@ def _estimateFiscalMonthFromAnnualFiling(pf: Path) -> int | None:
     return Counter(months).most_common(1)[0][0]
 
 
-def _toCalendarPeriod(bsnsYear: int, fiscalQ: int, fiscalMonth: int) -> tuple[int, int]:
-    """사업연도 분기 → 달력 (연도, 분기) 변환.
-
-    Parameters:
-        bsnsYear: 사업연도.
-        fiscalQ: 사업연도 분기 1~4.
-        fiscalMonth: 결산월 1~12.
-
-    Returns:
-        ``(calYear, calQ)``.
-
-    Raises:
-        없음.
-
-    Examples:
-        >>> _toCalendarPeriod(2026, 1, 3)
-        (2025, 2)
-
-    Guide:
-        비12월 결산 회사의 사업연도 분기를 달력 분기로 환원한다.
-
-    Capabilities:
-        모든 결산월 × 4분기 조합에 대한 순수 수학 변환.
-
-    AIContext:
-        횡단 finance scan 에서 서로 다른 결산월 회사를 같은 달력 기간으로 비교하게 한다.
-
-    When:
-        테스트/문서 또는 벡터 변환 검증 기준이 필요할 때.
-
-    How:
-        fiscal month 에 fiscal quarter end offset 을 더해 endMonth 를 구한다.
-
-    Requires:
-        1~12 결산월과 1~4 fiscalQ.
-
-    SeeAlso:
-        ``_calendarizeFiscalColumns``.
-    """
-    endMonth = ((fiscalMonth + fiscalQ * 3 - 1) % 12) + 1
-    calQ = ((endMonth - 1) // 3) + 1
-    calYear = bsnsYear - 1 if endMonth > fiscalMonth else bsnsYear
-    return calYear, calQ
-
-
 _FISCAL_Q_MAP = {"1분기": 1, "2분기": 2, "3분기": 3, "4분기": 4}
 
 
-def _calendarizeFiscalColumns(df: pl.DataFrame, fiscalMonth: int) -> pl.DataFrame:
-    """``bsns_year`` / ``reprt_nm`` 을 캘린더 기준으로 환원.
+def _calendarizeFiscalColumns(df: pl.DataFrame, fiscalMonth: int | pl.Expr) -> pl.DataFrame:
+    """``reprt_nm`` 의 사업연도 분기를 달력 분기로 바꾼다.
+
+    ``bsns_year`` 는 사업연도가 아니라 보고 기간이 끝난 해이므로 그대로 둔다. 3월에 결산하는 신영증권의 2026년 9월 말
+    반기보고서는 ``bsns_year`` 가 2026이다. 예전에는 이 값을 사업연도로 보고 한 해 전(2025년 3분기)에 배치해, 12월 결산이
+    아닌 회사의 최신 분기가 전년 동기로 계산됐다(2026-12 접수일 1,405건 대조).
 
     Parameters:
-        df: ``bsns_year`` · ``reprt_nm`` 컬럼을 가진 raw finance DataFrame.
-        fiscalMonth: 결산월 1~12.
+        df: ``stockCode`` · ``bsns_year`` · ``reprt_nm`` 컬럼을 가진 raw finance DataFrame. ``rcept_no`` 가 있으면
+            결산월 변경까지 반영한다.
+        fiscalMonth: 현재 결산월 1~12. 여러 회사가 섞인 표는 회사별 결산월 열.
 
     Returns:
-        period 컬럼이 캘린더 기준으로 환원된 DataFrame.
+        ``reprt_nm`` 이 달력 분기로 바뀐 DataFrame. 사업보고서 여부는 ``reprt_code`` 로 판별한다.
 
     Raises:
-        없음 — 변환 불가능한 row 는 원본 값을 보존한다.
+        없음. 분기 이름이 아닌 행은 원본 값을 보존한다.
 
     Examples:
         >>> _calendarizeFiscalColumns(df, 12)
 
     Guide:
-        ``_toCalendarPeriod`` 와 같은 수학을 polars expression 으로 적용한다.
+        기간이 끝나기 전에 접수된 보고서가 있으면 결산월을 바꾼 회사다(판타지오는 2021년까지 12월 결산). 그해까지의
+        보고서는 12월 결산으로 배치한다.
 
     Capabilities:
-        12월 결산 identity, 비12월 결산 연도/분기 shift, non-quarter row 보존.
+        12월 결산 identity, 비12월 결산 분기 환산, non-quarter row 보존.
 
     AIContext:
         finance parquet prebuild 가 달력 기간 기준으로 scan/analysis 에 제공되게 한다.
@@ -262,25 +223,23 @@ def _calendarizeFiscalColumns(df: pl.DataFrame, fiscalMonth: int) -> pl.DataFram
         ``buildFinance`` 가 종목별 raw finance 를 합본으로 쓰기 직전.
 
     How:
-        ``reprt_nm`` → fiscalQ map, endMonth/calQ/calYear expression 계산.
+        ``reprt_nm`` → 사업연도 분기, 결산월 + 석 달 x 분기 → 기간이 끝난 달 → 달력 분기.
 
     Requires:
-        ``bsns_year`` · ``reprt_nm`` 컬럼.
+        ``stockCode`` · ``bsns_year`` · ``reprt_nm`` 컬럼.
 
     SeeAlso:
         ``_fiscalMonthMap``.
     """
-    bsnsInt = pl.col("bsns_year").cast(pl.Int32, strict=False)
+    year = pl.col("bsns_year").cast(pl.Int32, strict=False)
     fq = pl.col("reprt_nm").replace_strict(_FISCAL_Q_MAP, default=None, return_dtype=pl.Int32)
-    endMonth = ((fiscalMonth + fq * 3 - 1) % 12) + 1
-    calQ = ((endMonth - 1) // 3) + 1
-    calYear = pl.when(endMonth > fiscalMonth).then(bsnsInt - 1).otherwise(bsnsInt)
-    newBsns = (
-        pl.when(fq.is_not_null() & bsnsInt.is_not_null()).then(calYear.cast(pl.Utf8)).otherwise(pl.col("bsns_year"))
+    endMonth = (fiscalMonth + fq * 3 - 1) % 12 + 1
+    filed = pl.col("rcept_no").cast(pl.Utf8) if "rcept_no" in df.columns else pl.lit(None, dtype=pl.Utf8)
+    filedMonth = filed.str.slice(0, 4).cast(pl.Int32, strict=False) * 12 + filed.str.slice(4, 2).cast(
+        pl.Int32, strict=False
     )
-    newRept = (
-        pl.when(fq.is_not_null() & bsnsInt.is_not_null())
-        .then(calQ.cast(pl.Utf8) + pl.lit("분기"))
-        .otherwise(pl.col("reprt_nm"))
+    decemberUntil = pl.when(filedMonth < year * 12 + endMonth).then(year).max().over("stockCode")
+    calQ = pl.when(year <= decemberUntil).then(fq).otherwise((endMonth - 1) // 3 + 1)
+    return df.with_columns(
+        pl.when(calQ.is_not_null()).then(pl.format("{}분기", calQ)).otherwise(pl.col("reprt_nm")).alias("reprt_nm")
     )
-    return df.with_columns(newBsns.alias("bsns_year"), newRept.alias("reprt_nm"))

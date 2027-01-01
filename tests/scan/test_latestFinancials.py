@@ -79,12 +79,15 @@ def test_coveredPeriodsDropsPeriodsFiledByAFewCompanies() -> None:
 
 
 def test_profitRatiosUseOwnersAmountsTogether() -> None:
-    """ROE 는 지배주주순이익과 지배주주지분을 함께 사용하고, 구분하지 않은 회사만 전체 금액을 사용한다."""
+    """ROE 는 지배주주순이익과 지배주주지분을 함께 사용하고, 구분하지 않은 회사만 전체 금액을 사용한다.
+
+    매출보다 큰 영업손실도 그대로 계산한다. 상한을 두면 HLB(-101.2%) 같은 회사의 이익률이 터미널에만 표시된다.
+    """
     million = 1_000_000
     values = pl.DataFrame(
         {
             "_revenue": [1_000 * million, 1_000 * million, 0],
-            "_operatingIncome": [100 * million, 2_000 * million, 10 * million],
+            "_operatingIncome": [100 * million, -2_000 * million, 10 * million],
             "_netIncome": [80 * million, 50 * million, 10 * million],
             "_ownersNetIncome": [30 * million, None, None],
             "_equity": [800 * million, 500 * million, -5 * million],
@@ -93,4 +96,4 @@ def test_profitRatiosUseOwnersAmountsTogether() -> None:
         }
     )
     ratios = profitRatios(values).select("opMargin", "netMargin", "roe", "roa").rows()
-    assert ratios == [(10.0, 8.0, 5.0, 5.0), (None, 5.0, 10.0, 5.0), (None, None, None, 10.0)]
+    assert ratios == [(10.0, 8.0, 5.0, 5.0), (-200.0, 5.0, 10.0, 5.0), (None, None, None, 10.0)]

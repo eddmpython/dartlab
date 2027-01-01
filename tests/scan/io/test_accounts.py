@@ -126,6 +126,18 @@ def test_quarterGrowthComparesTheSameQuarter() -> None:
     assert _value(_income(), _REVENUE, window="quarter", yearsBack=1)["revenue"] == 250.0
 
 
+def test_cumulativeWrittenInTheQuarterColumnIsNotAQuarter() -> None:
+    """바이오비쥬는 2026년 3분기 보고서의 석 달 칸에 아홉 달 누적을 적었다. 그대로 비교하면 전년 대비가 371.9%가 된다."""
+    rows = [
+        _row("2025Q3", thstrm_amount=66, thstrm_add_amount=245),
+        _row("2026Q2", thstrm_amount=90, thstrm_add_amount=179),
+        _row("2026Q3", thstrm_amount=313, thstrm_add_amount=313),
+    ]
+    assert _value(rows, _REVENUE, window="quarter")["revenue"] == 134
+    # 1분기는 석 달과 누적이 원래 같다.
+    assert _value([_row("2026Q1", thstrm_amount=89, thstrm_add_amount=89)], _REVENUE, window="quarter")["revenue"] == 89
+
+
 def test_balanceIsTheLatestPeriodEnd() -> None:
     rows = [
         _row("2026Q2", "BS", "ifrs-full_Assets", "자산총계", thstrm_amount=9_999),
@@ -195,7 +207,7 @@ def _company(assets: dict[str, int], scale: dict[str, int] | None = None) -> lis
     for period, amount in assets.items():
         filed = amount * (scale or {}).get(period, 1)
         rows.append(_row(period, "BS", "ifrs-full_Assets", "자산총계", thstrm_amount=filed))
-        rows.append(_row(period, thstrm_amount=filed, thstrm_add_amount=filed))
+        rows.append(_row(period, thstrm_amount=filed))
     return rows
 
 

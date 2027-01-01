@@ -12,6 +12,7 @@
 import { describe, it, expect } from 'vitest';
 import { queryRowsFromRaw, pivot, type RawFinanceRow } from './financePivot';
 import { FREQ_BY_KIND } from './types';
+import { financeStatement } from './financeQuery';
 
 const UNSTANDARD = '-표준계정코드 미사용-';
 
@@ -181,4 +182,17 @@ describe('손익계산서 미표준 계정 분리', () => {
 		expect(new Set(statement.rows.map(r => r.accountId)).size).toBe(2);
 		expect(statement.rows.map(r => r.values['2025Q4']).sort((a, b) => a! - b!)).toEqual([300, 2900]);
 	});
+});
+
+it('3월에 결산하는 회사의 분기 금액은 같은 사업연도의 누적에서 계산하고 달력 분기로 표시한다', () => {
+	// 신영증권. bsns_year 는 보고 기간이 끝난 해라서 2025년 12월 말 3분기와 2026년 3월 말 사업보고서의 연도가 다르다.
+	const filed = (code: string, year: string, no: string, amount: number, ytd: number | null) =>
+		row(code, 'ifrs-full_Revenue', '매출액', amount, ytd, { sj_div: 'IS', bsns_year: year, rcept_no: no });
+	const rows = [
+		filed('11014', '2025', '20260213002177', 50, 180), filed('11011', '2026', '20260611000685', 240, null),
+		filed('11012', '2026', '20261109000267', 90, 170)
+	];
+	const table = financeStatement(rows, 'IS', 'quarter', 'CFS');
+	expect([...table.periods].sort()).toEqual(['2025Q4', '2026Q1', '2026Q3']);
+	expect(table.rows[0]!.values).toMatchObject({ '2025Q4': 50, '2026Q1': 60, '2026Q3': 90 });
 });

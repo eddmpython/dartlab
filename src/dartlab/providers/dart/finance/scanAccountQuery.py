@@ -32,6 +32,7 @@ _SCAN_ACCOUNT_MEMORY_BUDGET_MB = 800
 _SCAN_ACCOUNT_BASE_COLS = (
     "bsns_year",
     "reprt_nm",
+    "reprt_code",
     "sj_div",
     "fs_nm",
     "account_id",
@@ -51,6 +52,11 @@ def _scanAccountColumns(columnNames: list[str], scCol: str) -> list[str]:
     available = set(columnNames)
     cols = [scCol, *_SCAN_ACCOUNT_BASE_COLS]
     return [col for col in cols if col in available]
+
+
+def _annualReport(columns: list[str]) -> pl.Expr:
+    """사업보고서 행. 3월에 결산하는 회사의 사업보고서는 달력 1분기이므로 분기 이름으로 고르지 않는다."""
+    return pl.col("reprt_code") == "11011" if "reprt_code" in columns else pl.col("reprt_nm") == "4분기"
 
 
 def _resolveSjDiv(snakeId: str) -> str:
@@ -165,7 +171,7 @@ def _scanAccountFromMerged(
                 pl.col("account_nm").is_in(fastKeysList) | pl.col("account_id").is_in(fastKeysList)
             )
             if freq == "Y":
-                lz = lz.filter(pl.col("reprt_nm") == "4분기")
+                lz = lz.filter(_annualReport(lz.collect_schema().names()))
             df = lz.collect(engine="streaming")
         elif _IS_PYODIDE:
             import pyarrow.parquet as pq
@@ -182,7 +188,7 @@ def _scanAccountFromMerged(
                 & (pl.col("account_nm").is_in(fastKeysList) | pl.col("account_id").is_in(fastKeysList))
             )
             if freq == "Y":
-                df = df.filter(pl.col("reprt_nm") == "4분기")
+                df = df.filter(_annualReport(df.columns))
         else:
             schema = pl.scan_parquet(str(scanPath)).collect_schema()
             scCol = "stockCode" if "stockCode" in schema.names() else "stock_code"
@@ -197,7 +203,7 @@ def _scanAccountFromMerged(
             )
 
             if freq == "Y":
-                lz = lz.filter(pl.col("reprt_nm") == "4분기")
+                lz = lz.filter(_annualReport(lz.collect_schema().names()))
 
             df = lz.collect(engine="streaming")
     except (pl.exceptions.PolarsError, OSError, FileNotFoundError):
@@ -224,7 +230,7 @@ def _scanAccountFromMerged(
     df = df.with_columns(_parseAmountCol("thstrm_amount").alias("amount"))
 
     if freq == "Y":
-        # 연간: thstrm_amount (4분기 사업보고서) 그대로
+        # 연간: 사업보고서의 thstrm_amount 그대로
         parsed = df.filter(pl.col("amount").is_not_null())
         if parsed.is_empty():
             return None
@@ -238,52 +244,41 @@ def _scanAccountFromMerged(
             .agg(pl.col("amount").first())
         )
     else:
-        # 분기별 standalone 계산 · Polars 벡터 연산
-        df = df.with_columns(_parseAmountCol("thstrm_add_amount").alias("_addAmount"))
-        df = df.filter(pl.col("amount").is_not_null())
-        if df.is_empty():
+        # 석 달 금액. 손익은 1~3분기 보고서의 당기 금액이 석 달이고, 현금흐름은 연초 누적이다. 누적만 있거나 석 달 칸에도
+        # 누적을 적은 분기는 직전 분기 누적을 빼고, 직전 분기가 없으면 비운다.
+        stock = pl.col(scCol).alias("stockCode")
+        quarter = pl.col("reprt_nm").replace_strict(_REPRT_TO_Q, default=None, return_dtype=pl.Utf8)
+        order = pl.col("bsns_year").cast(pl.Int32, strict=False) * 4 + quarter.str.slice(1).cast(pl.Int32, strict=False)
+        annual = _annualReport(df.columns)
+        first = pl.col("reprt_code") == "11013" if "reprt_code" in df.columns else pl.col("reprt_nm") == "1분기"
+        cash = pl.lit(sjDiv == "CF")
+        separate = first | (~annual & ~cash & pl.col("amount").ne_missing(_parseAmountCol("thstrm_add_amount")))
+        df = (
+            df.filter(pl.col("amount").is_not_null() & quarter.is_not_null())
+            .select(
+                stock,
+                (pl.col("bsns_year").cast(pl.Utf8) + quarter).alias("period"),
+                pl.col("amount"),
+                order.alias("_order"),
+                annual.alias("_annual"),
+                (pl.lit(sjDiv == "BS") | separate).alias("_single"),
+                pl.when(cash | annual).then("amount").otherwise(_parseAmountCol("thstrm_add_amount")).alias("_total"),
+            )
+            .unique(subset=["stockCode", "period"], keep="first", maintain_order=True)
+        )
+        before = df.filter(~pl.col("_annual")).select(
+            "stockCode", pl.col("_order") + 1, pl.col("_total").alias("_before")
+        )
+        result = (
+            df.join(before, on=["stockCode", "_order"], how="left")
+            .with_columns(
+                pl.when("_single").then("amount").otherwise(pl.col("_total") - pl.col("_before")).alias("amount")
+            )
+            .filter(pl.col("amount").is_not_null())
+            .select("stockCode", "period", "amount")
+        )
+        if result.is_empty():
             return None
-
-        isBs = sjDiv == "BS"
-
-        # period 컬럼 생성
-        qMap = pl.DataFrame({"reprt_nm": list(_REPRT_TO_Q.keys()), "_qLabel": list(_REPRT_TO_Q.values())})
-        df = df.join(qMap, on="reprt_nm", how="inner")
-        df = df.with_columns((pl.col("bsns_year").cast(pl.Utf8) + pl.col("_qLabel")).alias("period"))
-
-        if isBs:
-            # BS: 잔액 그대로
-            result = df.select(
-                pl.col(scCol).alias("stockCode"),
-                pl.col("period"),
-                pl.col("amount"),
-            )
-        else:
-            # IS/CF: 1~3분기 thstrm = standalone, 4분기 = thstrm - Q3 addAmount
-            notQ4 = df.filter(pl.col("reprt_nm") != "4분기").select(
-                pl.col(scCol).alias("stockCode"),
-                pl.col("period"),
-                pl.col("amount"),
-            )
-
-            q4 = df.filter(pl.col("reprt_nm") == "4분기")
-            q3Add = df.filter(pl.col("reprt_nm") == "3분기").select(
-                pl.col(scCol).alias("_sc"),
-                pl.col("bsns_year").alias("_by"),
-                pl.col("_addAmount").alias("_q3add"),
-            )
-            q4j = q4.join(q3Add, left_on=[scCol, "bsns_year"], right_on=["_sc", "_by"], how="left")
-            q4j = q4j.with_columns(
-                pl.when(pl.col("_q3add").is_not_null())
-                .then(pl.col("amount") - pl.col("_q3add"))
-                .otherwise(pl.col("amount"))
-                .alias("amount")
-            ).select(
-                pl.col(scCol).alias("stockCode"),
-                pl.col("period"),
-                pl.col("amount"),
-            )
-            result = pl.concat([notQ4, q4j])
 
     return result
 

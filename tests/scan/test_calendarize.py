@@ -4,9 +4,8 @@
 회귀를 막는다 (예: 10월 결산 사업연도 2026 4분기 → 잘못된 2025Q4 같은).
 
 검증 지점:
-1. `_toCalendarPeriod` 수학 (모든 결산월 × 4 분기 = 48 케이스)
-2. `_estimateFiscalMonthFromAnnualFiling` — 사업보고서 접수일에서 결산월 추정
-3. `_calendarizeFiscalColumns` — 12월 결산 identity + 비12월 결산 환원
+1. `_estimateFiscalMonthFromAnnualFiling`: 사업보고서 접수일에서 결산월 추정
+2. `_calendarizeFiscalColumns`: 12월 결산 identity + 비12월 결산 환원
 """
 
 from __future__ import annotations
@@ -17,41 +16,7 @@ import pytest
 from dartlab.scan.builders.kr.core import (
     _calendarizeFiscalColumns,
     _estimateFiscalMonthFromAnnualFiling,
-    _toCalendarPeriod,
 )
-
-
-@pytest.mark.unit
-def test_toCalendarPeriod_dec_identity():
-    """12월 결산은 calendar 와 fiscal 이 일치 (identity)."""
-    for q in (1, 2, 3, 4):
-        cy, cq = _toCalendarPeriod(2025, q, 12)
-        assert (cy, cq) == (2025, q), f"12월 결산 bsns_year=2025 Q{q} 는 {(2025, q)} 여야 함"
-
-
-@pytest.mark.unit
-def test_toCalendarPeriod_mar_shift():
-    """3월 결산 bsns_year=2026 = 회계기간 2025.4~2026.3 → 캘린더 환원."""
-    assert _toCalendarPeriod(2026, 1, 3) == (2025, 2)  # Q1 (4~6월)
-    assert _toCalendarPeriod(2026, 2, 3) == (2025, 3)  # Q2 (7~9월)
-    assert _toCalendarPeriod(2026, 3, 3) == (2025, 4)  # Q3 (10~12월)
-    assert _toCalendarPeriod(2026, 4, 3) == (2026, 1)  # Q4 (1~3월)
-
-
-@pytest.mark.unit
-def test_toCalendarPeriod_jun_shift():
-    """6월 결산 bsns_year=2025 = 회계기간 2024.7~2025.6 → 캘린더 환원."""
-    assert _toCalendarPeriod(2025, 1, 6) == (2024, 3)
-    assert _toCalendarPeriod(2025, 2, 6) == (2024, 4)
-    assert _toCalendarPeriod(2025, 3, 6) == (2025, 1)
-    assert _toCalendarPeriod(2025, 4, 6) == (2025, 2)
-
-
-@pytest.mark.unit
-def test_toCalendarPeriod_oct_quarterPattern():
-    """10월 결산 (삼성FN리츠 사례) — Q1 종료 2026.1 = 캘린더 Q1."""
-    assert _toCalendarPeriod(2026, 1, 10) == (2026, 1)
-    assert _toCalendarPeriod(2026, 4, 10) == (2026, 4)
 
 
 @pytest.mark.unit
@@ -115,36 +80,69 @@ def test_estimateFiscalMonth_noAnnual(tmp_path):
     assert _estimateFiscalMonthFromAnnualFiling(pf) is None
 
 
+def _filings(*rows: tuple[str, str, str], code: str = "001720") -> pl.DataFrame:
+    """(연도, 분기 이름, 접수일) 로 만든 보고서 목록."""
+    return pl.DataFrame(
+        [{"stockCode": code, "bsns_year": y, "reprt_nm": q, "rcept_no": f"{day}000001"} for y, q, day in rows]
+    )
+
+
 @pytest.mark.unit
 def test_calendarizeFiscalColumns_dec_identity():
     """12월 결산은 변환해도 동일 (identity)."""
-    df = pl.DataFrame(
-        {
-            "bsns_year": ["2025", "2025", "2025", "2025"],
-            "reprt_nm": ["1분기", "2분기", "3분기", "4분기"],
-        }
+    df = _filings(
+        ("2025", "1분기", "20250515"),
+        ("2025", "2분기", "20250814"),
+        ("2025", "3분기", "20251114"),
+        ("2025", "4분기", "20260318"),
     )
-    result = _calendarizeFiscalColumns(df, 12)
-    assert result["bsns_year"].to_list() == ["2025", "2025", "2025", "2025"]
-    assert result["reprt_nm"].to_list() == ["1분기", "2분기", "3분기", "4분기"]
+    assert _calendarizeFiscalColumns(df, 12).equals(df)
 
 
 @pytest.mark.unit
-def test_calendarizeFiscalColumns_marShift():
-    """3월 결산 bsns_year=2026 의 4 분기 → 캘린더 2025Q2/Q3/Q4 + 2026Q1."""
-    df = pl.DataFrame({"bsns_year": ["2026"] * 4, "reprt_nm": ["1분기", "2분기", "3분기", "4분기"]})
+def test_calendarizeFiscalColumns_marchYearEnd():
+    """신영증권(3월 결산)의 실제 보고서. 2026년 9월 말 반기보고서를 2025년 3분기에 배치하면 최신 분기가 사라진다."""
+    df = _filings(
+        ("2025", "1분기", "20250807"),  # 2025년 6월 말
+        ("2025", "2분기", "20251107"),  # 2025년 9월 말
+        ("2025", "3분기", "20260213"),  # 2025년 12월 말
+        ("2026", "4분기", "20260611"),  # 2026년 3월 말, 사업보고서
+        ("2026", "2분기", "20261109"),  # 2026년 9월 말
+    )
     result = _calendarizeFiscalColumns(df, 3)
-    assert result["bsns_year"].to_list() == ["2025", "2025", "2025", "2026"]
-    assert result["reprt_nm"].to_list() == ["2분기", "3분기", "4분기", "1분기"]
+    assert result["bsns_year"].to_list() == df["bsns_year"].to_list()
+    assert result["reprt_nm"].to_list() == ["2분기", "3분기", "4분기", "1분기", "3분기"]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("month", "expected"),
+    [
+        (6, ["3분기", "4분기", "1분기", "2분기"]),
+        (9, ["4분기", "1분기", "2분기", "3분기"]),
+        (11, ["1분기", "2분기", "3분기", "4분기"]),
+    ],
+)
+def test_calendarizeFiscalColumns_otherYearEnds(month, expected):
+    df = _filings(*[("2025", f"{q}분기", "20260630") for q in (1, 2, 3, 4)])
+    assert _calendarizeFiscalColumns(df, month)["reprt_nm"].to_list() == expected
+
+
+@pytest.mark.unit
+def test_calendarizeFiscalColumns_changedYearEnd():
+    """판타지오는 2021년까지 12월, 이후 6월에 결산한다. 기간이 끝나기 전에 접수된 보고서는 이전 결산월의 것이다."""
+    changed = _filings(
+        ("2021", "1분기", "20210517"), ("2021", "4분기", "20220318"), ("2022", "4분기", "20220920"), code="032800"
+    )
+    df = pl.concat([changed, _filings(("2021", "4분기", "20210920"), code="189690")])
+    result = _calendarizeFiscalColumns(df, pl.lit(6))
+    assert result["reprt_nm"].to_list() == ["1분기", "4분기", "2분기", "2분기"]
 
 
 @pytest.mark.unit
 def test_calendarizeFiscalColumns_nonQuarter_preserved():
     """``reprt_nm`` 이 "N분기" 패턴이 아니면 원본 그대로 보존."""
-    df = pl.DataFrame({"bsns_year": ["2025", "2025"], "reprt_nm": ["연간", "1분기"]})
-    result = _calendarizeFiscalColumns(df, 3)
-    # 연간 row 는 변환 skip (bsns_year 원본 유지), 1분기는 환원
-    assert result["bsns_year"].to_list() == ["2025", "2024"]
+    result = _calendarizeFiscalColumns(_filings(("2025", "연간", "20250611"), ("2025", "1분기", "20250807")), 3)
     assert result["reprt_nm"].to_list() == ["연간", "2분기"]
 
 

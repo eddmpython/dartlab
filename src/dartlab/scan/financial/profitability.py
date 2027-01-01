@@ -165,9 +165,8 @@ def profitRatios(values: pl.DataFrame) -> pl.DataFrame:
 
     # ROE 는 지배주주순이익과 지배주주지분을 함께 사용한다. 지배주주 구분이 없는 회사(별도 재무제표)만 전체 금액이다.
     hasOwners = pl.col("_ownersNetIncome").is_not_null() & pl.col("_ownersEquity").is_not_null()
-    opMargin = _percent("_operatingIncome", "_revenue")
     return values.with_columns(
-        pl.when(opMargin.abs() <= 100).then(opMargin).alias("opMargin"),
+        _percent("_operatingIncome", "_revenue").alias("opMargin"),
         _percent("_netIncome", "_revenue").alias("netMargin"),
         pl.when(hasOwners)
         .then(_percent("_ownersNetIncome", "_ownersEquity"))

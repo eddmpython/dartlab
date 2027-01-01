@@ -312,7 +312,7 @@ def _calendarizeWithFmMap(df: pl.DataFrame) -> pl.DataFrame:
         prebuild finance parquet 이 없어서 raw finance glob 을 DuckDB 로 읽은 뒤.
 
     How:
-        ``_fiscalMonthMap`` + ``_FISCAL_Q_MAP`` 기반 polars expression 적용.
+        ``_fiscalMonthMap`` 의 결산월로 ``_calendarizeFiscalColumns`` 를 적용.
 
     Requires:
         ``dartlab.scan.builders.kr.fiscal`` 의 결산월 SSOT.
@@ -320,7 +320,7 @@ def _calendarizeWithFmMap(df: pl.DataFrame) -> pl.DataFrame:
     SeeAlso:
         ``_loadRawFinanceViaDuckDb``.
     """
-    from dartlab.scan.builders.kr.fiscal import _FISCAL_Q_MAP, _fiscalMonthMap
+    from dartlab.scan.builders.kr.fiscal import _calendarizeFiscalColumns, _fiscalMonthMap
 
     fmMap = _fiscalMonthMap()
     if not fmMap:
@@ -331,18 +331,4 @@ def _calendarizeWithFmMap(df: pl.DataFrame) -> pl.DataFrame:
         schema={"stockCode": pl.Utf8, "_fm": pl.Int32},
     )
     df = df.join(fmDf, on="stockCode", how="left").with_columns(pl.col("_fm").fill_null(12))
-
-    bsnsInt = pl.col("bsns_year").cast(pl.Int32, strict=False)
-    fq = pl.col("reprt_nm").replace_strict(_FISCAL_Q_MAP, default=None, return_dtype=pl.Int32)
-    endMonth = ((pl.col("_fm") + fq * 3 - 1) % 12) + 1
-    calQ = ((endMonth - 1) // 3) + 1
-    calYear = pl.when(endMonth > pl.col("_fm")).then(bsnsInt - 1).otherwise(bsnsInt)
-    newBsns = (
-        pl.when(fq.is_not_null() & bsnsInt.is_not_null()).then(calYear.cast(pl.Utf8)).otherwise(pl.col("bsns_year"))
-    )
-    newRept = (
-        pl.when(fq.is_not_null() & bsnsInt.is_not_null())
-        .then(calQ.cast(pl.Utf8) + pl.lit("분기"))
-        .otherwise(pl.col("reprt_nm"))
-    )
-    return df.with_columns(newBsns.alias("bsns_year"), newRept.alias("reprt_nm")).drop("_fm")
+    return _calendarizeFiscalColumns(df, pl.col("_fm")).drop("_fm")

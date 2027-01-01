@@ -73,7 +73,7 @@ export const STD_BY_KEY: Record<string, StdAcct> = Object.fromEntries(STD.map((s
 export const isStock = (k: string): boolean => STD_BY_KEY[k]?.sj === 'BS';
 
 // thstrm_add_amount = 누적(YTD) · 정량재무 표(분기 standalone)가 쓴다. 표·차트 1회 다운로드 공유 위해 컬럼셋 통일.
-export const FINANCE_COLUMNS = ['sj_div', 'fs_div', 'reprt_code', 'rcept_no', 'rcept_dt', 'currency', 'bsns_year', 'account_id', 'account_nm', 'account_detail', 'thstrm_amount', 'thstrm_add_amount', 'ord', 'amendment_scope', 'original_rcept_no'];
+export const FINANCE_COLUMNS = ['sj_div', 'fs_div', 'reprt_code', 'rcept_no', 'rcept_dt', 'currency', 'bsns_year', 'account_id', 'account_nm', 'account_detail', 'thstrm_amount', 'thstrm_add_amount', 'frmtrm_amount', 'frmtrm_q_amount', 'frmtrm_add_amount', 'ord', 'amendment_scope', 'original_rcept_no'];
 
 export const Q_BY_CODE: Record<string, number> = { '11013': 1, '11012': 2, '11014': 3, '11011': 4 };
 
@@ -90,7 +90,67 @@ export interface RawRow extends Record<string, unknown> {
 	account_detail?: string | null;
 	thstrm_amount?: string | number | null;
 	thstrm_add_amount?: string | number | null;
+	frmtrm_amount?: string | number | null;
+	frmtrm_q_amount?: string | number | null;
+	frmtrm_add_amount?: string | number | null;
 	ord?: string | number | null;
+}
+
+// 결산월. 사업보고서를 기준 연도 안에 접수했으면 12월 결산이 아니다. 결산 후 석 달째에 접수하므로 접수월에서 석 달을
+// 빼고, 정정하면 접수가 늦어지므로 최근 세 번 가운데 가장 이른 달을 쓴다.
+function fiscalMonth(rows: RawRow[]): number {
+	const annual = new Map<number, string>();
+	for (const r of rows) if (r.reprt_code === '11011' && r.rcept_no) annual.set(Number(r.bsns_year), r.rcept_no);
+	const recent = [...annual].sort((a, b) => b[0] - a[0]).slice(0, 3);
+	const months = recent.filter(([year, no]) => no.startsWith(String(year))).map(([, no]) => Number(no.slice(4, 6)) - 3);
+	return months.length * 2 > recent.length && Math.min(...months) > 0 ? Math.min(...months) : 12;
+}
+
+/**
+ * 12월 결산이 아닌 회사의 보고서를 사업연도 순서로 맞추고, 사업연도가 끝나는 달력 분기(1~4)를 함께 반환한다.
+ *
+ * DART 의 bsns_year 는 사업연도가 아니라 보고 기간이 끝난 해다. 3월에 결산하는 신영증권의 2026년 9월 말 반기보고서는 2026이고
+ * 이 사업연도의 사업보고서는 2027이다. 그대로 두면 최신 분기가 전년 사업보고서 앞에 놓인다. 기간이 끝나기 전에 접수된
+ * 보고서가 있으면 결산월을 바꾼 회사이므로 그해까지의 보고서는 제외한다.
+ */
+export function fiscalRows<T extends RawRow>(rows: T[]): { rows: T[]; yearEnd: number } {
+	const month = fiscalMonth(rows);
+	if (month === 12) return { rows, yearEnd: 4 };
+	const endMonth = (r: T): number => ((month + (Q_BY_CODE[String(r.reprt_code)] ?? 4) * 3 - 1) % 12) + 1;
+	let changed = 0;
+	for (const r of rows) {
+		const no = r.rcept_no ?? '', year = Number(r.bsns_year);
+		if (no && Number(no.slice(0, 4)) * 12 + Number(no.slice(4, 6)) < year * 12 + endMonth(r)) changed = Math.max(changed, year);
+	}
+	return {
+		yearEnd: Math.ceil(month / 3),
+		rows: rows
+			.filter((r) => Number(r.bsns_year) > changed)
+			.map((r) => (endMonth(r) > month ? { ...r, bsns_year: Number(r.bsns_year) + 1 } : r))
+	};
+}
+
+/** 사업연도 분기의 달력 이름(2026Q3). 산업지도와 스캔도 달력 분기를 쓴다. */
+export function calendarQuarter(year: number, q: number, yearEnd: number): string {
+	const at = 4 * year + q - 1 - (4 - yearEnd);
+	return `${Math.floor(at / 4)}Q${(at % 4) + 1}`;
+}
+
+/**
+ * 보고서에 함께 공시된 전년 동기 금액을 전년 보고서의 행으로 바꾼다. 분기 재무상태표의 비교 금액은 전년 말이므로 제외한다.
+ * 올해 상장했거나 올해부터 연결재무제표를 작성한 회사도 이 금액으로 최근 12개월과 전년 대비를 계산할 수 있다.
+ */
+export function comparedRows(rows: RawRow[]): RawRow[] {
+	return rows.flatMap((r) => {
+		const annual = r.reprt_code === '11011';
+		if (!annual && !['IS', 'CIS', 'CF'].includes(r.sj_div ?? '')) return [];
+		return [{
+			...r,
+			bsns_year: Number(r.bsns_year) - 1,
+			thstrm_amount: annual ? r.frmtrm_amount : r.frmtrm_q_amount,
+			thstrm_add_amount: annual ? null : r.frmtrm_add_amount
+		}];
+	});
 }
 
 export type FinanceScope = 'CFS' | 'OFS';
@@ -142,27 +202,31 @@ export function num(v: unknown): number | null {
 	return null;
 }
 
+// 손익 계정은 손익계산서에서 먼저 찾고, 없으면 포괄손익계산서에서 찾는다. 손익계산서와 포괄손익계산서를 함께 공시하면서
+// 지배주주순이익은 포괄손익계산서에만 적는 회사가 있다(호전실업).
+const inStatement = (p: Parsed, sj: StdAcct['sj']): boolean => p.sj === sj || (sj === 'IS' && p.sj === 'CIS');
+
 // 표준계정 × (year,q) 격자 · STD 별 독립 매칭(행 소비/순서 의존 없음). 표준계정코드 순서, 계정명 순으로 선택하고
 // 같은 코드의 후보가 여럿이면 account_detail='-' 우선·ord 최소. financeSource buildBundle 의 인라인 로직과 동일.
 export function buildGrid(parsed: Parsed[]): Record<string, Map<string, Parsed>> {
-	const score = (x: Parsed, ids: string[]) => {
-		const at = ids.indexOf(x.id);
-		return 1000 * (at < 0 ? ids.length : at) + (x.detail === '-' || x.detail === '' ? 0 : 100) + Math.min(x.ord, 99);
+	const score = (x: Parsed, s: StdAcct) => {
+		const at = s.ids.indexOf(x.id);
+		return (x.sj === s.sj ? 0 : 100_000) + 1000 * (at < 0 ? s.ids.length : at) + (x.detail === '-' || x.detail === '' ? 0 : 100) + Math.min(x.ord, 99);
 	};
 	const grid: Record<string, Map<string, Parsed>> = {};
 	for (const s of STD) {
 		const m = new Map<string, Parsed>();
 		const disputed = new Set<string>();
 		for (const p of parsed) {
-			if (p.sj !== s.sj) continue;
+			if (!inStatement(p, s.sj)) continue;
 			const idHit = s.ids.length > 0 && s.ids.includes(p.id);
 			const nm = idHit ? '' : plainName(p.nm);
 			const nmHit = !idHit && s.kw.some((k) => nm.startsWith(k)) && !s.ex?.some((x) => nm.includes(x));
 			if (!idHit && !nmHit) continue;
 			const pk = `${p.year}-${p.q}`;
 			const cur = m.get(pk);
-			const priority = score(p, s.ids);
-			const best = cur ? score(cur, s.ids) : Infinity;
+			const priority = score(p, s);
+			const best = cur ? score(cur, s) : Infinity;
 			if (priority < best) {
 				m.set(pk, p);
 				disputed.delete(pk);
@@ -185,13 +249,13 @@ const SUM_FALLBACK: { key: string; sj: StdAcct['sj']; parts: string[] }[] = [
 ];
 
 function fillSumFallback(parsed: Parsed[], grid: Record<string, Map<string, Parsed>>): void {
-	const rank = (x: Parsed) => (x.detail === '-' || x.detail === '' ? 0 : 100) + Math.min(x.ord, 99);
 	for (const f of SUM_FALLBACK) {
+		const rank = (x: Parsed) => (x.sj === f.sj ? 0 : 1000) + (x.detail === '-' || x.detail === '' ? 0 : 100) + Math.min(x.ord, 99);
 		const target = grid[f.key];
 		if (!target) continue;
 		const best = new Map<string, Parsed>(); // `${part}|${pk}` → 대표 행
 		for (const p of parsed) {
-			if (p.sj !== f.sj || !f.parts.includes(p.id)) continue;
+			if (!inStatement(p, f.sj) || !f.parts.includes(p.id)) continue;
 			const k = `${p.id}|${p.year}-${p.q}`;
 			const cur = best.get(k);
 			if (!cur || rank(p) < rank(cur)) best.set(k, p);

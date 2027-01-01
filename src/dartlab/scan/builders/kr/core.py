@@ -60,7 +60,6 @@ from dartlab.scan.builders.kr.fiscal import _calendarizeFiscalColumns as _calend
 from dartlab.scan.builders.kr.fiscal import _estimateFiscalMonthFromAnnualFiling as _estimateFiscalMonthFromAnnualFiling
 from dartlab.scan.builders.kr.fiscal import _fiscalMonthMap as _fiscalMonthMap
 from dartlab.scan.builders.kr.fiscal import _loadCorpProfileMap as _loadCorpProfileMap
-from dartlab.scan.builders.kr.fiscal import _toCalendarPeriod as _toCalendarPeriod
 from dartlab.scan.builders.kr.narrativeMetrics import buildNarrativeMetricsSafe as _buildNarrativeMetricsSafe
 from dartlab.scan.builders.kr.network import buildAffiliateDocs as buildAffiliateDocs
 from dartlab.scan.builders.kr.notes import buildNotesSafe as _buildNotesSafe
@@ -226,7 +225,6 @@ __all__ = [
     "_sanityCheckCalendarYears",
     "_scanDir",
     "_say",
-    "_toCalendarPeriod",
     "buildAffiliateDocs",
     "buildChanges",
     "buildFinance",

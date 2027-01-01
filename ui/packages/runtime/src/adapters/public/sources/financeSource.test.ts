@@ -267,7 +267,8 @@ describe('DART 연결 영업이익 원문 대조', () => {
 				const label = name + ' ' + year;
 				const terminal = bundleFromRows(rows, 'CFS', 'KRW');
 				const company = buildQuarterlyFromRows(name.split('.')[0]!, rows);
-				expect(stmt(terminal, 'IS', 'operatingIncome'), label).toEqual(expected.map(v => +(v / 1e12).toFixed(6)));
+				// 앞의 네 분기는 이 보고서에 함께 공시된 전년 동기 금액이다.
+				expect(stmt(terminal, 'IS', 'operatingIncome').slice(-4), label).toEqual(expected.map(v => +(v / 1e12).toFixed(12)));
 				expect(company?.is.find(r => r.key === 'operatingIncome')?.values, label)
 					.toEqual(expected.map(v => +(v / 1e8).toFixed(1)));
 				compared += 4;
@@ -327,13 +328,67 @@ describe('최근 12개월 지표는 산업지도·스캔과 같은 기준이다'
 	it('지배주주를 구분하지 않는 회사만 전체 금액을 사용한다', () => {
 		const single = rows.filter((r) => r.account_id !== OWNERS && r.account_id !== 'ifrs-full_EquityAttributableToOwnersOfParent');
 		expect(ratioOf(bundleFromRows(single, 'CFS', 'KRW'), 'ttm', 'roe')).toBe(12.5); // 125 ÷ 1,000
+		// 지배주주순이익의 12개월 합계가 없으면 분자와 분모를 모두 전체 금액으로 계산한다. 산업지도와 같은 값이다.
 		const partial = rows.filter((r) => r.account_id !== OWNERS || r.bsns_year !== 2025);
-		expect(ratioOf(bundleFromRows(partial, 'CFS', 'KRW'), 'ttm', 'roe')).toBeNull();
+		expect(ratioOf(bundleFromRows(partial, 'CFS', 'KRW'), 'ttm', 'roe')).toBe(12.5);
+	});
+
+	it('지배주주순이익을 포괄손익계산서에만 적은 회사도 지배주주 몫으로 계산한다', () => {
+		const moved = rows.map((r) => (r.account_id === OWNERS ? { ...r, sj_div: 'CIS' } : r)); // 호전실업
+		expect(ratioOf(bundleFromRows(moved, 'CFS', 'KRW'), 'ttm', 'roe')).toBe(15);
+	});
+
+	it('올해 상장한 회사는 보고서에 함께 공시된 전년 동기 금액으로 계산한다', () => {
+		// 덕양에너젠(2026년 상장)의 연결 매출. 2025년 분기보고서가 없어 최근 12개월과 전년 대비가 비어 있었다.
+		const filed = [[2025, 4, '171000000000', null, '137370488463', null, null], [2026, 3, '42097239000', '114327220998', null, '39231279725', '104719806557']] as const;
+		const listed = filed.map(([y, q, amount, ytd, before, beforeQuarter, beforeYtd]) => ({
+			...flow('IS', REVENUE, '매출액', y, q, 0), thstrm_amount: amount, thstrm_add_amount: ytd,
+			frmtrm_amount: before, frmtrm_q_amount: beforeQuarter, frmtrm_add_amount: beforeYtd
+		}));
+		const bundle = bundleFromRows(listed, 'CFS', 'KRW');
+		expect(bundle?.views.quarter?.periods).toEqual(['24Q4', '25Q3', '25Q4', '26Q3']);
+		expect(at(bundle?.views.ttm?.statements.IS.find((r) => r.key === 'revenue')?.values)).toBe(0.180607414441); // 1,143 + 1,710 - 1,047억
+		expect(stmt(bundle, 'IS', 'revenue')[1]).toBe(0.039231279725);
+	});
+
+	it('부채총계를 0으로 제출한 분기의 부채비율은 비운다', () => {
+		const zero = [...rows, ...balance('ifrs-full_Liabilities', '부채총계', 1e12)].map((r) =>
+			r.account_id === 'ifrs-full_Liabilities' && r.bsns_year === 2026 && r.reprt_code === codeOf(3) ? { ...r, thstrm_amount: '0' } : r);
+		const debt = bundleFromRows(zero, 'CFS', 'KRW')?.views.quarter?.ratios.find((r) => r.key === 'debtRatio')?.values;
+		expect(debt?.slice(-2)).toEqual([100, null]);
 	});
 
 	it('전년 같은 분기 보고서가 없으면 다른 분기로 대체하지 않는다', () => {
 		const gap = rows.filter((r) => r.bsns_year !== 2025 || r.reprt_code !== codeOf(3));
 		expect(ratioOf(bundleFromRows(gap, 'CFS', 'KRW'), 'quarter', 'roe')).toBeNull();
+	});
+});
+
+describe('12월 결산이 아닌 회사', () => {
+	// 신영증권(3월 결산) 연결 매출(억 원)과 접수번호. bsns_year 는 보고 기간이 끝난 해다.
+	const filed = [
+		[2025, 1, 70, 70, '20250807000275'], [2025, 2, 60, 130, '20251107000306'], [2025, 3, 50, 180, '20260213002177'],
+		[2025, 4, 200, null, '20250829000681'], [2026, 4, 240, null, '20260611000685'], [2026, 2, 90, 170, '20261109000267']
+	] as const;
+	const rows: RawRow[] = filed.map(([y, q, amount, ytd, no]) => ({
+		...flow('IS', 'ifrs-full_Revenue', '매출액', y, q, amount * 1e8), rcept_no: no, thstrm_add_amount: ytd == null ? null : ytd * 1e8
+	}));
+	const of = (bundle: ReturnType<typeof bundleFromRows>, mode: 'quarter' | 'ttm') =>
+		Object.fromEntries(bundle!.views[mode]!.periods.map((p, i) => [p, bundle!.views[mode]!.statements.IS.find((r) => r.key === 'revenue')!.values[i]]));
+
+	it('기간이 끝난 순서로 배열하고 달력 분기로 표시한다', () => {
+		const bundle = bundleFromRows(rows, 'CFS', 'KRW');
+		expect(of(bundle, 'quarter')).toEqual({ '25Q1': null, '25Q2': 0.007, '25Q3': 0.006, '25Q4': 0.005, '26Q1': 0.006, '26Q3': 0.009 });
+		expect(of(bundle, 'ttm')['26Q3']).toBe(0.028); // 170 + 240 - 130. 반기 누적 + 직전 연간 - 전년 반기 누적
+		expect(bundle?.views.annual?.periods).toEqual(['FY25', 'FY26']);
+	});
+
+	it('결산월을 바꾼 회사는 바꾸기 전의 보고서를 제외한다', () => {
+		const old = [[2021, 1, 10, 10, '20210517000001'], [2021, 4, 40, null, '20220318000001']] as const; // 12월 결산이던 해
+		const bundle = bundleFromRows([...rows, ...old.map(([y, q, amount, ytd, no]) => ({
+			...flow('IS', 'ifrs-full_Revenue', '매출액', y, q, amount * 1e8), rcept_no: no, thstrm_add_amount: ytd == null ? null : ytd * 1e8
+		}))], 'CFS', 'KRW');
+		expect(bundle?.views.quarter?.periods[0]).toBe('25Q1');
 	});
 });
 

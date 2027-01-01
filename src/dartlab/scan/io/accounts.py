@@ -235,7 +235,8 @@ def _periodAmounts(rows: pl.DataFrame) -> pl.DataFrame:
 
     DART 분기·반기보고서의 손익 ``thstrm_amount`` 는 석 달 금액이고 누적은 ``thstrm_add_amount`` 다.
     현금흐름표는 ``thstrm_amount`` 가 누적이고, 사업보고서는 모든 표가 연간 금액이다. 전년 동기 금액의 열도 같은
-    이유로 표마다 다르다.
+    이유로 표마다 다르다. 석 달 칸에도 누적을 적은 반기·3분기 손익(바이오비쥬 2026년 3분기 매출 313억 원)은 석 달
+    금액을 비우고 직전 분기 누적과의 차이로 계산한다.
     """
     columns = set(rows.columns)
 
@@ -253,6 +254,11 @@ def _periodAmounts(rows: pl.DataFrame) -> pl.DataFrame:
     isIncome = pl.col("sj_div").is_in(["IS", "CIS"])
     isCash = pl.col("sj_div") == "CF"
     current = _amount("thstrm_amount")
+
+    def _threeMonths(amount: str, total: str) -> pl.Expr:
+        separate = isFirst | (isIncome & _amount(amount).ne_missing(_amount(total)))
+        return pl.when(~isAnnual & (isIncome | isCash) & separate).then(_amount(amount))
+
     return rows.with_columns(
         (pl.col("bsns_year").cast(pl.Int32, strict=False) * 4 + quarter).alias("_period"),
         isAnnual.alias("_annual"),
@@ -262,7 +268,7 @@ def _periodAmounts(rows: pl.DataFrame) -> pl.DataFrame:
         .then(pl.coalesce(_amount("thstrm_add_amount"), current))
         .otherwise(_amount("thstrm_add_amount"))
         .alias("_cumulative"),
-        pl.when(~isAnnual & (isIncome | (isCash & isFirst))).then(current).alias("_quarter"),
+        _threeMonths("thstrm_amount", "thstrm_add_amount").alias("_quarter"),
         pl.when(isAnnual)
         .then(_amount("frmtrm_amount"))
         .when(isIncome)
@@ -270,7 +276,7 @@ def _periodAmounts(rows: pl.DataFrame) -> pl.DataFrame:
         .when(isCash)
         .then(_amount("frmtrm_q_amount"))
         .alias("_cumulativeCompared"),
-        pl.when(~isAnnual & (isIncome | (isCash & isFirst))).then(_amount("frmtrm_q_amount")).alias("_quarterCompared"),
+        _threeMonths("frmtrm_q_amount", "frmtrm_add_amount").alias("_quarterCompared"),
     ).filter(pl.col("_period").is_not_null())
 
 
