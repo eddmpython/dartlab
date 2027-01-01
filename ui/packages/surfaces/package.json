@@ -52,6 +52,11 @@
 			"svelte": "./src/downloadExport.ts",
 			"default": "./src/downloadExport.ts"
 		},
+		"./candleMath": {
+			"types": "./src/terminal/charts/candleMath.ts",
+			"svelte": "./src/terminal/charts/candleMath.ts",
+			"default": "./src/terminal/charts/candleMath.ts"
+		},
 		"./priceIndicators": {
 			"types": "./src/terminal/lib/priceIndicators.ts",
 			"svelte": "./src/terminal/lib/priceIndicators.ts",

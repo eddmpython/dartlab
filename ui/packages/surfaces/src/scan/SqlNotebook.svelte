@@ -23,6 +23,7 @@
 		type NotebookCell
 	} from './notebookStore';
 	import { decodeNotebook, buildShareUrl } from './notebookUrl';
+	import { latestYearPath } from '@dartlab/ui-runtime/data/parquet/hfRange';
 	import type { DartDb } from './duckSql';
 
 	type Cell = NotebookCell;
@@ -209,7 +210,7 @@ ORDER BY avg_roe DESC`
 			await db.registerJson('ecosystem', ecosystem);
 			// HF parquet views
 			const lazy: Array<[string, string]> = [
-				['prices', 'gov/prices/date/' + new Date().getFullYear() + '.parquet'],
+				['prices', 'gov/prices/date/{year}.parquet'],
 				['valuation', 'dart/scan/valuation.parquet'],
 				['changes', 'dart/scan/changes.parquet'],
 				['finance_lite', 'dart/scan/finance-lite.parquet'],
@@ -219,7 +220,7 @@ ORDER BY avg_roe DESC`
 			];
 			for (const [view, path] of lazy) {
 				try {
-					await db.registerHfParquet(view, path);
+					await db.registerHfParquet(view, await latestYearPath(path));
 				} catch (err) {
 					console.info(`[scan/notebook] ${view} skip`, err);
 				}

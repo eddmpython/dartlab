@@ -6,7 +6,7 @@
 	 *   탭 9   = SQL Notebook (SqlNotebook · CodeMirror SQL 셀, duckdb 직질의)
 	 *
 	 * lazy load: parquet source 는 첫 진입 시 SELECT * LIMIT 1000.
-	 * 메모리 source (ecosystem/prices/valuation/changes) 는 부모가 props 로 넘김.
+	 * 메모리 source(ecosystem)는 부모가 props 로 넘김.
 	 */
 	import { onMount } from 'svelte';
 	import { Search, X } from 'lucide-svelte';
@@ -14,10 +14,10 @@
 	import RowJsonModal from './RowJsonModal.svelte';
 	import SqlNotebook from './SqlNotebook.svelte';
 	import ScreenBuilder from './ScreenBuilder.svelte';
-	import { TABLE_SOURCES, TABLE_SOURCES_BY_ID, resolveHfPath } from './tableSources';
+	import { latestYearPath } from '@dartlab/ui-runtime/data/parquet/hfRange';
+	import { TABLE_SOURCES, TABLE_SOURCES_BY_ID } from './tableSources';
 	import type { TableSource } from './tableSources';
 	import type { DartDb } from './duckSql';
-	import type { PriceMetrics, ValuationMetrics, ChangeMetrics } from './duckSql';
 	import type { FilterCond, ScanNode, SortKey } from './types';
 
 	interface Props {
@@ -25,9 +25,6 @@
 		onClose: () => void;
 		nodes: ScanNode[];
 		ecosystem: Array<Record<string, unknown>>;
-		priceMap: Map<string, PriceMetrics>;
-		valuationMap: Map<string, ValuationMetrics>;
-		changesMap: Map<string, ChangeMetrics>;
 		db: DartDb | null;
 		onApplyScreen: (payload: { conds: FilterCond[]; sorts: SortKey[]; cols: string[] }) => void;
 	}
@@ -37,9 +34,6 @@
 		onClose,
 		nodes,
 		ecosystem,
-		priceMap,
-		valuationMap,
-		changesMap,
 		db,
 		onApplyScreen
 	}: Props = $props();
@@ -53,19 +47,8 @@
 	const tabSearch = $state<Record<string, string>>({});
 	let rowJsonRow = $state<Record<string, unknown> | null>(null);
 
-	// in-memory rows derived
-	let memoryRows = $derived.by<Record<string, Array<Record<string, unknown>>>>(() => ({
-		ecosystem: ecosystem,
-		prices: Array.from(priceMap.entries()).map(([stockCode, p]) => ({ stockCode, ...p })),
-		valuation: Array.from(valuationMap.entries()).map(([stockCode, v]) => ({ stockCode, ...v })),
-		changes: Array.from(changesMap.entries()).map(([stockCode, c]) => ({ stockCode, ...c }))
-	}));
-
 	function getRowsForTab(t: TableSource): Array<Record<string, unknown>> {
-		if (t.source === 'memory') {
-			return memoryRows[t.id] ?? [];
-		}
-		return tabRows[t.id] ?? [];
+		return t.source === 'memory' ? ecosystem : (tabRows[t.id] ?? []);
 	}
 
 	async function loadParquetTab(t: TableSource) {
@@ -73,8 +56,7 @@
 		if (tabLoading[t.id]) return;
 		tabLoading[t.id] = true;
 		try {
-			const path = resolveHfPath(t.hfPath);
-			await db.registerHfParquet(t.viewName, path);
+			await db.registerHfParquet(t.viewName, await latestYearPath(t.hfPath));
 			const limit = t.defaultLimit ?? 1000;
 			const result = await db.query<Record<string, unknown>>(
 				`SELECT * FROM "${t.viewName}" LIMIT ${limit}`
@@ -187,7 +169,7 @@
 								<span class="de-tab-count">{tabRows[t.id].length.toLocaleString('ko-KR')}</span>
 							{:else if t.source === 'memory'}
 								<span class="de-tab-count">
-									{(memoryRows[t.id]?.length ?? 0).toLocaleString('ko-KR')}
+									{ecosystem.length.toLocaleString('ko-KR')}
 								</span>
 							{:else if t.source === 'parquet' && tabLoading[t.id]}
 								<span class="de-tab-count loading">…</span>

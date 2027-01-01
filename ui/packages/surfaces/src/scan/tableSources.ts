@@ -2,7 +2,7 @@
  * DataExplorer 모달의 9 탭 정의.
  *
  * 각 source 별 데이터 fetch 패턴:
- *   - 'memory'  : page.svelte 의 in-memory state (priceMap/valuationMap/changesMap/ecosystem nodes)
+ *   - 'memory'  : 부모가 넘긴 회사 노드(ecosystem)
  *   - 'parquet' : DuckDB-WASM 으로 HF parquet `SELECT * FROM view LIMIT 1000` lazy fetch
  *   - 'notebook': SQL Notebook (별도 컴포넌트, table list 적용 X)
  *
@@ -137,9 +137,3 @@ export const TABLE_SOURCES: TableSource[] = [
 ];
 
 export const TABLE_SOURCES_BY_ID = new Map(TABLE_SOURCES.map((t) => [t.id, t]));
-
-/** parquet path 의 {year} 치환. KRX prices 처럼 연도별 parquet 용. */
-export function resolveHfPath(path: string): string {
-	const year = new Date().getFullYear();
-	return path.replace('{year}', String(year));
-}

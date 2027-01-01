@@ -21,22 +21,7 @@ type RuntimeContext = {
 
 type PriceSnapshotFile = {
 	builtAt?: string;
-	data?: Record<string, PriceSnapshotItem>;
-};
-
-type PriceSnapshotItem = {
-	currentPrice?: number | null;
-	marketCap?: number | null;
-	return1m?: number | null;
-	return3m?: number | null;
-	return1y?: number | null;
-	volatility1y?: number | null;
-	week52High?: number | null;
-	week52Low?: number | null;
-	volumeAvg30d?: number | null;
-	foreignPct?: number | null;
-	beta?: number | null;
-	priceUpdated?: string | null;
+	data?: Record<string, Record<string, unknown>>;
 };
 
 type NodeRow = Record<string, unknown> & {
@@ -116,37 +101,5 @@ function buildIndustries(nodes: NodeRow[]) {
 }
 
 function mergePriceSnapshot(nodes: NodeRow[], snapshot: PriceSnapshotFile | null): NodeRow[] {
-	const prices = snapshot?.data ?? {};
-	if (Object.keys(prices).length === 0) return nodes;
-	return nodes.map((node) => {
-		const p = prices[node.id];
-		if (!p) return node;
-		return {
-			...node,
-			currentPrice: numberOrNull(p.currentPrice),
-			marketCap: numberOrNull(p.marketCap) ?? node.marketCap ?? null,
-			return1m: numberOrNull(p.return1m),
-			return3m: numberOrNull(p.return3m),
-			return1y: numberOrNull(p.return1y),
-			volatility1y: numberOrNull(p.volatility1y),
-			week52High: numberOrNull(p.week52High),
-			week52Low: numberOrNull(p.week52Low),
-			volumeAvg30d: numberOrNull(p.volumeAvg30d),
-			foreignPct: numberOrNull(p.foreignPct),
-			beta: numberOrNull(p.beta)
-		};
-	});
-}
-
-function numberOrNull(value: unknown): number | null {
-	if (typeof value === 'number') return Number.isFinite(value) ? value : null;
-	if (typeof value === 'bigint') {
-		const n = Number(value);
-		return Number.isFinite(n) ? n : null;
-	}
-	if (typeof value === 'string' && value.trim()) {
-		const n = Number(value.replace(/,/g, ''));
-		return Number.isFinite(n) ? n : null;
-	}
-	return null;
+	return nodes.map((node) => ({ ...node, ...snapshot?.data?.[node.id] }));
 }

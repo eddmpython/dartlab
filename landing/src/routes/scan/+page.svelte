@@ -38,15 +38,14 @@
 		type MetricGroup,
 		type Preset,
 		type RuntimeLoader,
-		type PriceMetrics,
-		type ValuationMetrics,
 		type DbState
 	} from '@dartlab/ui-surfaces/scan';
 	import { getPublicRuntime } from '$lib/runtime/publicRuntime';
 	import { loadJson } from '@dartlab/ui-runtime/data/dartlabData';
-	import type { ProductIndexItem, ScanScreenSpec } from '@dartlab/ui-contracts';
-	import type { ValuationRuntimeMetrics } from '$lib/data/valuationRuntime';
+	import { loadHfValuationMap, withLatestQuote, type ValuationRuntimeMetrics } from '@dartlab/ui-runtime/data/valuation';
+	import { GOV_ATTRIBUTION, type ProductIndexItem, type ScanScreenSpec } from '@dartlab/ui-contracts';
 	import type { ChangeMetrics } from '$lib/data/changesRuntime';
+	import type { PriceTrend } from '$lib/data/priceRuntime';
 	import type { DartDb } from '$lib/data/duckdb';
 
 	let { data } = $props();
@@ -124,12 +123,11 @@
 	let dbBootStarted = false;
 	let priceMetricsStarted = false;
 	let valuationStarted = false;
-	let priceOneYearScheduled = false;
 	let runtimeWorker: Worker | null = null;
 	let priceWorker: Worker | null = null;
 	let changesWorker: Worker | null = null;
-	let priceMap = $state.raw<Map<string, PriceMetrics>>(new Map());
-	let valuationMap = $state.raw<Map<string, ValuationMetrics>>(new Map());
+	let priceTrends = $state.raw<Record<string, PriceTrend>>({});
+	let valuationMap = $state.raw<Map<string, ValuationRuntimeMetrics>>(new Map());
 	let changesMap = $state.raw<Map<string, ChangeMetrics>>(new Map());
 	let financeMap = $state.raw<Map<string, Partial<ScanNode>>>(new Map());
 	let productMap = $state.raw<Map<string, ProductIndexItem>>(new Map());
@@ -215,52 +213,44 @@
 	});
 
 	// ── Merge ecosystem with parquet maps ─────────────
-	let krNodes = $derived.by(() => {
-		if (
-			priceMap.size === 0 &&
-			valuationMap.size === 0 &&
-			changesMap.size === 0 &&
-			financeMap.size === 0 &&
-			productMap.size === 0
-		) {
-			return baseNodes;
-		}
-		return baseNodes.map((n) => {
-			const p = priceMap.get(n.id);
-			const val = valuationMap.get(n.id);
+	// 가격은 시세 요약(정부)과 네이버 가운데 기준일이 더 최신인 쪽을 쓴다.
+	let pricedNodes = $derived(
+		baseNodes.map((n) => {
+			const quote = valuationMap.get(n.id);
+			if (!quote) return n;
+			const { per, pbr, dividendYield } = quote;
+			return { ...withLatestQuote(n, quote), per, pbr, dividendYield } as ScanNode;
+		})
+	);
+	let krNodes = $derived(
+		pricedNodes.map((n) => {
 			const chg = changesMap.get(n.id);
-			const fin = financeMap.get(n.id);
 			const prod = productMap.get(n.id);
 			return {
 				...n,
-				...fin,
+				...financeMap.get(n.id),
+				...priceTrends[n.id],
 				product: prod?.product ?? (n.product as string | null | undefined) ?? null,
 				productRaw: prod?.productRaw ?? (n.productRaw as string | null | undefined) ?? null,
 				productPeriod: prod?.latestPeriod ?? (n.productPeriod as string | null | undefined) ?? null,
-				// price (KRX)
-				currentPrice: p?.currentPrice ?? (n.currentPrice as number | null | undefined) ?? null,
-				return1m: p?.return1m ?? (n.return1m as number | null | undefined) ?? null,
-				return3m: p?.return3m ?? (n.return3m as number | null | undefined) ?? null,
-				return1y: p?.return1y ?? (n.return1y as number | null | undefined) ?? null,
-				volatility1y: p?.volatility1y ?? (n.volatility1y as number | null | undefined) ?? null,
-				week52High: p?.week52High ?? (n.week52High as number | null | undefined) ?? null,
-				week52Low: p?.week52Low ?? (n.week52Low as number | null | undefined) ?? null,
-				volumeAvg30d: p?.volumeAvg30d ?? (n.volumeAvg30d as number | null | undefined) ?? null,
-				spark30: p?.spark30 ?? (n.spark30 as number[] | undefined) ?? [],
-				spark60: p?.spark60 ?? (n.spark60 as number[] | undefined) ?? [],
-				spark: p?.spark ?? (n.spark as number[] | undefined) ?? [],
-				// valuation (Naver) · marketCap 우선 valuation, fallback KRX
-				marketCap: val?.marketCap ?? p?.marketCap ?? (n.marketCap as number | null | undefined) ?? null,
-				per: val?.per ?? (n.per as number | null | undefined) ?? null,
-				pbr: val?.pbr ?? (n.pbr as number | null | undefined) ?? null,
-				dividendYield: val?.dividendYield ?? (n.dividendYield as number | null | undefined) ?? null,
-				// changes
 				numericChanges1y: chg?.numericChanges1y ?? null,
 				structuralChanges1y: chg?.structuralChanges1y ?? null,
 				totalChanges1y: chg?.totalChanges1y ?? null,
 				recentChangeYear: chg?.recentChangeYear ?? null
 			} as ScanNode;
-		});
+		})
+	);
+
+	/** 표에 쓴 국내 가격의 원천과 기준일. 가장 많은 종목의 값이다. */
+	let priceBasis = $derived.by(() => {
+		const counts = new Map<string, number>();
+		for (const n of pricedNodes) {
+			if (n.currentPrice == null || !n.priceUpdated) continue;
+			const day = String(n.priceUpdated).replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3');
+			const text = n.priceQuotedAt ? `네이버 금융 ${n.priceQuotedAt} 조회` : `공공데이터포털 ${day} 종가`;
+			counts.set(text, (counts.get(text) ?? 0) + 1);
+		}
+		return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
 	});
 
 	// KR 노드에 parquet 런타임 맵을 병합한 뒤 US 노드를 덧댄다. US 는 자체 로더가 완성형이라
@@ -707,11 +697,9 @@
 		valuationStarted = true;
 		markLoaderLoading('valuation', true);
 		window.setTimeout(() => {
-			void import('$lib/data/valuationRuntime')
-				.then(({ loadHfValuationMap }) => loadHfValuationMap(fetch))
+			void loadHfValuationMap(fetch)
 				.then((valuations) => {
-					hfNodes = mergeValuationRuntime(hfNodes, valuations);
-					valuationMap = valuationRuntimeToScanMap(valuations);
+					valuationMap = valuations;
 					markLoaderReady('valuation');
 				})
 				.catch((err) => {
@@ -761,80 +749,35 @@
 		markLoaderLoading('priceTrend', true);
 		trendState = 'loading';
 		trendError = null;
-		if (typeof Worker === 'undefined') {
-			await bootPriceMetricsFallback();
-			return;
-		}
-		priceWorker?.terminate();
-		priceWorker = new Worker(new URL('../../lib/data/priceRuntime.worker.ts', import.meta.url), {
-			type: 'module'
-		});
-		priceWorker.onmessage = (event: MessageEvent<any>) => {
-			const msg = event.data;
-			if (msg.type === 'priceTrend') {
-				const metrics = priceRecordToMap(msg.metrics ?? {});
-				if (metrics.size === 0) return;
-				priceMap = mergePriceMaps(priceMap, metrics);
-				trendState = 'ready';
-				markLoaderReady('priceTrend');
-				if (msg.partial) {
-					scheduleOneYearPriceTrend();
-				} else {
-					priceWorker?.terminate();
-					priceWorker = null;
-				}
-				return;
-			}
-			if (msg.type === 'priceTrend-error') {
-				trendState = 'error';
-				const error = msg.error ?? '추세 데이터 로드 실패';
-				trendError = error;
-				priceMetricsStarted = false;
-				markLoaderError('priceTrend', error);
-				priceWorker?.terminate();
-				priceWorker = null;
-			}
-		};
-		priceWorker.onerror = () => {
-			trendState = 'error';
-			trendError = '주가 런타임 worker 로드 실패';
-			priceMetricsStarted = false;
-			markLoaderError('priceTrend', trendError);
-			priceWorker?.terminate();
-			priceWorker = null;
-		};
-		priceWorker.postMessage({ type: 'priceTrend', currentTailRows: 140_000, previousTailRows: 420_000 });
-	}
-
-	function scheduleOneYearPriceTrend() {
-		if (priceOneYearScheduled) return;
-		priceOneYearScheduled = true;
-		const run = () => priceWorker?.postMessage({ type: 'priceTrend1y' });
-		if ('requestIdleCallback' in window) {
-			(window as any).requestIdleCallback(run, { timeout: 2500 });
-		} else {
-			setTimeout(run, 1800);
-		}
-	}
-
-	async function bootPriceMetricsFallback() {
 		try {
-			const { loadCurrentPriceTail, loadOneYearPriceTail } = await import('$lib/data/priceRuntime');
-			const current = await loadCurrentPriceTail({ currentTailRows: 140_000 });
-			priceMap = mergePriceMaps(priceMap, priceRecordToMap(current.metrics));
+			priceTrends = typeof Worker === 'undefined' ? await loadTrendInPage() : await loadTrendInWorker();
 			trendState = 'ready';
 			markLoaderReady('priceTrend');
-			window.setTimeout(() => {
-				void loadOneYearPriceTail(current.rows, { previousTailRows: 420_000 }).then((oneYear) => {
-					priceMap = mergePriceMaps(priceMap, priceRecordToMap(oneYear.metrics));
-				});
-			}, 1800);
 		} catch (err) {
 			trendState = 'error';
 			trendError = err instanceof Error ? err.message : String(err);
 			priceMetricsStarted = false;
 			markLoaderError('priceTrend', trendError);
+		} finally {
+			priceWorker?.terminate();
+			priceWorker = null;
 		}
+	}
+
+	async function loadTrendInPage(): Promise<Record<string, PriceTrend>> {
+		return (await import('$lib/data/priceRuntime')).loadPriceTrend();
+	}
+
+	function loadTrendInWorker(): Promise<Record<string, PriceTrend>> {
+		return new Promise((resolve, reject) => {
+			priceWorker = new Worker(new URL('../../lib/data/priceRuntime.worker.ts', import.meta.url), {
+				type: 'module'
+			});
+			priceWorker.onmessage = ({ data: msg }: MessageEvent<any>) =>
+				msg.type === 'priceTrend' ? resolve(msg.trends) : reject(new Error(msg.error));
+			priceWorker.onerror = () => reject(new Error('주가 런타임 worker 로드 실패'));
+			priceWorker.postMessage({ type: 'priceTrend' });
+		});
 	}
 
 	async function bootFinance5yRuntime() {
@@ -913,22 +856,7 @@
 
 	interface PriceSnapshotFile {
 		builtAt?: string;
-		data?: Record<string, PriceSnapshotItem>;
-	}
-
-	interface PriceSnapshotItem {
-		currentPrice?: number | null;
-		marketCap?: number | null;
-		return1m?: number | null;
-		return3m?: number | null;
-		return1y?: number | null;
-		volatility1y?: number | null;
-		week52High?: number | null;
-		week52Low?: number | null;
-		volumeAvg30d?: number | null;
-		foreignPct?: number | null;
-		beta?: number | null;
-		priceUpdated?: string | null;
+		data?: Record<string, Record<string, unknown>>;
 	}
 
 	function financeRowsToMap(rows: Array<Record<string, unknown> & { id?: string }>): Map<string, Partial<ScanNode>> {
@@ -943,97 +871,7 @@
 	}
 
 	function mergePriceSnapshot(nodes: ScanNode[], snapshot: PriceSnapshotFile | null): ScanNode[] {
-		const prices = snapshot?.data ?? {};
-		if (Object.keys(prices).length === 0) return nodes;
-		return nodes.map((node) => {
-			const p = prices[node.id];
-			if (!p) return node;
-			return {
-				...node,
-				currentPrice: numberOrNull(p.currentPrice),
-				marketCap: numberOrNull(p.marketCap) ?? node.marketCap ?? null,
-				return1m: numberOrNull(p.return1m),
-				return3m: numberOrNull(p.return3m),
-				return1y: numberOrNull(p.return1y),
-				volatility1y: numberOrNull(p.volatility1y),
-				week52High: numberOrNull(p.week52High),
-				week52Low: numberOrNull(p.week52Low),
-				volumeAvg30d: numberOrNull(p.volumeAvg30d),
-				foreignPct: numberOrNull(p.foreignPct),
-				beta: numberOrNull(p.beta)
-			} as ScanNode;
-		});
-	}
-
-	function mergeValuationRuntime(
-		nodes: ScanNode[],
-		values: Map<string, ValuationRuntimeMetrics>
-	): ScanNode[] {
-		if (values.size === 0) return nodes;
-		return nodes.map((node) => {
-			const v = values.get(node.id);
-			if (!v) return node;
-			return {
-				...node,
-				currentPrice: node.currentPrice ?? v.currentPrice ?? null,
-				marketCap: v.marketCap ?? node.marketCap ?? null,
-				per: v.per,
-				pbr: v.pbr,
-				dividendYield: v.dividendYield
-			} as ScanNode;
-		});
-	}
-
-	function priceNodesToMap(nodes: ScanNode[]): Map<string, PriceMetrics> {
-		const map = new Map<string, PriceMetrics>();
-		for (const node of nodes) {
-			if (
-				node.currentPrice == null &&
-				node.marketCap == null &&
-				node.return1y == null &&
-				node.volumeAvg30d == null
-			) {
-				continue;
-			}
-			map.set(node.id, {
-				currentPrice: numberOrNull(node.currentPrice),
-				marketCap: numberOrNull(node.marketCap),
-				ma20: null,
-				high60: null,
-				low60: null,
-				week52High: numberOrNull(node.week52High),
-				week52Low: numberOrNull(node.week52Low),
-				volumeAvg30d: numberOrNull(node.volumeAvg30d),
-				volatility1y: numberOrNull(node.volatility1y),
-				return1m: numberOrNull(node.return1m),
-				return3m: numberOrNull(node.return3m),
-				return1y: numberOrNull(node.return1y),
-				spark30: Array.isArray(node.spark30) ? (node.spark30 as number[]) : [],
-				spark60: Array.isArray(node.spark60) ? (node.spark60 as number[]) : [],
-				spark: Array.isArray(node.spark) ? (node.spark as number[]) : []
-			});
-		}
-		return map;
-	}
-
-	function mergePriceMaps(
-		base: Map<string, PriceMetrics>,
-		next: Map<string, PriceMetrics>
-	): Map<string, PriceMetrics> {
-		const merged = new Map(base);
-		for (const [stockCode, metrics] of next.entries()) {
-			const prev = merged.get(stockCode);
-			merged.set(stockCode, prev ? { ...prev, ...metrics } : metrics);
-		}
-		return merged;
-	}
-
-	function priceRecordToMap(record: Record<string, PriceMetrics>): Map<string, PriceMetrics> {
-		const map = new Map<string, PriceMetrics>();
-		for (const [stockCode, metrics] of Object.entries(record)) {
-			map.set(stockCode, metrics);
-		}
-		return map;
+		return nodes.map((node) => ({ ...node, ...snapshot?.data?.[node.id] }));
 	}
 
 	function changeRecordToMap(record: Record<string, ChangeMetrics>): Map<string, ChangeMetrics> {
@@ -1042,34 +880,6 @@
 			map.set(stockCode, metrics);
 		}
 		return map;
-	}
-
-	function valuationRuntimeToScanMap(
-		values: Map<string, ValuationRuntimeMetrics>
-	): Map<string, ValuationMetrics> {
-		const map = new Map<string, ValuationMetrics>();
-		for (const [stockCode, v] of values.entries()) {
-			map.set(stockCode, {
-				per: v.per,
-				pbr: v.pbr,
-				dividendYield: v.dividendYield,
-				marketCap: v.marketCap
-			});
-		}
-		return map;
-	}
-
-	function numberOrNull(value: unknown): number | null {
-		if (typeof value === 'number') return Number.isFinite(value) ? value : null;
-		if (typeof value === 'bigint') {
-			const n = Number(value);
-			return Number.isFinite(n) ? n : null;
-		}
-		if (typeof value === 'string' && value.trim()) {
-			const n = Number(value.replace(/,/g, ''));
-			return Number.isFinite(n) ? n : null;
-		}
-		return null;
 	}
 
 	// ── Column toggle ─────────────────────────────────
@@ -1203,6 +1013,9 @@
 			</span>
 			{#if runtimeMeta?.dataAsOf}
 				<FreshnessBadge dataAsOf={runtimeMeta.dataAsOf} variant="compact" />
+			{/if}
+			{#if marketScope !== 'US' && priceBasis}
+				<span class="price-basis" title={`수익률과 52주 범위의 과거 가격 ${GOV_ATTRIBUTION}`}>가격 {priceBasis}</span>
 			{/if}
 			<SavedSets cols={activeColumns} {conds} {sorts} {shareUrl} onLoad={loadSavedSet} />
 			<button type="button" class="head-btn" onclick={exportScreenCsv} disabled={sortedNodes.length === 0} title="지금 표를 CSV 파일로 받습니다">
@@ -1353,10 +1166,7 @@
 				open={dataExplorerOpen}
 				onClose={() => (dataExplorerOpen = false)}
 				nodes={allNodes}
-				ecosystem={baseNodes as Array<Record<string, unknown>>}
-				priceMap={priceMap.size > 0 ? priceMap : priceNodesToMap(baseNodes)}
-				{valuationMap}
-				{changesMap}
+				ecosystem={pricedNodes as Array<Record<string, unknown>>}
 				db={dartDb}
 				onApplyScreen={applyScreen}
 			/>
@@ -1566,6 +1376,11 @@
 		font-size: 12px;
 		font-family: inherit;
 		line-height: 1;
+	}
+	.price-basis {
+		color: var(--scan-ink-mute);
+		font-size: 11px;
+		white-space: nowrap;
 	}
 	.db-badge {
 		display: inline-flex;

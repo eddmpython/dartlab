@@ -1,7 +1,7 @@
 import { loadDartDb } from '$lib/data/duckdb';
 import { createDataCore, type DataCore } from '@dartlab/ui-runtime/data/fetch/request';
 import { loadHfJson, loadJson } from '@dartlab/ui-runtime/data/dartlabData';
-import { loadHfValuationFor, type ValuationRuntimeMetrics } from '$lib/data/valuationRuntime';
+import { loadHfValuationFor, type ValuationRuntimeMetrics } from '@dartlab/ui-runtime/data/valuation';
 import { loadCompanyChanges, type CompanyChange } from '@dartlab/ui-surfaces/scan';
 import { BrowserCompany } from './company';
 import type { BrowserTable, BrowserText } from './types';

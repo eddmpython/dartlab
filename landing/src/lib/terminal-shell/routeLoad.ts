@@ -4,6 +4,7 @@
 import { browser } from '$app/env';
 import { base } from '$site';
 import { loadJson, setStaticBase } from '@dartlab/ui-runtime/data/dartlabData';
+import { loadKrPrices } from '@dartlab/ui-runtime/data/valuation';
 import { getPublicRuntime } from '$lib/runtime/publicRuntime';
 import {
 	LAST_SYM_KEY,
@@ -36,7 +37,7 @@ export async function loadTerminalRaw(fetchFn: typeof fetch): Promise<{ raw: Raw
 			loadJson<FinanceFile>('dashboards/finance.json', opt),
 			loadJson<MacroFile>('dashboards/macro.json', opt),
 			loadJson<MetaFile>('dashboards/meta.json', opt),
-			loadJson<PricesFile>('map/prices-snapshot.json', opt),
+			loadKrPrices<PricesFile>(fetchFn),
 			loadJson<IndexRow[]>('map/search-index.json', opt),
 			loadJson<EcosystemFile>('map/ecosystem.json', opt),
 			loadJson<QuartersFile>('dashboards/quarters.json', opt),

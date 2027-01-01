@@ -111,6 +111,23 @@ async function headHfObjectFresh(path: string, fetchFn: FetchLike): Promise<HfOb
 	};
 }
 
+/** 연도별 파일 경로의 {year} 를 가장 최근에 발행된 연도로 채운다. 연초에는 올해 파일이 아직 없어 직전 연도가 된다. */
+export async function latestYearPath(
+	template: string,
+	year = new Date().getFullYear(),
+	fetchFn: FetchLike = fetch
+): Promise<string> {
+	const path = template.replace('{year}', String(year));
+	if (path === template) return path;
+	try {
+		await headHfObject(path, fetchFn);
+		return path;
+	} catch (err) {
+		if (isHfNotFound(err)) return template.replace('{year}', String(year - 1));
+		throw err;
+	}
+}
+
 export async function probeHfRange(
 	path: string,
 	range = 'bytes=0-15',
@@ -247,21 +264,26 @@ export async function readParquetRows<T extends Record<string, unknown> = Record
 		columns?: string[];
 		rowStart?: number;
 		rowEnd?: number;
+		/** 마지막 행 수. rowStart·rowEnd 대신 쓴다. */
+		tailRows?: number;
 		filter?: ParquetQueryFilter;
 		filterStrict?: boolean;
 		fetchFn?: FetchLike;
 	} = {}
 ): Promise<ParquetRowsResult<T>> {
-	const [{ parquetReadObjects }, { compressors }, session] = await Promise.all([
+	const [{ parquetMetadataAsync, parquetReadObjects }, { compressors }, session] = await Promise.all([
 		import('hyparquet'),
 		import('hyparquet-compressors'),
 		openHfParquet(path, options.fetchFn ?? fetch)
 	]);
+	const metadata = await parquetMetadataAsync(session.file);
+	const rowStart = options.tailRows == null ? options.rowStart : Math.max(0, Number(metadata.num_rows) - options.tailRows);
 	const rows = (await parquetReadObjects({
 		file: session.file,
+		metadata,
 		compressors,
 		columns: options.columns,
-		rowStart: options.rowStart,
+		rowStart,
 		rowEnd: options.rowEnd,
 		filter: options.filter,
 		filterStrict: options.filterStrict,

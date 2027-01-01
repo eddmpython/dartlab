@@ -23,8 +23,6 @@ export {
 	provideScanDuckDb,
 	type DartDb,
 	type CompanyChange,
-	type PriceMetrics,
-	type ValuationMetrics,
 	type DbState
 } from './duckSql';
 export { loadFinanceLiteRuntime, loadCompanyFinanceLitePeriods } from './financeLiteRuntime';
