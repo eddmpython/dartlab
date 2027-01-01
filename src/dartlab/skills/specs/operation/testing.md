@@ -150,7 +150,7 @@ CI Fast는 구조·테스트 참조·타입·의존성·보안 검사에 동일�
 공개 함수 이름 검색은 테스트 참조를 확인한다. 변경 0건과 검사 실패를 구별하고 비교 기준을 보고서에 기록한다.
 Pyright 오류와 경고, 의존성 진단, 설치 환경과 잠금 파일의 보안 감사 결과는 각각 0건이어야 한다. 기준과 동일한 진단도 차단한다. 타입 검사는 선택 기능의 패키지를 포함하며 뉴스 모델은 타입 정보가 포함된 배포 파일을 검사 전용 임시 경로에 설치한다.
 Radon E/F 등급 함수와 Vulture 신뢰도 90% 이상 미사용 진단도 허용하지 않는다. 계층 간 의존 규칙은 `lint-imports`로 검사하며 규칙 위반과 검사 실패를 모두 차단한다.
-화면 계약은 CI Fast의 `architecture-pilot`에서 검증한다. 공개 앱과 로컬 앱의 Svelte 오류와 경고를 모두 차단하고 `npm --workspace landing test`와 시장 뉴스 시험을 실행한다. 공개 앱은 서비스 워커를 브라우저 화면과 분리해 WebWorker 타입으로 검사한다.
+화면 계약은 CI Fast의 `architecture-pilot`에서 검증한다. 공개 앱과 로컬 앱의 Svelte 오류와 경고를 모두 차단하고 `npm --workspace landing test`(공용 화면 `ui/packages/surfaces` 포함)와 `npm --workspace @dartlab/ui-runtime test`를 전부 실행한다. 공개 앱은 서비스 워커를 브라우저 화면과 분리해 WebWorker 타입으로 검사한다.
 
 CI Fast의 `test-fast`는 `GATES["test-fast"].shards`(8) 묶음으로 나눠 동시에 실행한다.
 `tests/shard.py`가 수집한 테스트를 파일 단위로 묶고 파일마다 테스트 수를 무게로 LPT 배정해

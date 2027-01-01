@@ -136,7 +136,7 @@ jobs:
           npm --workspace landing run check
           npm --workspace @dartlab/ui-local run check
           npm --workspace landing test
-          npm --workspace @dartlab/ui-runtime test -- marketNews.test.ts financeSource.test.ts
+          npm --workspace @dartlab/ui-runtime test
       # T13-5 — pip wheel cache (의존 설치 시간 단축, 평균 30-60 percent)
       - name: Cache pip wheels
         uses: actions/cache@v5

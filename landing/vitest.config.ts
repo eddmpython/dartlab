@@ -23,7 +23,7 @@ export default defineConfig({
 	test: {
 		// 공유 화면의 계산·표시 계약도 Svelte 비의존 순수 함수이므로 같은 러너로 검사한다.
 		// (surfaces 는 자체 vitest 를 두지 않는다. 러너 SSOT 는 landing 하나.)
-		include: ['src/lib/**/*.test.ts', '../ui/packages/surfaces/src/{scan,map,viewer/lib/finance}/**/*.test.ts'],
+		include: ['src/lib/**/*.test.ts', '../ui/packages/surfaces/src/**/*.test.ts'],
 		environment: 'node'
 	}
 });
