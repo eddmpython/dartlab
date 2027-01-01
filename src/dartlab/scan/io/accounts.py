@@ -299,13 +299,16 @@ def _reportScope(amounts: pl.DataFrame) -> pl.DataFrame:
     return amounts.join(scope, on=["stockCode", "_consolidated", "currency"])
 
 
-def _dropUnitErrors(amounts: pl.DataFrame) -> pl.DataFrame:
-    """금액 단위를 잘못 제출한 보고서를 제외한다.
+def _dropMisfiledReports(amounts: pl.DataFrame) -> pl.DataFrame:
+    """금액의 단위나 부호를 잘못 제출한 보고서를 제외한다.
 
     총자산이 직전, 직후 보고서 모두와 500배 이상 차이 나는 보고서는 천원이나 백만원 금액을 원 단위로 제출한 것이다(2021년
     이후 11개). 첫 보고서는 다음 보고서보다 클 때만 제외하고, 마지막 보고서는 비교할 다음 보고서가 없어 제외하지 않는다.
-    금액의 크기로 판단하지 않으므로 실적이 급증한 회사의 보고서는 그대로 사용한다.
+    금액의 크기로 판단하지 않으므로 실적이 급증한 회사의 보고서는 그대로 사용한다. 누적 매출이 음수인 보고서는 매출 행만
+    제외한다(참좋은여행 2026년 3분기 매출 -590억 원).
     """
+    revenue = pl.col("account_id").is_in(REVENUE_IDS) | pl.col("account_nm").is_in(REVENUE_NMS)
+    amounts = amounts.filter(~(revenue & (pl.col("_cumulative") < 0)).fill_null(False))
     assets = (
         amounts.filter(
             (pl.col("sj_div") == "BS") & (pl.col("account_id").is_in(TA_IDS) | pl.col("account_nm").is_in(TA_NMS))
@@ -339,12 +342,55 @@ def _accountAmount(accountSpecs: AccountSpecs, name: str, column: str) -> pl.Exp
     )
 
 
+def _restated(filed: str, later: str) -> pl.Expr:
+    """두 보고서가 같은 기간에 공시한 금액이 1%보다 크게 다른지. 한쪽이 없으면 ``None`` 이다."""
+    return (pl.col(filed) - pl.col(later)).abs() > pl.max_horizontal(pl.col(filed).abs(), pl.col(later).abs()) * 0.01
+
+
+def _comparableCumulative(table: pl.DataFrame, flows: list[str]) -> pl.DataFrame:
+    """분기마다 그 사업연도의 사업보고서 금액에서 뺄 수 있는 누적(``<이름>Cumulative``)을 추가한다.
+
+    사업을 분할하거나 매각하면 사업보고서부터 그 사업을 제외하므로 분기보고서의 누적과 기준이 다르다. 삼성바이오로직스는 2025년
+    3분기 누적 매출 4.25조 원을 2026년 보고서에서 3.27조 원으로 재작성했다. 원래 누적을 빼면 2025년 4분기가 0.31조 원이 된다.
+    다음 해 1분기 보고서부터 전년 금액이 달라졌으면, 두 누적 가운데 남은 분기가 앞선 분기 평균에 더 가까워지는 쪽을 고른다.
+    1분기 금액이 그대로면 사업보고서도 원래 기준이므로, 부호나 단위를 잘못 제출해 차이가 네 배 넘게 줄 때만 재작성 금액을 쓴다.
+    """
+    annual = table.filter("_annual").select(
+        "stockCode", "_period", *[pl.coalesce(name, f"{name}Later").alias(f"{name}Annual") for name in flows]
+    )
+    first = table.select(
+        "stockCode", pl.col("_period") + 3, *[_restated(name, f"{name}Later").alias(f"{name}Changed") for name in flows]
+    )
+    annual = annual.join(first, on=["stockCode", "_period"], how="left")
+    quarters = pl.concat(
+        annual.with_columns(pl.col("_period") - back, pl.lit(4 - back).alias("_elapsed")) for back in (1, 2, 3)
+    )
+
+    def _choose(name: str) -> pl.Expr:
+        filed, later, elapsed = pl.col(name), pl.col(f"{name}Later"), pl.col("_elapsed")
+
+        def _gap(cumulative: pl.Expr) -> pl.Expr:
+            return ((pl.col(f"{name}Annual") - cumulative) / (4 - elapsed) - cumulative / elapsed).abs()
+
+        margin = pl.when(pl.col(f"{name}Changed").fill_null(True)).then(1).otherwise(4)
+        fits = _gap(later) < _gap(filed) / margin
+        return pl.when(fits).then(later).otherwise(pl.coalesce(filed, later)).alias(f"{name}Cumulative")
+
+    extra = [column for column in quarters.columns if column not in ("stockCode", "_period")]
+    return table.join(quarters, on=["stockCode", "_period"], how="left").with_columns(map(_choose, flows)).drop(extra)
+
+
 def _periodTable(rows: pl.DataFrame, accountSpecs: AccountSpecs) -> pl.DataFrame:
     """회사와 분기마다 한 행으로 계정 금액을 정리한다.
 
-    흐름 계정은 연초 누적(``<이름>``)과 석 달 금액(``<이름>Quarter``), 잔액 계정은 기말 금액(``<이름>``)이다.
-    보고서가 수집되지 않은 분기는 다음 해 보고서에 함께 공시된 전년 동기 금액을 사용한다. 보고서의 금액과 약 96%
-    일치하고 나머지는 재작성 금액이다.
+    보고서가 수집되지 않은 기간은 다음 해 보고서에 함께 공시된 전년 금액을 사용한다. 두 금액은 약 96% 일치하고 나머지는 재작성
+    금액이다.
+
+    - ``<이름>``: 흐름 계정은 보고서의 연초 누적이나 연간 금액, 잔액 계정은 기말 금액.
+    - ``<이름>Later``: 다음 해 보고서에 공시된 이 기간의 금액.
+    - ``<이름>Cumulative``: 사업보고서에서 뺄 누적. :func:`_comparableCumulative` 를 따른다.
+    - ``<이름>Quarter``: 석 달 금액. 다음 해에 재작성했으면 재작성한 금액이므로, 다음 해 같은 분기와 기준이 같다.
+    - ``<이름>QuarterYearAgo``: 전년 같은 분기의 석 달 금액. 기준이 같은 금액이 공시되지 않았으면 ``None`` 이다.
     """
     if not accountSpecs:
         raise ValueError("accountSpecs는 비어 있을 수 없습니다")
@@ -355,7 +401,7 @@ def _periodTable(rows: pl.DataFrame, accountSpecs: AccountSpecs) -> pl.DataFrame
     if missing:
         raise ValueError(f"계정 금액 계산에 필요한 컬럼이 없습니다: {', '.join(missing)}")
 
-    amounts = _dropUnitErrors(_reportScope(_periodAmounts(rows)))
+    amounts = _dropMisfiledReports(_reportScope(_periodAmounts(rows)))
     names = list(accountSpecs)
     flows = [name for name in names if accountSpecs[name][2] & _FLOW_DIVS]
     sources = {name: (name, "_cumulative") for name in names} | {f"{n}Quarter": (n, "_quarter") for n in flows}
@@ -363,38 +409,56 @@ def _periodTable(rows: pl.DataFrame, accountSpecs: AccountSpecs) -> pl.DataFrame
         pl.col("_annual").any(),
         *[_accountAmount(accountSpecs, name, source).alias(c) for c, (name, source) in sources.items()],
         *[
-            _accountAmount(accountSpecs, name, f"{source}Compared").alias(f"{c}Compared")
+            _accountAmount(accountSpecs, name, f"{source}Compared").alias(f"{c}Later")
             for c, (name, source) in sources.items()
         ],
     )
-    compared = reported.select(
-        "stockCode",
-        pl.col("_period") - 4,
-        pl.col("_annual").alias("_annualCompared"),
-        *[f"{c}Compared" for c in sources],
-    ).filter(pl.any_horizontal(pl.col(f"{c}Compared").is_not_null() for c in sources))
+    laterNames = [f"{c}Later" for c in sources]
+    later = reported.select(
+        "stockCode", pl.col("_period") - 4, pl.col("_annual").alias("_annualLater"), *laterNames
+    ).filter(pl.any_horizontal(pl.col(laterNames).is_not_null()))
     table = (
-        reported.drop(f"{c}Compared" for c in sources)
-        .join(compared, on=["stockCode", "_period"], how="full", coalesce=True)
-        .select(
-            "stockCode",
-            "_period",
-            *[pl.coalesce(c, f"{c}Compared").alias(c) for c in ("_annual", *sources)],
-        )
+        reported.drop(laterNames)
+        .join(later, on=["stockCode", "_period"], how="full", coalesce=True)
+        .with_columns(pl.coalesce("_annual", "_annualLater").alias("_annual"))
+        .drop("_annualLater")
         .join(amounts.select("stockCode", "currency", "_latest").unique(), on="stockCode")
     )
-    previous = table.filter(~pl.col("_annual")).select(
-        "stockCode", pl.col("_period") + 1, *[pl.col(name).alias(f"{name}Previous") for name in flows]
+    stocks = [name for name in names if name not in flows]
+    table = _comparableCumulative(table, flows).with_columns(
+        *[pl.coalesce(f"{name}Later", name).alias(name) for name in stocks],
+        *[pl.coalesce(name, f"{name}Later").alias(name) for name in flows],
     )
-    return (
-        table.join(previous, on=["stockCode", "_period"], how="left")
-        .with_columns(
-            pl.coalesce(f"{name}Quarter", pl.col(name) - pl.col(f"{name}Previous")).alias(f"{name}Quarter")
-            for name in flows
+
+    def _beside(offset: int, columns: list[str], tag: str) -> pl.DataFrame:
+        """같은 회사의 ``offset`` 분기 전 금액을 각 행에 추가한다."""
+        moved = table.select("stockCode", pl.col("_period") + offset, *[pl.col(c).alias(f"{c}{tag}") for c in columns])
+        return table.join(moved, on=["stockCode", "_period"], how="left")
+
+    # 직전 분기의 누적을 뺀다. 사업보고서 다음 분기는 연초이므로 빼지 않는다.
+    cumulative = [f"{name}{kind}" for name in flows for kind in ("", "Later", "Cumulative")]
+    table = _beside(1, ["_annual", *cumulative], "Previous").with_columns(
+        pl.when("_annual")
+        .then(pl.col(name) - pl.col(f"{name}CumulativePrevious"))
+        .otherwise(
+            pl.coalesce(
+                f"{name}QuarterLater",
+                pl.when(~pl.col("_annualPrevious")).then(pl.col(f"{name}Later") - pl.col(f"{name}LaterPrevious")),
+                f"{name}Quarter",
+                pl.when(~pl.col("_annualPrevious")).then(pl.col(name) - pl.col(f"{name}Previous")),
+            )
         )
-        .drop(f"{name}Previous" for name in flows)
-        .sort("stockCode", "_period")
+        .alias(f"{name}Quarter")
+        for name in flows
     )
+    # 사업보고서에서 전년 연간 금액을 재작성했으면 같은 기준의 전년 4분기 금액이 공시되지 않는다.
+    table = _beside(4, [f"{name}{kind}" for name in flows for kind in ("", "Later", "Quarter")], "YearAgo")
+    return table.with_columns(
+        pl.when(~(pl.col("_annual") & _restated(f"{name}YearAgo", f"{name}LaterYearAgo")).fill_null(False))
+        .then(f"{name}QuarterYearAgo")
+        .alias(f"{name}QuarterYearAgo")
+        for name in flows
+    ).sort("stockCode", "_period")
 
 
 def _quarterLabel() -> pl.Expr:
@@ -420,7 +484,8 @@ def latestAccountValues(
         accountSpecs: 이름 → ``(account_ids, account_names, sj_divs)``. ``sj_divs`` 는 흐름 표나 재무상태표 중
             한쪽만 담는다.
         yearsBack: 최신 보고서에서 몇 년 전 같은 분기를 기준으로 계산할지.
-        window: ``"year"`` 는 최근 12개월, ``"quarter"`` 는 그 분기 석 달 금액이다.
+        window: ``"year"`` 는 최근 12개월, ``"quarter"`` 는 그 분기 석 달 금액, ``"quarterYearAgo"`` 는 그 보고서에 함께
+            공시된 전년 같은 분기의 석 달 금액이다.
 
     Returns:
         ``stockCode``, ``currency`` (공시 통화), ``asOf`` (예: ``"2026Q3"``) 와 ``accountSpecs`` 이름의 금액 열.
@@ -431,20 +496,21 @@ def latestAccountValues(
     Example:
         >>> latestAccountValues(rows, {"revenue": (REVENUE_IDS, REVENUE_NMS, {"IS", "CIS"})})  # doctest: +SKIP
     """
-    if window not in {"year", "quarter"}:
-        raise ValueError(f"window는 'year' 또는 'quarter'여야 합니다: {window!r}")
+    suffix = {"year": "", "quarter": "Quarter", "quarterYearAgo": "QuarterYearAgo"}.get(window)
+    if suffix is None:
+        raise ValueError(f"window는 'year', 'quarter', 'quarterYearAgo' 중 하나여야 합니다: {window!r}")
     table = _periodTable(rows, accountSpecs)
     flows = [name for name, spec in accountSpecs.items() if spec[2] & _FLOW_DIVS]
     target = table.filter(pl.col("_period") == pl.col("_latest") - 4 * yearsBack)
-    if window == "quarter":
+    if suffix:
         return target.select(
             "stockCode",
             "currency",
             _quarterLabel().alias("asOf"),
-            *[pl.col(f"{name}Quarter" if name in flows else name).alias(name) for name in accountSpecs],
+            *[pl.col(f"{name}{suffix}" if name in flows else name).alias(name) for name in accountSpecs],
         )
     yearAgo = table.filter(~pl.col("_annual")).select(
-        "stockCode", pl.col("_period") + 4, *[pl.col(name).alias(f"{name}YearAgo") for name in flows]
+        "stockCode", pl.col("_period") + 4, *[pl.col(f"{name}Cumulative").alias(f"{name}Subtracted") for name in flows]
     )
     lastAnnual = (
         target.select("stockCode", "_period")
@@ -463,8 +529,11 @@ def latestAccountValues(
     )
 
     def _rolling(name: str) -> pl.Expr:
-        total = pl.col(name) + pl.col(f"{name}Annual") - pl.col(f"{name}YearAgo")
-        return pl.when(pl.col("_annual")).then(pl.col(name)).otherwise(total).alias(name)
+        total = pl.col(name) + pl.col(f"{name}Annual") - pl.col(f"{name}Subtracted")
+        if accountSpecs[name][0] == REVENUE_IDS:
+            # 사업보고서만 기준을 바꾸고 이후 보고서를 재작성하지 않은 회사는 매출이 음수가 된다(아이톡시).
+            total = pl.when(total >= 0).then(total)
+        return pl.when("_annual").then(pl.coalesce(f"{name}Later", name)).otherwise(total).alias(name)
 
     return (
         target.join(yearAgo, on=["stockCode", "_period"], how="left")
@@ -499,7 +568,10 @@ def annualAccountValues(rows: pl.DataFrame, accountSpecs: AccountSpecs) -> pl.Da
     elif "reprt_nm" in rows.columns:
         reports = rows.filter(pl.col("reprt_nm") == "4분기")
     return _periodTable(reports, accountSpecs).select(
-        "stockCode", "currency", (pl.col("_period") // 4).alias("year"), *accountSpecs
+        "stockCode",
+        "currency",
+        (pl.col("_period") // 4).alias("year"),
+        *[pl.coalesce(f"{name}Later", name).alias(name) for name in accountSpecs],
     )
 
 

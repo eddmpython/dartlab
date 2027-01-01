@@ -69,6 +69,30 @@ def _income() -> list[dict]:
     ]
 
 
+def _reports(*filed: tuple) -> list[dict]:
+    """(분기, 석 달, 누적, 전년 석 달, 전년 누적)으로 만든 손익 보고서. 사업보고서는 (분기, 연간, None, 전년 연간)이다."""
+    names = ("thstrm_amount", "thstrm_add_amount", "frmtrm_q_amount", "frmtrm_add_amount")
+    rows = []
+    for period, *amounts in filed:
+        columns = ("thstrm_amount", "", "frmtrm_amount") if period.endswith("Q4") else names
+        rows.append(_row(period, **{c: v for c, v in zip(columns, amounts, strict=False) if c and v is not None}))
+    return rows
+
+
+# 삼성바이오로직스는 2025년 11월 분할한 사업을 사업보고서부터 제외하고, 2026년 보고서에서 2025년 분기 금액을 재작성했다(억 원).
+_SPLIT = _reports(
+    ("2024Q3", 11_871, 32_909),
+    ("2024Q4", 45_473),
+    ("2025Q1", 12_983, 12_983),
+    ("2025Q2", 12_899, 25_882),
+    ("2025Q3", 16_602, 42_484, 11_871, 32_909),
+    ("2025Q4", 45_570, None, 34_971),
+    ("2026Q1", 12_571, 12_571, 9_995, 9_995),
+    ("2026Q2", 13_209, 25_780, 10_142, 20_138),
+    ("2026Q3", 14_903, 40_684, 12_575, 32_713),
+)
+
+
 def _value(rows: list[dict], specs: dict, **options):
     return latestAccountValues(pl.DataFrame(rows, infer_schema_length=None), specs, **options).row(0, named=True)
 
@@ -81,6 +105,59 @@ def test_incomeIsTheLastTwelveMonthsInComprehensiveStatements() -> None:
         "asOf": "2026Q3",
         "revenue": 1_200.0,
     }
+
+
+def test_twelveMonthsUseTheCumulativeOnTheAnnualReportBasis() -> None:
+    """원래 누적을 빼면 12개월 매출이 5.35조 원이 아니라 4.38조 원이 되고, 2025년 4분기가 0.31조 원이 된다."""
+    assert _value(_SPLIT, _REVENUE)["revenue"] == 40_684 + 45_570 - 32_713
+    quarters = quarterAccountValues(pl.DataFrame(_SPLIT, infer_schema_length=None), _REVENUE)
+    assert dict(quarters.select("asOf", "revenue").iter_rows()) == {
+        "2024Q3": 11_871,
+        "2024Q4": 12_564,
+        "2025Q1": 9_995,
+        "2025Q2": 10_142,
+        "2025Q3": 12_575,
+        "2025Q4": 12_857,
+        "2026Q1": 12_571,
+        "2026Q2": 13_209,
+        "2026Q3": 14_903,
+    }
+
+
+def test_growthComparesTwoAmountsOfTheSameReport() -> None:
+    """원래 2025년 3분기 매출(1.66조 원)과 비교하면 -10%지만 같은 보고서의 전년 금액과 비교하면 +19%다."""
+    assert _value(_SPLIT, _REVENUE, window="quarterYearAgo")["revenue"] == 12_575
+    # 사업보고서에서 전년 연간 금액을 재작성하면 같은 기준의 전년 4분기 금액은 공시되지 않는다.
+    assert _value(_SPLIT[:6], _REVENUE, window="quarterYearAgo")["revenue"] is None
+    annual = annualAccountValues(pl.DataFrame(_SPLIT, infer_schema_length=None), _REVENUE)
+    assert dict(annual.drop_nulls().select("year", "revenue").iter_rows()) == {2024: 34_971, 2025: 45_570}
+
+
+def test_amountsRestatedAfterTheAnnualReportAreNotSubtracted() -> None:
+    """한화시스템은 2026년 3분기에 2025년 금액을 재작성했다. 1분기 금액이 그대로였으므로 사업보고서는 원래 기준이다."""
+    rows = _reports(
+        ("2025Q1", 6_901, 6_901),
+        ("2025Q3", 8_077, 22_660),
+        ("2025Q4", 36_642),
+        ("2026Q1", 8_071, 8_071, 6_901, 6_901),
+        ("2026Q3", 8_316, 23_637, 6_392, 18_324),
+    )
+    assert _value(rows, _REVENUE)["revenue"] == 23_637 + 36_642 - 22_660
+    assert _value(rows, _REVENUE, window="quarterYearAgo")["revenue"] == 6_392
+
+
+def test_cumulativeFiledWithTheWrongSignIsReplaced() -> None:
+    """아이톡시는 2025년 3분기 누적 순손실 61.8억 원을 양수로 제출했다(백만 원)."""
+    rows = _reports(
+        ("2025Q1", -2_750, -2_750),
+        ("2025Q3", -1_200, 6_180),
+        ("2025Q4", -7_280),
+        ("2026Q1", -300, -300, -2_750, -2_750),
+        ("2026Q3", -350, -1_080, -1_200, -6_180),
+    )
+    for row in rows:
+        row |= {"account_id": "ifrs-full_ProfitLoss", "account_nm": "당기순이익"}
+    assert _value(rows, {"net": (NI_IDS, NI_NMS, {"IS", "CIS"})})["net"] == -1_080 - 7_280 + 6_180
 
 
 def test_cashflowAmountIsAlreadyCumulative() -> None:

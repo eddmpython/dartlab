@@ -217,30 +217,53 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 
 	// 표준계정 × (year,q) 매핑 · STD 별 독립 매칭 (row 소비/순서 의존 없음).
 	// id 매칭 우선, 없으면 nm 키워드. 같은 셀 다중 후보 시 account_detail='-' 우선·ord 최소.
-	const grid = buildGrid(parsed);
-	// 수집되지 않은 기간은 다음 해 보고서의 전년 동기 금액으로 채운다(src/dartlab/scan/io/accounts.py 와 같은 규칙).
-	const compared = buildGrid(dart ? parseScope(comparedRows(rows), fs) : []);
-	for (const [key, points] of Object.entries(grid)) {
-		for (const [period, { cumulative, quarter, ...point }] of compared[key] ?? []) {
-			const own: Parsed = points.get(period) ?? point;
-			points.set(period, { ...own, cumulative: own.cumulative ?? cumulative, quarter: own.quarter ?? quarter });
+	const filed = buildGrid(parsed);
+	// 다음 해 보고서에 함께 공시된 전년 금액. 보고서가 수집되지 않은 기간을 채우고, 재작성한 금액을 알려준다.
+	// 사용하는 규칙은 산업지도·스캔의 공통 계산(src/dartlab/scan/io/accounts.py)과 같다.
+	const later = buildGrid(dart ? parseScope(comparedRows(rows), fs) : []);
+	// 취득액을 음수로 공시하는 회사가 있다(2026년 3분기 67개). 영업현금흐름에서 빼는 금액이므로 양수로 맞춘다.
+	for (const { capex } of [filed, later]) for (const [period, point] of capex ?? []) {
+		if (point.amt < 0) capex!.set(period, { ...point, amt: -point.amt, quarter: point.quarter == null ? point.quarter : -point.quarter });
+	}
+	/** 연초부터의 누적. 사업보고서는 연간 금액이다. */
+	const total = (point: Parsed | undefined): Num => (!point ? null : point.q === 4 || point.sj === 'CF' ? point.amt : (point.cumulative ?? null));
+	// 누적 매출이 음수인 보고서는 부호를 잘못 제출했다(참좋은여행 2026년 3분기 -590억 원).
+	for (const [period, point] of dart ? [...(filed.revenue ?? [])] : []) {
+		if ((total(point) ?? 0) >= 0) continue;
+		filed.revenue!.delete(period);
+		later.revenue?.delete(`${point.year - 1}-${point.q}`);
+	}
+	const restated = (a: Num, b: Num): boolean | null => (a == null || b == null ? null : Math.abs(a - b) > Math.max(Math.abs(a), Math.abs(b)) * 0.01);
+	// 그 사업연도의 사업보고서 금액에서 뺄 수 있는 누적. 사업을 분할하거나 매각하면 사업보고서부터 그 사업을 제외하므로 분기보고서의
+	// 누적과 기준이 다르다(삼성바이오로직스 2025년). 다음 해 1분기 보고서부터 전년 금액이 달라졌으면 두 누적 가운데 남은 분기가 앞선
+	// 분기 평균에 더 가까워지는 쪽을 고르고, 1분기가 그대로면 부호나 단위를 잘못 제출해 차이가 네 배 넘게 줄 때만 재작성 금액을 쓴다.
+	const comparable = (key: string, y: number, q: number): Num => {
+		const at = (grid: typeof filed, n: number): Num => total(grid[key]?.get(`${y}-${n}`));
+		const own = at(filed, q), next = at(later, q), whole = at(filed, 4) ?? at(later, 4);
+		if (own == null || next == null || whole == null) return own ?? next;
+		const gap = (cumulative: number): number => Math.abs((whole - cumulative) / (4 - q) - cumulative / q);
+		return gap(next) < gap(own) / ((restated(at(filed, 1), at(later, 1)) ?? true) ? 1 : 4) ? next : own;
+	};
+	// 표시 금액. 다음 해에 재작성했으면 재작성한 금액이다. 계정코드가 다르면 다른 이익일 수 있으므로 누적의 차이를 구하지 않는다.
+	const grid: typeof filed = {};
+	for (const [key, points] of Object.entries(filed)) {
+		const shown = grid[key] = new Map<string, Parsed>();
+		for (const period of new Set([...points.keys(), ...(later[key]?.keys() ?? [])])) {
+			const own = points.get(period), next = later[key]?.get(period), point = (own ?? next)!;
+			const amt = point.q === 4 || isStock(key) ? (next ?? point).amt : point.amt;
+			shown.set(period, { ...point, amt, cumulative: own?.cumulative ?? next?.cumulative, quarter: (point.q < 4 ? next?.quarter : null) ?? own?.quarter });
 		}
 		if (!dart || isStock(key)) continue;
-		// 석 달 금액이 없는 분기는 채운 누적의 차이로 계산한다. 계정코드가 다르면 다른 이익일 수 있으므로 빼지 않는다.
-		const ytd = (point: Parsed): Num => (point.sj === 'CF' ? point.amt : point.cumulative) ?? null;
-		for (const [period, point] of points) {
-			const prior = points.get(`${point.year}-${point.q - 1}`);
-			if (point.quarter != null || !prior || prior.id !== point.id || (!/^(?:ifrs|dart)/.test(point.id) && prior.nm !== point.nm)) continue;
-			const now = ytd(point), before = ytd(prior);
-			if (now != null && before != null) points.set(period, { ...point, quarter: now - before });
+		for (const [period, point] of shown) {
+			const prior = shown.get(`${point.year}-${point.q - 1}`);
+			if (!prior || prior.id !== point.id || (!/^(?:ifrs|dart)/.test(point.id) && prior.nm !== point.nm)) continue;
+			const now = point.q === 4 ? total(points.get(period) ?? later[key]?.get(period)) : point.quarter == null ? total(point) : null;
+			const before = point.q === 4 ? comparable(key, point.year, 3) : total(prior);
+			if (now != null && before != null) shown.set(period, { ...point, quarter: now - before });
 		}
 	}
 	// 자산총계와 부채총계를 0으로 제출한 보고서가 있다(사조동아원 2026년 2·3분기). 부채비율 0%로 표시하지 않는다.
 	for (const points of [grid.assets, grid.liabilities]) for (const [period, point] of points ?? []) if (point.amt === 0) points!.delete(period);
-	// 취득액을 음수로 공시하는 회사가 있다(2026년 3분기 67개). 영업현금흐름에서 빼는 금액이므로 양수로 맞춘다.
-	for (const [period, point] of grid.capex ?? []) {
-		if (point.amt < 0) grid.capex!.set(period, { ...point, amt: -point.amt, quarter: point.quarter == null ? point.quarter : -point.quarter });
-	}
 
 	// 사용 가능한 (year,q) 모음 (자산총계 또는 매출 존재 기준) · 분기 우선
 	const pkSet = new Set<string>();
@@ -277,12 +300,11 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 	const trailing = (key: string, y: number, q: number): Num => {
 		if (q === 4) return rawV(key, y, 4);
 		if (dart) {
-			const ytd = (year: number): Num => {
-				const point = grid[key]?.get(`${year}-${q}`);
-				return !point ? null : point.sj === 'CF' ? point.amt : point.cumulative ?? null;
-			};
-			const now = ytd(y), before = ytd(y - 1), full = rawV(key, y - 1, 4);
-			return now != null && before != null && full != null ? now + full - before : null;
+			const now = total(grid[key]?.get(`${y}-${q}`)), before = comparable(key, y - 1, q);
+			const full = total(filed[key]?.get(`${y - 1}-4`) ?? later[key]?.get(`${y - 1}-4`));
+			const sum = now != null && before != null && full != null ? now + full - before : null;
+			// 사업보고서만 기준을 바꾸고 이후 보고서를 재작성하지 않은 회사다(아이톡시). 계산할 수 있는 금액이 공시되지 않았다.
+			return key === 'revenue' && sum != null && sum < 0 ? null : sum;
 		}
 		let sum = 0;
 		for (let k = 0; k < 4; k++) {
@@ -370,14 +392,15 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 		const holderEq = used.map((_, i) => (split[i] ? ownersEq[i] : equityEnd[i]) ?? null);
 		const roe = divide(holderNi, holderEq);
 		const roa = divide(niYear, assetsEnd);
-		const yoy = (key: string): Num[] => {
-			const v = raw(key);
-			return used.map((_, i) => {
-				const cur = v[i];
-				const prev = periodValue(key, priorYear[i]);
-				return cur != null && prev != null && prev !== 0 ? +(((cur - prev) / Math.abs(prev)) * 100).toFixed(1) : null;
-			});
-		};
+		// 전년 대비는 한 보고서에 함께 공시된 두 금액을 비교한다. 표시 금액은 다음 해 보고서의 금액이 우선이므로 전년 금액은 이미 같은
+		// 보고서의 것이고, 올해 금액은 원래 보고서에서 읽는다. 사업보고서에서 전년을 재작성했으면 같은 기준의 전년 4분기가 없다.
+		const yoy = (key: string): Num[] => used.map((p, i) => {
+			const flow = !isStock(key) && mode !== 'ttm', own = flow ? filed[key]?.get(p.pk) : undefined, yearEnd = `${p.y - 1}-4`;
+			const cur = (isAnnual ? own?.amt : p.q < 4 ? own?.quarter : null) ?? valAtIdx(key, i);
+			const broken = flow && mode === 'quarter' && p.q === 4 && restated(filed[key]?.get(yearEnd)?.amt ?? null, later[key]?.get(yearEnd)?.amt ?? null);
+			const prev = broken ? null : periodValue(key, priorYear[i]);
+			return cur != null && prev != null && prev !== 0 ? +(((cur - prev) / Math.abs(prev)) * 100).toFixed(1) : null;
+		});
 		const compose = (...parts: [string, number][]): Num[] =>
 			used.map((_, i) => {
 				let s = 0;
@@ -703,7 +726,7 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 			return cf != null && ni != null && ni > 0 ? +(cf / ni).toFixed(2) : null;
 		});
 		// 재무제표 표 · 전 기간 계정×기간 (조 KRW). 손익·재무상태·현금흐름·비용.
-		const mkStmt = (defs: { key: string; kr: string; en: string }[]): StmtRow[] => defs.map((d) => ({ key: d.key, kr: d.kr, en: d.en, values: ser(d.key) }));
+		const mkStmt = (defs: { key: string; kr: string; en: string }[]): StmtRow[] => defs.map((d) => ({ key: d.key, kr: d.kr, en: d.en, values: ser(d.key), yoy: yoy(d.key) }));
 		const statements: Record<StmtKind, StmtRow[]> = { IS: mkStmt(STMT_DEF.IS), BS: mkStmt(STMT_DEF.BS), CF: mkStmt(STMT_DEF.CF) };
 		// 핵심 비율 시계열 · 재무제표와 동일 기간 축. 수익성·안정성·현금. (% · 이익품질만 배)
 		const ratios: StmtRow[] = [

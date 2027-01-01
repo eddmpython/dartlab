@@ -141,11 +141,14 @@ def checkMap(ecosystem: dict, quarters: dict, today: date) -> list[str]:
             year.append((None if shown is None else shown / 1e12 / sum(recent), 1.0))
         if sales[-1] is not None and sales[-5]:
             growth.append((node.get("revenueYoyPct"), (sales[-1] / sales[-5] - 1) * 100))
-    # 같은 해 안에서 이전 분기를 재작성한 회사는 두 계산이 다르므로 전부 일치하지는 않는다.
-    for label, pairs, tolerance in (("최근 12개월 매출", year, 0.01), ("매출 증가율", growth, 0.5)):
+    # 같은 해 안에서 이전 분기를 재작성한 회사는 네 분기의 합이 12개월 합계와 다르다(2026년 3분기 기준 1.8%).
+    for label, pairs, tolerance, needed in (
+        ("최근 12개월 매출", year, 0.01, 0.95),
+        ("매출 증가율", growth, 0.5, 0.99),
+    ):
         share = _agreement(pairs, tolerance)
-        if share < 0.9:
-            failures.append(f"ecosystem.json {label}이 분기 합계와 일치하는 회사 {share:.1%}, 필요 90%")
+        if share < needed:
+            failures.append(f"ecosystem.json {label}이 분기 합계와 일치하는 회사 {share:.1%}, 필요 {needed:.0%}")
     return failures
 
 

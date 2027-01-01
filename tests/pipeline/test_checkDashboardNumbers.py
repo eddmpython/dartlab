@@ -92,16 +92,16 @@ def test_files_that_end_before_the_latest_due_quarter_are_blocked(check, publish
 
 
 @pytest.mark.parametrize(
-    ("field", "value", "label"),
-    [("revenue", 1.5e12, "최근 12개월 매출"), ("revenueYoyPct", 10.0, "매출 증가율")],
+    ("field", "value", "label", "needed"),
+    [("revenue", 1.5e12, "최근 12개월 매출", "95%"), ("revenueYoyPct", 10.0, "매출 증가율", "99%")],
     ids=["한 분기 매출", "다른 분기끼리 비교한 증가율"],
 )
-def test_values_on_another_period_basis_are_blocked(check, published, field, value, label) -> None:
+def test_values_on_another_period_basis_are_blocked(check, published, field, value, label, needed) -> None:
     """보유율은 정상이고 기간만 다른 값은 분기 파일로 다시 계산해야 드러난다."""
     files = copy.deepcopy(published)
     for node in files["ecosystem"]["nodes"]:
         node[field] = value
-    assert _failures(check, files) == [f"ecosystem.json {label}이 분기 합계와 일치하는 회사 0.0%, 필요 90%"]
+    assert _failures(check, files) == [f"ecosystem.json {label}이 분기 합계와 일치하는 회사 0.0%, 필요 {needed}"]
 
 
 @pytest.mark.parametrize(

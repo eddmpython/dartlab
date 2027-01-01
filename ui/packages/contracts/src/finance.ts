@@ -29,6 +29,7 @@ export interface StmtRow {
 	kr: string;
 	en: string;
 	values: Num[]; // 기간별 조 KRW (비율 표는 % · 배)
+	yoy?: Num[]; // 전년 같은 기간 대비 %. 같은 보고서에 함께 공시된 두 금액의 비교
 	unit?: string;
 }
 

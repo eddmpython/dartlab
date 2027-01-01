@@ -18,7 +18,7 @@ _RATIOS = ("roe", "opMargin", "netMargin", "debtRatio")
 def computeYoyDelta() -> dict[str, dict[str, Any]]:
     """전종목의 전년 대비 재무 변화를 계산한다.
 
-    매출은 최신 분기와 작년 같은 분기를 비교한다. ROE와 이익률은 최근 12개월과 1년 전 시점의 12개월을,
+    매출은 최신 분기와, 그 보고서에 함께 공시된 작년 같은 분기를 비교한다. ROE와 이익률은 최근 12개월과 1년 전 시점의 12개월을,
     부채비율은 최신 기말과 1년 전 같은 분기말을 비교한다.
 
     Returns:
@@ -43,16 +43,14 @@ def computeYoyDelta() -> dict[str, dict[str, Any]]:
         debtRatio = pl.when(pl.col("_equity") > 1e6).then((pl.col("_liabilities") / pl.col("_equity") * 100).round(1))
         return values.with_columns(debtRatio.alias("debtRatio")).select("stockCode", "asOf", *_RATIOS)
 
-    def quarterRevenue(yearsBack: int) -> pl.DataFrame:
-        return latestAccountValues(rows, _REVENUE, yearsBack=yearsBack, window="quarter").select(
-            "stockCode", "_revenue"
-        )
+    def quarterRevenue(window: str) -> pl.DataFrame:
+        return latestAccountValues(rows, _REVENUE, window=window).select("stockCode", "_revenue")
 
     compared = (
         ratios(0)
         .join(ratios(1), on="stockCode", suffix="Prior")
-        .join(quarterRevenue(0), on="stockCode", how="left")
-        .join(quarterRevenue(1), on="stockCode", how="left", suffix="Prior")
+        .join(quarterRevenue("quarter"), on="stockCode", how="left")
+        .join(quarterRevenue("quarterYearAgo"), on="stockCode", how="left", suffix="Prior")
     )
     revenuePrior = pl.col("_revenuePrior")
     changes = [(pl.col(name) - pl.col(f"{name}Prior")).round(1).alias(f"{name}Delta") for name in _RATIOS]

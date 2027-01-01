@@ -351,6 +351,33 @@ describe('최근 12개월 지표는 산업지도·스캔과 같은 기준이다'
 		expect(stmt(bundle, 'IS', 'revenue')[1]).toBe(0.039231279725);
 	});
 
+	it('사업보고서와 같은 기준의 누적을 빼고, 전년 대비는 같은 보고서의 두 금액을 비교한다', () => {
+		// 삼성바이오로직스(억 원). 2025년 11월 분할한 사업을 사업보고서부터 제외하고 2026년 보고서에서 2025년 분기 금액을 재작성했다.
+		const filed: [number, number, number, number | null, (number | null)?, number?][] = [
+			[2024, 3, 11871, 32909], [2024, 4, 45473, null], [2025, 1, 12983, 12983], [2025, 2, 12899, 25882], [2025, 3, 16602, 42484, 11871, 32909],
+			[2025, 4, 45570, null, 34971], [2026, 1, 12571, 12571, 9995, 9995], [2026, 2, 13209, 25780, 10142, 20138], [2026, 3, 14903, 40684, 12575, 32713]
+		];
+		const won = (v: number | null | undefined) => (v == null ? null : v * 1e8);
+		const split = filed.map(([y, q, amount, ytd, before, beforeYtd]) => ({
+			...flow('IS', REVENUE, '매출액', y, q, amount * 1e8), thstrm_add_amount: won(ytd),
+			frmtrm_amount: q === 4 ? won(before) : null, frmtrm_q_amount: q === 4 ? null : won(before), frmtrm_add_amount: won(beforeYtd)
+		}));
+		const bundle = bundleFromRows(split, 'CFS', 'KRW');
+		const row = (mode: 'quarter' | 'ttm' | 'annual') => bundle!.views[mode]!.statements.IS.find((r) => r.key === 'revenue')!;
+		expect(at(row('ttm').values)).toBe(5.3541); // 40,684 + 45,570 - 32,713. 원래 누적을 빼면 4.377조 원이다
+		expect(row('quarter').values).toEqual([1.1871, 1.2564, 0.9995, 1.0142, 1.2575, 1.2857, 1.2571, 1.3209, 1.4903]);
+		// 2025년 4분기는 같은 기준의 전년 4분기 금액이 공시되지 않아 비운다. 2025년 3분기는 그 보고서의 두 금액을 비교한다.
+		expect(row('quarter').yoy).toEqual([null, null, null, null, 39.9, null, 25.8, 30.2, 18.5]);
+		expect([row('annual').values, row('annual').yoy]).toEqual([[3.4971, 4.557], [null, 30.3]]);
+	});
+
+	it('취득액을 음수로 공시한 회사도 12개월 합계를 양수로 계산한다', () => {
+		const CAPEX = 'ifrs-full_PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities';
+		const spent = ([[2025, 3, 700], [2025, 4, 1000], [2026, 3, 900]] as const).map(([y, q, amount]) => flow('CF', CAPEX, '유형자산의 취득', y, q, -amount * 1e9));
+		const ttm = bundleFromRows([...rows, ...spent], 'CFS', 'KRW')?.views.ttm;
+		expect(at(ttm?.statements.CF.find((r) => r.key === 'capex')?.values)).toBe(1.2); // 900 + 1,000 - 700
+	});
+
 	it('부채총계를 0으로 제출한 분기의 부채비율은 비운다', () => {
 		const zero = [...rows, ...balance('ifrs-full_Liabilities', '부채총계', 1e12)].map((r) =>
 			r.account_id === 'ifrs-full_Liabilities' && r.bsns_year === 2026 && r.reprt_code === codeOf(3) ? { ...r, thstrm_amount: '0' } : r);

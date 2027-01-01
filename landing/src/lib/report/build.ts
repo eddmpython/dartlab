@@ -81,10 +81,16 @@ function valueAt(tf: TerminalFinance | null, kind: StmtKind | 'ratios', key: str
 	return (kind === 'ratios' ? tf.ratios : tf.statements[kind]).find((r) => r.key === key)?.values[i] ?? null;
 }
 
+// 재무제표의 한 줄. 전년 대비는 번들이 한 보고서에 함께 공시된 두 금액을 비교해 계산한 값이다.
+function lineOf(tf: TerminalFinance, kind: StmtKind, key: string): { values: Num[]; yoy?: Num[] } {
+	const row = tf.statements[kind].find((r) => r.key === key);
+	return { values: row?.values ?? [], yoy: row?.yoy };
+}
+
 // 흐름표 · 계정 × 기간 + YoY 열 (+ 선택 TTM 열). 금액(조) 자동 스케일. flow 계정 전용. 분기/연간 공용.
 // ttm: 표의 마지막 분기까지의 최근 12개월 금액.
 function quarterFlowTable(
-	rows: { label: string; values: Num[]; yoyOf?: Num[]; ttm?: Num }[],
+	rows: { label: string; values: Num[]; yoy?: Num[]; ttm?: Num }[],
 	qw: QWindow,
 	labelHeader: string,
 	caption: string,
@@ -104,7 +110,7 @@ function quarterFlowTable(
 		});
 		if (hasTtm) rec['TTM'] = r.ttm != null && Number.isFinite(r.ttm) ? fmtScaled(r.ttm, scale) : '-';
 		// YoY = 최신 분기 전년동기 대비(열 하나로 압축 · 표 폭 관리)
-		const yseries = qw.yoy(r.yoyOf ?? r.values);
+		const yseries = r.yoy ? qw.pick(r.yoy) : qw.yoy(r.values);
 		const lastY = latestOf(yseries);
 		rec['YoY'] = lastY != null ? fmtPctSigned(lastY) : '-';
 		return rec;
@@ -185,8 +191,10 @@ function buildEarningsPower(
 	const revLast = latestOf(win.pick(isRow('revenue')));
 	const opmLast = latestOf(win.pick(rRow('opm')));
 	const npmLast = latestOf(win.pick(rRow('npm')));
-	const revYoyLast = latestOf(win.yoy(isRow('revenue')));
-	const opYoyLast = latestOf(win.yoy(isRow('operatingIncome')));
+	const revYoy = win.pick(lineOf(tfx, 'IS', 'revenue').yoy ?? []);
+	const opYoy = win.pick(lineOf(tfx, 'IS', 'operatingIncome').yoy ?? []);
+	const revYoyLast = latestOf(revYoy);
+	const opYoyLast = latestOf(opYoy);
 	const eqL = latestOf(win.pick(rRow('earningsQuality')));
 	const niLast = latestOf(win.pick(isRow('netIncome')));
 	const roeLast = yearRatio('roe');
@@ -197,12 +205,12 @@ function buildEarningsPower(
 	// ── S1 분기 손익 추이 (간판) · 분기 + TTM(최근 12개월, 계절성 평탄화) ──
 	const isTbl = quarterFlowTable(
 		[
-			{ label: '매출액', values: isRow('revenue'), ttm: ttmAt('revenue') },
-			{ label: '매출원가', values: isRow('costOfSales'), ttm: ttmAt('costOfSales') },
-			{ label: '매출총이익', values: isRow('grossProfit'), ttm: ttmAt('grossProfit') },
-			{ label: '판매관리비', values: isRow('sga'), ttm: ttmAt('sga') },
-			{ label: '영업이익', values: isRow('operatingIncome'), ttm: ttmAt('operatingIncome') },
-			{ label: '당기순이익', values: isRow('netIncome'), ttm: ttmAt('netIncome') }
+			{ label: '매출액', ...lineOf(tfx, 'IS', 'revenue'), ttm: ttmAt('revenue') },
+			{ label: '매출원가', ...lineOf(tfx, 'IS', 'costOfSales'), ttm: ttmAt('costOfSales') },
+			{ label: '매출총이익', ...lineOf(tfx, 'IS', 'grossProfit'), ttm: ttmAt('grossProfit') },
+			{ label: '판매관리비', ...lineOf(tfx, 'IS', 'sga'), ttm: ttmAt('sga') },
+			{ label: '영업이익', ...lineOf(tfx, 'IS', 'operatingIncome'), ttm: ttmAt('operatingIncome') },
+			{ label: '당기순이익', ...lineOf(tfx, 'IS', 'netIncome'), ttm: ttmAt('netIncome') }
 		],
 		win,
 		'손익 항목',
@@ -289,13 +297,13 @@ function buildEarningsPower(
 
 	// ── S3 성장·계절성 (YoY 우선 + 분기는 QoQ 보조) ──
 	const growthRows = [
-		{ label: `매출 (YoY, ${yoyTag}比)`, values: win.yoy(isRow('revenue')) },
-		{ label: `영업이익 (YoY)`, values: win.yoy(isRow('operatingIncome')) }
+		{ label: `매출 (YoY, ${yoyTag}比)`, values: revYoy },
+		{ label: `영업이익 (YoY)`, values: opYoy }
 	];
 	if (kind === '분기') growthRows.push({ label: '매출 (QoQ, 직전분기比)', values: win.qoq(isRow('revenue')) });
 	const growthTbl = pctTable(growthRows, P, '성장률', `성장률 (${kind})`, true);
 	if (growthTbl) {
-		const revYoyW = finite(win.yoy(isRow('revenue')));
+		const revYoyW = finite(revYoy);
 		const yAvg = revYoyW.length ? revYoyW.reduce((s, x) => s + x, 0) / revYoyW.length : null;
 		const accel = yAvg != null && revYoyLast != null ? ((revYoyLast as number) > yAvg + 2 ? '가속' : (revYoyLast as number) < yAvg - 2 ? '둔화' : '평균 수준') : null;
 		const seasonNote = kind === '분기' ? ' 분기 비교는 계절성을 걷어내기 위해 전년 동기(YoY)를 1순위로 보며, QoQ는 사이클 신호로 보조합니다.' : '';
@@ -307,8 +315,8 @@ function buildEarningsPower(
 	// ── S4 이익의 질 + 운전자본(CCC) ──
 	const eqTbl = quarterFlowTable(
 		[
-			{ label: '당기순이익', values: isRow('netIncome') },
-			{ label: '영업활동현금흐름', values: cfRow('cfOperating') }
+			{ label: '당기순이익', ...lineOf(tfx, 'IS', 'netIncome') },
+			{ label: '영업활동현금흐름', ...lineOf(tfx, 'CF', 'cfOperating') }
 		],
 		win,
 		'항목',
@@ -517,9 +525,9 @@ function buildLiquidity(
 	// ── S1 현금 창출·배분 (분기) + capex 강도 ──
 	const cfTbl = quarterFlowTable(
 		[
-			{ label: '영업활동현금흐름', values: cfRow('cfOperating'), ttm: ttmCfAt('cfOperating') },
-			{ label: '투자활동현금흐름', values: cfRow('cfInvesting'), ttm: ttmCfAt('cfInvesting') },
-			{ label: '재무활동현금흐름', values: cfRow('cfFinancing'), ttm: ttmCfAt('cfFinancing') },
+			{ label: '영업활동현금흐름', ...lineOf(tfx, 'CF', 'cfOperating'), ttm: ttmCfAt('cfOperating') },
+			{ label: '투자활동현금흐름', ...lineOf(tfx, 'CF', 'cfInvesting'), ttm: ttmCfAt('cfInvesting') },
+			{ label: '재무활동현금흐름', ...lineOf(tfx, 'CF', 'cfFinancing'), ttm: ttmCfAt('cfFinancing') },
 			{ label: '잉여현금흐름(FCF)', values: cardSeries('fcfTrend'), ttm: ttmFcfV }
 		],
 		win,
