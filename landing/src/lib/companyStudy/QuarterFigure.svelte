@@ -11,7 +11,7 @@
 </script>
 
 {#if figure === 'change' || figure === 'flow'}
-	{#if cell.label}<p class="level">{cell.label}</p>{/if}
+	{#if cell.label}<p class="what">{cell.label[0]}</p><p class="level">{cell.label[1]}</p>{/if}
 	<div class={['bars', { oneway: !top || !bottom }]} style:--top={top} style:--range={top + bottom}>
 		{#each cell.items as [name, amount, text] (name)}
 			<div class={[amount < 0 ? 'down' : 'up', { plan: name.endsWith('예정') }]} style:--size={Math.abs(amount)}>
@@ -29,7 +29,7 @@
 	</div>
 {:else if figure === 'cover'}
 	<div class="cover" style:--need={first[1] / top} style:--have={second[1] / first[1]}>
-		<div class="tub"><i></i><b>{cell.label}</b></div>
+		<div class="tub"><i></i><b>{cell.label?.[1]}</b></div>
 		<p class="whole">{first[0]}<b>{first[2]}</b></p>
 		<p class="filled">{second[0]}<b>{second[2]}</b></p>
 	</div>

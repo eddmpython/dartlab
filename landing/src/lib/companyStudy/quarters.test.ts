@@ -15,9 +15,9 @@ describe('분기별 분석 자료', () => {
 		for (const row of rows) {
 			expect(figures).toContain(row.figure);
 			expect(row.cells).toHaveLength(periods.length);
-			row.cells.forEach(({ items, answer, text, origin, sources }, i) => {
+			row.cells.forEach(({ items, answer, brief, text, origin, sources }, i) => {
 				expect(items.length).toBeGreaterThan(0);
-				expect(answer).toMatch(/니다\.$/);
+				for (const line of [answer, brief]) expect(line).toMatch(/니다\.$/);
 				expect(origin.trim()).not.toBe('');
 				for (const part of [text, origin]) {
 					expect(part.split('⟦')).toHaveLength(part.split('⟧').length);

@@ -7,10 +7,12 @@ export type Item = [name: string, amount: number, text: string];
 
 export interface Cell {
 	items: Item[];
-	label?: string;
+	label?: [name: string, text: string];
 	answer: string;
+	// 그래프 아래에 모든 분기를 나란히 표시하는 한 줄입니다.
+	brief: string;
 	text: string;
-	// 공시 원문입니다. ⟨ ⟩는 직전 보고서의 표기, ⟦ ⟧는 이 보고서의 새 표기입니다.
+	// 공시 원문입니다. 줄마다 항목 하나이며 ⟨ ⟩는 이전 표기, ⟦ ⟧는 이 보고서의 표기입니다.
 	origin: string;
 	sources: string[];
 }

@@ -42,7 +42,7 @@
 			<p>{now.lead}</p>
 		</header>
 		<div class="heads">
-			<p>분기를 선택하면 그 분기의 답을 읽습니다</p>
+			<p>분기를 선택하면 그 분기의 답을 표시합니다</p>
 			<div class="cols">
 				{#each study.quarters as quarter, i (quarter.period)}
 					<div class={{ main: i === at }}>
@@ -67,13 +67,19 @@
 							<a class={['fig', { main: i === at }]} href={quarter.links[row.cells[i].sources[0]]} target="_blank" rel="noopener noreferrer" title="{quarter.label} 공시 원문: {row.cells[i].sources[0]}">
 								<strong>{quarter.label}</strong>
 								<QuarterFigure figure={row.figure} cell={row.cells[i]} row={row.cells} />
+								<p class="brief">{row.cells[i].brief}</p>
 							</a>
 						{/each}
 					</div>
 				</div>
 				<div class="body">
 					<p class="text">{#each pieces(cell.text) as { kind, text }, k (k)}{#if kind === '⟦'}<mark>{text}</mark>{:else}{text}{/if}{/each}</p>
-					<p class="origin"><b>공시 원문</b>{#each pieces(cell.origin) as { kind, text }, k (k)}{#if kind === '⟨'}<del>{text}</del>{' '}{:else if kind === '⟦'}<ins>{text}</ins>{:else}{text}{/if}{/each}</p>
+					<div class="origin">
+						<b>공시 원문</b>
+						{#each cell.origin.split('\n') as line (line)}
+							<p>{#each pieces(line) as { kind, text }, k (k)}{#if kind === '⟨'}<del>{text}</del>{' '}{:else if kind === '⟦'}<ins>{text}</ins>{:else}{text}{/if}{/each}</p>
+						{/each}
+					</div>
 					<p class="from">{#each cell.sources as title (title)}<a href={now.links[title]} target="_blank" rel="noopener noreferrer">{title}</a>{/each}</p>
 				</div>
 			</section>
@@ -83,7 +89,7 @@
 			<h2>보고서로 답할 수 없는 질문</h2>
 			{#each study.open as { id, title, reason } (id)}<p><b>{title}</b>{reason}</p>{/each}
 		</section>
-		<p class="note">분기 금액은 누적 공시액의 차이로 계산했습니다.</p>
+		<p class="note">분기 금액은 누적 공시액의 차이로 계산했습니다. 금액과 비율은 반올림했습니다.</p>
 	</div>
 </div>
 
@@ -130,10 +136,13 @@
 	.fig.main { --on: var(--dl-accent); --mid: var(--dl-violet); --soft: color-mix(in srgb, var(--dl-violet) 55%, var(--dl-paper)); --off: var(--dl-ink); --on-ink: var(--dl-ink); }
 	.cols .fig:last-child { --gap: 0px; }
 	.fig strong { display: none; }
+	.brief { margin-top: 12px; font-size: 14px; line-height: 1.55; letter-spacing: -0.02em; text-wrap: pretty; color: var(--dl-ink-mute); }
+	.main .brief { font-weight: 600; color: var(--dl-ink); }
 
 	.text { margin-top: 12px; font-size: 17px; line-height: 1.75; letter-spacing: -0.015em; text-wrap: pretty; }
 	mark { padding: 1px 3px; margin: 0 -1px; border-radius: 4px; background: var(--dl-accent-soft); color: var(--dl-accent); font-weight: 700; box-decoration-break: clone; }
-	.origin { margin-top: 14px; padding: 10px 14px 11px; border-radius: 10px; background: var(--dl-bg-base); font-size: 14px; line-height: 1.7; letter-spacing: -0.01em; overflow-wrap: anywhere; color: var(--dl-ink-mute); }
+	.origin { margin-top: 14px; padding: 10px 14px 11px; border-radius: 10px; background: var(--dl-bg-base); font-size: 14px; line-height: 1.6; letter-spacing: -0.01em; overflow-wrap: anywhere; color: var(--dl-ink-mute); }
+	.origin p + p { margin-top: 4px; }
 	.origin b { display: block; font-size: 13px; font-weight: 700; color: var(--dl-ink-dim); }
 	del { color: var(--dl-ink-faint); }
 	ins { color: var(--dl-accent); font-weight: 700; text-decoration: none; }
