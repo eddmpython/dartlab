@@ -3,7 +3,6 @@
 	// 탭 아닌 스택 섹션(거래표 spine 상시) + 정직 헤더 띠(증거등급·명세스탬프). 단일종목 변형(시장=동일엔진·index벤치, 유니버스=별도 본문).
 	// BacktestDialog 본문 도출 그대로 흡수(eq/bhq/dd/oosDecay/tradeStats/cumPct/worstTrades) · 새 통계 0, 재배치.
 	import type { PortfolioBtResult, StrategySlot, BtFullRef } from '../lib/backtest';
-	import { GOV_ATTRIBUTION } from '@dartlab/ui-contracts';
 	import type { Lang } from '../lib/types';
 	import EquityChart from './EquityChart.svelte';
 	import { tradeShuffleCone } from './tradeShuffle';
@@ -15,6 +14,7 @@
 	import { uiTheme } from './uiTheme.svelte';
 
 	interface Props {
+		source: string; // 차트에 이어 붙인 주가의 출처
 		pf: PortfolioBtResult;
 		slots: StrategySlot[];
 		focus: number;
@@ -32,7 +32,7 @@
 		onToggleTearsheet?: () => void;
 		hoverTs?: string | null; // 차트 crosshair 가 거래봉 위면 그 진입일(YYYYMMDD) · 그 매매행 co-highlight (역 hover-sync)
 	}
-	let { pf, slots, focus, period, withCosts, adjusted, candleTs, scope, fullRef = null, lang, onFocus, onFocusBar, onBack, tearsheetOpen = false, onToggleTearsheet, hoverTs = null }: Props = $props();
+	let { source, pf, slots, focus, period, withCosts, adjusted, candleTs, scope, fullRef = null, lang, onFocus, onFocusBar, onBack, tearsheetOpen = false, onToggleTearsheet, hoverTs = null }: Props = $props();
 	const T = (kr: string, en: string) => (lang === 'en' ? en : kr);
 
 	const focusId = $derived(slots[focus]?.id ?? slots[0]?.id);
@@ -375,7 +375,7 @@
 			<li class="warn">{T('⚠ 배당 미반영', '⚠ dividends excluded')} · {adjusted ? T('수정주가', 'adjusted') : T('⚠ 무수정주가 · 분할 시 B&H 왜곡', '⚠ unadjusted')}</li>
 		</ul>
 		{#if rs}<div class="brSpec mono"><span>{T('종목', 'symbol')}: {rs.symbol.name ?? ''} {rs.symbol.code}</span><span>{T('구간', 'range')}: {fmtD(rs.range.from)} ~ {fmtD(rs.range.to)} · {rs.range.bars}{T('봉', ' bars')}</span><span>{T('데이터', 'source')}: {rs.dataSource} · {T('엔진', 'engine')} {rs.engineVersion}</span></div>{/if}
-		<div class="brFoot">⚠ {T('과거 가정 노출형 시뮬레이션 · 미래 수익 보장 없음 · 추천 아님', 'assumption-exposed historical simulation · not advice')} │ {GOV_ATTRIBUTION}</div>
+		<div class="brFoot">⚠ {T('과거 가정 노출형 시뮬레이션 · 미래 수익 보장 없음 · 추천 아님', 'assumption-exposed historical simulation · not advice')} │ {source}</div>
 	</section>
 </div>
 

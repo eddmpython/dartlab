@@ -20,7 +20,7 @@ import type {
 } from '@dartlab/ui-contracts';
 import { resolveMarket } from '@dartlab/ui-contracts';
 import { loadGovCandles, loadGovRecent } from './sources/govPriceSource';
-import { loadEdgarCandles, loadEdgarRecent } from './sources/edgarPriceSource';
+import { joinEdgarCandles, loadEdgarCompany, loadEdgarDaily } from './sources/edgarPriceSource';
 import { loadNaverFresh } from './sources/naverPriceSource';
 import { loadInitialOHLCV, loadOlderYear, loadedCandles, mergeDedup, seedCandles } from './sources/priceSource';
 import { createPublicIndexPort } from './sources/indexSource';
@@ -89,18 +89,19 @@ export function publicPricePort(core?: DataCore): PricePort {
 		// 이기고 네이버는 gap(미발행일)만 채움 · gov=네이버 동일값이라 점프 없음. 둘 다 미스면 date/ 폴백.
 		// dev 미스는 /__gov 라이브 채움, 네이버 fresh 는 /__naver(dev)·CF 프록시(프로덕션) 경로.
 		async initial(code, year) {
-			// US(EDGAR) = 회사별 OHLCV 통파일 전체이력 1발 seed (Yahoo bake, edgar/prices/company). KRX 연도샤드·gov·네이버 경로 무관.
+			// US(EDGAR) = 회사별 전체 이력 + 전 종목 최근 이력의 그 종목 구간. KRX 연도샤드·gov·네이버 경로 무관.
 			const m = resolveMarket(code);
 			if (m.market === 'US' && m.ticker) {
-				const [base, recent] = await Promise.all([loadEdgarCandles(m.ticker, core), loadEdgarRecent(core)]);
-				const merged = mergeDedup(base ?? [], recent?.[m.ticker] ?? []);
-				return merged.length ? seedCandles(code, merged) : null;
+				const [company, daily] = await Promise.all([loadEdgarCompany(m.ticker, core), loadEdgarDaily(m.ticker, core)]);
+				const first = daily[0]?.t;
+				return seedCandles(code, joinEdgarCandles(company, daily), (day) => (first && day >= first ? 'polygon' : 'usHistory'));
 			}
 			const c = code.trim();
 			const [gov, recent, fresh] = await Promise.all([loadGovCandles(c, core), loadGovRecent(core), loadNaverFresh(c, core)]);
-			const tail = recent?.[c] ?? [];
-			if ((gov && gov.length) || tail.length || fresh.length) return seedCandles(c, mergeDedup(gov ?? [], tail, fresh));
-			return loadInitialOHLCV(c, year, core);
+			const official = mergeDedup(gov ?? [], recent?.[c] ?? []);
+			if (!official.length && !fresh.length) return loadInitialOHLCV(c, year, core);
+			const govDays = new Set(official.map((k) => k.t));
+			return seedCandles(c, mergeDedup(official, fresh), (day) => (govDays.has(day) ? 'gov' : 'naver'));
 		},
 		// US 는 initial 이 통파일 전체이력을 이미 seed · 좌측 팬 추가 백필 없음([]). KR 만 gov/prices/date 연도샤드 prepend.
 		older: (code, targetYear) => (resolveMarket(code).market === 'US' ? Promise.resolve([]) : loadOlderYear(code, targetYear, core)),

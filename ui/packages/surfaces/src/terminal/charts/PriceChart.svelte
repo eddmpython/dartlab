@@ -4,7 +4,7 @@
 	// 본 컴포넌트 = 차트 인스턴스 수명주기 + 데이터(lazy 백필) + 상태→차트 반영 effect 들만.
 	// 전체 이력(2010~) lazy 로드, 인스턴스 영속(회사전환=applyNewData, dispose 안 함). SSR 안전.
 	import { untrack } from 'svelte';
-	import { KRX_MIN_YEAR, MACRO_SERIES, MACRO_ATTRIBUTION, type Candle } from '@dartlab/ui-contracts';
+	import { KRX_MIN_YEAR, MACRO_SERIES, MACRO_ATTRIBUTION, PRICE_SOURCES, priceSourceText, type Candle, type PriceSegment } from '@dartlab/ui-contracts';
 	import { useDartLabRuntime } from '@dartlab/ui-runtime';
 	import { aggregateCandles, adjustCandles, heikinAshi } from './candleMath';
 	import type { Lang } from '../lib/types';
@@ -34,6 +34,7 @@
 
 	interface Props {
 		candles: Candle[]; // 초기(현재+직전 연도)
+		segments?: PriceSegment[]; // 이어 붙인 주가 원천(회사 주가일 때)
 		code: string;
 		name?: string;
 		lang: Lang;
@@ -59,7 +60,7 @@
 		// 차트 상태 SSOT · CenterStack 소유(상단 macro 마퀴가 econ 토글 공유, 04 §5). PriceChart 가 new 하지 않고 받는다.
 		ctl: ChartCtl;
 	}
-	let { candles, code, name = '', lang, events, disclosures = [], valBand, peers = [], suggest, onPick, onSrc, onCoMovers, onBtResult, subject = 'price', indexLine = false, indexCtl, ctl }: Props = $props();
+	let { candles, segments = [], code, name = '', lang, events, disclosures = [], valBand, peers = [], suggest, onPick, onSrc, onCoMovers, onBtResult, subject = 'price', indexLine = false, indexCtl, ctl }: Props = $props();
 	const rt = useDartLabRuntime();
 	const browser = typeof window !== 'undefined'; // $app/environment 결합 제거 (4a-3)
 	let el: HTMLDivElement | null = $state(null);
@@ -1301,7 +1302,8 @@
 	const T = (kr: string, en: string) => (lang === 'en' ? en : kr);
 	// 출처 표기 SSOT · DOM 캡션과 스냅샷 띠가 같은 문자열 (공공누리 출처표시 의무)
 	const srcText = () =>
-		T('출처: 금융위원회·한국거래소 (공공데이터포털)', 'Source: FSC · KRX (data.go.kr)') +
+		T('출처: ', 'Source: ') +
+		(indexLine ? 'FRED' : priceSourceText(segments, lang === 'en' ? 'en' : 'kr') || T(PRICE_SOURCES.gov.kr, PRICE_SOURCES.gov.en)) +
 		(ctl.econ.length ? ' · ' + MACRO_ATTRIBUTION : '') +
 		(ctl.adj ? T(' · 수정주가', ' · adjusted') : '') +
 		(ctl.candleStyle === 'ha' ? ' · HA' : ''); // 하이킨아시 = 변형값 정직 고지

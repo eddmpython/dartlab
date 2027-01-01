@@ -10,11 +10,12 @@
 		open: boolean;
 		onClose: () => void;
 		// 최근 일자 · 이미 로드된 데이터에서만 (추가 fetch 0). 모르는 원천은 '·' 정직 표기.
-		pricesAsOf?: string; // 주가 스냅샷 기준일
+		pricesAsOf?: string; // 지금 보는 회사의 주가 기준일
+		pricesUs?: boolean; // 그 회사가 미국 회사인지
 		macroAsOf?: string; // 매크로 빌드 기준일
 		financeLatest?: string; // 현재 종목 재무 최신 분기 (예: 26Q1)
 	}
-	let { lang, open, onClose, pricesAsOf = '', macroAsOf = '', financeLatest = '' }: Props = $props();
+	let { lang, open, onClose, pricesAsOf = '', pricesUs = false, macroAsOf = '', financeLatest = '' }: Props = $props();
 
 	interface SourceRow {
 		data: { kr: string; en: string };
@@ -33,14 +34,24 @@
 	}
 	const ROWS: SourceRow[] = [
 		{
-			data: { kr: '주가·지수 일별시세 (OHLCV)', en: 'Daily prices & indices (OHLCV)' },
-			org: { kr: '금융위원회·한국거래소 · 공공데이터포털', en: 'FSC · KRX · data.go.kr' },
+			data: { kr: '국내 주가·지수 일별시세 (OHLCV)', en: 'KR daily prices & indices (OHLCV)' },
+			org: { kr: '금융위원회·한국거래소 · 공공데이터포털 (발행 전 거래일의 주가는 네이버 금융)', en: 'FSC · KRX · data.go.kr (unpublished days: Naver Finance)' },
 			path: 'gov/prices · gov/indices',
 			cadence: { kr: '매 영업일 EOD', en: 'EOD each trading day' },
 			license: { kr: '공공누리 · 출처표시', en: 'KOGL · attribution' },
-			latest: () => pricesAsOf,
+			latest: () => (pricesUs ? '' : pricesAsOf),
 			sync: { dir: 'gov/prices', file: 'recent.parquet', expectDays: 1 },
 			check: { workflow: 'buildGovPriceData.yml', expectDays: 3 } // 주중만(M-F) → 주말 갭 고려
+		},
+		{
+			data: { kr: '미국 주가 일별시세 (OHLCV)', en: 'US daily prices (OHLCV)' },
+			org: { kr: '최근 400일 Polygon · 이전 이력 Yahoo Finance, 네이버 금융', en: 'last 400 days: Polygon · older: Yahoo Finance, Naver Finance' },
+			path: 'edgar/prices',
+			cadence: { kr: '매 거래일 (다음 날)', en: 'each trading day (next day)' },
+			license: { kr: '각 제공처 약관', en: 'provider terms' },
+			latest: () => (pricesUs ? pricesAsOf : ''),
+			sync: { dir: 'edgar/prices', file: 'daily.parquet', expectDays: 3 }, // 주말 갭 고려
+			check: { workflow: 'edgarPricesDaily.yml', expectDays: 1 } // 매일 23:00 UTC
 		},
 		{
 			data: { kr: '공시 원문·목록 (정기·수시)', en: 'Filings (regular · non-regular)' },

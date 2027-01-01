@@ -1560,6 +1560,9 @@
 	.dlTerm .symStats { flex: 1 1 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 12px; }
 	/* 등급 줄 · 칸이 잘리지 않게 4칸씩 여러 줄로 둔다 */
 	.dlTerm .gradeStrip { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+	/* 주가 차트 머리 · 이어 붙인 원천과 시작일을 잘라 내지 않는다(공공누리 출처표시) */
+	.dlTerm .colC .eQuant > .panelHead { height: auto; min-height: 24px; flex-basis: auto; padding-block: 4px; }
+	.dlTerm .colC .eQuant .panelSub { white-space: normal; }
 	/* 나란히 두던 두 칸은 위아래로 둔다 */
 	.dlTerm .rowSplit { grid-template-columns: minmax(0, 1fr); }
 	.dlTerm .coChip { display: none; }

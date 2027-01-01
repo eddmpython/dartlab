@@ -73,7 +73,7 @@ function fakePrice(): PricePort {
 	return {
 		async initial(code) {
 			if (code !== FIXTURE_CODE) return null;
-			return { candles, oldestYear: 2026 };
+			return { candles, oldestYear: 2026, segments: [{ source: 'gov', from: candles[0]!.t }] };
 		},
 		async older() {
 			return [];

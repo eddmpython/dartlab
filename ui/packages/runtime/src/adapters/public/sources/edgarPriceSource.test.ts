@@ -2,7 +2,7 @@
 // 변환·오름차순 정렬·일자 dedup·null/비정상 close 행 제외를 네트워크 없이 검증(parseEdgarPriceRows 순수 함수).
 // bake schema(date/open/high/low/close/volume)는 KR gov company 와 동형 · close=수정주가라 r/tv=null.
 import { describe, it, expect } from 'vitest';
-import { parseEdgarPriceRows, parseEdgarRecent } from './edgarPriceSource';
+import { joinEdgarCandles, parseEdgarPriceRows } from './edgarPriceSource';
 
 function row(o: Partial<Record<string, unknown>>): Record<string, unknown> {
 	return { date: '2026-06-24', open: 1, high: 1, low: 1, close: 1, volume: 1, ...o };
@@ -54,26 +54,27 @@ describe('parseEdgarPriceRows', () => {
 	});
 });
 
-describe('parseEdgarRecent', () => {
-	it('ticker 별 그룹 + 각 그룹 오름차순 정렬', () => {
-		const map = parseEdgarRecent([
-			{ ticker: 'AAPL', date: '20260625', open: 287, high: 288, low: 273, close: 275, volume: 107 },
-			{ ticker: 'MSFT', date: '20260624', open: 500, high: 505, low: 498, close: 502, volume: 20 },
-			{ ticker: 'AAPL', date: '20260624', open: 295, high: 299, low: 292, close: 293, volume: 53 }
+describe('joinEdgarCandles', () => {
+	const bars = (days: string[], closes: number[], volume: number) =>
+		parseEdgarPriceRows(days.map((date, i) => ({ date, open: closes[i], high: closes[i], low: closes[i], close: closes[i], volume })));
+
+	it('겹치는 기간은 매일 갱신하는 이력만 쓰고 이전 가격은 이어지는 날 종가로 맞춘다', () => {
+		// 회사별 파일은 2대 1 분할 전에 받아 두 배 높은 가격이다. 그대로 이으면 하루 만에 반값이 된다.
+		const company = bars(['20240103', '20240104', '20240105', '20240108'], [180, 184, 188, 999], 100);
+		const daily = bars(['20240105', '20240108', '20240109'], [94, 96, 97], 200);
+		const joined = joinEdgarCandles(company, daily);
+		expect(joined.map((k) => [k.t, k.c, k.v])).toEqual([
+			['20240103', 90, 200],
+			['20240104', 92, 200],
+			['20240105', 94, 200],
+			['20240108', 96, 200],
+			['20240109', 97, 200]
 		]);
-		expect(Object.keys(map).sort()).toEqual(['AAPL', 'MSFT']);
-		expect(map.AAPL!.map((k) => k.t)).toEqual(['20260624', '20260625']); // 정렬
-		expect(map.AAPL![1]).toMatchObject({ c: 275, r: null, tv: null });
-		expect(map.MSFT).toHaveLength(1);
 	});
 
-	it('ticker 소문자→대문자 정규화 + 빈 ticker·비정상 close 제외', () => {
-		const map = parseEdgarRecent([
-			{ ticker: 'aapl', date: '20260624', open: 1, high: 1, low: 1, close: 293, volume: 1 },
-			{ ticker: '', date: '20260624', open: 1, high: 1, low: 1, close: 1, volume: 1 },
-			{ ticker: 'XYZ', date: '20260624', open: 1, high: 1, low: 1, close: 0, volume: 1 }
-		]);
-		expect(Object.keys(map)).toEqual(['AAPL']);
-		expect(map.AAPL?.[0]?.c).toBe(293);
+	it('한쪽만 있으면 그대로 쓴다', () => {
+		const one = bars(['20240103'], [10], 1);
+		expect(joinEdgarCandles(one, [])).toEqual(one);
+		expect(joinEdgarCandles([], one)).toEqual(one);
 	});
 });

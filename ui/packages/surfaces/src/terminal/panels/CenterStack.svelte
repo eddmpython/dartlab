@@ -1,12 +1,13 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import type { Candle, FinMode, FinScope, IndexRef, ProductIndexItem, TerminalFinanceBundle } from '@dartlab/ui-contracts';
+	import type { Candle, FinMode, FinScope, IndexRef, PriceSegment, ProductIndexItem, TerminalFinanceBundle } from '@dartlab/ui-contracts';
 	import { KR_INDEX_PRESETS } from '@dartlab/ui-contracts'; // 지수 기본값(코스피) · picker 칩은 ChartMenus 가 렌더
 	import { useDartLabRuntime } from '@dartlab/ui-runtime';
 	import type { Company, Lang, Tone, Num } from '../lib/types';
 	import type { TerminalHosts } from '../lib/hosts';
 	import Panel from '../ui/Panel.svelte';
 	import PriceChart from '../charts/PriceChart.svelte';
+	import { adjustCandles } from '../charts/candleMath';
 	import { ChartCtl, ECON_MAX, PERIOD_N } from '../charts/chartState.svelte'; // 차트 상태 SSOT · CenterStack 소유(상단 macro 마퀴가 econ 토글 공유)
 	import type { CoMover } from '../lib/coMovement';
 	import MiniFinChart from '../charts/MiniFinChart.svelte';
@@ -19,6 +20,7 @@
 	import GradeExplainDialog from './GradeExplainDialog.svelte';
 	import { tx, txc, chgClass, gradeClass, sign, fmtNum, sparkPts as kpiSpark } from '../ui/helpers';
 	import { fmtKRW, fmtMoney } from '../lib/engine';
+	import { repriceValuation } from '../lib/reprice';
 	import { requestViewer } from '../lib/viewerEntry.svelte'; // 공시뷰어 전체화면 · 우측 ViewerOverlay 열기 신호
 	import { finFullEntry } from '../lib/finFullEntry.svelte'; // 우측 레일 도시에 섹션 상세보기 → 재무 전체화면 특정 탭(people·shareholder) 열기 신호
 	import { classifyFiling } from '../lib/eventRail'; // 비정기 공시 원문명 → DART 공시그룹 근사 분류(이벤트 레일 필터)
@@ -63,6 +65,7 @@
 	// chartCode 는 candles 와 *원자적으로* 갱신 · 전환 중 "새 code + 옛 candles" 불일치가 PriceChart
 	// 데이터 effect(드로잉 복원·lazy 백필 키)에 새는 것을 차단.
 	let candles = $state<Candle[] | null>(null);
+	let priceSegments = $state<PriceSegment[]>([]); // 차트에 이어 붙인 원천(출처 표기)
 	let chartCode = $state('');
 	let chartName = $state('');
 	let candleState = $state<'loading' | 'ready' | 'unavail'>('loading');
@@ -113,6 +116,7 @@
 			rt.index.series(iref).then((cs) => {
 				if (cancelled) return;
 				candles = cs && cs.length ? cs : null;
+				priceSegments = [];
 				chartCode = iref.code;
 				chartName = iref.name;
 				candleState = cs && cs.length ? 'ready' : 'unavail';
@@ -121,6 +125,7 @@
 			rt.price.initial(code, yr).then((r) => {
 				if (cancelled) return;
 				candles = r && r.candles.length ? r.candles : null;
+				priceSegments = r?.segments ?? [];
 				chartCode = code;
 				chartName = nm;
 				candleState = r && r.candles.length ? 'ready' : 'unavail';
@@ -268,20 +273,22 @@
 
 	const p = $derived(co.price);
 	const e = $derived(co.eco);
-	// 헤더 가격 정합성 · prices 스냅샷(주배치, 지연 가능)보다 차트 캔들(gov EOD)이 최신이면 캔들 종가 SSOT.
-	// 수익률·시총도 같은 기준으로 재계산(시총 = 스냅샷 주식수 × 최신 종가) · 헤더↔차트 불일치 제거.
-	// 소프트 스왑 중(chartCode ≠ co.code)엔 옛 회사 캔들이므로 헤더 계산에서 제외 (스냅샷 폴백).
-	const lastCandle = $derived(chartCode === co.code && candles && candles.length ? candles[candles.length - 1] : null);
+	// 머리 가격 · 차트 마지막 봉과 시세 요약 가운데 날짜가 더 최신인 쪽. 휴장일에 조회한 요약은 마지막 종가와 같으므로
+	// 값이 같으면 차트를 따른다. 수익률·시총도 같은 기준으로 계산한다(시총 = 요약의 주식수 × 현재가).
+	// 소프트 스왑 중(chartCode ≠ co.code)엔 옛 회사 캔들이므로 머리 계산에서 제외 (시세 요약 폴백).
+	const chartLast = $derived(chartCode === co.code && candles && candles.length ? candles[candles.length - 1] : null);
+	const lastCandle = $derived(chartLast && (!p.last || chartLast.c === p.last || chartLast.t >= p.asOf.replaceAll('-', '')) ? chartLast : null);
 	const dispLast = $derived(lastCandle ? lastCandle.c : p.last);
+	// 수익률은 분할·병합·감자를 맞춘 가격으로, 시세 요약·스캔과 같은 거래일 수(21·63·252)로 계산한다.
+	const adjusted = $derived(lastCandle && candles ? adjustCandles(candles) : []);
 	const candleRet = (bars: number): number | null => {
-		if (!candles || candles.length <= bars || !lastCandle) return null;
-		const prev = candles[candles.length - 1 - bars].c;
-		return prev ? (lastCandle.c / prev - 1) * 100 : null;
+		const prev = adjusted[adjusted.length - 1 - bars]?.c;
+		return prev ? (adjusted[adjusted.length - 1].c / prev - 1) * 100 : null;
 	};
-	const dispRet1m = $derived(candleRet(22) ?? p.ret1m);
-	const dispRet3m = $derived(candleRet(66) ?? p.ret3m);
+	const dispRet1m = $derived(candleRet(21) ?? p.ret1m);
+	const dispRet3m = $derived(candleRet(63) ?? p.ret3m);
 	const dispRet1y = $derived(candleRet(252) ?? p.ret1y);
-	const dispAsOf = $derived(lastCandle ? `${lastCandle.t.slice(0, 4)}-${lastCandle.t.slice(4, 6)}-${lastCandle.t.slice(6, 8)}` : p.asOf);
+	const chartAsOf = $derived(chartLast ? `${chartLast.t.slice(0, 4)}-${chartLast.t.slice(4, 6)}-${chartLast.t.slice(6, 8)}` : p.asOf);
 	const dispMktcap = $derived(lastCandle && p.last && p.mktcapRaw != null ? fmtMoney(p.mktcapRaw * (lastCandle.c / p.last), co.currency) : p.mktcap);
 	const stats = $derived([
 		{ l: '1M', v: dispRet1m == null ? '·' : sign(dispRet1m, 1) + '%', t: chgClass(dispRet1m) },
@@ -441,7 +448,7 @@
 		// 실적(report)·증자(capital)만 캔들 위 유지(가격 옆 위치가 맞음). 공시는 하단 레일(DisclosureEventRail)로 분리.
 		return [...out, ...caps];
 	});
-	const v = $derived(co.valuation);
+	const v = $derived(co.valuation && dispLast ? repriceValuation(co.valuation, dispLast) : co.valuation);
 	const priceValBand = $derived(
 		v && v.fairLow != null && v.fairHigh != null && v.fairMid != null
 			? { lo: v.fairLow, mid: v.fairMid, hi: v.fairHigh }
@@ -574,10 +581,10 @@
 	sub={subject === 'index'
 		? (indexRef?.market === 'US' ? { kr: '미국 지수 · FRED (종가)', en: 'US index · FRED (close)' } : { kr: 'KR 지수 · 거래소 (EOD)', en: 'KR index · KRX (EOD)' })
 		: (chartSrcLine ? { kr: chartSrcLine, en: chartSrcLine } : { kr: '공공데이터 일별 · EOD', en: 'gov daily · EOD' })} flush>
-	{#snippet right()}<span class="eodBadge" title={lang === 'en' ? 'end-of-day daily data' : '일별 종가 기준(EOD)'}>EOD · {dispAsOf}</span>{/snippet}
+	{#snippet right()}<span class="eodBadge" title={lang === 'en' ? 'end-of-day daily data' : '일별 종가 기준(EOD)'}>EOD · {chartAsOf}</span>{/snippet}
 	{#if candles && chartCode}
 <!-- 소프트 스왑: 전환 중에도 직전 캔들로 마운트 유지 (code·name 은 candles 와 원자 갱신). 지수 주체면 회사 오버레이(공시·실적·밴드·피어) 비움. -->
-		<PriceChart {ctl} {candles} code={chartCode} name={chartName} {lang} {subject} {indexLine} {indexCtl}
+		<PriceChart {ctl} {candles} segments={priceSegments} code={chartCode} name={chartName} {lang} {subject} {indexLine} {indexCtl}
 			events={subject === 'index' ? [] : priceEvents}
 			disclosures={subject === 'index' ? [] : disclosureEvents}
 			valBand={subject === 'index' ? null : priceValBand}
@@ -607,7 +614,7 @@
 				: (lang === 'en' ? 'Index timing · pick an index from the [INDEX] button on the chart bar above. For a per-stock backtest, switch the scope to ‘Stock’.' : '지수 타이밍 · 차트 상단의 [지수] 버튼에서 지수를 선택하세요. 종목별 백테스트는 스코프를 ‘단일종목’으로 바꾸세요.')}</div>
 		</Panel>
 	{:else if btPf}
-		<BacktestReport pf={btPf} slots={ctl.btStrategies} focus={ctl.btFocus} period={ctl.period} withCosts={ctl.btCosts} adjusted={ctl.adj} candleTs={btCandleTs} scope={ctl.btScope} fullRef={btFullRef} {lang} tearsheetOpen={ctl.btTearsheetOpen} onToggleTearsheet={() => (ctl.btTearsheetOpen = !ctl.btTearsheetOpen)} hoverTs={ctl.btCrosshairTs} onFocus={(i) => ctl.setBtFocus(i)} onFocusBar={(t) => (ctl.btHoverBar = t)} onBack={() => { ctl.btReportMode = false; ctl.btDockOpen = false; ctl.clearBtAll(); }} />
+		<BacktestReport source={chartSrcLine} pf={btPf} slots={ctl.btStrategies} focus={ctl.btFocus} period={ctl.period} withCosts={ctl.btCosts} adjusted={ctl.adj} candleTs={btCandleTs} scope={ctl.btScope} fullRef={btFullRef} {lang} tearsheetOpen={ctl.btTearsheetOpen} onToggleTearsheet={() => (ctl.btTearsheetOpen = !ctl.btTearsheetOpen)} hoverTs={ctl.btCrosshairTs} onFocus={(i) => ctl.setBtFocus(i)} onFocusBar={(t) => (ctl.btHoverBar = t)} onBack={() => { ctl.btReportMode = false; ctl.btDockOpen = false; ctl.clearBtAll(); }} />
 	{:else}
 		<!-- 대기 = void 금지. 실행 전 프리플라이트(이겨야 할 선·데이터품질·비용·체결모델) + 재무 small-multiples 유지(파괴적 교체 차단). -->
 		<Panel {lang} className="eAnalysis" prov="derived" title={{ kr: '백테스트', en: 'BACKTEST' }} sub={{ kr: '실행 전 점검 · 이 종목과 선택한 기간', en: 'before run · this symbol and period' }} flush>

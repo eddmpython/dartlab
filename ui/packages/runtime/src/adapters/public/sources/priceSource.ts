@@ -2,7 +2,7 @@
 // hyparquet 는 컬럼 projection (7 컬럼) + ISU_CD 필터 pushdown + 병렬 range → 첫 페인트 비차단·sub-second.
 // 전체 이력(2010~현재) lazy 로딩: 초기 = 현재+직전 연도, 이후 차트 좌측 팬 시 연도 단위 추가 로드.
 // 표시용 변환(수정주가·집계·하이킨아시)은 surface 의 candleMath · 본 모듈은 로드·캐시만.
-import { KRX_MIN_YEAR, type Candle, type CompanyPrices } from '@dartlab/ui-contracts';
+import { KRX_MIN_YEAR, type Candle, type CompanyPrices, type PriceSegment } from '@dartlab/ui-contracts';
 import { moduleFallbackCore, type DataCore } from '../../../data/fetch/request';
 
 const browser = typeof window !== 'undefined';
@@ -103,7 +103,7 @@ export function loadInitialOHLCV(stockCode: string, year: number, core?: DataCor
 			setCache(code, null);
 			return null;
 		}
-		const rec: CompanyPrices = { candles, oldestYear: year - 1 };
+		const rec: CompanyPrices = { candles, oldestYear: year - 1, segments: segmentsOf(candles, () => 'gov') };
 		setCache(code, rec);
 		return rec;
 	})();
@@ -114,11 +114,25 @@ export function loadedCandles(stockCode: string): Candle[] {
 	return cache.get(stockCode.trim())?.candles ?? [];
 }
 
+/** 이어 붙인 캔들을 날짜별 원천에 따라 구간으로 나눈다. */
+function segmentsOf(candles: Candle[], sourceOf: (day: string) => PriceSegment['source']): PriceSegment[] {
+	const out: PriceSegment[] = [];
+	for (const k of candles) {
+		const source = sourceOf(k.t);
+		if (out.at(-1)?.source !== source) out.push({ source, from: k.t });
+	}
+	return out;
+}
+
 /** 외부 소스(gov 회사별 parquet 전체이력)를 차트 캐시에 심는다 · loadedCandles/loadOlderYear 일관 보장. */
-export function seedCandles(stockCode: string, candles: Candle[]): CompanyPrices | null {
+export function seedCandles(
+	stockCode: string,
+	candles: Candle[],
+	sourceOf: (day: string) => PriceSegment['source']
+): CompanyPrices | null {
 	const first = candles[0];
 	if (!first) return null;
-	const rec: CompanyPrices = { candles, oldestYear: +first.t.slice(0, 4) };
+	const rec: CompanyPrices = { candles, oldestYear: +first.t.slice(0, 4), segments: segmentsOf(candles, sourceOf) };
 	setCache(stockCode.trim(), rec);
 	return rec;
 }
