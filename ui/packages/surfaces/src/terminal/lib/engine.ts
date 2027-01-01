@@ -1216,9 +1216,10 @@ export function createEngine(raw: RawData): Engine {
 				for (const n of nodes) {
 					const f = raw.finance.companies[n.id];
 					if (!f) continue;
-					const mg = f.is?.opMargin?.[yi];
+					const at = yearsOf(f).indexOf(fy[yi]!);
+					const mg = f.is?.opMargin?.[at];
 					if (typeof mg === 'number') margins.push(mg);
-					const s0 = f.is?.sales?.[yi - 1], s1 = f.is?.sales?.[yi];
+					const s0 = f.is?.sales?.[at - 1], s1 = f.is?.sales?.[at];
 					if (typeof s0 === 'number' && typeof s1 === 'number' && s0 > 0) grows.push((s1 / s0 - 1) * 100);
 				}
 				if (margins.length < 5 || grows.length < 5) continue; // 표본부족 연도 skip(04 §3 Rule 5)

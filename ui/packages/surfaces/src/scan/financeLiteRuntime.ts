@@ -245,7 +245,8 @@ export function buildFinanceRows(
 	for (const code of new Set([...byStock.keys(), ...Object.keys(annual.companies)])) {
 		const out = byStock.get(code) ?? { id: code };
 		byStock.set(code, out);
-		for (const year of FINANCE_COMPLETED_YEARS) setAnnual(out, annual.companies[code], annual.years.indexOf(year), year);
+		const company = annual.companies[code];
+		for (const year of FINANCE_COMPLETED_YEARS) setAnnual(out, company, (company?.years ?? annual.years).indexOf(year), year);
 		addDerivedMetrics(out);
 	}
 	return Array.from(byStock.values());

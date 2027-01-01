@@ -82,6 +82,21 @@ def test_annual_file_reads_single_income_statement_and_keeps_small_amounts(rows)
     assert finance["companies"]["000001"]["is"]["sales"] == [0.09, 0.001235]
 
 
+def test_company_closing_in_march_keeps_its_own_years(rows) -> None:
+    """3월에 결산하는 회사는 2026년 3월에 끝난 해의 사업보고서를 12월 결산 회사보다 먼저 공시한다."""
+    march = [
+        _row("000004", f"{year}Q1", statement, account, amount) | {"reprt_code": "11011"}
+        for year, sales in ((2025, 80e9), (2026, 95e9))
+        for statement, account, amount in (("CIS", "ifrs-full_Revenue", sales), ("BS", "ifrs-full_Assets", 300e9))
+    ]
+    finance = _load("buildFinanceJson").buildFinance(pl.concat([rows, pl.DataFrame(march)], how="diagonal_relaxed"))
+
+    assert finance["years"] == ["2024", "2025"]
+    assert "years" not in finance["companies"]["000001"]
+    company = finance["companies"]["000004"]
+    assert (company["years"], company["is"]["sales"]) == (["2025", "2026"], [0.08, 0.095])
+
+
 def test_quarter_file_ends_at_the_latest_filed_quarter(rows) -> None:
     quarters = _load("buildFinanceJson").buildQuarters(rows)
 

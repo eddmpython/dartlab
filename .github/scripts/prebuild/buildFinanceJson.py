@@ -209,11 +209,18 @@ def buildFinance(rows: pl.DataFrame) -> dict:
     amounts = annualAccountValues(rows, ACCOUNTS).filter(pl.col("currency") == "KRW")
     annual = profitRatios(amounts).with_columns(debtRatio.alias("debtRatio"))
     years = coveredPeriods(annual.filter(pl.col("_assets").is_not_null())["year"], YEAR_COUNT)
-    companies = rowsByCompany(annual.filter(pl.col("year").is_in(years)), "year")
+
+    def company(rows: dict[int, dict]) -> dict:
+        """3월이나 6월에 결산하는 회사는 다음 해 사업보고서를 먼저 공시한다. 그 회사의 연도는 회사 안에 따로 기록한다."""
+        ahead = max(0, max(rows) - years[-1])
+        own = [year + ahead for year in years]
+        return annualCompany(rows, own) | ({"years": [str(year) for year in own]} if ahead else {})
+
+    companies = rowsByCompany(annual.filter(pl.col("year") >= years[0]), "year")
     return {
         "version": "v17",
         "years": [str(year) for year in years],
-        "companies": {code: annualCompany(companies[code], years) for code in sorted(companies)},
+        "companies": {code: company(companies[code]) for code in sorted(companies)},
     }
 
 
@@ -278,7 +285,7 @@ def addMacroExposure(finance: dict) -> None:
         meta = companyMeta.get(code, {})
         company["macroExposure"] = calcMacroExposureFromAnnualRevenue(
             stockCode=code,
-            years=finance["years"],
+            years=company.get("years", finance["years"]),
             revenue=company["is"]["sales"],
             macroAnnual=macroAnnual,
             industry=meta.get("industry"),

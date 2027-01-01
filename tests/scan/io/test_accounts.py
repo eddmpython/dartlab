@@ -191,6 +191,13 @@ def test_annualSeriesUsesBusinessReportsOfOneScope() -> None:
     assert dict(values.drop_nulls().select("year", "revenue").iter_rows()) == {2023: 600.0, 2024: 800.0, 2025: 1_000.0}
 
 
+def test_annualYearIsTheYearThePeriodEnds() -> None:
+    """3월에 결산하는 회사의 2026년 3월 말 사업보고서는 DART 표기와 같이 2026년이다."""
+    report = _row("2026Q1", thstrm_amount=240) | {"reprt_code": "11011"}
+    values = annualAccountValues(pl.DataFrame([report], infer_schema_length=None), _REVENUE)
+    assert values.drop_nulls("revenue").select("year", "revenue").rows() == [(2026, 240.0)]
+
+
 def test_fourthQuarterIsAnnualMinusThirdQuarterCumulative() -> None:
     values = quarterAccountValues(pl.DataFrame(_income(), infer_schema_length=None), _REVENUE)
     assert dict(values.drop_nulls().select("asOf", "revenue").iter_rows()) == {

@@ -63,7 +63,7 @@ export interface MacroExposurePayload {
 
 // ───────────────────────── raw files ─────────────────────────
 export interface FinanceCompany {
-	/** 금액 배열의 사업연도. 파일의 years 와 다른 시장(미국)의 회사에만 있다. */
+	/** 금액 배열의 연도. 파일의 years 와 다른 회사(미국 회사, 3월이나 6월에 결산해 다음 해 사업보고서를 먼저 공시한 회사)에만 있다. */
 	years?: string[];
 	is: { sales: Num[]; op: Num[]; net: Num[]; opMargin: Num[] };
 	bs: {

@@ -145,6 +145,11 @@ function financeOf(bundle: DashboardBundle): any {
 	return bundle.finance?.companies?.[bundle.stockCode] ?? null;
 }
 
+/** 연간 표의 연도. 결산월이 다른 회사는 회사 안에 따로 기록돼 있다. */
+function yearsOf(bundle: DashboardBundle): string[] {
+	return financeOf(bundle)?.years ?? bundle.finance?.years ?? [];
+}
+
 function quartersOf(bundle: DashboardBundle): any {
 	return bundle.quarters?.companies?.[bundle.stockCode] ?? null;
 }
@@ -168,7 +173,7 @@ function buildIsTable(bundle: DashboardBundle, freq: 'Y' | 'Q'): BrowserTable {
 	}
 
 	const fin = financeOf(bundle);
-	const columns = bundle.finance?.years ?? [];
+	const columns = yearsOf(bundle);
 	const len = columns.length;
 	return table(
 		bundle,
@@ -204,7 +209,7 @@ function buildBsTable(bundle: DashboardBundle, freq: 'Y' | 'Q'): BrowserTable {
 	}
 
 	const fin = financeOf(bundle);
-	const columns = bundle.finance?.years ?? [];
+	const columns = yearsOf(bundle);
 	const len = columns.length;
 	return table(
 		bundle,
@@ -247,7 +252,7 @@ function buildCfTable(bundle: DashboardBundle, freq: 'Y' | 'Q'): BrowserTable {
 
 	const fin = financeOf(bundle);
 	const cf = fin?.cf ?? {};
-	const latestYear = bundle.finance?.years?.at?.(-1) ?? 'latest';
+	const latestYear = yearsOf(bundle).at(-1) ?? 'latest';
 	return table(
 		bundle,
 		'CF',
@@ -266,7 +271,7 @@ function buildCfTable(bundle: DashboardBundle, freq: 'Y' | 'Q'): BrowserTable {
 
 function buildRatioTable(bundle: DashboardBundle): BrowserTable {
 	const fin = financeOf(bundle);
-	const columns = bundle.finance?.years ?? [];
+	const columns = yearsOf(bundle);
 	const len = columns.length;
 	return table(
 		bundle,

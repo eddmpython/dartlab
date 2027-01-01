@@ -480,14 +480,15 @@ def latestAccountValues(
 
 
 def annualAccountValues(rows: pl.DataFrame, accountSpecs: AccountSpecs) -> pl.DataFrame:
-    """회사마다 사업보고서의 연간 금액과 기말 잔액을 사업연도별 한 행으로 만든다.
+    """회사마다 사업보고서의 연간 금액과 기말 잔액을 연도별 한 행으로 만든다.
 
     Args:
         rows: :func:`latestAccountValues` 와 같은 재무제표 행.
         accountSpecs: 이름 → ``(account_ids, account_names, sj_divs)``.
 
     Returns:
-        ``stockCode``, ``currency`` (공시 통화), ``year`` (사업연도가 시작한 해, 정수)와 ``accountSpecs`` 이름의 금액 열.
+        ``stockCode``, ``currency`` (공시 통화), ``year`` (보고 기간이 끝난 해, 정수. 2026년 3월에
+        끝나는 사업연도는 2026)와 ``accountSpecs`` 이름의 금액 열.
 
     Raises:
         ValueError: ``accountSpecs`` 가 비었거나, 필요한 열이 없거나, 흐름과 잔액을 섞은 spec 인 경우.
@@ -498,7 +499,7 @@ def annualAccountValues(rows: pl.DataFrame, accountSpecs: AccountSpecs) -> pl.Da
     elif "reprt_nm" in rows.columns:
         reports = rows.filter(pl.col("reprt_nm") == "4분기")
     return _periodTable(reports, accountSpecs).select(
-        "stockCode", "currency", ((pl.col("_period") - 3) // 4).alias("year"), *accountSpecs
+        "stockCode", "currency", (pl.col("_period") // 4).alias("year"), *accountSpecs
     )
 
 
