@@ -1,43 +1,31 @@
 <script lang="ts">
-	// 기업 한눈에 개편 시안입니다. 승인 후 /company/<코드>의 첫 화면으로 이동합니다.
-	import { base } from '$site';
-	import { encodeScanPayload } from '@dartlab/ui-surfaces/scan';
+	// 분석 질문을 공시뷰어처럼 분기별로 읽는 시안입니다. 승인 후 /company/<코드>의 첫 화면으로 이동합니다.
 	import Header from '$lib/components/sections/Header.svelte';
 	import Footer from '$lib/components/sections/Footer.svelte';
-	import WonStory from '$lib/companyStudy/WonStory.svelte';
-	import { companyHrefs } from '$lib/companyScreens';
+	import CompanyBar from '$lib/components/company/CompanyBar.svelte';
+	import QuarterStudy from '$lib/companyStudy/QuarterStudy.svelte';
 	import { useCompanyCondition } from '$lib/companyCondition.svelte';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 	const condition = useCompanyCondition();
-	const code = $derived(data.study.profile.code);
-	// 주소에 조건이 없으면 최근 기간에 같은 업종의 회사를 바로 비교합니다.
-	const current = $derived({
-		period: condition.current.period || data.study.periods[0],
-		vs: condition.current.vs.length ? condition.current.vs : [data.study.profile.peer]
-	});
-	const hrefs = $derived(companyHrefs(base, code, current));
-	let scan = $state(`${base}/scan`);
-	$effect(() => {
-		const q = encodeScanPayload({ v: 2, i: [], c: [], s: [{ key: 'opMargin', dir: 'desc' }], cols: ['opMargin'], sel: code });
-		scan = `${base}/scan?${new URLSearchParams({ q, period: current.period, vs: current.vs.join(',') })}`;
-	});
 </script>
 
 <svelte:head>
-	<title>{data.study.profile.name} 기업 한눈에 시안 | DartLab</title>
+	<title>{data.profile.name} 분기별 분석 시안 | DartLab</title>
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
-<Header companyLinks={{ ...hrefs, scan }} />
+<Header />
+<div class="bar"><CompanyBar code={data.profile.code} name={data.profile.name} /></div>
 <main>
-	{#key code}
-		<WonStory study={data.study} condition={current} />
-	{/key}
+	<QuarterStudy study={data.study} links={data.links} period={condition.current.period} />
 </main>
 <Footer />
 
 <style>
-	main { padding-top: 56px; background: var(--dl-paper); overflow-x: clip; }
+	main { background: var(--dl-paper); }
+	/* 공시뷰어와 같이 회사 줄을 화면 왼쪽 끝에 맞춥니다. */
+	.bar { display: contents; }
+	.bar :global(.inner) { max-width: none; }
 </style>

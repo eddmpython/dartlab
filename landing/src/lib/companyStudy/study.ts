@@ -20,13 +20,6 @@ export interface Report {
 	payment: string;
 	operating: [string, number, string][];
 	cfRows: [string, number, number][];
-	// 투자활동·재무활동 현금흐름과 현금및현금성자산의 증감(환율 효과 포함)입니다. 당기·전년 동기 순서입니다.
-	flows: Record<'invest' | 'finance' | 'change', [number, number]>;
-	// 주석에서 대조한 매출채권 변동액과 지역별 매출(원)입니다. 지역별 매출은 당기·전년 동기 순서입니다.
-	trade?: [name: string, amount: number, source: string];
-	regions?: [name: string, current: number, prior: number][];
-	regionSource?: string;
-	regionNote?: string;
 	segments?: string | null;
 	charts?: { held: number[]; total: number[] } | { before: number; after: number; former: number; amount: number } | { repayment: number };
 	answers: Record<string, Answer>;
