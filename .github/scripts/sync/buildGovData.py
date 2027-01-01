@@ -3,7 +3,8 @@
 HF = 캐시. 미리 전부 수집(bulk)하지 않는다. 두 갈래:
 
 1. **date/ (전종목·전지수 일별)** — 엔진(scan/quant/benchmark)이 전시장 횡단을 쓰므로
-   매일 어제 1콜로 `date/{year}` 1파일만 upsert (운영자 cron).
+   매일 `date/{year}` 에 빠진 평일을 하루 1콜로 채운다 (운영자 cron). 며칠을 놓쳤든 다음 실행이
+   마지막 보유일부터 어제까지 이어 받는다.
        gov/prices/date/{year}.parquet     전종목 횡단(KRX raw schema)
        gov/indices/date/{year}.parquet    전지수 횡단(KRX 지수 schema)
 
@@ -14,8 +15,8 @@ HF = 캐시. 미리 전부 수집(bulk)하지 않는다. 두 갈래:
        gov/indices/index/{key}.parquet    지수 1개 호출 캐시 (--index, date/ 추출)
 
 모드:
-    --daily         어제 전종목 1콜 → date/{year} upsert + recent.parquet 갱신 (cron).
-    --daily-index   어제 전지수 1콜 → date/{year} upsert (cron).
+    --daily         빠진 평일의 전종목 → date/{year} upsert + recent.parquet 갱신 (cron).
+    --daily-index   빠진 평일의 전지수 → date/{year} upsert (cron).
     --stock CODE    종목 하나 → company/{code} (프론트 온디맨드 캐시 채움).
     --index "M|NM"  지수 하나(시장군|지수명) → index/{key} (프론트 온디맨드 캐시 채움).
     --derive-companies  date/ 전 연도(기수집분)를 회사별 company/{code} 전종목 파생 (주간).
@@ -32,7 +33,7 @@ import os
 import re
 import sys
 import unicodedata
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import polars as pl
@@ -40,6 +41,8 @@ import polars as pl
 _REPO = "eddmpython/dartlab-data"
 _HF_BASE = "https://huggingface.co/datasets/eddmpython/dartlab-data/resolve/main"
 _NOW_YEAR = date.today().year
+# 마지막 보유일보다 이만큼(달력일) 앞까지 빠진 평일을 다시 확인한다. 늦게 발행된 날과 일부만 받은 날을 메운다.
+_RECHECK_DAYS = 7
 
 
 def _env(name: str) -> str:
@@ -122,112 +125,116 @@ def _uploadFile(df: pl.DataFrame, pathInRepo: str, hfToken: str, msg: str) -> No
     retryHfCall(upload)
 
 
-# ─────────────────────────── 주가 (prices) ───────────────────────────
+# ─────────────────────────── 일별 전종목·전지수 (date) ───────────────────────────
 
 
-def _appendYearlyRaw(df: pl.DataFrame, dateDir: Path) -> dict[int, int]:
-    """KRX-raw 전종목 df 를 연도별 date/{year}.parquet 에 upsert (BAS_DD+ISU_CD dedup).
-
-    로컬 cold-cache 시 HF 기존 연도 파일을 seed 후 merge — 1일치로 전년 축소 방지.
-    """
-    if df.is_empty():
-        return {}
-    dateDir.mkdir(parents=True, exist_ok=True)
-    out: dict[int, int] = {}
-    df2 = df.with_columns(pl.col("BAS_DD").str.slice(0, 4).alias("_year"))
-    for partKey, grp in df2.partition_by("_year", as_dict=True).items():
-        year = int(partKey[0]) if isinstance(partKey, tuple) else int(partKey)
-        grp = grp.drop("_year")
-        path = dateDir / f"{year}.parquet"
-        existing = pl.read_parquet(path) if path.exists() else _hfRead(f"gov/prices/date/{year}.parquet")
-        if existing is not None and not existing.is_empty():
-            grp = pl.concat([existing, grp], how="diagonal_relaxed").unique(subset=["BAS_DD", "ISU_CD"], keep="last")
-        grp = grp.sort(["BAS_DD", "ISU_CD"])
-        grp.write_parquet(path, compression="zstd")
-        out[year] = grp.height
-        print(f"[gov/price] {year}: {grp.height}행 → {path}")
-    return out
+def _yearShard(pathInRepo: str, year: int) -> pl.DataFrame | None:
+    """연도 파일 1개를 로컬 캐시에서, 없으면 HF 발행본에서 읽는다. 아직 없는 연도는 None."""
+    local = Path("data") / pathInRepo / f"{year}.parquet"
+    return pl.read_parquet(local) if local.exists() else _hfRead(f"{pathInRepo}/{year}.parquet")
 
 
-def _lookbackBizDays(endYmd: str, n: int) -> list[str]:
-    """endYmd(YYYYMMDD) 부터 과거로 평일 n 개 (YYYYMMDD, 최신 우선). n<=1 은 endYmd 1개 그대로.
-
-    n>1 = catch-up: 직전 run 이 놓친 영업일(cron skip·발행 지연)을 다음 run 이 재수집한다.
-    주말만 건너뛴다 — 휴장일은 포함되지만 fetch 시 빈 응답이라 무해(idempotent upsert).
-    """
-    if n <= 1:
-        return [endYmd]
-    end = date(int(endYmd[:4]), int(endYmd[4:6]), int(endYmd[6:8]))
-    out: list[str] = []
-    cur = end
-    while len(out) < n:
-        if cur.weekday() < 5:
-            out.append(cur.strftime("%Y%m%d"))
-        cur -= timedelta(days=1)
-    return out
-
-
-def _collectedPriceDates(days: list[str], dateDir: Path) -> set[str]:
-    """로컬 또는 HF 연도 샤드에서 이미 완결된 거래일을 찾고 로컬 캐시를 복원한다."""
-    collected: set[str] = set()
+def _minPriceRows() -> int:
+    """하루 전종목 자료를 완결로 보는 최소 행 수."""
     try:
-        minRows = max(1, int(os.environ.get("DARTLAB_GOV_MIN_COMPLETE_ROWS", "1000")))
+        return max(1, int(os.environ.get("DARTLAB_GOV_MIN_COMPLETE_ROWS", "1000")))
     except ValueError:
-        minRows = 1000
-    for year in sorted({day[:4] for day in days}):
-        path = dateDir / f"{year}.parquet"
-        frame = pl.read_parquet(path) if path.exists() else _hfRead(f"gov/prices/date/{year}.parquet")
-        if frame is None or frame.is_empty() or "BAS_DD" not in frame.columns:
-            continue
-        if not path.exists():
-            path.parent.mkdir(parents=True, exist_ok=True)
-            frame.write_parquet(path, compression="zstd")
-            print(f"[gov/daily] {year}: HF date 샤드로 로컬 캐시 복원 ({frame.height}행)")
-        complete = (
-            frame.select(pl.col("BAS_DD").cast(pl.Utf8))
-            .drop_nulls()
-            .group_by("BAS_DD")
-            .len()
-            .filter(pl.col("len") >= minRows)
-        )
-        collected.update(str(value) for value in complete["BAS_DD"].to_list())
+        return 1000
+
+
+def _collectedDates(pathInRepo: str, end: date, minRows: int) -> set[str]:
+    """end 가 속한 연도와 직전 연도 파일에서 minRows 행 이상 받은 거래일."""
+    collected: set[str] = set()
+    for year in (end.year - 1, end.year):
+        frame = _yearShard(pathInRepo, year)
+        if frame is not None and not frame.is_empty():
+            counts = frame.group_by("BAS_DD").len().filter(pl.col("len") >= minRows)
+            collected.update(counts["BAS_DD"].cast(pl.Utf8).to_list())
     return collected
 
 
-def daily(*, apiKey: str, hfToken: str, basDt: str | None = None, lookbackDays: int = 1) -> int:
-    """어제(또는 basDt) 기준 최근 lookbackDays 영업일 전종목 수집 → date/{year} upsert + recent → HF. 반환: 행수.
+def _missingWeekdays(collected: set[str], end: date) -> list[str]:
+    """마지막 보유일의 _RECHECK_DAYS 일 전부터 end 까지 아직 받지 못한 평일(오름차순). 휴장일도 들어간다."""
+    last = max((day for day in collected if day <= end.strftime("%Y%m%d")), default=end.strftime("%Y%m%d"))
+    day = datetime.strptime(last, "%Y%m%d").date() - timedelta(days=_RECHECK_DAYS)
+    missing = []
+    while day < end:
+        day += timedelta(days=1)
+        ymd = day.strftime("%Y%m%d")
+        if day.weekday() < 5 and ymd not in collected:
+            missing.append(ymd)
+    return missing
 
-    lookbackDays>1 = catch-up: 직전 run 누락(cron skip·미확정)을 다음 run 이 재수집(idempotent upsert).
-    gov 는 전일치를 T+1 오후 발행 → 오전 run 은 직전 영업일 재확인, 저녁 run 이 어제치 확보.
+
+def _appendYearly(df: pl.DataFrame, pathInRepo: str, keys: list[str]) -> dict[int, int]:
+    """새 자료를 연도 파일에 합친다(keys 중복 제거). 로컬 캐시가 없으면 HF 발행본에 합쳐 이전 자료를 잃지 않는다."""
+    dateDir = Path("data") / pathInRepo
+    dateDir.mkdir(parents=True, exist_ok=True)
+    out: dict[int, int] = {}
+    byYear = df.with_columns(pl.col("BAS_DD").str.slice(0, 4).alias("_year"))
+    for partKey, grp in byYear.partition_by("_year", include_key=False, as_dict=True).items():
+        year = int(partKey[0])
+        existing = _yearShard(pathInRepo, year)
+        if existing is not None and not existing.is_empty():
+            grp = pl.concat([existing, grp], how="diagonal_relaxed").unique(subset=keys, keep="last")
+        grp.sort(keys).write_parquet(dateDir / f"{year}.parquet", compression="zstd")
+        out[year] = grp.height
+    return out
+
+
+def _collectDaily(
+    pathInRepo: str, fetchDay, *, label: str, keys: list[str], minRows: int, basDt: str | None, hfToken: str
+) -> int:
+    """마지막 보유일부터 basDt(기본 어제)까지 빠진 평일을 받아 연도 파일에 합치고 HF 에 발행한다.
+
+    gov 는 전일치를 다음 영업일 오후에 발행하므로 오전 실행은 받을 것이 없고 오후 실행이 어제치를 받는다.
+    응답이 정상인데 자료가 계속 비어 있으면 실패로 끝낸다. 반환: 새로 받은 행 수.
+    """
+    from dartlab.pipeline.priceSnapshot import MAX_STALE_WEEKDAYS, staleWeekdays
+
+    end = datetime.strptime(basDt.replace("-", ""), "%Y%m%d").date() if basDt else date.today() - timedelta(days=1)
+    collected = _collectedDates(pathInRepo, end, minRows)
+    days = _missingWeekdays(collected, end)
+    if not days:
+        print(f"[{label}] {end:%Y%m%d}까지 이미 수집 완료, API 호출과 HF 재발행 생략")
+        return 0
+    frames = []
+    for day in days:
+        frame = fetchDay(day)
+        print(f"[{label}] {day}: " + (f"{frame.height}행" if not frame.is_empty() else "데이터 없음(휴장/미확정)"))
+        if not frame.is_empty():
+            frames.append(frame)
+            collected.add(day)
+    if frames:
+        fresh = pl.concat(frames, how="diagonal_relaxed")
+        counts = _appendYearly(fresh, pathInRepo, keys)
+        _deployFolder(Path("data") / pathInRepo, pathInRepo, hfToken, f"갱신: {label} {days[0]}~{days[-1]}")
+        print(f"[{label}] {len(frames)}일 추가, 연도 파일 {counts}")
+    latest = max(collected, default=None)
+    if latest is None or staleWeekdays(latest, end) > MAX_STALE_WEEKDAYS:
+        raise RuntimeError(f"[{label}] 마지막 기준일이 {latest}입니다. {end:%Y%m%d}까지 새 자료가 발행되지 않았습니다")
+    return fresh.height if frames else 0
+
+
+def daily(*, apiKey: str, hfToken: str, basDt: str | None = None) -> int:
+    """빠진 평일의 전종목 시세 → date/{year} + recent → HF. 반환: 새로 받은 행 수.
+
     회사별 company/{code} 전량 갱신은 주간 `--derive-companies` 담당 — 일일 신선도는 recent.parquet.
     """
     from dartlab.gather.gov.govApi import fetchGovBydd, normalizeGovToKrxRaw
 
-    end = (basDt or (date.today() - timedelta(days=1)).strftime("%Y%m%d")).replace("-", "")
-    days = _lookbackBizDays(end, lookbackDays)
-    dateDir = Path("data/gov/prices/date")
-    collected = _collectedPriceDates(days, dateDir)
-    pendingDays = [day for day in days if day not in collected]
-    if not pendingDays:
-        print(f"[gov/daily] {days[-1]}~{days[0]}: 이미 수집 완료, API 호출과 HF 재발행 생략")
-        return 0
-
-    frames = []
-    for day in pendingDays:
-        raw = normalizeGovToKrxRaw(fetchGovBydd(day, apiKey=apiKey))
-        if raw.is_empty():
-            print(f"[gov/daily] {day}: 데이터 없음(휴장/미확정)")
-        else:
-            frames.append(raw)
-            print(f"[gov/daily] {day}: {raw.height}행")
-    if not frames:
-        return 0
-    counts = _appendYearlyRaw(pl.concat(frames, how="diagonal_relaxed"), dateDir)
-    _deployFolder(dateDir, "gov/prices/date", hfToken, f"갱신: 주가 일별 {days[-1]}~{days[0]}")
-    buildRecent(hfToken=hfToken)
-    total = sum(counts.values())
-    print(f"[gov/daily] {days[-1]}~{days[0]}: date {len(counts)}개 연도, {total}행")
-    return total
+    added = _collectDaily(
+        "gov/prices/date",
+        lambda day: normalizeGovToKrxRaw(fetchGovBydd(day, apiKey=apiKey)),
+        label="gov/daily",
+        keys=["BAS_DD", "ISU_CD"],
+        minRows=_minPriceRows(),
+        basDt=basDt,
+        hfToken=hfToken,
+    )
+    if added:
+        buildRecent(hfToken=hfToken)
+    return added
 
 
 # KRX raw(date 샤드) → 회사 표준 schema 매핑 (normalizeGovFrame 산출과 동일 컬럼명·Float64).
@@ -270,8 +277,7 @@ def deriveCompanies(*, hfToken: str, sinceYear: int = 2010) -> int:
     """
     frames = []
     for y in range(sinceYear, _NOW_YEAR + 1):
-        local = Path(f"data/gov/prices/date/{y}.parquet")
-        df = pl.read_parquet(local) if local.exists() else _hfRead(f"gov/prices/date/{y}.parquet")
+        df = _yearShard("gov/prices/date", y)
         if df is None or df.is_empty():
             continue
         frames.append(_stdFromKrxRaw(df))
@@ -293,16 +299,17 @@ def deriveCompanies(*, hfToken: str, sinceYear: int = 2010) -> int:
 
 
 def buildRecent(*, hfToken: str, tradingDays: int = 30) -> int:
-    """현재 연도 date 샤드에서 최근 N거래일 전종목 슬림 추출 → recent.parquet 1파일.
+    """date 샤드에서 최근 N거래일 전종목 슬림 추출 → recent.parquet 1파일.
 
     프론트 신선 tail — 회사 파일(주간 파생)과 병합해 일일 갱신 없이도 최신 캔들 보장.
-    연초처럼 거래일이 N 미만이면 있는 만큼만(직전 연도 보충은 회사 파일이 커버). 반환: 행수.
+    연초에는 올해 파일이 없거나 며칠뿐이므로 직전 연도와 이어서 뽑는다. 반환: 행수.
     """
-    local = Path(f"data/gov/prices/date/{_NOW_YEAR}.parquet")
-    df = pl.read_parquet(local) if local.exists() else _hfRead(f"gov/prices/date/{_NOW_YEAR}.parquet")
-    if df is None or df.is_empty():
-        print("[gov/recent] 현재 연도 date 샤드 없음 — 건너뜀")
+    shards = [_yearShard("gov/prices/date", year) for year in (_NOW_YEAR - 1, _NOW_YEAR)]
+    shards = [shard for shard in shards if shard is not None and not shard.is_empty()]
+    if not shards:
+        print("[gov/recent] date 샤드 없음, 건너뜀")
         return 0
+    df = pl.concat(shards, how="diagonal_relaxed")
     days = sorted(df["BAS_DD"].unique().to_list())[-tradingDays:]
     # fluctuationRate(기준가 대비 등락률) = 수정주가 체이닝 입력 / tradedValue = 거래대금 툴팁·TVAL 페인
     slim = (
@@ -350,54 +357,22 @@ def indexKey(market: str, idxNm: str) -> str:
     return f"{market}-{s}"
 
 
-def _appendYearlyIndex(df: pl.DataFrame, dateDir: Path) -> dict[int, int]:
-    """KRX-지수 df 를 연도별 date/{year}.parquet 에 upsert (BAS_DD+MARKET_GROUP+IDX_CLSS+IDX_NM dedup)."""
-    if df.is_empty():
-        return {}
-    dateDir.mkdir(parents=True, exist_ok=True)
-    keys = ["BAS_DD", "MARKET_GROUP", "IDX_CLSS", "IDX_NM"]
-    out: dict[int, int] = {}
-    df2 = df.with_columns(pl.col("BAS_DD").str.slice(0, 4).alias("_year"))
-    for partKey, grp in df2.partition_by("_year", as_dict=True).items():
-        year = int(partKey[0]) if isinstance(partKey, tuple) else int(partKey)
-        grp = grp.drop("_year")
-        path = dateDir / f"{year}.parquet"
-        existing = pl.read_parquet(path) if path.exists() else _hfRead(f"gov/indices/date/{year}.parquet")
-        if existing is not None and not existing.is_empty():
-            grp = pl.concat([existing, grp], how="diagonal_relaxed").unique(subset=keys, keep="last")
-        grp = grp.sort(keys)
-        grp.write_parquet(path, compression="zstd")
-        out[year] = grp.height
-        print(f"[gov/index] {year}: {grp.height}행 → {path}")
-    return out
+def dailyIndex(*, apiKey: str, hfToken: str, basDt: str | None = None) -> int:
+    """빠진 평일의 전지수 → date/{year} → HF (cron). 반환: 새로 받은 행 수.
 
-
-def dailyIndex(*, apiKey: str, hfToken: str, basDt: str | None = None, lookbackDays: int = 1) -> int:
-    """어제(또는 basDt) 기준 최근 lookbackDays 영업일 전지수 수집 → date/{year} upsert → HF (cron). 반환: 행수.
-
-    lookbackDays>1 = catch-up (주가 daily 와 동일 규약 — cron skip·미확정 재수집, idempotent).
     지수별 index/{key} 는 여기서 안 받는다 — 프론트가 지수 하나를 `--index` 온디맨드로 채운다.
     """
     from dartlab.gather.gov.govApi import fetchGovIndex, normalizeGovIndexFrame
 
-    end = (basDt or (date.today() - timedelta(days=1)).strftime("%Y%m%d")).replace("-", "")
-    days = _lookbackBizDays(end, lookbackDays)
-    frames = []
-    for day in days:
-        norm = normalizeGovIndexFrame(fetchGovIndex(day, apiKey=apiKey))
-        if norm.is_empty():
-            print(f"[gov/daily-index] {day}: 데이터 없음(휴장/미확정)")
-        else:
-            frames.append(norm)
-            print(f"[gov/daily-index] {day}: {norm.height}행")
-    if not frames:
-        return 0
-    dateDir = Path("data/gov/indices/date")
-    counts = _appendYearlyIndex(pl.concat(frames, how="diagonal_relaxed"), dateDir)
-    _deployFolder(dateDir, "gov/indices/date", hfToken, f"갱신: 지수 일별 {days[-1]}~{days[0]}")
-    total = sum(counts.values())
-    print(f"[gov/daily-index] {days[-1]}~{days[0]}: date {len(counts)}개 연도, {total}행")
-    return total
+    return _collectDaily(
+        "gov/indices/date",
+        lambda day: normalizeGovIndexFrame(fetchGovIndex(day, apiKey=apiKey)),
+        label="gov/daily-index",
+        keys=["BAS_DD", "MARKET_GROUP", "IDX_CLSS", "IDX_NM"],
+        minRows=min(100, _minPriceRows()),  # 하루 약 163개 지수
+        basDt=basDt,
+        hfToken=hfToken,
+    )
 
 
 def produceIndex(market: str, idxNm: str, *, hfToken: str) -> int:
@@ -448,9 +423,9 @@ def seedCuratedIndices(*, hfToken: str) -> int:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="공공데이터포털 주가·지수 HF 캐시 빌드 (date daily + 엔티티 온디맨드)")
-    ap.add_argument("--daily", action="store_true", help="어제 전종목 1콜 → date/{year} (cron)")
+    ap.add_argument("--daily", action="store_true", help="빠진 평일의 전종목 → date/{year} (cron)")
     ap.add_argument(
-        "--daily-index", dest="dailyIndex", action="store_true", help="어제 전지수 1콜 → date/{year} (cron)"
+        "--daily-index", dest="dailyIndex", action="store_true", help="빠진 평일의 전지수 → date/{year} (cron)"
     )
     ap.add_argument("--stock", help="종목 하나 → company/{code} 온디맨드 캐시")
     ap.add_argument("--index", dest="indexSpec", help='지수 하나 "시장군|지수명" → index/{key} 온디맨드 캐시')
@@ -460,13 +435,7 @@ def main() -> int:
         action="store_true",
         help="큐레이트 5 지수(코스피·코스피200·코스닥·코스닥150·KRX300) index/{key} 전이력 일괄 추출 (프론트 전이력 활성·주간/수동)",
     )
-    ap.add_argument("--basDt", help="--daily/--daily-index 기준일자 YYYYMMDD (기본 어제)")
-    ap.add_argument(
-        "--lookback",
-        type=int,
-        default=1,
-        help="--daily/--daily-index 최근 N 영업일 catch-up 수집 (기본 1=어제만, cron 은 4 권장)",
-    )
+    ap.add_argument("--basDt", help="--daily/--daily-index 가 채울 마지막 날 YYYYMMDD (기본 어제)")
     ap.add_argument(
         "--derive-companies",
         dest="deriveCompanies",
@@ -500,10 +469,10 @@ def main() -> int:
         produceStock(args.stock.strip(), apiKey=apiKey, hfToken=hfToken)
         return 0
     if args.daily:
-        daily(apiKey=apiKey, hfToken=hfToken, basDt=args.basDt, lookbackDays=args.lookback)
+        daily(apiKey=apiKey, hfToken=hfToken, basDt=args.basDt)
         return 0
     if args.dailyIndex:
-        dailyIndex(apiKey=apiKey, hfToken=hfToken, basDt=args.basDt, lookbackDays=args.lookback)
+        dailyIndex(apiKey=apiKey, hfToken=hfToken, basDt=args.basDt)
         return 0
     ap.print_help()
     return 0

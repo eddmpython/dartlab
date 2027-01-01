@@ -7,16 +7,15 @@ name: Gov Index Sync (Bulk)
 on:
   schedule:
     # 주가와 동일 — gov 는 각 거래일치를 '다음 영업일' 오후 발행, 신규 데이터는 평일에만 나온다
-    # (월=금요일치 … 금=목요일치, 토·일 발행 없음). fetch 슬롯 = gov 발행일과 동일한 월~금(1-5) +
-    # --lookback 4. ⚠ 옛 '1-5=금요일 영구누락'은 lookback=1 artifact — lookback 4 에선 월요일 run 이
-    # 금요일치를 수집하므로 1-5 완전. 화~토(2-6)은 월요일 사각지대+무의미한 토요일 fetch (2026-06-14 정정).
-    # 하루 2회(오후+저녁): 13시가 직전 거래일 전지수 1차 확보, 20시는 backstop+lookback. (2026-06-11 오전→13시)
+    # (월=금요일치 … 금=목요일치, 토·일 발행 없음). fetch 슬롯 = gov 발행일과 동일한 월~금(1-5).
+    # 매 실행은 마지막 보유일부터 어제까지 빠진 평일을 모두 받는다.
+    # 하루 2회(오후+저녁): 13시가 직전 거래일 전지수 1차 확보, 20시는 backstop. (2026-06-11 오전→13시)
     - cron: '20 4  * * 1-5'  # KST 13:20 월~금 (UTC 04:20) — gov 갓 발행분(직전 거래일 전지수) 1차 수집
-    - cron: '20 11 * * 1-5'  # KST 20:20 월~금 (UTC 11:20) — backstop (lookback catch-up)
+    - cron: '20 11 * * 1-5'  # KST 20:20 월~금 (UTC 11:20). backstop
   workflow_dispatch:
     inputs:
       basDt:
-        description: '기준일자 YYYYMMDD (기본 어제)'
+        description: '채울 마지막 날 YYYYMMDD (기본 어제). 빠진 평일은 자동으로 채운다'
         required: false
 
 permissions:
@@ -62,11 +61,11 @@ jobs:
           DARTLAB_GOV_RETRY_MAX_SINGLE_WAIT_SECONDS: "60"
           DARTLAB_HF_RETRY_ATTEMPTS: "5"
           DARTLAB_HF_RETRY_MAX_SINGLE_WAIT_SECONDS: "300"
-        run: uv run python -X utf8 .github/scripts/sync/buildGovData.py --daily-index --lookback 4 ${{ github.event.inputs.basDt && format('--basDt {0}', github.event.inputs.basDt) || '' }}
+        run: uv run python -X utf8 .github/scripts/sync/buildGovData.py --daily-index ${{ github.event.inputs.basDt && format('--basDt {0}', github.event.inputs.basDt) || '' }}
 
+      # 발행까지 성공한 실행의 캐시만 남긴다(buildGovPriceData.yml 과 같은 이유).
       - name: Save gov index parquet cache
         uses: actions/cache/save@v5
-        if: always()
         with:
           path: data/gov/indices
           key: dartlab-gov-indices-${{ github.run_id }}-${{ github.run_attempt }}

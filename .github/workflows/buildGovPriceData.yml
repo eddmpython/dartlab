@@ -11,21 +11,17 @@ on:
     # gov 는 각 거래일치를 '다음 영업일' 오후(~13:33 KST) 발행 — 신규 데이터가 나오는 날은 평일뿐:
     # 월=금요일치, 화=월요일치, 수=화, 목=수, 금=목요일치. 토·일은 발행 없음(2026-06-13~14 실측:
     # 금 6/12·토 6/13 모두 gov totalCount=0, 독립 소스엔 6/12 거래 존재 = 휴장 아닌 미발행).
-    # 따라서 fetch 슬롯 = gov 발행일과 동일한 월~금(1-5) + --lookback 4. 각 평일 run 이 그날 gov 가
-    # 갓 발행한 직전 거래일치를 수집(금요일치=월요일 run 최초). 토요일 fetch 는 신규 발행분이 없어
-    # 무의미 → 토요일은 derive 슬롯만 유지. 일요일도 제외.
-    # ⚠ 옛 '1-5=금요일 영구누락' 경고는 lookback=1 시절 artifact — lookback 4 에선 월요일 run 이
-    #   금요일치를 lookback 으로 수집하므로 1-5 가 완전. 화~토(2-6)은 월요일 사각지대 + 무의미한
-    #   토요일 fetch 라 금요일치를 화요일까지 1일 지연시켰다(2026-06-14 정정).
+    # 따라서 fetch 슬롯 = gov 발행일과 동일한 월~금(1-5). 토요일은 derive 슬롯만 유지, 일요일은 제외.
+    # 매 실행은 마지막 보유일부터 어제까지 빠진 평일을 모두 받는다. 며칠을 놓쳐도 입력 없이 이어진다.
     # 정각(:00) cron 은 GH 혼잡 미발화 잦아 :40/:10 회피. idempotent — 기수집분 재요청 skip ~44s.
     - cron: '40 4  * * 1-5'  # KST 13:40 월~금 — gov 갓 발행분(직전 거래일치) 1차 수집
     - cron: '40 5  * * 1-5'  # KST 14:40 월~금 — 발행 지연·1차 미발화 catch-up
-    - cron: '10 11 * * 1-5'  # KST 20:10 월~금 — backstop (잔여 + lookback catch-up)
+    - cron: '10 11 * * 1-5'  # KST 20:10 월~금. backstop
     - cron: '10 13 * * 6'    # KST 22:10 토 — 회사별 전종목 파생 리프레시 (date 기수집분 재배치, API 호출 0)
   workflow_dispatch:
     inputs:
       basDt:
-        description: '기준일자 YYYYMMDD (기본 어제)'
+        description: '채울 마지막 날 YYYYMMDD (기본 어제). 빠진 평일은 자동으로 채운다'
         required: false
       mode:
         description: 'daily=일별 upsert / derive=회사별 전종목 파생'
@@ -81,7 +77,7 @@ jobs:
           if [ "${{ github.event.schedule }}" = "10 13 * * 6" ] || [ "${{ github.event.inputs.mode }}" = "derive" ]; then
             uv run python -X utf8 .github/scripts/sync/buildGovData.py --derive-companies
           else
-            uv run python -X utf8 .github/scripts/sync/buildGovData.py --daily --lookback 4 ${{ github.event.inputs.basDt && format('--basDt {0}', github.event.inputs.basDt) || '' }}
+            uv run python -X utf8 .github/scripts/sync/buildGovData.py --daily ${{ github.event.inputs.basDt && format('--basDt {0}', github.event.inputs.basDt) || '' }}
           fi
 
       - name: Build prices-snapshot.json + push to HF (daily only)
@@ -92,9 +88,10 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: uv run python -X utf8 .github/scripts/prebuild/buildPricesSnapshot.py
 
+      # 발행까지 성공한 실행의 캐시만 남긴다. 실패한 실행의 캐시를 재실행이 복원하면 이미 수집한 날로 보고
+      # 발행 없이 성공 처리된다.
       - name: Save gov price parquet cache
         uses: actions/cache/save@v5
-        if: always()
         with:
           path: data/gov/prices
           key: dartlab-gov-prices-${{ github.run_id }}-${{ github.run_attempt }}
