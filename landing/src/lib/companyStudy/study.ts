@@ -3,8 +3,7 @@ import { profileFor, type Profile } from './companies';
 
 export const states = { fact: '공시 확인', part: '일부 확인', need: '미확인', self: '직접 판단' };
 export const areas = ['사업·제품', '고객·거래', '위험·환경', '재무제표', '경영진', '성장·인수', '국내 기업', '자기 점검'];
-// figure는 질문이 묻는 값을 표시하는 그래프입니다. 값이 없으면 글로 답합니다.
-export type Question = { id: string; area: string; title: string; method: string; mode: string; source: string; figure?: string };
+export type Question = { id: string; area: string; title: string; method: string; mode: string; source: string };
 export type Answer = [state: keyof typeof states, text: string, references: string[], limit: string];
 export type Source = [receipt: string, title: string, url: string, code: string];
 
