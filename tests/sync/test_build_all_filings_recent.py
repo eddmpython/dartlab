@@ -35,7 +35,9 @@ def _frame(rows: list[tuple[str, str, str]]) -> pl.DataFrame:
 
 def test_bootstrap_reads_legacy_once_and_writes_code_buckets(monkeypatch, tmp_path: Path) -> None:
     mod = _loadModule()
-    local = _frame([("005930", "20260717", "new-00"), ("035420", "20260717", "new-03")])
+    local = _frame(
+        [("005930", "20260717", "new-00"), ("0126Z0", "20260717", "new-01"), ("035420", "20260717", "new-03")]
+    )
     legacy = _frame([("005930", "20260716", "old-00"), ("068270", "20260716", "old-06")])
     monkeypatch.setattr(mod, "_allFilingsDir", lambda: tmp_path)
     monkeypatch.setattr(mod, "_localFrame", lambda: local)
@@ -46,12 +48,12 @@ def test_bootstrap_reads_legacy_once_and_writes_code_buckets(monkeypatch, tmp_pa
     result = mod.build()
 
     assert result.bootstrap is True
-    assert set(result.partitions) == {"00", "03", "06"}
+    assert set(result.partitions) == {"00", "01", "03", "06"}
     assert pl.read_parquet(result.partitions["00"])["rcept_no"].to_list() == ["new-00", "old-00"]
     manifest = json.loads(result.manifestPath.read_text(encoding="utf-8"))
     assert manifest["layout"] == "stockCodePrefix2"
-    assert manifest["partitionCount"] == 3
-    assert manifest["totalRows"] == 4
+    assert manifest["partitionCount"] == 4
+    assert manifest["totalRows"] == 5
 
 
 def test_incremental_build_reads_only_touched_remote_bucket(monkeypatch, tmp_path: Path) -> None:

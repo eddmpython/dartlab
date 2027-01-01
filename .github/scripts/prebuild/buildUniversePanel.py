@@ -87,7 +87,7 @@ def _monthEnd(year: int) -> pl.DataFrame | None:
     df = (
         raw.select(["BAS_DD", "ISU_CD", "TDD_CLSPRC", "MKTCAP", "ACC_TRDVAL"])
         .with_columns(pl.col("ISU_CD").cast(pl.Utf8).str.replace(r"^A", "").alias("stockCode"))
-        .filter(pl.col("stockCode").str.contains(r"^\d{6}$"))
+        .filter(pl.col("stockCode").str.contains(r"^\d[0-9A-Z]{5}$"))
         .with_columns(
             pl.col("BAS_DD").cast(pl.Utf8).str.slice(0, 6).alias("ym"),
             pl.col("TDD_CLSPRC").cast(pl.Float64, strict=False).alias("close"),

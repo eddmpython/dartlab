@@ -86,7 +86,7 @@ def buildGate() -> pl.DataFrame:
     rcept = _rceptDtByYear()
     gate = (
         pio.join(rcept, on=["stockCode", "bsnsYear"], how="inner")  # 공시일 있는 것만(PIT 앵커 필수)
-        .filter(pl.col("stockCode").str.contains(r"^\d{6}$"))
+        .filter(pl.col("stockCode").str.contains(r"^\d[0-9A-Z]{5}$"))
         .select(["stockCode", "bsnsYear", "rceptDt", "piotroski"])
         .sort(["stockCode", "bsnsYear"])
     )

@@ -26,6 +26,7 @@ from typing import Any
 
 import polars as pl
 
+from dartlab.core.market import isKrStockCode
 from dartlab.frame.sector import (  # noqa: F401 — public re-export
     MARKET_KR as MARKET_KR,
 )
@@ -94,7 +95,7 @@ def _resolveIndustryTarget(target: str | None) -> str | None:
 
     노드 목록이 이미 종목코드와 산업을 함께 들고 있으므로 새 자료를 만들지 않는다.
     """
-    if not target or not (len(target) == 6 and target.isdigit()):
+    if not target or not isKrStockCode(target):
         return target
     try:
         from dartlab.industry.build.pipeline import loadNodes

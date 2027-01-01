@@ -64,13 +64,6 @@ def _relDir() -> str:
     return str(DATA_RELEASES[_ALLFILINGS_DIR_KEY]["dir"]).strip("/")
 
 
-def _bucketKey(stockCode: str) -> str:
-    code = str(stockCode).strip()
-    if len(code) != 6 or not code.isdigit():
-        raise ValueError(f"유효하지 않은 stock_code: {stockCode!r}")
-    return code[:2]
-
-
 def _partitionName(bucket: str) -> str:
     return f"{bucket}_recent.parquet"
 
@@ -90,8 +83,7 @@ def _normalize(frames: list[pl.DataFrame]) -> pl.DataFrame:
     out = out.select(_KEEP).with_columns(pl.col(name).cast(pl.Utf8) for name in _KEEP)
     return (
         out.filter(
-            pl.col("stock_code").str.strip_chars().str.len_chars().eq(6)
-            & pl.col("stock_code").str.contains(r"^\d{6}$")
+            pl.col("stock_code").str.contains(r"^\d[0-9A-Z]{5}$")
             & ~pl.col("report_nm").fill_null("").str.contains("|".join(_REGULAR))
         )
         .unique(subset=["rcept_no"], keep="first")
