@@ -5,7 +5,7 @@ from __future__ import annotations
 import polars as pl
 import pytest
 
-from dartlab.industry.build.delta import _yoyDelta
+from dartlab.scan.financial import delta
 
 pytestmark = pytest.mark.unit
 
@@ -42,17 +42,21 @@ def _rows(reports: dict[str, tuple[int, int, int, int]]) -> pl.DataFrame:
     return pl.DataFrame(rows, infer_schema_length=None)
 
 
-def test_revenueComparesTheSameQuarterAndRatiosCompareTwelveMonths() -> None:
-    changes = _yoyDelta(
-        _rows(
-            {
-                "2024Q3": (100, 300, 30, 400),
-                "2024Q4": (0, 400, 40, 400),
-                "2025Q3": (120, 340, 34, 400),
-                "2025Q4": (0, 500, 50, 500),
-                "2026Q3": (300, 900, 180, 600),
-            }
-        )
+def _changes(monkeypatch, reports: dict[str, tuple[int, int, int, int]]) -> dict[str, dict]:
+    monkeypatch.setattr(delta, "financeAccountRows", lambda _specs: _rows(reports))
+    return delta.computeYoyDelta()
+
+
+def test_revenueComparesTheSameQuarterAndRatiosCompareTwelveMonths(monkeypatch) -> None:
+    changes = _changes(
+        monkeypatch,
+        {
+            "2024Q3": (100, 300, 30, 400),
+            "2024Q4": (0, 400, 40, 400),
+            "2025Q3": (120, 340, 34, 400),
+            "2025Q4": (0, 500, 50, 500),
+            "2026Q3": (300, 900, 180, 600),
+        },
     )["A"]
     assert (changes["asOf"], changes["priorAsOf"]) == ("2026Q3", "2025Q3")
     assert changes["revenueYoyPct"] == 150.0  # 300 / 120. 연간이나 누적끼리 비교하지 않는다.
@@ -62,5 +66,5 @@ def test_revenueComparesTheSameQuarterAndRatiosCompareTwelveMonths() -> None:
     assert changes["opMarginDelta"] is None
 
 
-def test_companyWithoutAYearAgoBaseIsOmitted() -> None:
-    assert _yoyDelta(_rows({"2026Q3": (300, 900, 180, 600)})) == {}
+def test_companyWithoutAYearAgoBaseIsOmitted(monkeypatch) -> None:
+    assert _changes(monkeypatch, {"2026Q3": (300, 900, 180, 600)}) == {}

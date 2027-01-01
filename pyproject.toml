@@ -546,7 +546,7 @@ forbidden_modules = [
 allow_indirect_imports = true
 # 횡단면과 지분 관계를 조회하는 기존 scan 소비만 유지한다.
 ignore_imports = [
-    "dartlab.industry.build.delta -> dartlab.scan.io.parquet",
+    "dartlab.industry.build.financials -> dartlab.scan.financial.latest",
     "dartlab.industry.build.edges -> dartlab.scan.network.scanner",
     "dartlab.industry.build.edges -> dartlab.scan.network.edges",
     "dartlab.analysis.valuation.fitness -> dartlab.scan.builders.kr.extended",

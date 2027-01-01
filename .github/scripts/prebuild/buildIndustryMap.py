@@ -1358,7 +1358,7 @@ def main() -> None:
 
     # YoY delta 사전 계산 (전년 대비 변화)
     print("[Delta] YoY 재무 변화 계산 중...")
-    from dartlab.industry.build.delta import computeYoyDelta
+    from dartlab.scan.financial.delta import computeYoyDelta
 
     yoyDeltas = computeYoyDelta()
     print(f"  - YoY delta 커버: {len(yoyDeltas)}종목")

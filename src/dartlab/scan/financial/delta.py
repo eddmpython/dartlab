@@ -36,11 +36,7 @@ def computeYoyDelta() -> dict[str, dict[str, Any]]:
     SeeAlso:
         :func:`dartlab.scan.io.accounts.latestAccountValues`: 최신 기준의 계산 규칙.
     """
-    return _yoyDelta(financeAccountRows(_ACCOUNTS))
-
-
-def _yoyDelta(rows: pl.DataFrame) -> dict[str, dict[str, Any]]:
-    """계정 행에서 회사별 전년 대비 변화를 계산한다."""
+    rows = financeAccountRows(_ACCOUNTS)
 
     def ratios(yearsBack: int) -> pl.DataFrame:
         values = profitRatios(latestAccountValues(rows, _ACCOUNTS, yearsBack=yearsBack))

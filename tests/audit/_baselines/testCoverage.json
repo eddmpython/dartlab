@@ -2279,11 +2279,6 @@
       "line": 735
     },
     {
-      "path": "industry/build/delta.py",
-      "func": "computeYoyDelta",
-      "line": 60
-    },
-    {
       "path": "industry/build/edges.py",
       "func": "extractNetworkEdges",
       "line": 69

@@ -91,7 +91,6 @@ _ALLOWLIST_FILES: frozenset[str] = frozenset(
         # analysis runtime 결과 (이전 스토리 캐시)
         "analysis/financial/storyValidation.py",
         # industry build pipeline — 단계별 중간 산출물 (없으면 이전 단계 재실행)
-        "industry/build/delta.py",
         "industry/build/enrichCompany.py",
         # 연간 finance parquet은 단계별 빌드 산출물. 부재 시 관측 연도 0으로 상위
         # attachFinancials가 안전하게 종료하며, 번들 리소스 누락과 의미가 다르다.

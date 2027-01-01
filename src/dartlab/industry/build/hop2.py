@@ -130,7 +130,7 @@ def computeHop2() -> dict[str, dict]:
     See Also:
         - ``dartlab.industry.build.pipeline.buildIndustryMap`` : 본 함수 호출 사용자
         - ``dartlab.industry.build.edges.buildAllEdges`` : 1-hop 엣지 원본
-        - ``dartlab.industry.build.delta.computeYoyDelta`` : 동일 빌드 동행 산출
+        - ``dartlab.scan.financial.delta.computeYoyDelta`` : 동일 빌드 동행 산출
 
     AIContext:
         AI 답변 "삼성전자 공급망의 공급망", "2 단계 거리 의존도" 류 답변 데이터 소스. ``hub``

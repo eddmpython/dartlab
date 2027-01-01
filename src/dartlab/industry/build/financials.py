@@ -1,51 +1,31 @@
 """재무 데이터 join: 사업보고서의 연간 금액을 nodes와 산업 집계에 연결한다.
 
-계정과 기간은 재무 스캔과 같은 정본(``scan.io.accounts``)을 사용한다. 외화로 공시하는 회사는 원화 금액과 더할 수 없어
-제외한다.
+금액은 재무 스캔(``scanAnnualFinancials``)이 계산한다. 외화로 공시하는 회사는 원화 금액과 더할 수 없어 제외한다.
 """
 
 from __future__ import annotations
 
 import logging
-from functools import lru_cache
 
 import polars as pl
 
 from dartlab.industry.types import IndustryNode
-from dartlab.scan.io.accounts import (
-    NI_IDS,
-    NI_NMS,
-    OP_IDS,
-    OP_NMS,
-    REVENUE_IDS,
-    REVENUE_NMS,
-    TA_IDS,
-    TA_NMS,
-    annualAccountValues,
-    coveredPeriods,
-)
-from dartlab.scan.io.parquet import _ensureScanData, financeAccountRows, financeScanPath
+from dartlab.scan.financial.latest import scanAnnualFinancials
 
 logger = logging.getLogger(__name__)
 
-_ACCOUNTS = {
-    "revenue": (REVENUE_IDS, REVENUE_NMS, {"IS", "CIS"}),
-    "opIncome": (OP_IDS, OP_NMS, {"IS", "CIS"}),
-    "netIncome": (NI_IDS, NI_NMS, {"IS", "CIS"}),
-    "totalAssets": (TA_IDS, TA_NMS, {"BS"}),
-}
-
-
-@lru_cache(maxsize=1)
-def _annualTable(_stamp: float | None) -> pl.DataFrame:
-    """전종목의 사업연도별 연간 금액(원). 재무 파일이 갱신되면 다시 계산한다."""
-    annual = annualAccountValues(financeAccountRows(_ACCOUNTS), _ACCOUNTS).filter(pl.col("currency") == "KRW")
-    return annual.with_columns(pl.col("year").cast(pl.Utf8)).drop("currency")
-
 
 def _annual() -> pl.DataFrame:
-    path = financeScanPath(_ensureScanData())
-    return _annualTable(path.stat().st_mtime if path.exists() else None)
+    """원화로 공시하는 회사의 사업연도별 연간 금액(원)."""
+    annual = scanAnnualFinancials().filter(pl.col("currency") == "KRW")
+    return annual.select(
+        "stockCode",
+        pl.col("year").cast(pl.Utf8),
+        "revenue",
+        pl.col("operatingIncome").alias("opIncome"),
+        "netIncome",
+        pl.col("assets").alias("totalAssets"),
+    )
 
 
 def _extractYearly(year: str) -> pl.DataFrame:
@@ -61,7 +41,7 @@ def _extractYearly(year: str) -> pl.DataFrame:
 
 def _availableAnnualYears(*, limit: int) -> list[str]:
     """대부분의 회사가 사업보고서를 공시한 사업연도를 최신순으로 반환한다."""
-    return coveredPeriods(_annual().drop_nulls("totalAssets")["year"], limit)[::-1]
+    return sorted(_annual()["year"].unique(), reverse=True)[:limit]
 
 
 def attachFinancials(
@@ -221,6 +201,9 @@ def buildIndustrySummary(
         "이 산업의 공정별 시장 규모" 류 답변 데이터. 매출(조) 단독보다 영업이익률 (영업이익/매출)
         파생 인용 권장.
     """
+    members = [node for node in nodes if node.industry == industryId and node.stage]
+    if not members:
+        return pl.DataFrame()
     if year is None:
         observed = _availableAnnualYears(limit=1)
         if not observed:
@@ -230,18 +213,8 @@ def buildIndustrySummary(
     if fin.height == 0:
         return pl.DataFrame()
 
-    # nodes → DataFrame
-    nodesDf = pl.DataFrame(
-        {
-            "stockCode": [n.stockCode for n in nodes],
-            "industry": [n.industry for n in nodes],
-            "stage": [n.stage for n in nodes],
-        }
-    )
-
-    joined = fin.join(nodesDf, on="stockCode", how="inner")
-    filtered = joined.filter((pl.col("industry") == industryId) & (pl.col("stage") != ""))
-
+    nodesDf = pl.DataFrame({"stockCode": [n.stockCode for n in members], "stage": [n.stage for n in members]})
+    filtered = fin.join(nodesDf, on="stockCode", how="inner")
     if filtered.height == 0:
         return pl.DataFrame()
 
@@ -345,6 +318,8 @@ def buildTimelineSummary(
         "메모리 공정 시장 규모 추이" 류 답변 데이터. 연도 간 차이 (delta) 단독보다 절대값 매출(조)
         과 동반 인용 권장.
     """
+    if not any(node.industry == industryId and node.stage for node in nodes):
+        return pl.DataFrame()
     if years is None:
         years = list(reversed(_availableAnnualYears(limit=5)))
 

@@ -8,33 +8,25 @@ import pytest
 pytestmark = [pytest.mark.unit]
 
 
-def test_annualTableKeepsRecordYearsAndExcludesForeignCurrency(monkeypatch, tmp_path):
+def test_annualTableKeepsRecordYearsAndExcludesForeignCurrency(monkeypatch):
     """금액의 크기로 제외하지 않는다. 500조 원 상한은 2026년 삼성전자 매출(12개월 594조 원)을 삭제하는 값이었다."""
     from dartlab.industry.build import financials
 
-    def row(code: str, year: str, amount: float, currency: str = "KRW") -> dict:
-        return {
-            "stockCode": code,
-            "bsns_year": year,
-            "reprt_code": "11011",
-            "reprt_nm": "4분기",
-            "sj_div": "CIS",
-            "fs_nm": "연결재무제표",
-            "account_id": "ifrs-full_Revenue",
-            "account_nm": "매출액",
-            "currency": currency,
-            "thstrm_amount": str(int(amount)),
+    annual = pl.DataFrame(
+        {
+            "stockCode": ["005930", "005930", "241560"],
+            "currency": ["KRW", "KRW", "USD"],
+            "year": [2025, 2026, 2026],
+            "revenue": [3.3e14, 6.4e14, 6e9],
+            "operatingIncome": [4e13, 2.7e14, 5e8],
+            "netIncome": [3e13, 2.1e14, 4e8],
+            "assets": [5e14, 7e14, 7e9],
         }
-
-    rows = pl.DataFrame(
-        [row("005930", "2025", 3.3e14), row("005930", "2026", 6.4e14), row("241560", "2026", 6e9, "USD")]
     )
-    monkeypatch.setattr(financials, "financeAccountRows", lambda _specs: rows)
-    monkeypatch.setattr(financials, "_ensureScanData", lambda: tmp_path)
-    financials._annualTable.cache_clear()
+    monkeypatch.setattr(financials, "scanAnnualFinancials", lambda: annual)
 
+    assert financials._availableAnnualYears(limit=5) == ["2026", "2025"]
     assert financials._extractYearly("2026").select("stockCode", "revenue").rows() == [("005930", 6.4e14)]
-    financials._annualTable.cache_clear()
 
 
 def test_attachFinancialsDefaultUsesObservedYears(monkeypatch):
