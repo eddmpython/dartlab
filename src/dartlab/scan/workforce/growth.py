@@ -11,17 +11,18 @@ from dartlab.scan.io.parquet import (
     pickBestQuarter,
     scanParquets,
 )
+from dartlab.scan.workforce.scanner import ANNUAL_FACTOR
 
 _REVENUE = {"revenue": (REVENUE_IDS, REVENUE_NMS, {"IS", "CIS"})}
 
 
 def _weightedAvgSalary(group: pl.DataFrame) -> float | None:
-    """직원수 가중평균 급여.
+    """직원수 가중평균 급여의 연간 환산 금액.
 
     Parameters
     ----------
     group : pl.DataFrame
-        단일 종목의 employee 데이터 (sm, jan_salary_am 컬럼).
+        단일 종목, 한 분기의 employee 데이터 (quarter, sm, jan_salary_am 컬럼).
 
     Returns
     -------
@@ -36,7 +37,7 @@ def _weightedAvgSalary(group: pl.DataFrame) -> float | None:
             total_emp += int(emp)
             total_wsum += emp * sal
     if total_emp > 0:
-        return total_wsum / total_emp / 10000
+        return total_wsum / total_emp * ANNUAL_FACTOR.get(group["quarter"][0], 1) / 10000
     return None
 
 

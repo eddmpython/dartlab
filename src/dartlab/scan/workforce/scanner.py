@@ -14,11 +14,15 @@ from dartlab.scan.io.parquet import (
     scanParquets,
 )
 
+# 직원 현황의 급여는 연초부터 보고 기간 말까지의 누적이다. 2015년 이후 회사별 1인 평균급여를 비교하면 반기보고서의
+# 금액은 같은 해 사업보고서의 49.9%(중앙값)다. 연간 금액으로 표시하거나 12개월 매출과 나눌 때 환산한다.
+ANNUAL_FACTOR = {"1분기": 4, "2분기": 2, "3분기": 4 / 3, "4분기": 1}
+
 
 def scanEmployee() -> dict[str, dict]:
     """employee 공시에서 종목별 인력 현황을 추출한다.
 
-    최신 연도 + 최적 분기(Q2) 기준. 급여는 직원수 가중평균.
+    최신 연도 + 최적 분기(Q2) 기준. 급여는 직원수 가중평균을 연간으로 환산한다.
 
     Capabilities:
         - 해당 report 카테고리 prebuild parquet → 종목별 인력/급여 단면 추출. 직원수 가중평균
@@ -62,7 +66,7 @@ def scanEmployee() -> dict[str, dict]:
         {종목코드: 인력현황}. 각 인력현황 dict 키:
 
         - 직원수 : int — 전체 직원 수 (명)
-        - 평균급여_만원 : float — 직원수 가중평균 연봉 (만원)
+        - 평균급여_만원 : float — 직원수 가중평균 급여의 연간 환산 금액 (만원)
         - 남녀격차 : float | None — (남성평균 - 여성평균) / 남성평균 (%)
         - 근속_년 : float | None — 직원수 가중평균 근속연수 (년)
     """
@@ -110,7 +114,7 @@ def scanEmployee() -> dict[str, dict]:
                 tenure_wsum += emp * tenure
 
         if total_emp > 0 and total_wsum / total_emp > 1_000_000:  # 100만원 이상
-            avg_sal = total_wsum / total_emp / 10000  # 만원/연
+            avg_sal = total_wsum / total_emp * ANNUAL_FACTOR.get(qdf["quarter"][0], 1) / 10000  # 만원/연
             male_avg = male_wsum / male_emp / 10000 if male_emp > 0 else None
             female_avg = female_wsum / female_emp / 10000 if female_emp > 0 else None
             gender_gap = None
@@ -185,8 +189,6 @@ def scanTotalPayroll() -> dict[str, float]:
         {종목코드: 연간 총급여(원)}.
     """
     PAYROLL_QUARTER_ORDER = {"4분기": 1, "2분기": 2, "3분기": 3, "1분기": 4}
-    # 직원 현황의 급여는 연초부터 보고 기간 말까지의 누적이다. 최근 12개월 매출과 나눌 수 있게 연간으로 환산한다.
-    ANNUAL_FACTOR = {"1분기": 4, "2분기": 2, "3분기": 4 / 3, "4분기": 1}
 
     raw = scanParquets(
         "employee",
