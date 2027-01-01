@@ -211,7 +211,7 @@ def main() -> None:
     OUT_LOCAL.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"[snapshot] {len(data)}종목, 최신 {latest} → {OUT_LOCAL} ({OUT_LOCAL.stat().st_size / 1e6:.1f}MB)")
 
-    problems = checkSnapshot(data, today=today, previous=_previousRows())
+    problems = checkSnapshot(data, today=today, previous=_previousRows(), historyEnd=window["BAS_DD"].max())
     if problems:
         raise SystemExit(f"[snapshot] 발행하지 않습니다: {' / '.join(problems)}")
     if args.skip_upload:

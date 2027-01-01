@@ -59,8 +59,17 @@ def testStaleWeekdaysCountsOnlyMissingWeekdays():
 def testCheckBlocksKoreanSnapshotThatStopped():
     """12월 4일 종가에 멈춘 국내 발행본."""
     rows = {"000660": _row(1253000, 501000, 2987000, "20261204"), "005930": _row(188800, 97800, 374500, "20261204")}
-    assert checkSnapshot(rows, today=date(2027, 1, 1)) == ["기준일 20261204 이후 평일 19일의 자료가 없습니다"]
+    assert checkSnapshot(rows, today=date(2027, 1, 1)) == ["20261204 이후 평일 19일의 자료가 없습니다"]
     assert checkSnapshot(rows, today=date(2026, 12, 8)) == []
+
+
+def testCheckBlocksStoppedHistoryBehindNewerPrices():
+    """현재가만 네이버에서 최신으로 받으면 행의 기준일로는 일별 이력이 멈춘 것을 알 수 없다."""
+    rows = {"000660": _row(1129000, 647000, 2987000, "20261230")}
+    assert checkSnapshot(rows, today=date(2027, 1, 1), historyEnd="20261229") == []
+    assert checkSnapshot(rows, today=date(2027, 1, 1), historyEnd="20261204") == [
+        "20261204 이후 평일 19일의 자료가 없습니다"
+    ]
 
 
 def testCheckBlocksPriceOutsideItsOwnRange():
@@ -74,7 +83,7 @@ def testCheckBlocksShrinkingAndMostlyOldSnapshots():
     rows = {str(i): _row(10, 9, 11, days.get(i, "20261201")) for i in range(80)}
     previous = {str(i): _row(10, 9, 11, "20261130") for i in range(100)}
     assert checkSnapshot(rows, today=date(2026, 12, 31), previous=previous) == [
-        "기준일 20261201 이후 평일 21일의 자료가 없습니다",
+        "20261201 이후 평일 21일의 자료가 없습니다",
         "가격이 있는 종목이 직전 발행본 100개에서 79개로 줄었습니다",
     ]
     assert checkSnapshot({}, today=date(2026, 12, 31)) == ["종목이 없습니다"]

@@ -123,16 +123,24 @@ def _asOf(rows: dict[str, dict]) -> tuple[str, int]:
     return asOf, sum(row["priceUpdated"] >= since for row in rows.values())
 
 
-def checkSnapshot(rows: dict[str, dict], *, today: date, previous: dict[str, dict] | None = None) -> list[str]:
+def checkSnapshot(
+    rows: dict[str, dict],
+    *,
+    today: date,
+    previous: dict[str, dict] | None = None,
+    historyEnd: str | None = None,
+) -> list[str]:
     """발행하면 안 되는 이유를 모두 반환한다. 빈 목록이면 발행할 수 있다.
 
     Args:
         rows: ``{종목: snapshotRow}``.
         today: 실행일.
         previous: 직전 발행본의 행. 첫 발행은 None. 상장이 끝나 기준일이 오래된 종목은 세지 않는다.
+        historyEnd: 일별 이력의 마지막 날. 마지막 종가를 다른 원천에서 받으면 이력이 중단돼도 행의 기준일은 최신이므로
+            따로 확인한다. None 이면 행의 기준일.
 
     Returns:
-        list[str]. 기준일 정지, 52주 범위를 벗어난 현재가, 종목 수 감소.
+        list[str]. 일별 자료 정지, 52주 범위를 벗어난 현재가, 종목 수 감소.
 
     Raises:
         KeyError: 행에 필수 키가 없으면.
@@ -146,9 +154,10 @@ def checkSnapshot(rows: dict[str, dict], *, today: date, previous: dict[str, dic
     problems = []
     asOf, count = _asOf(rows)
     before = _asOf(previous)[1] if previous else 0
-    stale = staleWeekdays(asOf, today)
+    end = historyEnd or asOf
+    stale = staleWeekdays(end, today)
     if stale > MAX_STALE_WEEKDAYS:
-        problems.append(f"기준일 {asOf} 이후 평일 {stale}일의 자료가 없습니다")
+        problems.append(f"{end} 이후 평일 {stale}일의 자료가 없습니다")
     outside = [
         code
         for code, row in rows.items()
