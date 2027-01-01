@@ -4,11 +4,10 @@
 	import { replaceParams } from '$lib/companyCondition.svelte';
 	import type { QuarterRow, QuarterStudyData } from './quarters';
 
-	let { study, period, links }: { study: QuarterStudyData; period: string; links: Record<string, string> } = $props();
+	let { study, period }: { study: QuarterStudyData; period: string } = $props();
 	const start = $derived(Math.max(0, study.quarters.findIndex((quarter) => quarter.period === period)));
 	const quarters = $derived(study.quarters.slice(start));
 	const areas = $derived([...new Set(study.rows.map((row) => row.area))]);
-	const dart = (receipt: string, title?: string) => links[`${receipt}/${title}`] ?? `https://dart.fss.or.kr/dsaf001/main.do?rcpNo=${receipt}`;
 	const comma = (value: number) => Math.abs(value).toLocaleString('ko-KR');
 	const signed = (value: number, text = comma(value)) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${text}`;
 	/** 강조 표시(⟦ ⟧)를 기준으로 문장을 나눕니다. 홀수 번째가 달라진 부분입니다. */
@@ -109,7 +108,7 @@
 				<div class={{ main: !i, other: quarter.period.slice(0, 4) !== quarters[0].period.slice(0, 4) }}>
 					<button type="button" disabled={!i} onclick={() => replaceParams({ period: quarter.period })}><span class="yearOf">{quarter.label.slice(0, 5)}</span> {quarter.label.slice(6)}</button>
 					<span class="span">{quarter.span}</span>
-					<a href={dart(quarter.receipt)} target="_blank" rel="noopener noreferrer">원본 ↗</a>
+					<a href={`https://dart.fss.or.kr/dsaf001/main.do?rcpNo=${quarter.receipt}`} target="_blank" rel="noopener noreferrer">원본 ↗</a>
 				</div>
 			{/each}
 		</div>
@@ -131,7 +130,7 @@
 							{#if row.origin && start + i === 0}
 								<p class="origin"><b>공시 원문</b>{#each edits(row.origin) as { text, kind }, k (k)}{#if kind === '⟨'}<del>{text}</del>{' '}{:else if kind === '⟦'}<ins>{text}</ins>{:else}{text}{/if}{/each}</p>
 							{/if}
-							<p class="from">{#each sources as title (title)}<a href={dart(quarter.receipt, title)} target="_blank" rel="noopener noreferrer">{title}</a>{/each}</p>
+							<p class="from">{#each sources as title (title)}<a href={quarter.links[title]} target="_blank" rel="noopener noreferrer">{title}</a>{/each}</p>
 						</div>
 					{/each}
 				</div>

@@ -1,5 +1,6 @@
 // 분기별 분석 화면의 자료 형식입니다. values와 cells의 순서는 quarters와 같고 최신 분기가 첫 번째입니다.
-export interface Quarter { period: string; label: string; span: string; receipt: string }
+// links는 보고서 목차의 항목 이름별 원문 주소입니다.
+export interface Quarter { period: string; label: string; span: string; receipt: string; links: Record<string, string> }
 export interface QuarterRow {
 	id: string;
 	area: string;

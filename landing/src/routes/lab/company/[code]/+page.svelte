@@ -19,7 +19,7 @@
 <Header />
 <div class="bar"><CompanyBar code={data.profile.code} name={data.profile.name} /></div>
 <main>
-	<QuarterStudy study={data.study} links={data.links} period={condition.current.period} />
+	<QuarterStudy study={data.study} period={condition.current.period} />
 </main>
 <Footer />
 

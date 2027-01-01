@@ -4,25 +4,80 @@
 			"period": "2026Q3",
 			"label": "2026년 3분기",
 			"span": "7~9월",
-			"receipt": "20261113000636"
+			"receipt": "20261113000636",
+			"links": {
+				"4. 매출 및 수주상황": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20261113000636&dcmNo=11653941&eleId=13&offset=72358&length=3835&dtd=dart4.xsd",
+				"1. 일반 사항 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20261113000636&dcmNo=11653941&eleId=25&offset=283082&length=41034&dtd=dart4.xsd",
+				"1. 사업의 개요": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20261113000636&dcmNo=11653941&eleId=10&offset=12882&length=1383&dtd=dart4.xsd",
+				"3. 원재료 및 생산설비": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20261113000636&dcmNo=11653941&eleId=12&offset=21702&length=50652&dtd=dart4.xsd",
+				"2. 주요 제품 및 서비스": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20261113000636&dcmNo=11653941&eleId=11&offset=14269&length=7429&dtd=dart4.xsd",
+				"2-2. 연결 포괄손익계산서": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20261113000636&dcmNo=11653941&eleId=21&offset=162720&length=37133&dtd=dart4.xsd",
+				"2-4. 연결 현금흐름표": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20261113000636&dcmNo=11653941&eleId=23&offset=253017&length=29902&dtd=dart4.xsd",
+				"31. 현금흐름표 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20261113000636&dcmNo=11653941&eleId=55&offset=2016758&length=52371&dtd=dart4.xsd",
+				"2-1. 연결 재무상태표": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20261113000636&dcmNo=11653941&eleId=20&offset=123290&length=39430&dtd=dart4.xsd",
+				"18. 사채 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20261113000636&dcmNo=11653941&eleId=42&offset=1304550&length=62476&dtd=dart4.xsd",
+				"6. 배당에 관한 사항": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20261113000636&dcmNo=11653941&eleId=98&offset=4134077&length=22605&dtd=dart4.xsd",
+				"4. 작성기준일 이후 발생한 주요사항 등 기타사항": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20261113000636&dcmNo=11653941&eleId=127&offset=4579681&length=23744&dtd=dart4.xsd",
+				"VII. 주주에 관한 사항": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20261113000636&dcmNo=11653941&eleId=117&offset=4402153&length=27318&dtd=dart4.xsd",
+				"1. 공시내용 진행 및 변경사항": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20261113000636&dcmNo=11653941&eleId=124&offset=4542522&length=1661&dtd=dart4.xsd"
+			}
 		},
 		{
 			"period": "2026Q2",
 			"label": "2026년 2분기",
 			"span": "4~6월",
-			"receipt": "20260814002001"
+			"receipt": "20260814002001",
+			"links": {
+				"4. 매출 및 수주상황": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814002001&dcmNo=11531725&eleId=13&offset=211155&length=3825&dtd=dart4.xsd",
+				"1. 일반 사항 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814002001&dcmNo=11531725&eleId=25&offset=422112&length=44798&dtd=dart4.xsd",
+				"1. 사업의 개요": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814002001&dcmNo=11531725&eleId=10&offset=152201&length=1380&dtd=dart4.xsd",
+				"3. 원재료 및 생산설비": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814002001&dcmNo=11531725&eleId=12&offset=161004&length=50147&dtd=dart4.xsd",
+				"2. 주요 제품 및 서비스": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814002001&dcmNo=11531725&eleId=11&offset=153585&length=7415&dtd=dart4.xsd",
+				"2-2. 연결 포괄손익계산서": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814002001&dcmNo=11531725&eleId=21&offset=301803&length=37132&dtd=dart4.xsd",
+				"2-4. 연결 현금흐름표": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814002001&dcmNo=11531725&eleId=23&offset=392107&length=29841&dtd=dart4.xsd",
+				"2-1. 연결 재무상태표": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814002001&dcmNo=11531725&eleId=20&offset=262406&length=39397&dtd=dart4.xsd",
+				"6. 배당에 관한 사항": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814002001&dcmNo=11531725&eleId=96&offset=4543034&length=21648&dtd=dart4.xsd",
+				"VII. 주주에 관한 사항": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814002001&dcmNo=11531725&eleId=115&offset=4992092&length=39091&dtd=dart4.xsd"
+			}
 		},
 		{
 			"period": "2026Q1",
 			"label": "2026년 1분기",
 			"span": "1~3월",
-			"receipt": "20260515001011"
+			"receipt": "20260515001011",
+			"links": {
+				"4. 매출 및 수주상황": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260515001011&dcmNo=11383091&eleId=13&offset=68304&length=3821&dtd=dart4.xsd",
+				"1. 일반 사항 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260515001011&dcmNo=11383091&eleId=25&offset=270412&length=39765&dtd=dart4.xsd",
+				"1. 사업의 개요": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260515001011&dcmNo=11383091&eleId=10&offset=12890&length=1376&dtd=dart4.xsd",
+				"3. 원재료 및 생산설비": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260515001011&dcmNo=11383091&eleId=12&offset=21693&length=46607&dtd=dart4.xsd",
+				"2. 주요 제품 및 서비스": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260515001011&dcmNo=11383091&eleId=11&offset=14270&length=7419&dtd=dart4.xsd",
+				"2-2. 연결 포괄손익계산서": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260515001011&dcmNo=11383091&eleId=21&offset=159096&length=37429&dtd=dart4.xsd",
+				"2-4. 연결 현금흐름표": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260515001011&dcmNo=11383091&eleId=23&offset=244766&length=25483&dtd=dart4.xsd",
+				"2-1. 연결 재무상태표": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260515001011&dcmNo=11383091&eleId=20&offset=119612&length=39484&dtd=dart4.xsd",
+				"18. 사채 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260515001011&dcmNo=11383091&eleId=42&offset=1202394&length=59320&dtd=dart4.xsd",
+				"6. 배당에 관한 사항": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260515001011&dcmNo=11383091&eleId=96&offset=3865654&length=20466&dtd=dart4.xsd",
+				"23. 자기주식 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260515001011&dcmNo=11383091&eleId=47&offset=1469489&length=15192&dtd=dart4.xsd",
+				"VII. 주주에 관한 사항": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260515001011&dcmNo=11383091&eleId=115&offset=4184502&length=24338&dtd=dart4.xsd"
+			}
 		},
 		{
 			"period": "2025Q4",
 			"label": "2025년 4분기",
 			"span": "10~12월",
-			"receipt": "20260323000924"
+			"receipt": "20260323000924",
+			"links": {
+				"4. 매출 및 수주상황": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260323000924&dcmNo=11164491&eleId=13&offset=228443&length=3806&dtd=dart4.xsd",
+				"1. 일반 사항 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260323000924&dcmNo=11164491&eleId=25&offset=509164&length=42959&dtd=dart4.xsd",
+				"2. 회사의 연혁": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260323000924&dcmNo=11164491&eleId=5&offset=32976&length=9144&dtd=dart4.xsd",
+				"1. 사업의 개요": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260323000924&dcmNo=11164491&eleId=10&offset=172100&length=1453&dtd=dart4.xsd",
+				"3. 원재료 및 생산설비": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260323000924&dcmNo=11164491&eleId=12&offset=181083&length=47356&dtd=dart4.xsd",
+				"2. 주요 제품 및 서비스": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260323000924&dcmNo=11164491&eleId=11&offset=173557&length=7522&dtd=dart4.xsd",
+				"2-2. 연결 포괄손익계산서": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260323000924&dcmNo=11164491&eleId=21&offset=354020&length=29780&dtd=dart4.xsd",
+				"2-4. 연결 현금흐름표": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260323000924&dcmNo=11164491&eleId=23&offset=469866&length=39135&dtd=dart4.xsd",
+				"2-1. 연결 재무상태표": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260323000924&dcmNo=11164491&eleId=20&offset=299757&length=54263&dtd=dart4.xsd",
+				"6. 배당에 관한 사항": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260323000924&dcmNo=11164491&eleId=113&offset=5409415&length=19868&dtd=dart4.xsd",
+				"VII. 주주에 관한 사항": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260323000924&dcmNo=11164491&eleId=132&offset=5874709&length=37115&dtd=dart4.xsd"
+			}
 		}
 	],
 	"lead": "고객 계정은 석 달 동안 20만 개 늘었습니다. 영업활동에서는 현금 1,611억 원이 나갔습니다.",
