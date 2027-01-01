@@ -45,7 +45,7 @@
 		},
 		{
 			data: { kr: '미국 주가 일별시세 (OHLCV)', en: 'US daily prices (OHLCV)' },
-			org: { kr: '최근 400일 Polygon · 이전 이력 Yahoo Finance, 네이버 금융', en: 'last 400 days: Polygon · older: Yahoo Finance, Naver Finance' },
+			org: { kr: '최근 45일과 시세 요약 Polygon · 이전 이력 Yahoo Finance, 네이버 금융', en: 'last 45 days and summary: Polygon · older: Yahoo Finance, Naver Finance' },
 			path: 'edgar/prices',
 			cadence: { kr: '매 거래일 (다음 날)', en: 'each trading day (next day)' },
 			license: { kr: '각 제공처 약관', en: 'provider terms' },

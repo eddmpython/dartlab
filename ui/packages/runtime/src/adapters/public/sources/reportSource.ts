@@ -35,7 +35,7 @@ import type {
 import { resolveMarket } from '@dartlab/ui-contracts';
 import { loadJson } from '../../../data/dartlabData';
 import type { DataCore } from '../../../data/fetch/request';
-import { loadKrPrices, multiplesFrom, valueBase, type LatestAmounts, type PriceFields } from '../../../data/valuation';
+import { multiplesFrom, valueBase, type LatestAmounts, type PriceFields } from '../../../data/valuation';
 import { detectUnit, xbrlCellsFromContent } from './xbrlCells';
 import { buildSeries, costCells, segmentCells, type PeriodComposition } from './noteSeries';
 import { collapseColspanDupes, expandTables } from './tableGrid';
@@ -1032,7 +1032,7 @@ export function createReportSource(core: DataCore): ReportPort {
 		}
 		const [industry, prices] = await Promise.all([
 			loadJson<{ stages: { nodes: Member[] }[]; unclassified: Member[] }>(`map/industries/${industryId}.json`, { fetchFn: fetch }),
-			loadKrPrices<{ data: Record<string, PriceFields> }>(fetch)
+			loadJson<{ data: Record<string, PriceFields> }>('map/prices-snapshot.json', { fetchFn: fetch })
 		]);
 		if (!industry || !prices) return null;
 		const multiplesOf = multiplesFrom(prices.data);

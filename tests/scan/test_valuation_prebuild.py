@@ -229,6 +229,19 @@ def test_scanValuation_refresh_true_bypasses_prebuild(_isolateScanDir, monkeypat
     assert result["snapshotAt"][0] == ts_new  # 새로 수집된 시각
 
 
+def test_fetchValuationRaw_records_the_trading_day(monkeypatch):
+    """1월 1일에 수집한 가격은 12월 30일 종가다. 수집일을 가격 기준일로 표시하지 않는다."""
+    import dartlab.scan.financial.valuation as vmod
+
+    async def fetched(_codes, _verbose):
+        base = {"marketCap": 1e12, "per": None, "pbr": None, "dividendYield": None, "current": 1000}
+        return {"000660": {**base, "tradedAt": "2026-12-30T20:20:25+09:00"}, "005930": base}, {}
+
+    monkeypatch.setattr(vmod, "_fetchAll", fetched)
+    raw = vmod.fetchValuationRaw(["000660", "005930"], verbose=False)
+    assert dict(raw.select("stockCode", "tradeDate").iter_rows()) == {"000660": "20261230", "005930": None}
+
+
 def test_fetchValuationRaw_all_failures_raise(monkeypatch):
     """전 종목 수집 실패를 정상적인 빈 snapshot으로 반환하지 않는다."""
 

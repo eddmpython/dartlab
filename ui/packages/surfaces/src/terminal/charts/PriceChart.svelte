@@ -6,7 +6,7 @@
 	import { untrack } from 'svelte';
 	import { KRX_MIN_YEAR, MACRO_SERIES, MACRO_ATTRIBUTION, PRICE_SOURCES, priceSourceText, type Candle, type PriceSegment } from '@dartlab/ui-contracts';
 	import { useDartLabRuntime } from '@dartlab/ui-runtime';
-	import { aggregateCandles, adjustCandles, heikinAshi } from './candleMath';
+	import { adjustCandles, aggregateCandles, heikinAshi, lastYear, monthReturn } from './candleMath';
 	import type { Lang } from '../lib/types';
 	import { runPortfolioBacktest, type PortfolioBtResult, type BtFullRef, buildGateSeries, ruleUsesGate } from '../lib/backtest';
 	import { loadGateRows, type FundamentalGateRow } from '@dartlab/ui-runtime/data/gateRows'; // 펀더게이트(W2) PIT 행
@@ -235,7 +235,7 @@
 			return { last: candles[n - 1].c, prev: n >= 2 ? candles[n - 2].c : null, date: candles[n - 1].t, hi: candles[n - 1].h, lo: candles[n - 1].l };
 		}
 		const lastK = s[s.length - 1];
-		const win = s.slice(-252);
+		const win = lastYear(s);
 		let hi = -Infinity;
 		let lo = Infinity;
 		for (const k of win) {
@@ -818,7 +818,7 @@
 		if (!on) return;
 		const base = displaySeries();
 		if (base.length < 2) return;
-		const win = base.slice(-252);
+		const win = lastYear(base);
 		let hi = -Infinity;
 		let lo = Infinity;
 		for (const k of win) {
@@ -1033,15 +1033,13 @@
 			// 기간 수익률 미니표 (VS 팝오버) · 이미 로드한 피어 캔들 재사용, 추가 다운로드 0
 			const mainAll = untrack(() => fullSeries());
 			cmpRows = [
-				{ name, code, r: CMP_RET_BARS.map((n) => retOf(mainAll.length ? mainAll : candles, n)) },
-				...loaded.map((p) => ({ name: p.name, code: p.code, r: CMP_RET_BARS.map((n) => retOf(p.candles, n)) }))
+				{ name, code, r: CMP_RET_MONTHS.map((n) => monthReturn(mainAll.length ? mainAll : candles, n)) },
+				...loaded.map((p) => ({ name: p.name, code: p.code, r: CMP_RET_MONTHS.map((n) => monthReturn(p.candles, n)) }))
 			];
 		});
 	});
 	// 본주+비교종목 기간 수익률 (1M/3M/6M/1Y) · VS 팝오버 미니표 데이터
-	const CMP_RET_BARS = [21, 63, 132, 252];
-	const retOf = (cs: Candle[], n: number): number | null =>
-		cs.length > n && cs[cs.length - 1 - n].c ? (cs[cs.length - 1].c / cs[cs.length - 1 - n].c - 1) * 100 : null;
+	const CMP_RET_MONTHS = [1, 3, 6, 12];
 	let cmpRows = $state<{ name: string; code: string; r: (number | null)[] }[]>([]);
 	$effect(() => {
 		if (!ctl.compares.length) cmpRows = [];

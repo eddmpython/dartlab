@@ -3,7 +3,7 @@
 // 순수 TS runtime sub-export(@dartlab/ui-surfaces/scan/runtime)만 import 한다(단계-8 worker 회귀 가드).
 import { loadFinanceLiteRuntime } from '@dartlab/ui-surfaces/scan/runtime';
 import { loadJson, setStaticBase } from '@dartlab/ui-runtime/data/dartlabData';
-import { loadKrPrices, type PriceFields } from '@dartlab/ui-runtime/data/valuation';
+import type { PriceFields } from '@dartlab/ui-runtime/data/valuation';
 
 type BootMessage = {
 	type: 'boot';
@@ -50,7 +50,7 @@ async function boot(ctx: RuntimeContext) {
 		postMessage({ type: 'ecosystem', nodes, industries: buildIndustries(nodes) });
 
 		const [prices, meta] = await Promise.all([
-			loadKrPrices<{ data: Record<string, PriceFields> }>(fetch),
+			loadJson<{ data: Record<string, PriceFields> }>('map/prices-snapshot.json', { fetchFn: fetch }),
 			loadJson<any>('map/meta.json', { fetchFn: fetch })
 		]);
 		postMessage({ type: 'sidecars', prices: prices?.data ?? {}, meta });

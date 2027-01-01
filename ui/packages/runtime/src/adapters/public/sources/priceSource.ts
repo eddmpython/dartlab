@@ -54,7 +54,8 @@ function toCandle(r: KrxRow): Candle | null {
 	if (c == null || c <= 0) return null;
 	const t = r.BAS_DD == null ? '' : String(r.BAS_DD);
 	if (!t) return null;
-	return { t, o: num(r.TDD_OPNPRC) ?? c, h: num(r.TDD_HGPRC) ?? c, l: num(r.TDD_LWPRC) ?? c, c, v: num(r.ACC_TRDVOL) ?? 0, r: num(r.FLUC_RT), tv: num(r.ACC_TRDVAL) };
+	// 거래가 없던 날은 시가·고가·저가가 0으로 온다.
+	return { t, o: num(r.TDD_OPNPRC) || c, h: num(r.TDD_HGPRC) || c, l: num(r.TDD_LWPRC) || c, c, v: num(r.ACC_TRDVOL) ?? 0, r: num(r.FLUC_RT), tv: num(r.ACC_TRDVAL) };
 }
 
 // ISU_CD 는 KRX 주식 = 'A' + 6 자리 (예: A005930). 드물게 prefix 없는 경우 대비 $in.

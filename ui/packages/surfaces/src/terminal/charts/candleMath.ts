@@ -38,6 +38,31 @@ export function adjustCandles(daily: Candle[]): Candle[] {
 	return res;
 }
 
+/** n개월 전 같은 날(YYYYMMDD). 그 달에 없는 날이면 말일이다. 시세 요약(dartlab.pipeline.priceSnapshot)과 같은 기준이다. */
+function monthsBefore(day: string, months: number): string {
+	const y = +day.slice(0, 4);
+	const m = +day.slice(4, 6) - 1 - months;
+	const lastDay = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+	return new Date(Date.UTC(y, m, Math.min(+day.slice(6, 8), lastDay))).toISOString().slice(0, 10).replaceAll('-', '');
+}
+
+/** 마지막 봉을 n개월 전 같은 날(휴장일이면 직전 거래일)의 종가와 비교한 수익률(%). 그때의 봉이 없으면 null. 오름차순 봉을 받는다. */
+export function monthReturn(candles: Candle[], months: number): number | null {
+	const last = candles[candles.length - 1];
+	if (!last) return null;
+	const from = monthsBefore(last.t, months);
+	const base = candles.findLast((k) => k.t <= from);
+	return base?.c ? (last.c / base.c - 1) * 100 : null;
+}
+
+/** 52주 범위를 정하는 봉. 1년 전 같은 날의 다음 거래일부터 마지막 봉까지다. */
+export function lastYear(candles: Candle[]): Candle[] {
+	const last = candles[candles.length - 1];
+	if (!last) return [];
+	const from = monthsBefore(last.t, 12);
+	return candles.slice(candles.findLastIndex((k) => k.t <= from) + 1);
+}
+
 // 월요일 시작 주 키 · YYYYMMDD → 해당 주 월요일 YYYYMMDD (UTC 산술, 시간대 무관)
 function weekKey(t: string): string {
 	const d = new Date(Date.UTC(+t.slice(0, 4), +t.slice(4, 6) - 1, +t.slice(6, 8)));

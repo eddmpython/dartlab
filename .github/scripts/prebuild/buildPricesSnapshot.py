@@ -1,9 +1,9 @@
-"""gov/prices date 샤드 → landing/map/prices-snapshot.json (터미널·scan·companyLive 시세 스냅샷).
+"""gov/prices 일별 시세 + 네이버 시세 → landing/map/prices-snapshot.json (터미널·스캔·보고서의 국내 시세 요약).
 
-소비처(landing)가 부팅 시 1파일로 읽는 전종목 시세 요약. 원천은 매 영업일 cron 이
-upsert 하는 ``gov/prices/date/{YYYY}.parquet`` (KRX raw schema) — 본 스크립트는 그
-레이아웃 파생일 뿐 외부 API 호출 0 (prebuild offline 규약). 행 계산과 발행 전 검사는 미국과 같은
-``dartlab.pipeline.priceSnapshot`` 을 쓴다.
+소비처(landing)가 부팅 시 1파일로 읽는 전종목 시세 요약. 원천은 매 영업일 cron 이 upsert 하는
+``gov/prices/date/{YYYY}.parquet`` (KRX raw schema)이고, 다음 영업일 오후에야 발행되는 마지막 거래일은
+``dart/scan/valuation.parquet`` (네이버)의 종가로 채운다. 외부 API 호출 0 (prebuild offline 규약). 행 계산과 발행 전
+검사는 미국과 같은 ``dartlab.pipeline.priceSnapshot`` 을 쓴다.
 
 출력 shape (schemaVersion 1 — 기존 소비처 ``types.ts PriceRow`` 와 동일)::
 
@@ -18,7 +18,7 @@ upsert 하는 ``gov/prices/date/{YYYY}.parquet`` (KRX raw schema) — 본 스크
           "return1m": 1.2, "return3m": -3.4, "return1y": 11.0,
           "volatility1y": 22.19, "week52High": 71400.0, "week52Low": 55600.0,
           "volumeAvg30d": 66554, "foreignPct": null, "beta": null,
-          "priceUpdated": "20260611"
+          "priceUpdated": "20260611", "dividendYield": 2.4
         }, ...
       }
     }
@@ -28,8 +28,8 @@ upsert 하는 ``gov/prices/date/{YYYY}.parquet`` (KRX raw schema) — 본 스크
     uv run python -X utf8 .github/scripts/prebuild/buildPricesSnapshot.py [--skip-upload]
     # ~20초, <500MB. HF_TOKEN 필요 (업로드 시).
 
-wiring: buildGovPriceData.yml daily 분기 마지막 스텝 — date 샤드 upsert 직후 같은
-러너 로컬 캐시(data/gov/prices/date)를 재사용해 HF 재다운로드 0.
+wiring: buildGovPriceData.yml daily 분기 마지막 스텝(date 샤드 upsert 직후 같은 러너 로컬 캐시
+data/gov/prices/date 를 재사용해 HF 재다운로드 0)과 valuationSnapshot.yml 마지막 스텝.
 """
 
 from __future__ import annotations
@@ -54,7 +54,8 @@ from dartlab.pipeline.priceSnapshot import checkSnapshot, snapshotRow  # noqa: E
 HF_REPO = "eddmpython/dartlab-data"
 PATH_IN_REPO = "landing/map/prices-snapshot.json"
 OUT_LOCAL = ROOT / "landing" / "static" / "map" / "prices-snapshot.json"
-LOOKBACK_DAYS = 400  # 달력일 — return1y(252거래일) + 휴장 버퍼
+LOOKBACK_DAYS = 400  # 달력일. 1년 전 같은 날과 그 앞의 연휴까지 덮는다
+_MAX_SHARE_CHANGE = 0.02  # 주식 수가 이보다 많이 바뀌면(분할·병합·증자) 두 원천의 가격을 이어 계산하지 않는다
 LOCAL_DATE_DIR = ROOT / "data" / "gov" / "prices" / "date"
 
 
@@ -117,6 +118,13 @@ def _previousRows() -> dict[str, dict]:
     return {} if path is None else json.loads(Path(path).read_text(encoding="utf-8"))["data"]
 
 
+def _quotes() -> dict[str, dict]:
+    """종목별 네이버 시세. 마지막 거래일과 그날의 종가, 시가총액, 배당수익률이다."""
+    path = _published("dart/scan/valuation.parquet")
+    columns = ["stockCode", "tradeDate", "current", "marketCap", "dividendYield"]
+    return {} if path is None else {r["stockCode"]: r for r in pl.read_parquet(path, columns=columns).to_dicts()}
+
+
 def loadWindow(asOf: date) -> pl.DataFrame:
     """최근 LOOKBACK_DAYS 달력일 전종목 일별 시세. 분할·병합·감자·권리락 이전 가격은 현재 기준으로 맞춘다."""
     from dartlab.gather.transforms.adjustPrice import applyAdjustment, detectEventsFromPrices
@@ -150,26 +158,32 @@ def loadWindow(asOf: date) -> pl.DataFrame:
     )
 
 
-def buildRows(window: pl.DataFrame) -> dict[str, dict]:
-    """종목별 시세 요약 — 2,500여 그룹 Python 루프 (행수 ~70만, 수 초).
+def buildRows(window: pl.DataFrame, quotes: dict[str, dict]) -> dict[str, dict]:
+    """종목별 시세 요약. 2,500여 그룹 Python 루프 (행수 ~70만, 수 초).
 
     일별 자료에는 거래가 없는 종목도 매일 들어 있으므로, 최근 일주일 동안 없는 종목은 상장폐지된 것이다. 마지막 며칠의
-    정리매매 수익률이 현재 수익률로 집계되지 않도록 제외한다.
+    정리매매 수익률이 현재 수익률로 집계되지 않도록 제외한다. 네이버의 거래일이 더 최신이면 그 종가를 이력의 마지막 날로
+    더해, 수익률과 52주 범위도 현재가와 같은 날을 기준으로 계산한다.
     """
     latest = datetime.strptime(window["BAS_DD"].max(), "%Y%m%d")
     listed = (latest - timedelta(days=7)).strftime("%Y%m%d")
-    return {
-        str(code): snapshotRow(
-            grp["TDD_CLSPRC"].to_list(),
-            grp["TDD_HGPRC"].to_list(),
-            grp["TDD_LWPRC"].to_list(),
-            grp["ACC_TRDVOL"].to_list(),
-            lastDate=str(grp["BAS_DD"][-1]),
-            marketCap=grp["MKTCAP"][-1],
-        )
-        for (code,), grp in window.partition_by("ISU_CD", as_dict=True).items()
-        if grp["BAS_DD"][-1] >= listed
-    }
+    columns = ("BAS_DD", "TDD_CLSPRC", "TDD_HGPRC", "TDD_LWPRC", "ACC_TRDVOL", "MKTCAP")
+    rows = {}
+    for (code,), grp in window.partition_by("ISU_CD", as_dict=True).items():
+        history = dates, closes, highs, lows, vols, caps = [grp[name].to_list() for name in columns]
+        if dates[-1] < listed:
+            continue
+        quote = quotes.get(str(code), {})
+        price, cap, day = quote.get("current"), quote.get("marketCap"), quote.get("tradeDate") or ""
+        if price and cap and caps[-1] and day > dates[-1]:
+            if abs((cap / price) / (caps[-1] / closes[-1]) - 1) < _MAX_SHARE_CHANGE:
+                for values, value in zip(history, (day, price, price, price, None, cap)):
+                    values.append(value)
+        rows[str(code)] = {
+            **snapshotRow(dates, closes, highs, lows, vols, marketCap=caps[-1]),
+            "dividendYield": quote.get("dividendYield"),
+        }
+    return rows
 
 
 def main() -> None:
@@ -184,7 +198,7 @@ def main() -> None:
 
     today = date.today()
     window = loadWindow(today)
-    data = buildRows(window)
+    data = buildRows(window, _quotes())
     latest = max((r["priceUpdated"] for r in data.values()), default="")
     payload = {
         "schemaVersion": 1,

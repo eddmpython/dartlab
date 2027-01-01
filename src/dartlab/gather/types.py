@@ -89,6 +89,8 @@ class PriceSnapshot:
         시장 코드 ("KR", "US" 등).
     is_stale : bool
         stale cache 반환 여부.
+    tradedAt : str
+        가격이 거래된 시각 (현지 시간대 ISO 형식). 원천이 제공하지 않으면 빈 문자열.
     """
 
     current: float = 0.0
@@ -111,6 +113,7 @@ class PriceSnapshot:
     # Sprint 3 PR3 — 글로벌 ID (OpenFIGI). 사용자 입력이 ISIN/FIGI 인 경우 보존.
     isin: str | None = None
     figi: str | None = None
+    tradedAt: str = ""
 
     def __repr__(self) -> str:
         stale_tag = " [stale]" if self.is_stale else ""

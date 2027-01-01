@@ -37,7 +37,7 @@ _SEARCH_PATH = "landing/map/search-index-us.json"
 _SNAPSHOT_PATH = "landing/map/prices-snapshot-us.json"
 
 _POLYGON_PACE_SECONDS = 13.0  # 무료 5콜/분 → 12s/콜 + 여유
-_HISTORY_DAYS = 400  # 계산용 이력의 달력일. 1년 수익률(252거래일)과 휴장일까지 덮는다
+_HISTORY_DAYS = 400  # 계산용 이력의 달력일. 1년 전 같은 날과 그 앞의 휴장일까지 덮는다
 _PUBLIC_DAYS = 45  # ②의 달력일. Polygon 자료의 공개 범위를 차트 연결에 필요한 기간으로 제한한다
 _MIN_TRADING_DAYS = 240  # 이보다 적으면 52주 값을 계산하지 않는다
 _MIN_TICKERS = 5000  # SEC 종목 목록이 이보다 짧으면 잘린 파일로 본다
@@ -319,11 +319,11 @@ def _writeSnapshot(history: pl.DataFrame) -> tuple[Path, dict[str, dict]]:
     """전 종목 이력에서 시세 요약을 계산해 쓴다. 시가총액은 원천에 없어 비운다."""
     rows = {
         str(ticker): snapshotRow(
+            grp["date"].to_list(),
             grp["close"].to_list(),
             grp["high"].to_list(),
             grp["low"].to_list(),
             grp["volume"].to_list(),
-            lastDate=grp["date"][-1],
         )
         for (ticker,), grp in history.partition_by("ticker", as_dict=True).items()
     }

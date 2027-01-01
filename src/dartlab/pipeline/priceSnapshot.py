@@ -7,7 +7,9 @@
 
 from __future__ import annotations
 
+import calendar
 import math
+from bisect import bisect_right
 from collections import Counter
 from datetime import date, datetime, timedelta
 
@@ -15,7 +17,8 @@ from datetime import date, datetime, timedelta
 # 늦게 발행되는 경우까지 통과시키고, 수집이 멈춘 경우는 걸러낸다.
 MAX_STALE_WEEKDAYS = 7
 _MIN_COUNT_RATIO = 0.9  # 종목 수가 직전 발행본의 이 비율보다 적으면 발행하지 않는다
-_RET_BARS = {"return1m": 21, "return3m": 63, "return1y": 252}
+# 거래일 수로 정하면 나라마다 기간이 달라진다. 한국은 1년이 약 243거래일이어서 252거래일 전은 1년 2주 전이다.
+_RET_MONTHS = {"return1m": 1, "return3m": 3, "return1y": 12}
 
 
 def staleWeekdays(latest: str, today: date) -> int:
@@ -39,15 +42,15 @@ def staleWeekdays(latest: str, today: date) -> int:
     return sum((day + timedelta(days=n)).weekday() < 5 for n in range(1, (today - day).days))
 
 
-def _retPct(closes: list, bars: int) -> float | None:
-    if len(closes) <= bars or not closes[-1 - bars]:
-        return None
-    return round((closes[-1] / closes[-1 - bars] - 1) * 100, 2)
+def _monthsBefore(day: date, months: int) -> str:
+    """``months`` 개월 전 같은 날 ``YYYYMMDD``. 그 달에 없는 날이면 말일이다."""
+    year, month = divmod(day.year * 12 + day.month - 1 - months, 12)
+    return date(year, month + 1, min(day.day, calendar.monthrange(year, month + 1)[1])).strftime("%Y%m%d")
 
 
 def _volatility1y(closes: list) -> float | None:
-    """일별 로그수익률 표본표준편차 × √252 × 100 (최근 252수익률, 최소 60개)."""
-    window = [c for c in closes[-253:] if c > 0]
+    """최근 1년 종가의 일별 로그수익률 표본표준편차 × √252 × 100 (최소 60개)."""
+    window = [c for c in closes if c > 0]
     rets = [math.log(now / before) for before, now in zip(window, window[1:])]
     if len(rets) < 60:
         return None
@@ -56,18 +59,25 @@ def _volatility1y(closes: list) -> float | None:
 
 
 def snapshotRow(
-    closes: list, highs: list, lows: list, vols: list, *, lastDate: str, marketCap: float | None = None
+    dates: list[str],
+    closes: list,
+    highs: list,
+    lows: list,
+    vols: list,
+    *,
+    marketCap: float | None = None,
 ) -> dict:
     """한 종목의 일별 이력에서 시세 요약 행을 계산한다.
 
-    거래가 없던 날은 고가와 저가가 0으로 온다. 52주 범위는 실제로 거래된 가격과 현재가로만 정한다.
+    수익률은 1개월, 3개월, 1년 전 같은 날(휴장일이면 직전 거래일) 종가와 비교하고, 52주 범위는 1년 전 같은 날의 다음
+    거래일부터다. 거래가 없던 날은 고가와 저가가 0으로 온다. 52주 범위는 실제로 거래된 가격과 현재가로만 정한다.
 
     Args:
+        dates: 거래일 ``YYYYMMDD`` 오름차순.
         closes: 종가 오름차순(결측 없음).
         highs: 고가 오름차순.
         lows: 저가 오름차순.
         vols: 거래량 오름차순.
-        lastDate: 마지막 거래일 ``YYYYMMDD``.
         marketCap: 시가총액. 원천에 없으면 None.
 
     Returns:
@@ -78,28 +88,39 @@ def snapshotRow(
         IndexError: closes 가 비어 있으면.
 
     Example:
-        >>> snapshotRow([10.0, 11.0], [10.5, 0], [9.5, 0], [100, 0], lastDate="20261230")["week52Low"]
+        >>> snapshotRow(["20261229", "20261230"], [10.0, 11.0], [10.5, 0], [9.5, 0], [100, 0])["week52Low"]
         9.5
     """
-    traded = [v for v in (closes[-1], *highs[-252:], *lows[-252:]) if v]
+    last = datetime.strptime(dates[-1], "%Y%m%d").date()
+    returns = {}
+    for name, months in _RET_MONTHS.items():
+        at = bisect_right(dates, _monthsBefore(last, months))
+        returns[name] = round((closes[-1] / closes[at - 1] - 1) * 100, 2) if at else None
+    year = bisect_right(dates, _monthsBefore(last, 12))
+    traded = [v for v in (closes[-1], *highs[year:], *lows[year:]) if v]
     vol30 = [v for v in vols[-30:] if v is not None]
     return {
         "currentPrice": closes[-1],
         "marketCap": marketCap,
-        **{name: _retPct(closes, bars) for name, bars in _RET_BARS.items()},
-        "volatility1y": _volatility1y(closes),
+        **returns,
+        "volatility1y": _volatility1y(closes[max(year - 1, 0) :]),
         "week52High": max(traded),
         "week52Low": min(traded),
         "volumeAvg30d": int(sum(vol30) / len(vol30)) if vol30 else None,
         "foreignPct": None,
         "beta": None,
-        "priceUpdated": lastDate,
+        "priceUpdated": dates[-1],
     }
 
 
 def _asOf(rows: dict[str, dict]) -> tuple[str, int]:
-    """기준일과 그날 가격이 있는 종목 수. 몇 종목만 최신인 발행본에 속지 않도록 가장 많은 종목의 날짜로 정한다."""
-    return Counter(row["priceUpdated"] for row in rows.values()).most_common(1)[0]
+    """기준일과 그 전 일주일 안에 가격이 있는 종목 수(상장이 끝난 종목을 제외한다).
+
+    몇 종목만 최신인 발행본에 속지 않도록 기준일은 가장 많은 종목의 날짜로 정한다.
+    """
+    asOf = Counter(row["priceUpdated"] for row in rows.values()).most_common(1)[0][0]
+    since = (datetime.strptime(asOf, "%Y%m%d") - timedelta(days=7)).strftime("%Y%m%d")
+    return asOf, sum(row["priceUpdated"] >= since for row in rows.values())
 
 
 def checkSnapshot(rows: dict[str, dict], *, today: date, previous: dict[str, dict] | None = None) -> list[str]:
@@ -136,5 +157,5 @@ def checkSnapshot(rows: dict[str, dict], *, today: date, previous: dict[str, dic
     if outside:
         problems.append(f"현재가가 52주 범위 밖인 종목이 {len(outside)}개입니다({', '.join(outside[:5])})")
     if count < before * _MIN_COUNT_RATIO:
-        problems.append(f"기준일에 가격이 있는 종목이 직전 발행본 {before}개에서 {count}개로 줄었습니다")
+        problems.append(f"가격이 있는 종목이 직전 발행본 {before}개에서 {count}개로 줄었습니다")
     return problems

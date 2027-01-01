@@ -7,7 +7,6 @@
 // (정책 외 silent fallback 없음). 로컬앱의 정적 사본 부재도 registry 의 HF-first 순서에서 일관되게 처리된다.
 import { getLocalRuntime } from '$lib/runtime/localRuntime';
 import { loadJson } from '@dartlab/ui-runtime/data/dartlabData';
-import { loadKrPrices } from '@dartlab/ui-runtime/data/valuation';
 import {
 	warmCompany,
 	type FinanceFile,
@@ -32,7 +31,7 @@ export async function loadTerminalRaw(
 		loadJson<FinanceFile>('dashboards/finance.json', { fetchFn }),
 		loadJson<MacroFile>('dashboards/macro.json', { fetchFn }),
 		loadJson<MetaFile>('dashboards/meta.json', { fetchFn }),
-		loadKrPrices<PricesFile>(fetchFn),
+		loadJson<PricesFile>('map/prices-snapshot.json', { fetchFn }),
 		loadJson<IndexRow[]>('map/search-index.json', { fetchFn }),
 		loadJson<EcosystemFile>('map/ecosystem.json', { fetchFn }),
 		loadJson<QuartersFile>('dashboards/quarters.json', { fetchFn }),

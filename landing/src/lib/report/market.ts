@@ -1,7 +1,7 @@
 // 시장 관점 계산 · 베타(OLS)·상대강도·PER 자기역사. 신규 '추가개발'(엔진 개념 부족분).
 // runtime 패키지(터미널 공유) 미변경 · 보고서 전용 순수함수로 격리.
 import type { Candle, Num, ValuationRow } from '@dartlab/ui-contracts';
-import { adjustCandles } from '@dartlab/ui-surfaces/candleMath';
+import { adjustCandles, lastYear, monthReturn } from '@dartlab/ui-surfaces/candleMath';
 
 export interface BetaResult {
 	beta: number;
@@ -60,9 +60,6 @@ export function yearEndCloses(candles: Candle[]): Map<string, number> {
 	return out;
 }
 
-/** 거래일이 1년인 구간. 시세 요약, 스캔, 터미널과 같은 수를 사용한다. */
-const YEAR_DAYS = 252;
-
 export interface PriceSummary {
 	/** 최근 1년 일봉. */
 	win: Candle[];
@@ -78,16 +75,16 @@ export interface PriceSummary {
 export function priceSummary(candles: Candle[]): PriceSummary | null {
 	const s = adjustCandles([...candles].filter((c) => Number.isFinite(c.c) && c.c > 0).sort((a, b) => a.t.localeCompare(b.t)));
 	if (!s.length) return null;
-	const win = s.slice(-YEAR_DAYS);
+	const win = lastYear(s);
 	const last = win[win.length - 1];
-	const yearAgo = s[s.length - 1 - YEAR_DAYS]?.c;
+	const ret1y = monthReturn(s, 12);
 	return {
 		win,
 		last: last.c,
 		day: last.t,
 		hi: Math.max(...win.map((c) => c.h || c.c)),
 		lo: Math.min(...win.map((c) => c.l || c.c)),
-		ret1y: yearAgo ? last.c / yearAgo - 1 : null
+		ret1y: ret1y == null ? null : ret1y / 100
 	};
 }
 

@@ -49,3 +49,9 @@ jobs:
         run: uv run python -X utf8 .github/scripts/sync/prebuildValuation.py
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
+
+      # 정부 시세보다 하루 먼저 나오는 종가를 터미널·스캔·보고서가 읽는 시세 요약에 반영한다.
+      - name: Build prices-snapshot.json + push to HF
+        run: uv run python -X utf8 .github/scripts/prebuild/buildPricesSnapshot.py
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}

@@ -456,6 +456,7 @@ async def fetchPrice(
         fetched_at=datetime.now(timezone.utc).isoformat(),
         currency="KRW",
         market="KR",
+        tradedAt=str(data.get("localTradedAt") or ""),
     )
 
 

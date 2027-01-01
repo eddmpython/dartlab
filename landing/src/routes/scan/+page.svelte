@@ -43,7 +43,6 @@
 	import { getPublicRuntime } from '$lib/runtime/publicRuntime';
 	import { loadJson } from '@dartlab/ui-runtime/data/dartlabData';
 	import {
-		loadKrPrices,
 		multiplesFrom,
 		valueBase,
 		type LatestAmounts,
@@ -245,16 +244,14 @@
 		})
 	);
 
-	/** 표에 쓴 국내 가격의 원천과 기준일. 가장 많은 종목의 값이다. */
-	let priceBasis = $derived.by(() => {
+	/** 표에 쓴 국내 가격의 기준일. 가장 많은 종목의 날짜다. */
+	let priceDay = $derived.by(() => {
 		const counts = new Map<string, number>();
-		for (const n of pricedNodes) {
-			if (n.currentPrice == null || !n.priceUpdated) continue;
-			const day = String(n.priceUpdated).replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3');
-			const text = n.priceQuotedAt ? `네이버 금융 ${n.priceQuotedAt} 조회` : `공공데이터포털 ${day} 종가`;
-			counts.set(text, (counts.get(text) ?? 0) + 1);
+		for (const { priceUpdated } of Object.values(krPrices)) {
+			if (priceUpdated) counts.set(priceUpdated, (counts.get(priceUpdated) ?? 0) + 1);
 		}
-		return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
+		const day = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
+		return day.replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3');
 	});
 
 	// KR 노드에 parquet 런타임 맵을 병합한 뒤 US 노드를 덧댄다. US 는 자체 로더가 완성형이라
@@ -683,7 +680,7 @@
 	async function bootRuntimeSidecars() {
 		const [prices, meta] = await Promise.all([
 			// 원본·캐시는 publicJsonPolicy SSOT. 화면별 우선순위 override 금지.
-			loadKrPrices<{ data: Record<string, PriceFields> }>(fetch),
+			loadJson<{ data: Record<string, PriceFields> }>('map/prices-snapshot.json', { fetchFn: fetch }),
 			loadJson<any>('map/meta.json', { fetchFn: fetch })
 		]);
 		krPrices = prices?.data ?? {};
@@ -987,8 +984,8 @@
 			{#if runtimeMeta?.dataAsOf}
 				<FreshnessBadge dataAsOf={runtimeMeta.dataAsOf} variant="compact" />
 			{/if}
-			{#if marketScope !== 'US' && priceBasis}
-				<span class="price-basis" title={`수익률과 52주 범위의 과거 가격 ${GOV_ATTRIBUTION}`}>가격 {priceBasis}</span>
+			{#if marketScope !== 'US' && priceDay}
+				<span class="price-basis" title={`${GOV_ATTRIBUTION}. 발행 전 거래일의 주가는 네이버 금융`}>주가 {priceDay} 종가</span>
 			{/if}
 			<SavedSets cols={activeColumns} {conds} {sorts} {shareUrl} onLoad={loadSavedSet} />
 			<button type="button" class="head-btn" onclick={exportScreenCsv} disabled={sortedNodes.length === 0} title="지금 표를 CSV 파일로 받습니다">

@@ -20,8 +20,8 @@ describe('주가', () => {
 	const candles = (closes: number[], ago = 0): Candle[] =>
 		closes.map((c, n) => ({ t: day(ago + closes.length - 1 - n), o: c, h: c, l: c, c, v: 1, r: 0, tv: null }));
 
-	it('1년 수익률은 252거래일 전 종가와 비교하고 분할 이전 가격을 맞춘다', () => {
-		const split = priceSummary(candles([...Array(299).fill(5_000), 1_000]))!; // 마지막 날 5대 1로 분할
+	it('1년 수익률은 1년 전 같은 날의 종가와 비교하고 분할 이전 가격을 맞춘다', () => {
+		const split = priceSummary(candles([...Array(399).fill(5_000), 1_000]))!; // 마지막 날 5대 1로 분할
 		expect(split).toMatchObject({ last: 1_000, ret1y: 0, hi: 1_000, lo: 1_000, day: '20261230' });
 	});
 
@@ -30,12 +30,12 @@ describe('주가', () => {
 	});
 
 	it('차트가 시세 요약보다 오래됐으면 요약의 가격과 배수를 사용한다', () => {
-		const old = priceSummary(candles(Array(300).fill(1_200), 20))!;
+		const old = priceSummary(candles(Array(400).fill(1_200), 20))!;
 		expect(withLatestPrice(old, row(10, 2))).toMatchObject({ last: 1_000, day: '20261230', ret1y: 0.25, hi: 1_500, lo: 700, per: 10 });
 	});
 
 	it('차트가 같은 날이거나 더 최신이면 차트의 종가로 배수를 다시 계산한다', () => {
-		const ps = withLatestPrice(priceSummary(candles(Array(300).fill(1_100)))!, row(10, null));
+		const ps = withLatestPrice(priceSummary(candles(Array(400).fill(1_100)))!, row(10, null));
 		expect(ps).toMatchObject({ last: 1_100, ret1y: 0, pbr: null });
 		expect(ps.per).toBeCloseTo(11, 6);
 		expect(withLatestPrice(ps, undefined)).toMatchObject({ last: 1_100, per: null });

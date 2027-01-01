@@ -697,6 +697,30 @@ def test_fetch_price_network_failure_preserves_cause() -> None:
     assert isinstance(excInfo.value.__cause__, SourceUnavailableError)
 
 
+def test_fetch_price_keeps_the_trading_time() -> None:
+    """개장 전과 휴장일에는 조회한 날과 가격이 거래된 날이 다르다."""
+    from dartlab.gather.domains import naver
+
+    payloads = {
+        "basic": {"closePrice": "1,129,000", "localTradedAt": "2026-12-30T20:20:25+09:00"},
+        "integration": {"totalInfos": []},
+    }
+
+    class Response:
+        def __init__(self, url: str) -> None:
+            self.name = url.rsplit("/", 1)[1]
+
+        def json(self) -> dict:
+            return payloads[self.name]
+
+    class Client:
+        async def get(self, url, **_kwargs):
+            return Response(url)
+
+    snapshot = asyncio.run(naver.fetchPrice("000660", Client()))
+    assert (snapshot.current, snapshot.tradedAt) == (1_129_000, "2026-12-30T20:20:25+09:00")
+
+
 def test_fetch_price_malformed_basic_schema_raises() -> None:
     """Naver basic JSON root 손상을 정상 무데이터로 바꾸지 않는다."""
     from dartlab.gather.domains import naver

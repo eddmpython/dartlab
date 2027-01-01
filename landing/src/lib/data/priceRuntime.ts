@@ -1,5 +1,5 @@
 // 전 종목의 최근 1년 종가 추세(스캔 표의 작은 그래프). 현재가, 수익률, 52주 값은 시세 요약이 맡는다.
-import { adjustCandles } from '@dartlab/ui-surfaces/candleMath';
+import { adjustCandles, lastYear } from '@dartlab/ui-surfaces/candleMath';
 import { isHfNotFound, readParquetRows } from '@dartlab/ui-runtime/data/parquet/hfRange';
 import type { Candle } from '@dartlab/ui-contracts';
 
@@ -8,7 +8,7 @@ export interface PriceTrend {
 	spark30: number[];
 	/** 60거래일 종가. */
 	spark60: number[];
-	/** 252거래일 전부터의 종가를 50개로 줄인 값. 처음과 끝의 비율이 1년 수익률과 같다. */
+	/** 1년 전 종가부터 현재까지를 50개로 줄인 값. 처음과 끝의 비율이 1년 수익률과 같다. */
 	spark: number[];
 }
 
@@ -20,8 +20,7 @@ interface KrxPriceRow extends Record<string, unknown> {
 }
 
 const COLUMNS = ['BAS_DD', 'ISU_CD', 'TDD_CLSPRC', 'FLUC_RT'];
-const YEAR_CLOSES = 253; // 252거래일 전 종가를 포함한다
-const ROWS_PER_DAY = 2_900; // 하루 약 2,800종목. 252거래일을 넉넉히 덮는다
+const TAIL_ROWS = 253 * 2_900; // 하루 약 2,900종목. 한국의 1년(약 243거래일)과 1년 전 종가를 덮는다
 
 /** 최신 연도부터 거꾸로 이어 읽는다. 연초에는 올해 파일이 아직 없으므로(404) 직전 연도에서 모두 읽는다. */
 export async function loadPriceTrend(
@@ -29,7 +28,7 @@ export async function loadPriceTrend(
 ): Promise<Record<string, PriceTrend>> {
 	const year = options.year ?? new Date().getFullYear();
 	const byCode = new Map<string, Candle[]>();
-	let need = YEAR_CLOSES * ROWS_PER_DAY;
+	let need = TAIL_ROWS;
 	for (const y of [year, year - 1, year - 2]) {
 		if (need <= 0) break;
 		const rows = await readYearTail(y, need, options.fetchFn ?? fetch);
@@ -61,11 +60,12 @@ async function readYearTail(year: number, tailRows: number, fetchFn: typeof fetc
 
 function trendOf(candles: Candle[]): PriceTrend {
 	candles.sort((a, b) => a.t.localeCompare(b.t));
-	const closes = adjustCandles(candles).map((k) => k.c);
+	const adjusted = adjustCandles(candles);
+	const closes = adjusted.map((k) => k.c);
 	return {
 		spark30: closes.slice(-30),
 		spark60: closes.slice(-60),
-		spark: downsample(closes.slice(-YEAR_CLOSES), 50)
+		spark: downsample(closes.slice(-(lastYear(adjusted).length + 1)), 50)
 	};
 }
 

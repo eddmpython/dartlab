@@ -7,7 +7,7 @@
 	import type { TerminalHosts } from '../lib/hosts';
 	import Panel from '../ui/Panel.svelte';
 	import PriceChart from '../charts/PriceChart.svelte';
-	import { adjustCandles } from '../charts/candleMath';
+	import { adjustCandles, monthReturn } from '../charts/candleMath';
 	import { ChartCtl, ECON_MAX, PERIOD_N } from '../charts/chartState.svelte'; // 차트 상태 SSOT · CenterStack 소유(상단 macro 마퀴가 econ 토글 공유)
 	import type { CoMover } from '../lib/coMovement';
 	import MiniFinChart from '../charts/MiniFinChart.svelte';
@@ -273,21 +273,16 @@
 
 	const p = $derived(co.price);
 	const e = $derived(co.eco);
-	// 머리 가격 · 차트 마지막 봉과 시세 요약 가운데 날짜가 더 최신인 쪽. 휴장일에 조회한 요약은 마지막 종가와 같으므로
-	// 값이 같으면 차트를 따른다. 수익률·시총도 같은 기준으로 계산한다(시총 = 요약의 주식수 × 현재가).
+	// 머리 가격 · 차트 마지막 봉과 시세 요약 가운데 날짜가 더 최신인 쪽. 수익률·시총도 같은 기준으로 계산한다(시총 = 요약의 주식수 × 현재가).
 	// 소프트 스왑 중(chartCode ≠ co.code)엔 옛 회사 캔들이므로 머리 계산에서 제외 (시세 요약 폴백).
 	const chartLast = $derived(chartCode === co.code && candles && candles.length ? candles[candles.length - 1] : null);
-	const lastCandle = $derived(chartLast && (!p.last || chartLast.c === p.last || chartLast.t >= p.asOf.replaceAll('-', '')) ? chartLast : null);
+	const lastCandle = $derived(chartLast && (!p.last || chartLast.t >= p.asOf.replaceAll('-', '')) ? chartLast : null);
 	const dispLast = $derived(lastCandle ? lastCandle.c : p.last);
-	// 수익률은 분할·병합·감자를 맞춘 가격으로, 시세 요약·스캔과 같은 거래일 수(21·63·252)로 계산한다.
+	// 수익률은 분할·병합·감자를 맞춘 가격으로, 시세 요약·스캔과 같은 기준(1개월·3개월·1년 전 같은 날)으로 계산한다.
 	const adjusted = $derived(lastCandle && candles ? adjustCandles(candles) : []);
-	const candleRet = (bars: number): number | null => {
-		const prev = adjusted[adjusted.length - 1 - bars]?.c;
-		return prev ? (adjusted[adjusted.length - 1].c / prev - 1) * 100 : null;
-	};
-	const dispRet1m = $derived(candleRet(21) ?? p.ret1m);
-	const dispRet3m = $derived(candleRet(63) ?? p.ret3m);
-	const dispRet1y = $derived(candleRet(252) ?? p.ret1y);
+	const dispRet1m = $derived(monthReturn(adjusted, 1) ?? p.ret1m);
+	const dispRet3m = $derived(monthReturn(adjusted, 3) ?? p.ret3m);
+	const dispRet1y = $derived(monthReturn(adjusted, 12) ?? p.ret1y);
 	const chartAsOf = $derived(chartLast ? `${chartLast.t.slice(0, 4)}-${chartLast.t.slice(4, 6)}-${chartLast.t.slice(6, 8)}` : p.asOf);
 	const dispMktcap = $derived(lastCandle && p.last && p.mktcapRaw != null ? fmtMoney(p.mktcapRaw * (lastCandle.c / p.last), co.currency) : p.mktcap);
 	const stats = $derived([

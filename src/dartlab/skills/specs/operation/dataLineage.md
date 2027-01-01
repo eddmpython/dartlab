@@ -92,6 +92,7 @@ L3: axis / recipe
 | EDGAR companyfacts XBRL | edgar/ | finance/* | edgar finance 대문자 topic |
 | EDGAR full-submission text | edgar/ | panel/{ticker}.parquet | 공시 수평화 보드 + 소문자 native 재무 키 |
 | KR OHLCV (공공데이터포털) | gov/ | prices/date/{YYYY} + prices/company/{code} | quant 30+ + scan + 차트 |
+| KR 시세 요약 (공공데이터포털 · 네이버) | landing/ | map/prices-snapshot.json. 발행 전 거래일은 네이버 종가 | 터미널 + 스캔 화면 + 보고서 |
 | KR 지수 (공공데이터포털) | gov/ | indices/date/{YYYY} + indices/index/{key} | benchmarkMap + macro |
 | US OHLCV (Polygon · Yahoo Finance · 네이버) | edgar/ | prices/daily (전 종목 최근 45일) + prices/company/{ticker} (전체 이력) | 차트 + 시세 요약 + simulate |
 | KRX events | krx/ | events/* | _adjustPrice (split/dividend) |

@@ -31,10 +31,11 @@ describe('loadPriceTrend', () => {
 	beforeEach(() => shards.clear());
 
 	it('올해 파일이 아직 없으면 직전 연도에서 1년 추세를 읽는다', async () => {
-		shards.set(2026, shard(2026, rising(300)));
+		shards.set(2025, shard(2025, rising(365)));
+		shards.set(2026, shard(2026, rising(300, 1365))); // 2026-10-27 까지
 		const trend = (await loadPriceTrend({ year: 2027 }))['000660'];
 		expect([trend.spark30.length, trend.spark60.length, trend.spark.length]).toEqual([30, 60, 50]);
-		expect([trend.spark[0], trend.spark.at(-1), trend.spark30.at(-1)]).toEqual([1047, 1299, 1299]);
+		expect([trend.spark[0], trend.spark.at(-1), trend.spark30.at(-1)]).toEqual([1299, 1664, 1664]); // 첫 값은 2025-10-27 종가
 	});
 
 	it('올해 자료가 며칠뿐이면 직전 연도와 이어 붙인다', async () => {

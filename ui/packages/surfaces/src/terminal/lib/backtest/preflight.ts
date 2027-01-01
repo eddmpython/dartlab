@@ -1,6 +1,7 @@
 // 백테스트 대기 프리플라이트 · 전략 0개일 때 "이 종목·이 창의 진실"을 실행 전 정직하게 계산.
 // 전부 candles + 비용프리셋만으로 (엔진 호출·look-ahead 0 = 전부 실현치). 중앙 하단 BacktestPreflight 가 렌더.
 // 핵심: 이겨야 할 선(B&H) + 백테스트 가능성(거래가능 봉·분할/정지) + 비용 + 변동성 · 토론 만장일치 컴포지션.
+import { lastYear } from '../../charts/candleMath';
 import { mdd } from './engine';
 import type { BtCostsBp, Candle } from './types';
 
@@ -13,7 +14,7 @@ export interface BtPreflight {
 	bhMddPct: number; // 보유 최대낙폭 (감수해야 할 고통)
 	annVolPct: number | null; // 연환산 일수익 변동성 (낙폭 규모 기대)
 	bhSharpe: number | null; // 보유(B&H) 실현 Sharpe (rf=0) · 위험조정 "이겨야 할 선" (표본<60 null)
-	pos52wPct: number | null; // 52주 종가 범위 내 현재 위치 [0..100]
+	pos52wPct: number | null; // 52주 고저 범위 내 현재 위치 [0..100]. 차트 리본과 같은 값
 	haltBars: number; // 거래정지(v<=0 || o<=0) 봉 · 체결 이연 = 결과 왜곡 잠재
 	splitSuspect: string | null; // 분할의심일 (무수정주가 → B&H 왜곡 경고)
 	roundTripPct: number; // 1회 왕복 비용 % (수수료×2 + 거래세 + 슬리피지×2)
@@ -48,15 +49,11 @@ export function backtestPreflight(candles: Candle[], windowBars: number, costsBp
 		if (rets.length >= 60 && sd > 0) bhSharpe = (mean / sd) * Math.sqrt(252);
 	}
 
-	// 52주 위치 · 최근 252봉(또는 창) 종가 범위 내 현재 위치
-	const recent = w.slice(-252).map((c) => c.c).filter((c) => c > 0);
-	let pos52wPct: number | null = null;
-	if (recent.length >= 2) {
-		const lo = Math.min(...recent);
-		const hi = Math.max(...recent);
-		const last = recent[recent.length - 1];
-		pos52wPct = hi > lo ? ((last - lo) / (hi - lo)) * 100 : 50;
-	}
+	// 52주 위치 · 선택한 창과 무관하게 최근 1년의 고저로 계산한다.
+	const year = lastYear(candles);
+	const hi = Math.max(...year.map((c) => c.h));
+	const lo = Math.min(...year.map((c) => c.l));
+	const pos52wPct = hi > lo ? ((closes[closes.length - 1] - lo) / (hi - lo)) * 100 : null;
 
 	const tradeableBars = w.filter((c) => c.v > 0 && c.o > 0).length;
 	const haltBars = win - tradeableBars;

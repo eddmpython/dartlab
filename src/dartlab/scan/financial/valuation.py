@@ -90,6 +90,7 @@ async def _fetchAll(
         - pbr : float | None — 주가순자산비율 (배)
         - dividendYield : float | None — 배당수익률 (%)
         - current : int — 현재가 (원)
+        - tradedAt : str: 마지막 거래 시각 (한국 시간대 ISO 형식)
     """
     import httpx
 
@@ -110,6 +111,7 @@ async def _fetchAll(
                         "pbr": snap.pbr if snap.pbr is not None else None,
                         "dividendYield": (snap.dividend_yield if snap.dividend_yield is not None else None),
                         "current": snap.current,
+                        "tradedAt": snap.tradedAt,
                     }
             except (httpx.HTTPError, ValueError, AttributeError) as exc:
                 failures[code] = f"{type(exc).__name__}: {exc}"
@@ -135,6 +137,8 @@ _RAW_SCHEMA = {
     "dividendYield": pl.Float64,
     "current": pl.Int64,
     "snapshotAt": pl.Datetime("ms"),
+    # 현재가가 거래된 날(YYYYMMDD). 개장 전이나 휴장일에 수집하면 수집일과 다르다.
+    "tradeDate": pl.Utf8,
 }
 
 _FINAL_SCHEMA = {
@@ -179,7 +183,7 @@ def fetchValuationRaw(codes: list[str], *, verbose: bool = True) -> pl.DataFrame
 
     Capabilities:
         - 네이버 finance API 병렬 호출 (asyncio) → marketCap/per/pbr/dividendYield/current/
-          snapshotAt 6 컬럼 raw DataFrame. 일부 실패는 경고하고 전부 실패하면 예외.
+          snapshotAt/tradeDate raw DataFrame. 일부 실패는 경고하고 전부 실패하면 예외.
 
     AIContext:
         ``buildValuation`` cron + ``scanValuation(refresh=True)`` 둘 다 본 함수로 raw 수집.
@@ -193,7 +197,7 @@ def fetchValuationRaw(codes: list[str], *, verbose: bool = True) -> pl.DataFrame
         ``buildValuation`` cron (KST 04:00) 또는 ``scanValuation(refresh=True)`` 경로.
 
     How:
-        asyncio.run(_fetchAll(codes)) → priceMap 누적 → snapshotAt timestamp 추가 → 6 컬럼 row
+        asyncio.run(_fetchAll(codes)) → priceMap 누적 → snapshotAt timestamp 추가 → 종목별 row
         적재 → DataFrame.
 
     Requires:
@@ -235,6 +239,7 @@ def fetchValuationRaw(codes: list[str], *, verbose: bool = True) -> pl.DataFrame
             "dividendYield": data.get("dividendYield"),
             "current": int(data["current"]) if data.get("current") else 0,
             "snapshotAt": now,
+            "tradeDate": data.get("tradedAt", "")[:10].replace("-", "") or None,
         }
         for code, data in priceMap.items()
     ]
