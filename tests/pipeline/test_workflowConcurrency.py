@@ -78,6 +78,13 @@ def test_dart_serial_group_members_are_job_level() -> None:
     assert workflowLevel == [], f"hf-dart-push 에 워크플로 레벨 참여자 복귀: {workflowLevel}"
 
 
+def test_skipped_deploy_does_not_cancel_running_deploy() -> None:
+    """상위 작업이 실패하면 배포 실행은 건너뛴다. 그 실행이 진행 중인 배포를 취소하지 않도록 job 에 설정한다."""
+    deploy = yaml.safe_load((WORKFLOWS / "deploy-landing.yml").read_text(encoding="utf-8"))
+    assert "concurrency" not in deploy
+    assert deploy["jobs"]["build"]["concurrency"] == {"group": "pages", "cancel-in-progress": True}
+
+
 def test_catalogReconcilesPublishedSourcesAfterBothPanelProducers():
     jobs = yaml.safe_load((WORKFLOWS / "originalSync.yml").read_text(encoding="utf-8"))["jobs"]
     catalog = jobs["dart-catalog"]

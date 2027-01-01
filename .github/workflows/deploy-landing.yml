@@ -41,14 +41,14 @@ permissions:
   pages: write
   id-token: write
 
-concurrency:
-  group: "pages"
-  cancel-in-progress: true
-
 jobs:
   build:
     runs-on: ubuntu-latest
     if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    # 워크플로에 두면 상위 작업의 실패로 건너뛰는 실행도 진행 중인 배포를 취소한다(2027-01-01 배포 53133545436).
+    concurrency:
+      group: pages
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v6
         with:
