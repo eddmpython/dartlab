@@ -15,12 +15,15 @@ describe('매출 100원 비교', () => {
 	});
 	it('모든 회사와 기간의 지역별 매출 합계가 연결 매출과 일치합니다', () => {
 		for (const { code } of profiles) for (const period of study.periods) {
-			const { regions, regionSource, stats, trade, loss } = pick(code, period);
+			const { regions = [], regionSource = '', stats, trade, flows } = pick(code, period);
 			for (const index of [0, 1] as const) {
 				const total = regions.reduce((sum, region) => sum + region[index + 1 as 1 | 2], 0);
 				expect(Math.abs(total - stats.sales[index])).toBeLessThan(1000);
+				// 영업·투자·재무활동의 합계와 현금 증감의 차이는 환율 효과이며 매출의 3% 이내입니다.
+				const exchange = flows.change[index] - stats.cash[index] - flows.invest[index] - flows.finance[index];
+				expect(Math.abs(exchange / stats.sales[index])).toBeLessThan(0.03);
 			}
-			for (const key of [regionSource, trade?.[2], loss?.[3]]) if (key) expect(study.sources[key][3]).toBe(code);
+			for (const key of [regionSource, trade?.[2] ?? regionSource]) expect(study.sources[key][3]).toBe(code);
 			expect(balance(pick(code, period)).due).toBeGreaterThan(0);
 		}
 	});
@@ -35,17 +38,25 @@ describe('매출 100원 비교', () => {
 		const rental = wonStory(study, pick('021240'), pick('284740'));
 		expect(rental.lead.title).toEqual(['100원을 팔아 18원을 남겼지만', '영업에서 현금 5원이 나갔습니다']);
 		expect(rental.scenes.map((scene) => scene.answer)).toEqual([
-			'재무활동으로 9.8원을 조달했습니다', '2년 전에는 8.7원이 들어왔습니다', '3.1원은 받지 못할 것으로 예상했습니다', '100원 중 41원이 해외에서 발생했습니다'
+			'재무활동으로 9.8원을 조달했습니다', '2년 전에는 8.7원이 들어왔습니다', '100원 중 41원이 해외 지역에서 발생했습니다'
 		]);
-		expect(rental.scenes[0].detail).toBe('쿠쿠홈시스는 보유하던 현금 10.1원을 사용했습니다.');
-		expect([rental.left, rental.right, rental.width]).toEqual([7, 22, 28]);
+		expect(rental.scenes[0].detail).toBe('쿠쿠홈시스의 보유 현금은 10.1원 감소했습니다.');
+		expect(rental.width).toBe(28);
 		const food = wonStory(study, pick('003230'), pick('004370'));
 		expect(food.lead.title).toEqual(['100원을 팔아 24원을 남겼고', '영업에서 현금 22원이 들어왔습니다']);
 		expect(food.scenes.map((scene) => scene.answer)[0]).toBe('투자에 8.7원을 사용하고 13.6원이 남았습니다');
-		expect(food.scenes).toHaveLength(3);
+		expect(food.scenes[1].detail).toBe('농심은 7.6원에서 11.0원으로 증가했습니다.');
 		for (const { lead, scenes } of [rental, food]) {
 			for (const key of [lead, ...scenes].flatMap((scene) => scene.sources)) expect(study.sources[key]).toBeDefined();
 		}
 		expect(plain(2.49)).toBe('2.5');
+	});
+	it('재작성된 영업이익과 영업손실을 구분해 안내합니다', () => {
+		const before = wonStory(study, pick('284740', '2025Q3'));
+		expect(before.lead.notes.at(-1)).toContain('1,288억 원으로 재작성');
+		expect(wonStory(study, pick('021240', '2025Q3')).lead.notes).toHaveLength(1);
+		const report = pick('021240');
+		const loss = wonStory(study, { ...report, stats: { ...report.stats, op: [-report.stats.op[0], report.stats.op[1]] } });
+		expect(loss.lead.title[0]).toBe('100원을 팔아 18원 손실을 기록했고');
 	});
 });

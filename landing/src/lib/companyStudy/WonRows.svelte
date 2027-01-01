@@ -1,34 +1,27 @@
 <script lang="ts">
-	// 점 하나가 매출 100원 중 1원인 비교 그래프입니다. 0원 세로선 오른쪽은 남은 금액, 왼쪽은 나간 금액입니다.
+	// 점 하나가 매출 100원 중 1원인 비교 그래프입니다. 이름은 왼쪽, 금액은 오른쪽에 고정하고 점만 0원 선의 양쪽에 배치합니다.
 	import { dotSizes, eok, one, span, type Group } from './wonStory';
 
 	let { groups, play = false }: { groups: Group[]; play?: boolean } = $props();
 	const R = 0.375;
+	const left = $derived(span(groups).left);
 </script>
 
-<div class={['rows', { play }]} style:--own={span(groups).left}>
+<div class={['rows', { play }]} style:--left={left}>
 	{#each groups as group, g (group.name)}
-		<h3 class={{ peer: g > 0 }}>{group.name}</h3>
+		<h3 class={{ peer: g > 0 }}><span>{group.name}</span><small>0원</small></h3>
 		{#each group.rows as row, r (row.name)}
 			{const sizes = $derived(dotSizes(row.value))}
 			{const out = $derived(row.value < 0)}
-			{const ring = $derived(row.mark === 'due' || row.mark === 'lost')}
-			<div class={['row', row.mark, { out, peer: g > 0 }]} style:--n={sizes.length}>
+			<div class={['row', row.mark, { peer: g > 0 }]} style:--n={sizes.length} style:--from={out ? left - sizes.length : left}>
 				<span class="name">{row.name}</span>
 				<svg viewBox="0 0 {Math.max(sizes.length, 1)} 1" aria-hidden="true">
 					{#each sizes as size, i (i)}
-						{const x = $derived(out ? sizes.length - i - 0.5 : i + 0.5)}
-						{const radius = $derived(ring ? Math.max(R * size - 0.045, 0.03) : R * size)}
-						<g style:--at="{r * 420 + i * 20}ms">
-							<circle cx={x} cy="0.5" r={radius} />
-							{#if row.mark === 'lost' && size > 0.3}
-								<path d="M{x - radius * 0.707} {0.5 + radius * 0.707}L{x + radius * 0.707} {0.5 - radius * 0.707}" />
-							{/if}
-						</g>
+						<circle cx={out ? sizes.length - i - 0.5 : i + 0.5} cy="0.5" r={row.mark === 'due' ? Math.max(R * size - 0.045, 0.03) : R * size} style:--at="{r * 420 + i * 20}ms" />
 					{/each}
 				</svg>
-				<b>{one(row.value)}원</b>
 				<small>{eok(row.amount)}</small>
+				<b>{one(row.value)}원</b>
 			</div>
 		{/each}
 	{/each}
@@ -36,9 +29,10 @@
 
 <style>
 	.rows {
+		--h: max(var(--p), 32px);
+		--name: 186px;
 		position: relative;
-		padding: var(--p) 0;
-		font-variant-numeric: tabular-nums;
+		padding: var(--h) 0;
 	}
 	/* 종이의 모눈 점이 눈금입니다. 화면 양쪽 끝까지 이어지고 그래프의 점과 같은 간격입니다. */
 	.rows::before,
@@ -48,100 +42,72 @@
 		top: 0;
 		bottom: 0;
 		width: 100vw;
-		background: radial-gradient(circle, var(--dl-grid-dot) 1.1px, transparent 1.5px) 0 0 / var(--p) var(--p);
+		background: radial-gradient(circle, var(--dl-grid-dot) 1.1px, transparent 1.5px) var(--name) 0 / var(--p) var(--h);
 	}
-	.rows::before { right: 100%; background-position: right top; }
+	.rows::before { right: 100%; background-position: right calc(var(--name) * -1) top 0; }
 	.rows::after { left: 0; }
 	h3,
-	.row { position: relative; z-index: 1; height: max(var(--p), 28px); }
-	h3 {
-		display: flex;
-		align-items: center;
-		width: max-content;
-		margin: 0 0 0 calc(var(--p) * var(--left) + 1px);
-		padding: 0 8px 0 13px;
-		background: var(--dl-paper);
-		font-size: 18px;
-		font-weight: 800;
-		letter-spacing: -0.02em;
+	.row { position: relative; z-index: 1; height: var(--h); }
+	h3 { display: flex; align-items: center; margin: 0; font-size: 18px; font-weight: 800; letter-spacing: -0.02em; }
+	h3 span,
+	.name { width: max-content; padding-right: 8px; background: var(--dl-paper); }
+	h3 small {
+		position: absolute;
+		bottom: 0;
+		left: calc(var(--name) + var(--p) * var(--left));
+		padding: 0 5px;
+		transform: translateX(-50%);
+		font-size: 12px;
+		line-height: 18px;
+		font-weight: 600;
+		letter-spacing: 0;
 	}
-	.row + h3 { margin-top: var(--p); }
-	.peer { color: var(--dl-ink-mute); --mark: color-mix(in srgb, var(--dl-ink-mute) 68%, var(--dl-paper)); --solid: var(--dl-ink-mute); }
+	.row + h3 { margin-top: var(--h); }
 	.row {
 		--mark: var(--dl-accent);
 		--solid: var(--dl-ink);
 		display: grid;
-		grid-template-columns: calc(var(--p) * var(--left)) repeat(3, max-content);
+		grid-template-columns: var(--name) minmax(0, 1fr) auto 92px;
 		align-items: center;
 	}
+	.peer { color: var(--dl-ink-mute); }
 	.row.peer { --mark: color-mix(in srgb, var(--dl-ink-mute) 68%, var(--dl-paper)); --solid: var(--dl-ink-mute); }
-	svg { display: block; grid-area: 1 / 2; width: calc(var(--p) * var(--n)); height: var(--p); overflow: visible; }
+	.name { font-size: 16px; font-weight: 600; letter-spacing: -0.03em; white-space: nowrap; }
+	svg { display: block; width: calc(var(--p) * var(--n)); height: var(--h); margin-left: calc(var(--p) * var(--from)); overflow: visible; }
 	circle { fill: var(--mark); }
 	.cash circle { fill: var(--solid); }
-	.due circle,
-	.lost circle { fill: var(--dl-paper); }
-	.due circle,
-	.lost circle,
-	path { stroke: var(--mark); stroke-width: 2.3px; vector-effect: non-scaling-stroke; }
-	.name,
+	.due circle { fill: var(--dl-paper); stroke: var(--mark); stroke-width: 2.3px; vector-effect: non-scaling-stroke; }
 	b,
-	small { background: var(--dl-paper); white-space: nowrap; }
-	.name {
-		grid-area: 1 / 1;
-		justify-self: end;
-		padding: 2px 15px 2px 6px;
-		font-size: 15px;
-		font-weight: 600;
-		letter-spacing: -0.02em;
-	}
-	b { grid-area: 1 / 3; padding-left: 10px; font-size: 26px; line-height: 1; font-weight: 800; letter-spacing: -0.035em; font-variant-numeric: proportional-nums; }
-	small { grid-area: 1 / 4; padding: 3px 4px 0 10px; font-size: 14px; color: var(--dl-ink-dim); }
-	/* 나간 금액은 0원 선 왼쪽에 점을 배치하고 금액과 이름을 오른쪽에 표시합니다. */
-	.out svg { grid-area: 1 / 1; justify-self: end; }
-	.out b { grid-area: 1 / 2; padding-left: 14px; }
-	.out .name { grid-area: 1 / 3; justify-self: start; padding: 3px 0 0 12px; }
+	small { align-self: stretch; display: flex; align-items: center; justify-content: flex-end; background: var(--dl-paper); white-space: nowrap; }
+	b { font-size: 24px; font-weight: 800; letter-spacing: -0.035em; }
+	small { padding-left: 12px; font-size: 14px; color: var(--dl-ink-dim); font-variant-numeric: tabular-nums; }
 	/* 0원 세로선 */
-	.row::before,
-	h3::before {
+	.row::before {
 		content: '';
 		position: absolute;
-		z-index: 2;
 		top: 0;
 		bottom: 0;
+		left: calc(var(--name) + var(--p) * var(--left) - 0.75px);
 		width: 1.5px;
-		left: calc(var(--p) * var(--left) - 0.75px);
 		background: var(--dl-ink);
 	}
-	h3::before { left: -1.75px; }
-	.row + h3::before { top: calc(var(--p) * -1); }
 
 	@media (max-width: 960px) {
-		.rows { padding: 0; }
+		.rows { --h: calc(var(--p) + 6px); --name: 0px; padding: 18px 0 0; }
 		.rows::before,
 		.rows::after { display: none; }
-		h3 { height: auto; margin: 0 0 10px; padding: 0; background: none; font-size: 16px; }
-		h3::before { display: none; }
+		h3 { height: auto; margin: 0 0 10px; font-size: 16px; }
+		h3 small { display: none; }
 		.row + h3 { margin-top: 22px; }
-		.row {
-			grid-template-columns: minmax(0, 1fr) max-content max-content;
-			column-gap: 8px;
-			grid-template-rows: auto calc(var(--p) + 6px);
-			height: auto;
-			margin-bottom: 9px;
-			row-gap: 2px;
-		}
-		.name,
-		.out .name { grid-area: 1 / 1; justify-self: start; padding: 0; background: none; font-size: 14px; }
-		small { grid-area: 1 / 2; padding: 0; background: none; font-size: 12px; }
+		.row { grid-template-columns: minmax(0, 1fr) auto auto; gap: 1px 8px; height: auto; margin-bottom: 8px; }
+		.name { font-size: 14px; letter-spacing: -0.02em; }
+		svg { grid-area: 2 / 1 / 3 / 4; }
 		b,
-		.out b { grid-area: 1 / 3; padding: 0; background: none; font-size: 18px; }
-		svg,
-		.out svg { grid-area: 2 / 1 / 3 / 4; justify-self: start; margin-left: calc(var(--p) * var(--own)); }
-		.out svg { margin-left: calc(var(--p) * (var(--own) - var(--n))); }
-		.due circle,
-		.lost circle,
-		path { stroke-width: 1.5px; }
-		.row::before { top: auto; left: calc(var(--p) * var(--own) - 0.75px); height: calc(var(--p) + 6px); }
+		small { background: none; }
+		b { font-size: 18px; line-height: 22px; }
+		small { font-size: 12px; line-height: 22px; }
+		.due circle { stroke-width: 1.5px; }
+		.row::before { top: auto; height: var(--h); }
 		.row::after {
 			content: '';
 			position: absolute;
@@ -155,7 +121,7 @@
 	}
 
 	@media (prefers-reduced-motion: no-preference) {
-		.play g {
+		.play circle {
 			transform-box: fill-box;
 			transform-origin: center;
 			animation: drop 0.36s var(--dl-spring) var(--at) backwards;
