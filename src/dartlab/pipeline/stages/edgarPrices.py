@@ -167,7 +167,7 @@ def _bakeOne(ticker: str, start: str, outDir: Path) -> bool:
         .sort("date")
     )
     gap = out["date"].str.to_date("%Y%m%d").diff().dt.total_days().median()
-    if gap is not None and gap >= 5:
+    if isinstance(gap, float) and gap >= 5:
         raise ValueError(f"일봉이 아닙니다(봉 간격 중앙값 {gap:.0f}일)")
     if out.is_empty():
         return False

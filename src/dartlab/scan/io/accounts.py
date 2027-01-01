@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 import polars as pl
 
 # 같은 회계 개념의 snake_id / 표시명 변형을 한 곳에 통합.
@@ -208,7 +210,7 @@ _FIRST_QUARTER_REPORT = "11013"
 _QUARTER_INDEX = {"1분기": 0, "2분기": 1, "3분기": 2, "4분기": 3}
 
 # 이름 → (표준계정코드, 계정명, 재무제표 구분). 표준계정코드를 tuple 로 지정하면 앞의 코드부터 선택한다.
-AccountSpecs = dict[str, tuple[set[str] | tuple[str, ...], set[str], set[str]]]
+AccountSpecs = Mapping[str, tuple[set[str] | tuple[str, ...], set[str], set[str]]]
 _ACCOUNT_COLUMNS = frozenset({"stockCode", "bsns_year", "sj_div", "fs_nm", "account_id", "account_nm", "thstrm_amount"})
 
 
@@ -517,14 +519,14 @@ def quarterAccountValues(rows: pl.DataFrame, accountSpecs: AccountSpecs) -> pl.D
     )
 
 
-def coveredPeriods(filed: pl.Series, count: int) -> list:
-    """회사마다 공시한 기간을 모은 열에서, 가장 많이 공시된 기간의 절반 이상을 확보한 최근 ``count`` 개를 선택한다.
+def coveredPeriods(filed: pl.Series, limit: int) -> list:
+    """회사마다 공시한 기간을 모은 열에서, 가장 많이 공시된 기간의 절반 이상을 확보한 최근 ``limit`` 개를 선택한다.
 
     결산월이 다른 몇 개 회사만 공시한 해나 분기를 시장 전체의 마지막 기간으로 표시하지 않는다.
 
     Args:
         filed: 회사와 기간마다 한 행인 표의 기간 열.
-        count: 반환할 기간 수.
+        limit: 반환할 기간 수.
 
     Returns:
         오래된 기간부터 정렬한 목록.
@@ -532,5 +534,5 @@ def coveredPeriods(filed: pl.Series, count: int) -> list:
     counts = filed.value_counts()
     if counts.is_empty():
         return []
-    enough = counts.filter(pl.col("count") >= counts["count"].max() * 0.5)
-    return sorted(enough[filed.name].to_list())[-count:]
+    enough = counts.filter(pl.col("count") >= pl.col("count").max() * 0.5)
+    return sorted(enough[filed.name].to_list())[-limit:]
