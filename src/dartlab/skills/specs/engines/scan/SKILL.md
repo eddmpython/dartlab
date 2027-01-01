@@ -92,7 +92,7 @@ linkedSkills:
 source:
   type: manual_skill
   format: markdown
-lastUpdated: '2026-07-18'
+lastUpdated: '2027-01-01'
 testUniverse:
   market: KR
   stockCodes:
@@ -237,6 +237,21 @@ metric/value/score, rank, basis/source, flags
 ```
 
 `screen`은 기본적으로 멤버 DataFrame을 반환한다. `explain=True`이면 `members`, 조건별 `coverage`, 순차 `funnel`, `excluded`, `nearMiss`, `datasetAsOf`, `executionRef`를 가진 dict를 반환한다. 결측은 FAIL이나 0이 아니라 UNKNOWN으로 집계된다. `account`/`ratio`는 계정명 또는 ratio id, 기간별 값, 기준일을 포함해야 한다. ranking/filter 결과를 말할 때는 원값과 rank를 함께 제시한다.
+
+## 기간과 금액 기준
+
+재무 축과 산업지도, 터미널, 스캔 화면, 보고서는 회사의 가장 최근 정기보고서를 기준으로 같은 계산을 사용한다.
+
+| 항목 | 기준 |
+| --- | --- |
+| 손익·현금흐름 | 최근 12개월 = 당해 누적 + 직전 연간 - 전년 동기 누적 |
+| 자산·부채·자본 | 최신 분기말 |
+| ROE | 최근 12개월 지배주주순이익 / 최신 분기말 지배주주지분. 지배주주를 구분하지 않는 회사만 전체 금액 |
+| 매출 증가율 | 최신 분기 매출과 작년 같은 분기 매출의 비교 |
+| PER·PBR (화면) | 시가총액(우선주 포함) / 최근 12개월 지배주주순이익, 최신 분기말 지배주주지분 |
+| PER·PBR (`dartlab.scan("valuation")`) | 네이버 발표값. PSR만 시가총액 / 최근 12개월 매출 |
+
+필요한 보고서나 계정이 하나라도 없으면 값을 비운다. 다른 기간의 값이나 기본 점수로 채우지 않는다. 외화로 공시하는 회사는 비율만 계산한다.
 
 ## axis-specific 회피 (회귀 가드)
 
