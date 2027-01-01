@@ -145,10 +145,11 @@ describe('macroLens builders · current macro v19 artifact (redesign)', () => {
 
 		const kr = view.markets.find((market) => market.market === 'KR')!;
 		const us = view.markets.find((market) => market.market === 'US')!;
-		expect(kr.cellKey).toBe('stagflation');
+		// 배포는 그날 발행한 macro.json 으로 이 시험을 실행한다. 국면은 달마다 바뀌므로 발행된 판정과 같은지만 확인한다.
+		expect(kr.cellKey).toBe(macro.kr.quadrant!.quadrant);
 		expect('growthSignal' in kr).toBe(false);
 		expect('inflationSignal' in kr).toBe(false);
-		expect(us.cellKey).toBe('reflation');
+		expect(us.cellKey).toBe(macro.us.quadrant!.quadrant);
 	});
 
 	it('builds the macro transmission rail from macro.transmission without all-sector fanout', () => {
