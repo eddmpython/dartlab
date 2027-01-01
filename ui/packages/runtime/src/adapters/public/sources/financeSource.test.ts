@@ -390,6 +390,27 @@ describe('12월 결산이 아닌 회사', () => {
 		}))], 'CFS', 'KRW');
 		expect(bundle?.views.quarter?.periods[0]).toBe('25Q1');
 	});
+
+	const report = (year: number, q: number, term: number, filedAt: string) =>
+		({ ...flow('IS', 'ifrs-full_Revenue', '매출액', year, q, 1e10), thstrm_nm: `제 ${term} 기`, rcept_no: `${filedAt}000001` });
+
+	it('12월 결산으로 바꾼 해까지의 보고서를 제외한다', () => {
+		// 아시아종묘. 2024년까지 9월에 결산했고, 2025년 사업보고서는 10~12월 석 달 금액이다.
+		const moved = bundleFromRows([
+			report(2023, 4, 20, '20231221'), report(2024, 4, 21, '20241224'), report(2025, 2, 22, '20250527'), report(2025, 4, 23, '20260320'),
+			report(2026, 1, 24, '20260515'), report(2026, 2, 24, '20260814'), report(2026, 3, 24, '20261116')
+		], 'CFS', 'KRW');
+		expect(moved?.views.annual).toBeNull();
+		expect(moved?.views.quarter?.periods).toEqual(['26Q1', '26Q2', '26Q3']);
+	});
+
+	it('한 해에 두 번 이상 결산하는 리츠는 연간 금액으로 계산하지 않는다', () => {
+		const filedAt = { half: [['20251202', 15], ['20261127', 17]], quarter: [['20250312', 15], ['20260311', 19], ['20261209', 22]] } as const; // 신한알파리츠, SK리츠
+		for (const reports of Object.values(filedAt)) {
+			const rows = reports.map(([day, term], i) => report(2026 - (reports.length - 1 - i), 4, term, day));
+			expect(bundleFromRows(rows, 'CFS', 'KRW')).toBeNull();
+		}
+	});
 });
 
 describe('계정명으로 찾는 계정', () => {

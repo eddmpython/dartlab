@@ -1387,7 +1387,7 @@ export async function buildReport(
 	// 화면의 '업종' 칸은 한글 업종명(search-index 의 industry 는 'food' 같은 영어 키라 그대로 보이면 안 된다).
 	const industryLabel = (industry && indStats?.[industry]?.name) || industry;
 
-	if (!fin) return { skipped: true, stockCode: code, reason: '재무 데이터셋이 없습니다(미상장·미공시).' };
+	if (!fin) return { skipped: true, stockCode: code, reason: '비교할 수 있는 연간·분기 금액이 없습니다. 재무제표를 공시하지 않았거나 반년 또는 석 달마다 결산하는 회사(리츠)입니다.' };
 	const tf = annualView(fin); // 연간 · 연 1회 확정 항목(배당·소유·인력·감사) + 장기추세 보충 섹션
 	const tfQ = fin.views.quarter ?? null; // 분기 · 손익·현금·효율 본문의 주(主) 시간축
 	const tfT = fin.views.ttm ?? null; // TTM · 최근 12개월(계절성 평탄화 절대수준)

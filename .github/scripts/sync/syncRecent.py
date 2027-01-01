@@ -269,6 +269,7 @@ def _discoverNewFilings(keys: str, lookbackDays: int, dataDir: str) -> tuple[set
     from dartlab.core.dartClient import DartApiError, DartClient
     from dartlab.core.dataConfig import DATA_RELEASES
     from dartlab.gather.dart.disclosure import listFilings
+    from dartlab.scan.builders.kr.fiscal import _filedFiscalMonth
 
     windows = _listWindows(datetime.now(), lookbackDays)
 
@@ -345,6 +346,9 @@ def _discoverNewFilings(keys: str, lookbackDays: int, dataDir: str) -> tuple[set
     # 수집하도록 missingByCat에 분리 저장한다.
     financeDir = Path(dataDir) / DATA_RELEASES["finance"]["dir"]
     reportDir = Path(dataDir) / DATA_RELEASES["report"]["dir"]
+    for sc in codeToFilings:
+        if _FISCAL_MONTHS.get(sc, 12) == 12 and (financeDir / f"{sc}.parquet").exists():
+            _FISCAL_MONTHS[sc] = _filedFiscalMonth(financeDir / f"{sc}.parquet")
 
     targetCodes: set[str] = set()
     targetFilings: dict[str, list[dict]] = {}

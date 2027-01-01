@@ -190,7 +190,6 @@
       <article class="sheet skip">
         <h1>데이터 부족: 보고서 미생성</h1>
         <p class="skipReason">종목 {data.sym}: {skipReason}</p>
-        <p class="muted">약한 발행보다 정직한 스킵. dartlab 은 데이터가 빈약한 회사의 보고서를 만들지 않습니다.</p>
       </article>
     {:else if model?.pending}
       <article class="sheet pending">

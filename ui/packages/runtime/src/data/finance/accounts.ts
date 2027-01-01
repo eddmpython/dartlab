@@ -73,7 +73,7 @@ export const STD_BY_KEY: Record<string, StdAcct> = Object.fromEntries(STD.map((s
 export const isStock = (k: string): boolean => STD_BY_KEY[k]?.sj === 'BS';
 
 // thstrm_add_amount = 누적(YTD) · 정량재무 표(분기 standalone)가 쓴다. 표·차트 1회 다운로드 공유 위해 컬럼셋 통일.
-export const FINANCE_COLUMNS = ['sj_div', 'fs_div', 'reprt_code', 'rcept_no', 'rcept_dt', 'currency', 'bsns_year', 'account_id', 'account_nm', 'account_detail', 'thstrm_amount', 'thstrm_add_amount', 'frmtrm_amount', 'frmtrm_q_amount', 'frmtrm_add_amount', 'ord', 'amendment_scope', 'original_rcept_no'];
+export const FINANCE_COLUMNS = ['sj_div', 'fs_div', 'reprt_code', 'rcept_no', 'rcept_dt', 'currency', 'bsns_year', 'account_id', 'account_nm', 'account_detail', 'thstrm_nm', 'thstrm_amount', 'thstrm_add_amount', 'frmtrm_amount', 'frmtrm_q_amount', 'frmtrm_add_amount', 'ord', 'amendment_scope', 'original_rcept_no'];
 
 export const Q_BY_CODE: Record<string, number> = { '11013': 1, '11012': 2, '11014': 3, '11011': 4 };
 
@@ -88,6 +88,7 @@ export interface RawRow extends Record<string, unknown> {
 	account_id?: string | null;
 	account_nm?: string | null;
 	account_detail?: string | null;
+	thstrm_nm?: string | null;
 	thstrm_amount?: string | number | null;
 	thstrm_add_amount?: string | number | null;
 	frmtrm_amount?: string | number | null;
@@ -106,27 +107,48 @@ function fiscalMonth(rows: RawRow[]): number {
 	return months.length * 2 > recent.length && Math.min(...months) > 0 ? Math.min(...months) : 12;
 }
 
-/**
- * 12월 결산이 아닌 회사의 보고서를 사업연도 순서로 맞추고, 사업연도가 끝나는 달력 분기(1~4)를 함께 반환한다.
- *
- * DART 의 bsns_year 는 사업연도가 아니라 보고 기간이 끝난 해다. 3월에 결산하는 신영증권의 2026년 9월 말 반기보고서는 2026이고
- * 이 사업연도의 사업보고서는 2027이다. 그대로 두면 최신 분기가 전년 사업보고서 앞에 놓인다. 기간이 끝나기 전에 접수된
- * 보고서가 있으면 결산월을 바꾼 회사이므로 그해까지의 보고서는 제외한다.
- */
-export function fiscalRows<T extends RawRow>(rows: T[]): { rows: T[]; yearEnd: number } {
-	const month = fiscalMonth(rows);
-	if (month === 12) return { rows, yearEnd: 4 };
-	const endMonth = (r: T): number => ((month + (Q_BY_CODE[String(r.reprt_code)] ?? 4) * 3 - 1) % 12) + 1;
-	let changed = 0;
+const endMonth = (r: RawRow, month: number): number => ((month + (Q_BY_CODE[String(r.reprt_code)] ?? 4) * 3 - 1) % 12) + 1;
+
+/** 이 결산월로는 기간이 끝나기 전에 접수한 셈인 마지막 해. 그해까지는 결산월이 달랐다. */
+function otherMonthUntil(rows: RawRow[], month: number): number {
+	let until = 0;
 	for (const r of rows) {
 		const no = r.rcept_no ?? '', year = Number(r.bsns_year);
-		if (no && Number(no.slice(0, 4)) * 12 + Number(no.slice(4, 6)) < year * 12 + endMonth(r)) changed = Math.max(changed, year);
+		if (no && Number(no.slice(0, 4)) * 12 + Number(no.slice(4, 6)) <= year * 12 + endMonth(r, month)) until = Math.max(until, year);
 	}
+	return until;
+}
+
+/**
+ * 반년이나 석 달마다 결산하는 리츠. 1·3분기 보고서가 없는 해에 사업보고서의 기수가 둘 이상 는다.
+ * 사업보고서가 12개월 금액이 아니어서 연간·분기 금액으로 비교할 수 없다.
+ */
+function closesTwiceAYear(rows: RawRow[]): boolean {
+	const ahead = new Map<number, number>(), quarterly = new Set<number>();
+	for (const r of rows) {
+		const year = Number(r.bsns_year);
+		if (r.reprt_code === '11013' || r.reprt_code === '11014') quarterly.add(year);
+		if (r.reprt_code === '11011') ahead.set(year, Number(/(\d+)\s*기/.exec(r.thstrm_nm ?? '')?.[1]) - year);
+	}
+	const terms = [...ahead].sort((a, b) => a[0] - b[0]);
+	return terms.some(([year, n], i) => !quarterly.has(year) && n > (terms[i - 1]?.[1] ?? Infinity));
+}
+
+/**
+ * 보고서를 사업연도 순서로 맞추고, 사업연도가 끝나는 달력 분기(1~4)를 함께 반환한다.
+ *
+ * DART 의 bsns_year 는 사업연도가 아니라 보고 기간이 끝난 해다. 3월에 결산하는 신영증권의 2026년 9월 말 반기보고서는 2026이고
+ * 이 사업연도의 사업보고서는 2027이다. 그대로 두면 최신 분기가 전년 사업보고서 앞에 놓인다. 결산월이 달랐던 해의 보고서는
+ * 현재와 기간이 다르고, 바꾼 해의 사업보고서는 12개월보다 짧으므로 제외한다.
+ */
+export function fiscalRows<T extends RawRow>(rows: T[]): { rows: T[]; yearEnd: number } {
+	let month = fiscalMonth(rows), until = otherMonthUntil(rows, month);
+	// 최근 보고서까지 맞지 않으면 12월 결산으로 바꾼 회사다. 아시아종묘는 9월에 결산하다가 2025년부터 12월에 결산한다.
+	if (rows.every((r) => Number(r.bsns_year) <= until)) until = otherMonthUntil(rows, (month = 12));
+	const kept = rows.filter((r) => Number(r.bsns_year) > until);
 	return {
 		yearEnd: Math.ceil(month / 3),
-		rows: rows
-			.filter((r) => Number(r.bsns_year) > changed)
-			.map((r) => (endMonth(r) > month ? { ...r, bsns_year: Number(r.bsns_year) + 1 } : r))
+		rows: closesTwiceAYear(kept) ? [] : kept.map((r) => (endMonth(r, month) > month ? { ...r, bsns_year: Number(r.bsns_year) + 1 } : r))
 	};
 }
 
