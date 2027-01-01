@@ -100,3 +100,24 @@ def test_internal_events_are_reserved_for_adapters(monkeypatch):
 
     assert events[0].kind == "runtime_session"
     assert events[-1].kind == "done"
+
+
+def test_public_setup_reports_state_and_rejects_unknown_provider(monkeypatch, capsys):
+    from types import SimpleNamespace
+
+    import dartlab
+    from dartlab.ai import runtime
+    from dartlab.gather import credentials
+
+    status = {"runtimes": [{"runtimeId": "codex", "state": "ready", "version": "1.0"}]}
+    monkeypatch.setattr(runtime, "getRuntimeEngine", lambda: SimpleNamespace(status=lambda refresh: status))
+    monkeypatch.setattr(credentials, "isConfigured", lambda provider: provider == "fred")
+
+    dartlab.setup()
+    assert "codex: ready (1.0)" in capsys.readouterr().out
+    dartlab.setup("fred")
+    assert "fred 데이터 자격증명이 이미 설정" in capsys.readouterr().out
+    dartlab.setup("dart")
+    assert "DART_API_KEY" in capsys.readouterr().out
+    with pytest.raises(ValueError, match="unknown-provider"):
+        dartlab.setup("unknown-provider")
