@@ -179,13 +179,16 @@ def _issueView(number: int) -> dict:
 
 # 열린 Issue 에 한 번이라도 올라온 워크플로 이름. 본문을 매번 새로 쓰므로 숨김 표지로 이어 간다.
 ISSUE_NAMES_MARKER = "<!-- pipeline-monitor workflows: "
+# 댓글로 통지를 마친 장애. GitHub 은 본문과 제목 수정을 알리지 않아 2026-12-08 시세 중단이 24일 동안 전달되지 않았다.
+ISSUE_NOTIFIED_MARKER = "<!-- pipeline-monitor notified: "
 
 
-def _issueNames(body: str) -> list[str]:
-    """Issue 본문의 숨김 표지에서 이 사건에 올라온 워크플로 이름을 읽는다(순수 함수). 표지가 없으면 빈 list.
+def _issueNames(body: str, marker: str = ISSUE_NAMES_MARKER) -> list[str]:
+    """Issue 본문의 숨김 표지에서 워크플로 이름을 읽는다(순수 함수). 표지가 없으면 빈 list.
 
     Args:
         body: Issue 본문.
+        marker: 읽을 표지. 기본은 이 사건에 한 번이라도 올라온 이름.
 
     Returns:
         처음 올라온 순서의 워크플로 이름 list.
@@ -198,8 +201,8 @@ def _issueNames(body: str) -> list[str]:
         ['A', 'B']
     """
     for line in (body or "").splitlines():
-        if line.startswith(ISSUE_NAMES_MARKER) and line.rstrip().endswith("-->"):
-            inner = line.rstrip()[len(ISSUE_NAMES_MARKER) : -3]
+        if line.startswith(marker) and line.rstrip().endswith("-->"):
+            inner = line.rstrip()[len(marker) : -3]
             return [name.strip() for name in inner.split(" | ") if name.strip()]
     return []
 
@@ -370,9 +373,18 @@ def _recentRuns(workflowName: str, n: int = RECENT_N) -> list[dict]:
         return []
     try:
         runs = json.loads(raw)
-        return runs if isinstance(runs, list) else []
     except json.JSONDecodeError:
         return []
+    return [run for run in runs if not _isDeriveSuccess(run)] if isinstance(runs, list) else []
+
+
+# 수집 없이 기존 시세를 회사별로 재배치하는 토요일 실행의 이름(buildGovPriceData.yml run-name).
+DERIVE_RUN_TITLE = "Gov Price Derive"
+
+
+def _isDeriveSuccess(run: dict) -> bool:
+    """재배치 실행의 성공은 시세 수집이 회복됐다는 근거가 아니다. 2026년 12월에 토요일마다 정상으로 판정됐다."""
+    return run.get("displayTitle") == DERIVE_RUN_TITLE and run.get("conclusion") == "success"
 
 
 QUEUE_EVICTED = "concurrency 큐 축출 (미실행)"
@@ -917,6 +929,51 @@ def _updateIssue(number: int, title: str, body: str) -> None:
     _gh(["issue", "edit", str(number), "--title", title, "--body", body])
 
 
+def _failureChanges(notified: list[str], statuses: list[dict]) -> tuple[list[dict], list[dict]]:
+    """직전 통지 이후 새로 발생한 장애와 회복한 작업을 구분한다(순수 함수).
+
+    반복 재실행은 이미 회복한 실패이므로 통지하지 않는다. 실행 중이거나 이번에 측정하지 못한 작업은 회복으로 보지 않는다.
+
+    Args:
+        notified: 댓글로 통지를 마친 작업 이름.
+        statuses: 이번 감사의 전체 entry.
+
+    Returns:
+        (새로 발생한 장애 entry, 회복한 entry).
+
+    Raises:
+        없음.
+
+    Example:
+        >>> _failureChanges(["A"], [{"name": "A", "state": "ok"}, {"name": "B", "state": "persistent"}])
+        ([{'name': 'B', 'state': 'persistent'}], [{'name': 'A', 'state': 'ok'}])
+    """
+    opened = [e for e in statuses if _alertReason(e) not in (None, ESCALATED) and e["name"] not in notified]
+    cleared = [e for e in statuses if e.get("state") == "ok" and e["name"] in notified]
+    return opened, cleared
+
+
+def _notifyChanges(number: int, notified: list[str], statuses: list[dict]) -> list[str]:
+    """달라진 장애를 댓글로 통지하고 본문에 남길 통지 목록을 반환한다.
+
+    댓글 주소가 접수 번호다. 등록하지 못하면 이전 목록을 유지해 다음 감사에서 다시 보낸다.
+    """
+    opened, cleared = _failureChanges(notified, statuses)
+    if not opened and not cleared:
+        return notified
+    owner = os.environ.get("GITHUB_REPOSITORY_OWNER", "")
+    lines = [f"@{owner}"] if owner else []
+    lines += [f"- 장애 발생 **{e['name']}** · {_alertReason(e)} · [실행 기록]({e.get('url') or '-'})" for e in opened]
+    lines += [f"- 복구 확인 **{e['name']}** · [실행 기록]({e.get('url') or '-'})" for e in cleared]
+    receipt = _gh(["issue", "comment", str(number), "--body", "\n".join(lines)])
+    if not receipt:
+        print("::warning::장애 통지 미접수. 다음 감사에서 재전송")
+        return notified
+    print(f"[monitor] 장애 통지 접수 {receipt} (발생 {len(opened)} · 복구 {len(cleared)})")
+    recovered = {e["name"] for e in cleared}
+    return [name for name in notified if name not in recovered] + [e["name"] for e in opened]
+
+
 def _issueTitle(alerting: list[dict], names: list[str] | None = None, previousTitle: str = "") -> str:
     """Issue 제목. 반복 재실행뿐이면 'Pipeline 반복 재실행', 그 밖에는 'Pipeline failure'.
 
@@ -1035,9 +1092,17 @@ def main():
     mayClose = bool(openIssue) and not alerting and not retrying and _mayCloseIssue(freshness, previous.get("body", ""))
     action = _issueAction(alerting=bool(alerting), retrying=retrying, openIssue=openIssue, mayClose=mayClose)
     counts = f"Issue 대상 {len(alerting)} · 연속 {len(persistent)} · 누락 {len(stale)} · 단발 {len(retried)}"
-    body = (
-        _buildIssueBody(statuses, persistent, retried, stale, names) if action in ("create", "update", "keep") else ""
-    )
+    body = ""
+    if action in ("create", "update") or (action == "keep" and retrying):
+        # 새 Issue 는 생성 자체가 통지다. 열린 Issue 는 본문을 수정하기 전에 달라진 장애를 댓글로 보낸다.
+        notified = _issueNames(previous.get("body", ""), ISSUE_NOTIFIED_MARKER)
+        notified = (
+            _notifyChanges(openIssue, notified, statuses)
+            if openIssue
+            else [entry["name"] for entry in _failureChanges([], statuses)[0]]
+        )
+        body = _buildIssueBody(statuses, persistent, retried, stale, names)
+        body += f"\n{ISSUE_NOTIFIED_MARKER}{' | '.join(notified)} -->"
 
     if action == "create":
         out = _gh(

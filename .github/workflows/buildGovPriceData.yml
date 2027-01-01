@@ -1,4 +1,6 @@
 name: Gov Price Sync (Bulk)
+# 감시는 이 이름으로 수집 없는 재배치 실행을 구분한다(monitorPipeline.py DERIVE_RUN_TITLE).
+run-name: ${{ (github.event.schedule == '10 13 * * 6' || inputs.mode == 'derive') && 'Gov Price Derive' || 'Gov Price Sync (Bulk)' }}
 
 # engines.gather — 공공데이터포털(data.go.kr) 일별 전종목 주가 → HF dataset publish.
 # 출력: gov/prices/date/{YYYY}.parquet (전종목 횡단) + gov/prices/company/{code}.parquet (종목별).
