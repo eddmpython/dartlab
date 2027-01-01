@@ -235,8 +235,8 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 			if (now != null && before != null) points.set(period, { ...point, quarter: now - before });
 		}
 	}
-	// 부채총계를 0으로 제출한 보고서가 있다(사조동아원 2026년 2·3분기). 부채비율 0%로 표시하지 않는다.
-	for (const [period, point] of grid.liabilities ?? []) if (point.amt === 0) grid.liabilities!.delete(period);
+	// 자산총계와 부채총계를 0으로 제출한 보고서가 있다(사조동아원 2026년 2·3분기). 부채비율 0%로 표시하지 않는다.
+	for (const points of [grid.assets, grid.liabilities]) for (const [period, point] of points ?? []) if (point.amt === 0) points!.delete(period);
 	// 취득액을 음수로 공시하는 회사가 있다(2026년 3분기 67개). 영업현금흐름에서 빼는 금액이므로 양수로 맞춘다.
 	for (const [period, point] of grid.capex ?? []) {
 		if (point.amt < 0) grid.capex!.set(period, { ...point, amt: -point.amt, quarter: point.quarter == null ? point.quarter : -point.quarter });

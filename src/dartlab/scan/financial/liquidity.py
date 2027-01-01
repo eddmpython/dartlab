@@ -6,7 +6,7 @@ from pathlib import Path
 
 import polars as pl
 
-from dartlab.scan.io.accounts import CA_IDS, CA_NMS, CL_IDS, CL_NMS, INV_IDS, INV_NMS
+from dartlab.scan.io.accounts import CA_IDS, CA_NMS, CL_IDS, CL_NMS, INV_IDS, INV_NMS, NI_IDS, NI_NMS
 from dartlab.scan.io.parquet import (
     ScanDataError,
     _ensureScanData,
@@ -64,9 +64,11 @@ def _scanFromMerged(scanPath: Path) -> pl.DataFrame:
             grade : str — 유동성 등급
         빈 DataFrame — 데이터 없음
     """
+    # 순이익은 가장 최근 보고서를 정하는 데만 쓴다. 재무상태표가 빠진 보고서를 직전 분기 잔액으로 대신하지 않는다.
     values = scanLatestAccountValues(
         scanPath,
         {
+            "netIncome": (NI_IDS, NI_NMS, {"IS", "CIS"}),
             "currentAssets": (CA_IDS, CA_NMS, {"BS"}),
             "currentLiabilities": (CL_IDS, CL_NMS, {"BS"}),
             "inventories": (INV_IDS, INV_NMS, {"BS"}),

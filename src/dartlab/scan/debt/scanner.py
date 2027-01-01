@@ -4,7 +4,15 @@ from __future__ import annotations
 
 import polars as pl
 
-from dartlab.scan.io.accounts import EQ_IDS, EQ_NMS, LIABILITY_IDS, LIABILITY_NMS, latestAccountValues
+from dartlab.scan.io.accounts import (
+    EQ_IDS,
+    EQ_NMS,
+    LIABILITY_IDS,
+    LIABILITY_NMS,
+    NI_IDS,
+    NI_NMS,
+    latestAccountValues,
+)
 from dartlab.scan.io.parquet import (
     financeAccountRows,
     latestDataRows,
@@ -12,7 +20,10 @@ from dartlab.scan.io.parquet import (
     scanParquets,
 )
 
+# 순이익은 가장 최근 보고서를 정하는 데만 쓴다. 재무상태표가 빠진 보고서(흥국화재 2026년 3분기)를 직전 분기 잔액으로
+# 대신하지 않는다.
 _DEBT_ACCOUNTS = {
+    "netIncome": (NI_IDS, NI_NMS, {"IS", "CIS"}),
     "liabilities": (LIABILITY_IDS, LIABILITY_NMS, {"BS"}),
     "equity": (EQ_IDS, EQ_NMS, {"BS"}),
 }

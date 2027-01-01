@@ -5,6 +5,7 @@ from __future__ import annotations
 import polars as pl
 import pytest
 
+from dartlab.scan.debt.scanner import _debtMix
 from dartlab.scan.financial import latest
 from dartlab.scan.financial.profitability import profitRatios
 from dartlab.scan.io.accounts import coveredPeriods
@@ -16,6 +17,8 @@ _ACCOUNTS = {
     "revenue": ("CIS", "ifrs-full_Revenue"),
     "netIncome": ("CIS", "ifrs-full_ProfitLoss"),
     "assets": ("BS", "ifrs-full_Assets"),
+    "liabilities": ("BS", "ifrs-full_Liabilities"),
+    "equity": ("BS", "ifrs-full_Equity"),
 }
 
 
@@ -50,11 +53,21 @@ def test_scanLatestFinancialsCombinesTwelveMonthsWithTheLatestBalance(monkeypatc
         _row("000660", "2025Q4", "revenue", 97),
         _row("000660", "2026Q3", "revenue", 90, 236),
         _row("000660", "2026Q3", "assets", 300),
+        _row("000660", "2026Q3", "liabilities", 0),  # 사조동아원처럼 총계를 0으로 제출한 보고서
     ]
     _use(monkeypatch, rows, tmp_path)
     company = latest.scanLatestFinancials().row(0, named=True)
     assert (company["asOf"], company["revenue"], company["assets"]) == ("2026Q3", 269.0, 300.0)
-    assert company["netIncome"] is None  # 공시하지 않은 항목을 0이나 다른 값으로 채우지 않는다.
+    # 공시하지 않은 항목을 0이나 다른 값으로 채우지 않는다.
+    assert company["netIncome"] is None and company["liabilities"] is None
+
+
+def test_debtRatioStaysEmptyWhenTheLatestReportHasNoBalanceSheet() -> None:
+    """흥국화재 2026년 3분기 보고서에는 재무상태표가 없다. 다른 비율은 비우면서 부채비율만 직전 분기 값으로 표시했다."""
+    filed = [_row("000540", "2025Q4", "liabilities", 1_200), _row("000540", "2025Q4", "equity", 100)]
+    assert _debtMix(pl.DataFrame(filed, infer_schema_length=None))["000540"]["부채비율"] == 1200.0
+    filed.append(_row("000540", "2026Q3", "netIncome", 5, 9))
+    assert _debtMix(pl.DataFrame(filed, infer_schema_length=None)) == {}
 
 
 def test_scanAnnualFinancialsKeepsYearsFiledByMostCompanies(monkeypatch, tmp_path) -> None:

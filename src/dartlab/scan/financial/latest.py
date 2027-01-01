@@ -73,7 +73,9 @@ def scanLatestFinancials() -> pl.DataFrame:
         >>> scanLatestFinancials().filter(pl.col("stockCode") == "000660")["revenue"].item()  # doctest: +SKIP
         269344000000000.0
     """
-    return latestAccountValues(financeAccountRows(_ACCOUNTS), _ACCOUNTS)
+    values = latestAccountValues(financeAccountRows(_ACCOUNTS), _ACCOUNTS)
+    # 총계를 0으로 제출한 보고서가 있다(사조동아원 2026년 3분기).
+    return values.with_columns(pl.when(pl.col("assets", "liabilities") != 0).then(pl.col("assets", "liabilities")))
 
 
 def scanAnnualFinancials() -> pl.DataFrame:
