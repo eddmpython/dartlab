@@ -20,7 +20,6 @@
 		}
 		return out;
 	}
-	const abroadOf = (field: Field) => 100 - field.home.value;
 	const R = 0.375;
 	const segment = (x: number, y: number, from: number, to: number) => {
 		// 원을 가로선으로 자른 모양입니다. 위치 0은 원의 위쪽 끝, 1은 아래쪽 끝입니다.
@@ -31,14 +30,14 @@
 	};
 </script>
 
-{#each fields as field, f (field.name)}
-	<div class={['field', { peer: f > 0 }]}>
-		<h3>{field.name}</h3>
-		<div class="heads">
-			<span><b>해외 {one(abroadOf(field))}원</b></span>
-			<span style:--at={abroadOf(field) / 5}>{field.home.name} {one(field.home.value)}원</span>
-		</div>
-		<div class="body">
+<div class="fields">
+	{#each fields as field, f (field.name)}
+		<div class={{ peer: f > 0 }}>
+			<h3>{field.name}</h3>
+			<div class="heads">
+				<b>해외 {one(field.now)}원</b>
+				<span style:left="{field.now}%">{field.home.name} {one(field.home.value)}원</span>
+			</div>
 			<svg viewBox="0 0 20 5" aria-hidden="true">
 				{#each cells(field) as cell (cell.key)}
 					{#if cell.to - cell.from > 0.98}
@@ -56,51 +55,32 @@
 				</ul>
 			{/if}
 		</div>
-		{#if field.note}<p>{field.note}</p>{/if}
-	</div>
-{/each}
+	{/each}
+</div>
 
 <style>
-	.field {
-		--q: var(--p);
-		--tone: var(--dl-accent);
-		position: relative;
-		margin-left: calc(var(--p) * var(--left));
-		font-variant-numeric: tabular-nums;
-	}
-	.field + .field { padding-top: var(--p); }
+	.fields { --tone: var(--dl-accent); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 72px; margin-top: 28px; }
 	.peer { --tone: var(--dl-ink-mute); color: var(--dl-ink-mute); }
-	.field::before { content: ''; position: absolute; left: -0.75px; top: 0; bottom: 0; width: 1.5px; background: var(--dl-ink); }
-	h3 { margin: 0; padding-left: 14px; font-size: 18px; line-height: var(--p); font-weight: 800; letter-spacing: -0.02em; }
-	.heads { position: relative; height: 30px; font-size: 15px; font-weight: 600; white-space: nowrap; }
-	.heads span { position: absolute; top: 2px; left: calc(var(--q) * var(--at, 0)); padding-left: 5px; }
-	.heads span:first-child { padding-left: 14px; }
+	h3 { margin: 0; font-size: 18px; line-height: 1.5; font-weight: 800; letter-spacing: -0.02em; }
+	.heads { position: relative; height: 30px; font-size: 16px; font-weight: 600; white-space: nowrap; }
 	.heads b { font-weight: 800; }
-	.heads span + span { color: var(--dl-ink-dim); }
-	.body { display: flex; align-items: center; gap: 20px; }
-	svg { display: block; flex: none; width: calc(var(--q) * 20); height: calc(var(--q) * 5); }
-	ul { margin: 0; padding: 0; list-style: none; }
-	li { display: flex; align-items: center; gap: 9px; height: var(--q); font-size: 15px; font-weight: 600; white-space: nowrap; }
+	.heads span { position: absolute; top: 0; padding-left: 4px; color: var(--dl-ink-dim); }
+	svg { display: block; width: 100%; }
+	ul { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 12px 0 0; padding: 0; list-style: none; }
+	li { display: flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 600; white-space: nowrap; }
 	i { width: 11px; height: 11px; border-radius: 50%; background: currentColor; }
-	p { margin: 10px 0 0 14px; font-size: 13px; line-height: 1.6; color: var(--dl-ink-dim); }
 	.l0 { fill: var(--tone); color: var(--tone); }
-	.l1 { --c: color-mix(in srgb, var(--tone) 72%, var(--dl-paper)); fill: var(--c); color: var(--c); }
-	.l2 { --c: color-mix(in srgb, var(--tone) 50%, var(--dl-paper)); fill: var(--c); color: var(--c); }
-	.l3 { --c: color-mix(in srgb, var(--tone) 34%, var(--dl-paper)); fill: var(--c); color: var(--c); }
-	.l4 { --c: color-mix(in srgb, var(--tone) 22%, var(--dl-paper)); fill: var(--c); color: var(--c); }
+	.l1 { --c: color-mix(in srgb, var(--tone) 66%, var(--dl-paper)); fill: var(--c); color: var(--c); }
+	.l2 { --c: color-mix(in srgb, var(--tone) 42%, var(--dl-paper)); fill: var(--c); color: var(--c); }
+	.l3 { --c: color-mix(in srgb, var(--tone) 26%, var(--dl-paper)); fill: var(--c); color: var(--c); }
+	/* 국내는 바탕에 가까운 색으로 표시해 해외 매출의 너비를 바로 비교합니다. */
 	.l-1 { fill: var(--dl-line); }
 	@media (max-width: 960px) {
-		.field { --q: calc((100vw - 32px) / 20); margin-left: 0; }
-		.field + .field { padding-top: 24px; }
-		.field::before { display: none; }
-		h3 { padding: 0; font-size: 16px; line-height: 1.5; }
+		.fields { grid-template-columns: minmax(0, 1fr); gap: 24px; margin-top: 18px; }
+		h3 { font-size: 16px; }
 		.heads { height: 26px; font-size: 14px; }
-		.heads span:first-child { padding-left: 1px; }
-		.heads span { padding-left: 3px; }
-		.body { display: block; }
-		ul { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 8px; }
+		ul { gap: 2px 14px; margin-top: 8px; }
 		li { height: 22px; gap: 6px; font-size: 13px; }
 		i { width: 9px; height: 9px; }
-		p { margin-left: 0; }
 	}
 </style>
