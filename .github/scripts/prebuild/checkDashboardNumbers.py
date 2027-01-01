@@ -169,6 +169,9 @@ def checkFinanceUs(finance: dict, today: date) -> list[str]:
 
 
 def main() -> int:
+    from dartlab.core.offlineGuard import enforceOffline
+
+    enforceOffline()  # 발행할 파일만 읽는다
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--market", choices=["kr", "us"], required=True)
     parser.add_argument("--static", type=Path, default=STATIC, help="map/ 과 dashboards/ 가 있는 폴더")
