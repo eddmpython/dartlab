@@ -36,11 +36,9 @@ class TestQuantProperty:
         scale=st.floats(min_value=0.1, max_value=1000.0, allow_nan=False, allow_infinity=False),
     )
     def test_scale_invariance_ranking(self, scores: list[float], scale: float) -> None:
-        """양수 score × 양수 scale → 같은 ranking."""
-        scaled = [s * scale for s in scores]
-        rankOriginal = sorted(range(len(scores)), key=lambda i: -scores[i])
-        rankScaled = sorted(range(len(scaled)), key=lambda i: -scaled[i])
-        assert rankOriginal == rankScaled
+        """양수를 곱해도 순위가 뒤바뀌지 않는다. 반올림으로 같은 값이 되는 것은 허용한다."""
+        scaled = [s * scale for s in sorted(scores, reverse=True)]
+        assert scaled == sorted(scaled, reverse=True)
 
     @given(
         scores=st.lists(
