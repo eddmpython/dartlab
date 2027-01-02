@@ -331,8 +331,11 @@ class TestRatioQuality:
 
         assert ratios.totalEquity == 1000
         assert ratios.ownersEquity == 800
-        assert ratios.roe == 10.0
+        assert ratios.roe == 8.0  # 지배주주순이익이 없으면 전체 순이익 / 자본총계
         assert ratios.debtRatio == 100.0
+
+        series["IS"]["net_incomenet_loss_for_the_year_attributable_toowners_of_parent_equity"] = [72]
+        assert calcRatios(series, annual=True).roe == 9.0  # 72 / 800
 
     def test_ebitda_prefers_cf_depreciation(self):
         from dartlab.analysis.financial.ratios import calcRatios
@@ -379,8 +382,8 @@ class TestRatioQuality:
         assert latest.operatingIncomeTTM == 144
         assert latest.netIncomeTTM == 96
         assert latest.revenueTTM == 1200
-        assert latest.roe == 8.93  # 96 / average(1050, 1100)
-        assert latest.roa == 1.81  # 96 / average(5200, 5400)
+        assert latest.roe == 8.73  # 96 / 1100
+        assert latest.roa == 1.78  # 96 / 5400
         assert ratioSeries.operatingMargin[-1] == 12.0
         assert ratioSeries.netMargin[-1] == 8.0
 
