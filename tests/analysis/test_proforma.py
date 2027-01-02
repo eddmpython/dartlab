@@ -693,3 +693,45 @@ class TestDepInSgaProforma:
             result = buildProforma(series, revenueGrowthPath=[5.0, 5.0])
             for p in result.projections:
                 assert p.bs_balanced
+
+
+class TestFreeCashFlow:
+    """기업 잉여현금흐름의 계산식."""
+
+    def _ratios(self, **changes):
+        from dataclasses import replace
+
+        return replace(
+            extractHistoricalRatios(SERIES),
+            effective_tax_rate=25.0,
+            capex_to_revenue=8.0,
+            depreciation_ratio=5.0,
+            receivables_to_revenue=10.0,
+            inventory_to_revenue=5.0,
+            payables_to_revenue=5.0,
+            trends={},
+            ranges={},
+            **changes,
+        )
+
+    @pytest.mark.unit
+    def test_subtractsTaxNetInvestmentAndWorkingCapital(self):
+        """영업이익 100 - 세금 25 - 순투자 30 - 운전자본 증가 20."""
+        assert self._ratios().freeCashFlow(1_000.0, 100.0, 80.0) == (pytest.approx(25.0), pytest.approx(100.0))
+
+    @pytest.mark.unit
+    def test_depreciationAboveInvestmentIsNotAdded(self):
+        ratios = self._ratios()
+        ratios.depreciation_ratio = 12.0
+        assert ratios.freeCashFlow(1_000.0, 100.0, 100.0)[0] == pytest.approx(75.0)
+
+    @pytest.mark.unit
+    def test_lossHasNoTaxBenefit(self):
+        assert self._ratios().freeCashFlow(1_000.0, -100.0, 100.0)[0] == pytest.approx(-130.0)
+
+    @pytest.mark.unit
+    def test_yearValueStopsAtTheObservedRange(self):
+        ratios = self._ratios()
+        ratios.trends, ratios.ranges = {"capex_to_revenue": 1.0}, {"capex_to_revenue": (6.0, 9.5)}
+        assert [ratios.yearValue("capex_to_revenue", year) for year in range(4)] == [8.0, 9.0, 9.5, 9.5]
+        assert ratios.yearValue("gross_margin", 3) == ratios.gross_margin

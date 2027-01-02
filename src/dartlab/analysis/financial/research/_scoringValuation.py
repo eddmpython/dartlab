@@ -21,7 +21,6 @@ from dartlab.analysis.financial.research.types import (
 from dartlab.analysis.valuation._parentBasis import (
     parentEquityLatest,
     parentEquityValues,
-    parentProfitLatest,
     parentProfitValues,
 )
 from dartlab.core.ratios import returnOnEquity
@@ -47,7 +46,8 @@ def _qmjProfitability(aSeries: dict, ni: float | None, ta: float | None) -> floa
     gp = _latest(aSeries, "IS", "gross_profit")
     ocf = _latest(aSeries, "CF", "operating_cashflow")
 
-    roe = returnOnEquity(ni, eq, parentProfitLatest(aSeries), parentEquityLatest(aSeries))
+    ownersNi = next((value for value in reversed(parentProfitValues(aSeries)) if value is not None), None)
+    roe = returnOnEquity(ni, eq, ownersNi, parentEquityLatest(aSeries))
     roe = roe / 100 if roe is not None else None
     roa = ni / ta if ni is not None and ta and ta > 0 else None
     gm = gp / sales if gp is not None and sales and sales > 0 else None

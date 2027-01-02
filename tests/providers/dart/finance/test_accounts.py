@@ -5,7 +5,15 @@ from __future__ import annotations
 import polars as pl
 import pytest
 
-from dartlab.providers.dart.finance.accounts import EQ_IDS, EQ_NMS, NI_IDS, NI_NMS, accountMatches, attributionRow
+from dartlab.providers.dart.finance.accounts import (
+    EQ_IDS,
+    EQ_NMS,
+    NI_IDS,
+    NI_NMS,
+    accountMatches,
+    attributionRow,
+    nameMatches,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -36,3 +44,11 @@ def test_attributionRowExcludesComprehensiveIncome() -> None:
         "이자비용",
     )
     assert _rows(*names).filter(attributionRow())["account_nm"].to_list() == ["지배기업소유지분", "비지배지분"]
+
+
+def test_nameMatchesComparesNamesOnly() -> None:
+    rows = _rows("자 본 총 계", "Ⅵ.당기순이익(손실)", "부채총계")
+    assert rows.filter(nameMatches({"자본총계", "당기순이익(손실)"}))["account_nm"].to_list() == [
+        "자 본 총 계",
+        "Ⅵ.당기순이익(손실)",
+    ]

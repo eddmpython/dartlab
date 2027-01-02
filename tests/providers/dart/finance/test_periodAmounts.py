@@ -29,6 +29,7 @@ from dartlab.providers.dart.finance.periodAmounts import (
     companyAmounts,
     latestAccountValues,
     quarterAccountValues,
+    trailingAccountValues,
 )
 
 pytestmark = pytest.mark.unit
@@ -110,6 +111,16 @@ def test_incomeIsTheLastTwelveMonthsInComprehensiveStatements() -> None:
         "asOf": "2026Q3",
         "revenue": 1_200.0,
     }
+
+
+def test_everyQuarterHasItsOwnTwelveMonths() -> None:
+    """분기마다 그 분기까지의 12개월 금액을 계산하고, 뺄 금액이 없는 첫해 분기는 비운다."""
+    table = trailingAccountValues(pl.DataFrame(_SPLIT, infer_schema_length=None), _REVENUE)
+    amounts = dict(table.select("asOf", "revenue").iter_rows())
+    assert amounts["2026Q3"] == _value(_SPLIT, _REVENUE)["revenue"]
+    assert amounts["2026Q1"] == 12_571 + 45_570 - 9_995
+    assert amounts["2025Q4"] == 45_570
+    assert amounts["2024Q3"] is None
 
 
 def test_twelveMonthsUseTheCumulativeOnTheAnnualReportBasis() -> None:

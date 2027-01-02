@@ -45,7 +45,7 @@ def filedFiscalMonth(pf: Path) -> int:
     return int(latest[0][1][4:6]) - 3 if latest and latest[0][1].startswith(latest[0][0]) else 12
 
 
-def dropShortTerms(df: pl.DataFrame) -> pl.DataFrame:
+def _dropShortTerms(df: pl.DataFrame) -> pl.DataFrame:
     """반년이나 석 달마다 결산하는 리츠를 제외한다.
 
     1·3분기 보고서가 없는 해에 사업보고서의 기수가 둘 이상 는다. 사업보고서가 12개월 금액이 아니어서 연간·분기 금액으로
@@ -61,7 +61,7 @@ def dropShortTerms(df: pl.DataFrame) -> pl.DataFrame:
         없음. 기수를 표시하지 않은 보고서는 판정하지 않는다.
 
     Examples:
-        >>> dropShortTerms(df)
+        >>> _dropShortTerms(df)
     """
     if not {"reprt_code", "thstrm_nm"} <= set(df.columns):
         return df
@@ -127,7 +127,7 @@ def calendarizeFiscalColumns(df: pl.DataFrame, fiscalMonth: int | pl.Expr) -> pl
         ``stockCode`` · ``bsns_year`` · ``reprt_nm`` 컬럼.
 
     SeeAlso:
-        ``_fiscalMonthMap`` · ``dropShortTerms``.
+        ``_fiscalMonthMap`` · ``_dropShortTerms``.
     """
     year = pl.col("bsns_year").cast(pl.Int32, strict=False)
     fq = pl.col("reprt_nm").replace_strict(_FISCAL_Q_MAP, default=None, return_dtype=pl.Int32)
@@ -139,6 +139,6 @@ def calendarizeFiscalColumns(df: pl.DataFrame, fiscalMonth: int | pl.Expr) -> pl
     changed = year <= pl.when(filedMonth <= year * 12 + endMonth).then(year).max().over("stockCode")
     calQ = pl.when(changed).then(fq).otherwise((endMonth - 1) // 3 + 1)
     december = fiscalMonth == 12 if isinstance(fiscalMonth, pl.Expr) else pl.lit(fiscalMonth == 12)
-    return dropShortTerms(df.filter((december & changed).fill_null(False).not_())).with_columns(
+    return _dropShortTerms(df.filter((december & changed).fill_null(False).not_())).with_columns(
         pl.when(calQ.is_not_null()).then(pl.format("{}분기", calQ)).otherwise(pl.col("reprt_nm")).alias("reprt_nm")
     )

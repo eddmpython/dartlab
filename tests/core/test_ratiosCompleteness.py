@@ -4,7 +4,7 @@ from copy import deepcopy
 
 import pytest
 
-from dartlab.core.ratios import calcRatios, calcRatioSeries
+from dartlab.core.ratios import calcRatios, calcRatioSeries, toSeriesDict
 
 pytestmark = pytest.mark.unit
 
@@ -97,3 +97,11 @@ def test_ratio_series_publishes_score_only_after_comparison_period_exists():
     assert all(score is not None for score in result.piotroskiFScore[1:])
     assert result.altmanZScore == [None, None, None]
     assert all(score is not None for score in result.altmanZppScore)
+
+
+def test_seriesDictKeepsPublishedRatiosWithTheirPeriods():
+    result = calcRatioSeries(_COMPLETE_SERIES, ["2022", "2023", "2024"], annual=True, yoyLag=1)
+    statements, periods = toSeriesDict(result)
+    assert periods == ["2022", "2023", "2024"]
+    assert statements["RATIO"]["roe"] == result.roe
+    assert all(any(value is not None for value in values) for values in statements["RATIO"].values())
