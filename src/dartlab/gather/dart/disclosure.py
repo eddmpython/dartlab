@@ -49,39 +49,6 @@ def _resolveCorpCode(client: DartClient | RemoteDartClient, corp: str) -> str:
     return code
 
 
-def _wholeList(client: DartClient | RemoteDartClient, params: dict[str, str]) -> pl.DataFrame:
-    """조건에 맞는 공시를 빠짐없이 모은다.
-
-    접수일이 같은 공시는 쪽마다 순서가 달라 일부가 겹치고 그만큼 다른 공시가 빠진다(케이티, 현대모비스의
-    2026년 3분기 보고서). 겹친 행이 있으면 정렬 기준을 바꾸어 다시 조회한다.
-
-    Args:
-        client: DartClient 인스턴스.
-        params: ``list.json`` 조회 조건.
-
-    Returns:
-        (corp_code, rcept_no) 마다 한 행인 공시 목록.
-
-    Raises:
-        없음.
-
-    Example:
-        >>> _wholeList(client, {"bgn_de": "20261116", "end_de": "20261116", "sort": "date"})  # doctest: +SKIP
-    """
-    key = ["corp_code", "rcept_no"]
-    df = client.getDfAll("list.json", params)
-    if not set(key) <= set(df.columns):
-        return df
-    total = df.height
-    df = df.unique(key, keep="first", maintain_order=True)
-    for order in ("crp", "rpt"):
-        if df.height >= total:
-            break
-        again = client.getDfAll("list.json", params | {"sort": order})
-        df = pl.concat([df, again], how="diagonal_relaxed").unique(key, keep="first", maintain_order=True)
-    return df
-
-
 def listFilings(
     client: DartClient | RemoteDartClient,
     corp: str | None = None,
@@ -208,7 +175,7 @@ def listFilings(
     params["sort_mth"] = "asc" if ascending else "desc"
 
     if fetchAll:
-        df = _wholeList(client, params)
+        df = client.getDfAll("list.json", params)
     else:
         df = client.getDf("list.json", params)
     if df is not None and limit is not None:
