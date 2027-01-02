@@ -146,6 +146,10 @@ def _detectArchetype(series: dict[str, dict[str, list[float | None]]]) -> str:
         "securities": 0,
     }
 
+    # 고객 예탁금(예수부채)과 수수료수익을 함께 공시하면 증권사다. 매출로 적은 영업수익 때문에 일반 기업으로 판별하지 않는다.
+    if "withholding_liabilities" in bsKeys and "commission_income" in isKeys:
+        return "securities"
+
     # 보험 시그니처
     _INSURANCE_IS = {
         "insurance_revenue",
@@ -202,6 +206,30 @@ def _detectArchetype(series: dict[str, dict[str, list[float | None]]]) -> str:
         return "financial"
 
     return top[0]
+
+
+def industryArchetype(industryGroup: object | None) -> str | None:
+    """업종 중분류로 정하는 비율 정책. 업종으로 정할 수 없으면 ``None`` 이며 공시 계정으로 판별한다.
+
+    다각화된금융에는 증권사와 함께 롯데지주, SK스퀘어 같은 지주회사가 포함된다.
+
+    Args:
+        industryGroup: ``dartlab.frame.sector.IndustryGroup`` 값.
+
+    Returns:
+        ``"bank"``, ``"insurance"``, ``"general"`` 또는 ``None``.
+
+    Raises:
+        없음.
+
+    Example:
+        >>> industryArchetype(None) is None
+        True
+    """
+    name = getattr(industryGroup, "name", "UNKNOWN")
+    return {"BANK": "bank", "INSURANCE": "insurance", "DIVERSIFIED_FINANCIALS": None, "UNKNOWN": None}.get(
+        name, "general"
+    )
 
 
 def _resolveArchetype(

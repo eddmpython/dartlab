@@ -25,6 +25,7 @@ from dartlab.analysis.financial.insight.grading import (
 from dartlab.analysis.financial.insight.summary import classifyProfile, generateSummary
 from dartlab.analysis.financial.insight.types import AnalysisResult, Anomaly, AuditDataForAnomaly, MarketDataForDistress
 from dartlab.analysis.financial.ratios import calcRatios
+from dartlab.core.ratios import industryArchetype
 from dartlab.frame.sector import Sector
 
 if TYPE_CHECKING:
@@ -137,28 +138,6 @@ def _extractAuditData(company: Company | None) -> AuditDataForAnomaly | None:
         hasGoingConcern=hasGoingConcern,
         hasInternalControlWeakness=hasInternalControlWeakness,
     )
-
-
-def _ratioArchetypeOverride(company: Company | None) -> str | None:
-    """업종별 비율 아키타입 강제 지정 (금융업 등 특수 업종)."""
-    if company is None:
-        return None
-
-    try:
-        from dartlab.frame.sector import IndustryGroup
-    except ImportError:
-        return None
-
-    sectorInfo = getattr(company, "sector", None)
-    industryGroup = getattr(sectorInfo, "industryGroup", None)
-    if not isinstance(industryGroup, IndustryGroup):
-        return None
-    mapping = {
-        IndustryGroup.BANK: "bank",
-        IndustryGroup.INSURANCE: "insurance",
-        IndustryGroup.DIVERSIFIED_FINANCIALS: "securities",
-    }
-    return mapping.get(industryGroup)
 
 
 def _validatedSeriesPair(value: object, *, source: str) -> SeriesPair | None:
@@ -300,7 +279,7 @@ def analyzeFinancial(
     ratios = getRatios(company) or calcRatios(
         aSeries,
         annual=True,
-        archetypeOverride=_ratioArchetypeOverride(company),
+        archetypeOverride=industryArchetype(getattr(getattr(company, "sector", None), "industryGroup", None)),
         currency=currency,
     )
 

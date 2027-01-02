@@ -288,7 +288,6 @@ from dartlab.providers.dart.checks import (
 )
 from dartlab.providers.dart.financeMappers import (
     _RATIO_TEMPLATE_FIELDS,
-    _ratioArchetypeOverrideForIndustryGroup,
     _ratioResultHasHeadlineSignal,
     _ratioSeriesToDataFrame,
     _ratioTemplateKeyForIndustryGroup,
@@ -3949,18 +3948,18 @@ class Company:
         cacheHit, cached = lookupCache(self._cache, cacheKey)
         if cacheHit:
             return cached
-        from dartlab.core.ratios import calcRatios
+        from dartlab.core.ratios import calcRatios, industryArchetype
 
-        archetypeOverride = _ratioArchetypeOverrideForIndustryGroup(getattr(self.sector, "industryGroup", None))
+        archetypeOverride = industryArchetype(getattr(self.sector, "industryGroup", None))
         ts = self._getFinanceBuild("q", fsDivPref)
-        result = None
+        result = latest = None
         if ts is not None:
             series, _ = ts
             amounts = self._reportedAmounts(fsDivPref)
             latest = amounts[max(amounts)] if amounts else None
             result = calcRatios(series, annual=False, archetypeOverride=archetypeOverride, amounts=latest)
 
-        if _shouldFallbackToAnnualRatios(result, archetypeOverride):
+        if latest is None and _shouldFallbackToAnnualRatios(result, archetypeOverride):
             annual = self._getFinanceBuild("y", fsDivPref)
             if annual is not None:
                 annualSeries, _ = annual

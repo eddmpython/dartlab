@@ -428,6 +428,38 @@ class TestRatioQuality:
         assert all(v is None for v in ratioSeries.currentRatio)
         assert all(v is None for v in ratioSeries.operatingMargin)
 
+    def test_holding_company_is_general_and_broker_is_securities(self):
+        """업종이 기타 금융업인 지주회사는 부채비율을 제공하고, 예수부채가 있는 증권사는 제공하지 않는다."""
+        from dartlab.core.ratios import calcRatios, industryArchetype
+        from dartlab.frame.sector import IndustryGroup
+
+        holding = {
+            "IS": {"sales": [1000], "selling_and_administrative_expenses": [200], "net_profit": [80]},
+            "BS": {
+                "total_stockholders_equity": [1000],
+                "total_liabilities": [500],
+                "financial_assets_at_fv_through_profit": [100],
+                "inventories": [50],
+                "tangible_assets": [300],
+            },
+            "CF": {},
+        }
+        broker = {
+            "IS": {**holding["IS"], "commission_income": [300]},
+            "BS": {**holding["BS"], "withholding_liabilities": [400]},
+            "CF": {},
+        }
+        policy = industryArchetype(IndustryGroup.DIVERSIFIED_FINANCIALS)
+        assert policy is None
+        assert calcRatios(holding, annual=True, archetypeOverride=policy).debtRatio == 50.0
+        assert calcRatios(broker, annual=True, archetypeOverride=policy).debtRatio is None
+        assert [industryArchetype(group) for group in (IndustryGroup.BANK, IndustryGroup.INSURANCE, None)] == [
+            "bank",
+            "insurance",
+            None,
+        ]
+        assert industryArchetype(IndustryGroup.MACHINERY) == "general"
+
     def test_archetype_override_can_force_bank_policy(self):
         from dartlab.analysis.financial.ratios import calcRatios, calcRatioSeries
 

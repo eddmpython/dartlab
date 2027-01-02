@@ -168,23 +168,6 @@ def _ratioTemplateKeyForIndustryGroup(industryGroup: Any) -> str | None:
     )
 
 
-def _ratioArchetypeOverrideForIndustryGroup(industryGroup: Any) -> str | None:
-    if industryGroup is None:
-        return None
-
-    mapping = {
-        "BANK": "bank",
-        "은행": "bank",
-        "INSURANCE": "insurance",
-        "보험": "insurance",
-        "DIVERSIFIED_FINANCIALS": "securities",
-        "다각화된금융": "securities",
-    }
-    return mapping.get(getattr(industryGroup, "name", str(industryGroup))) or mapping.get(
-        getattr(industryGroup, "value", str(industryGroup))
-    )
-
-
 def _ratioResultHasHeadlineSignal(result: Any) -> bool:
     if result is None:
         return False

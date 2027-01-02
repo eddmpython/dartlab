@@ -10,13 +10,12 @@ from typing import TYPE_CHECKING
 import polars as pl
 
 from dartlab.core.memory import lookupCache
-from dartlab.core.ratios import calcRatioSeries, toSeriesDict
+from dartlab.core.ratios import calcRatioSeries, industryArchetype, toSeriesDict
 from dartlab.providers.dart.checks import _isPeriodColumn
 from dartlab.providers.dart.financeMappers import (
     _financeCisAnnual,
     _financeCisQuarterly,
     _financeToDataFrame,
-    _ratioArchetypeOverrideForIndustryGroup,
     _ratioSeriesToDataFrame,
     _sceToDataFrame,
 )
@@ -477,7 +476,7 @@ def ratioSeries(company: Company):
     qSeries, periods = qResult
     # 2016-Q1 → 2016Q1 포맷 통일
     normalizedPeriods = [p.replace("-", "") for p in periods]
-    archetypeOverride = _ratioArchetypeOverrideForIndustryGroup(getattr(company.sector, "industryGroup", None))
+    archetypeOverride = industryArchetype(getattr(company.sector, "industryGroup", None))
     amounts = company._reportedAmounts()
     rs = calcRatioSeries(
         qSeries,

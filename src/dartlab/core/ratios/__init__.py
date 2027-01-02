@@ -20,6 +20,9 @@ from dartlab.core.ratios.common import (
     _yoy as _yoy,
 )
 from dartlab.core.ratios.common import (
+    industryArchetype as industryArchetype,
+)
+from dartlab.core.ratios.common import (
     returnOnEquity as returnOnEquity,
 )
 from dartlab.core.ratios.common import (
