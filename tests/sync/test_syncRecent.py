@@ -88,3 +88,33 @@ def test_long_lookback_is_split_into_windows_dart_accepts(lookbackDays: int) -> 
     covered = [begin + timedelta(days=i) for begin, last in windows for i in range((last - begin).days + 1)]
     assert sorted(covered) == [end - timedelta(days=i) for i in range(lookbackDays, -1, -1)]
     assert all((last - begin).days <= 85 for begin, last in windows)
+
+
+def test_fill_from_documents_supplements_only_companies_with_collected_statements(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """수집 표식만 있는 회사의 파일에서 중단하지 않고 재무가 있는 회사를 본문으로 보완한다."""
+    import huggingface_hub
+    import polars as pl
+
+    from dartlab.core.dataConfig import DATA_RELEASES
+    from dartlab.providers.dart.finance import docsStatements
+
+    folder = tmp_path / DATA_RELEASES["finance"]["dir"]
+    folder.mkdir(parents=True)
+    marker = {"bsns_year": ["2026"], "reprt_nm": ["3분기"], "fs_nm": ["연결재무제표"], "collect_status": ["no_data"]}
+    pl.DataFrame(marker).write_parquet(folder / "000001.parquet")
+    row = {"bsns_year": "2026", "reprt_code": "11012", "fs_div": "CFS", "sj_div": "BS", "collect_status": "collected"}
+    pl.DataFrame([row]).write_parquet(folder / "000002.parquet")
+    added = pl.DataFrame([row | {"reprt_code": "11014", "collect_status": "document"}])
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", lambda **_: str(tmp_path / "panel.parquet"))
+    monkeypatch.setattr(docsStatements, "newerStatements", lambda stored, panel: added)
+
+    failures = [
+        {"category": "finance", "stockCode": code, "reportNm": "분기보고서 (2026.09)", "rceptNo": "x"}
+        for code in ("000001", "000002", "000003")
+    ]
+    assert _loadSyncRecent()._fillFromDocuments(failures, str(tmp_path)) == ["000002"]
+    assert pl.read_parquet(folder / "000001.parquet").height == 1
+    stored = pl.read_parquet(folder / "000002.parquet")
+    assert sorted(stored["reprt_code"]) == ["11012", "11014"]

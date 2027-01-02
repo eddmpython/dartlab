@@ -468,6 +468,8 @@ def _fillFromDocuments(failures: list[dict[str, str]], dataDir: str) -> list[str
         if not path.exists():
             continue
         stored = pl.read_parquet(path)
+        if "sj_div" not in stored.columns:
+            continue
         collected = set(stored.filter(pl.col("sj_div") == "BS").select("bsns_year", "reprt_code").unique().iter_rows())
         if not collected or len(periods - collected) > 2 or max(periods) < max(collected):
             continue
