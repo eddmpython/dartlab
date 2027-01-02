@@ -82,6 +82,7 @@ def _existingRceptNos(directory: Path, stockCode: str) -> set[str]:
     """parquet 파일에서 rcept_no 집합 추출 (finance/report 공통).
 
     두 카테고리 모두 `rcept_no` 컬럼을 가지므로 단일 함수로 통일.
+    본문으로 보완한 행은 재무 API 가 반환할 때까지 수집 대상으로 남긴다.
     파일이 없거나 컬럼이 없거나 손상된 경우 빈 set.
     """
     import polars as pl
@@ -93,9 +94,11 @@ def _existingRceptNos(directory: Path, stockCode: str) -> set[str]:
         cols = pl.scan_parquet(path).collect_schema().names()
         if "rcept_no" not in cols:
             return set()
+        source = pl.scan_parquet(path)
+        if "collect_status" in cols:
+            source = source.filter(pl.col("collect_status").ne_missing("document"))
         df = (
-            pl.scan_parquet(path)
-            .select("rcept_no")
+            source.select("rcept_no")
             .filter(pl.col("rcept_no").is_not_null() & (pl.col("rcept_no") != ""))
             .unique()
             .collect()
@@ -269,7 +272,7 @@ def _discoverNewFilings(keys: str, lookbackDays: int, dataDir: str) -> tuple[set
     from dartlab.core.dartClient import DartApiError, DartClient
     from dartlab.core.dataConfig import DATA_RELEASES
     from dartlab.gather.dart.disclosure import listFilings
-    from dartlab.scan.builders.kr.fiscal import _filedFiscalMonth
+    from dartlab.providers.dart.finance.fiscal import filedFiscalMonth
 
     windows = _listWindows(datetime.now(), lookbackDays)
 
@@ -348,7 +351,7 @@ def _discoverNewFilings(keys: str, lookbackDays: int, dataDir: str) -> tuple[set
     reportDir = Path(dataDir) / DATA_RELEASES["report"]["dir"]
     for sc in codeToFilings:
         if _FISCAL_MONTHS.get(sc, 12) == 12 and (financeDir / f"{sc}.parquet").exists():
-            _FISCAL_MONTHS[sc] = _filedFiscalMonth(financeDir / f"{sc}.parquet")
+            _FISCAL_MONTHS[sc] = filedFiscalMonth(financeDir / f"{sc}.parquet")
 
     targetCodes: set[str] = set()
     targetFilings: dict[str, list[dict]] = {}
@@ -438,6 +441,54 @@ def _verifyCollectedRcepts(
                 )
 
     return failures
+
+
+def _fillFromDocuments(failures: list[dict[str, str]], dataDir: str) -> list[str]:
+    """재무 API가 반환하지 않은 최신 분기를 정기보고서 본문으로 보완하고, 보완한 종목을 반환한다.
+
+    금융회사처럼 여러 해의 재무가 없는 회사는 제외하고, 직전 분기까지 수집된 회사만 대상으로 한다.
+    """
+    import polars as pl
+    from huggingface_hub import hf_hub_download
+    from huggingface_hub.errors import HfHubHTTPError
+
+    from dartlab.core.dartBuild import saveReplacingByKeys
+    from dartlab.core.dataConfig import DATA_RELEASES, repoFor
+    from dartlab.core.hfRetry import retryHfCall
+    from dartlab.providers.dart.finance.docsStatements import newerStatements
+
+    requested: dict[str, set[tuple[str, str]]] = {}
+    for row in failures:
+        key = _reportNmToFinanceKey(row["reportNm"], _FISCAL_MONTHS.get(row["stockCode"], 12))
+        if row["category"] == "finance" and key is not None:
+            requested.setdefault(row["stockCode"], set()).add(key)
+    filled: list[str] = []
+    for stockCode, periods in sorted(requested.items()):
+        path = Path(dataDir) / DATA_RELEASES["finance"]["dir"] / f"{stockCode}.parquet"
+        if not path.exists():
+            continue
+        stored = pl.read_parquet(path)
+        collected = set(stored.filter(pl.col("sj_div") == "BS").select("bsns_year", "reprt_code").unique().iter_rows())
+        if not collected or len(periods - collected) > 2 or max(periods) < max(collected):
+            continue
+        try:
+            panel = retryHfCall(
+                hf_hub_download,
+                repo_id=repoFor("panel"),
+                repo_type="dataset",
+                filename=f"{DATA_RELEASES['panel']['dir']}/{stockCode}.parquet",
+            )
+        except (HfHubHTTPError, OSError) as exc:
+            print(f"[syncRecent] 본문 조회 실패 {stockCode}: {type(exc).__name__}")
+            continue
+        rows = newerStatements(stored, Path(panel))
+        if rows is None:
+            continue
+        saveReplacingByKeys(rows, path, ["bsns_year", "reprt_code", "fs_div"])
+        filled.append(stockCode)
+    if filled:
+        print(f"[syncRecent] 재무 API에 없는 최신 분기를 본문으로 보완: {', '.join(filled)}")
+    return filled
 
 
 def _syncMaxWorkers(default: int = 4) -> int | None:
@@ -668,6 +719,7 @@ def main():
 
     verifyFailures = _verifyCollectedRcepts(targetFilings, dataDir, categories)
     _savePendingFilings(dataDir, targetFilings, verifyFailures)
+    _fillFromDocuments(verifyFailures, dataDir)
     if verifyFailures:
         import json
 

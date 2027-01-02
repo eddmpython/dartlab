@@ -164,6 +164,39 @@ def fillMissingStatements(df: pl.DataFrame, stockCode: str) -> pl.DataFrame:
     return mergeDocumentStatements(df, tables)
 
 
+def newerStatements(df: pl.DataFrame, panelPath: Path) -> pl.DataFrame | None:
+    """재무 API가 반환하지 않은 최신 분기를 정기보고서 본문으로 만든다(KT, 현대모비스 2026년 3분기).
+
+    Args:
+        df: 회사의 DART finance 원본 frame.
+        panelPath: 같은 회사의 정기보고서 본문 parquet.
+
+    Returns:
+        ``collect_status`` 가 ``document`` 인 새 행. 본문에 새 분기가 없으면 ``None``.
+
+    Raises:
+        없음.
+
+    Example:
+        >>> newerStatements(pl.DataFrame(), Path("missing.parquet")) is None
+        True
+    """
+    filed = df.filter(pl.col("sj_div").is_in(list(_STATEMENT_DIVS))) if "sj_div" in df.columns else df.clear()
+    periods = filed.select("bsns_year", "reprt_nm").unique().iter_rows() if filed.height else ()
+    last = max((_periodIndex(str(year), str(quarter)) for year, quarter in periods), default=0)
+    newer = {(str(index // 4), f"{index % 4 + 1}분기") for index in (last, last + 1)}
+    tables = _readStatementTables(panelPath, newer | (overlap := overlapPeriods(df, newer)))
+    if tables is None or not (rows := documentRows(df, tables, newer)):
+        return None
+    _alignSigns(rows, df, documentRows(df, tables, overlap))
+    added = pl.DataFrame(rows, schema={c: pl.Utf8 for c in _OUTPUT_COLS})
+    names = {"reprt_nm": "reprt_code", "sj_div": "sj_nm", "fs_div": "fs_nm stock_code corp_code corp_name"}
+    for key, labels in names.items():
+        known = filed.select(key, pl.selectors.by_name(labels.split(), require_all=False))
+        added = added.join(known.drop_nulls().unique(key, keep="last"), on=key, how="left")
+    return added.select(c for c in added.columns if c in df.columns).with_columns(collect_status=pl.lit("document"))
+
+
 def overlapPeriods(df: pl.DataFrame, gaps: set[tuple[str, str]], limit: int = 4) -> set[tuple[str, str]]:
     """빈 분기와 가장 가까운 XBRL 분기. 문서 값과 XBRL 값의 부호 관례를 맞추는 데 사용한다.
 

@@ -161,3 +161,14 @@ def test_syncPreservesUnfinishedQueueAndPassesFilingIdentity(monkeypatch, tmp_pa
     state = mod._stateDir(str(tmp_path / "data"))
     assert (state / "pendingFilings.parquet").exists() is not completed
     assert (state / "pending.txt").exists() is not completed
+
+
+def test_document_rows_are_requested_again(tmp_path):
+    """본문으로 보완한 분기는 재무 API 가 반환할 때까지 수집 대상으로 남는다."""
+    mod = _loadSyncRecent()
+    pl.DataFrame(
+        {"rcept_no": ["20260514000001", "20260814003797"], "collect_status": ["collected", "document"]}
+    ).write_parquet(tmp_path / "030200.parquet")
+    existing = mod._existingRceptNos(tmp_path, "030200")
+    assert existing == {"20260514000001"}
+    assert mod._keyMissingRows([ORIGINAL], existing, today=TODAY) == [ORIGINAL]

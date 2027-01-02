@@ -316,3 +316,23 @@ def testFillMissingStatementsReadsPanelOfStockCode(tmp_path, monkeypatch):
     added = filled.slice(raw.height)
     assert added.height > 0 and set(added["reprt_nm"].to_list()) == {"1분기"}
     assert ds.fillMissingStatements(raw, "000002").height == raw.height
+
+
+def testNewerStatementsAddsOnlyTheQuarterTheApiNeverReturned(tmp_path):
+    """수집한 분기보다 새로운 본문만 행으로 만들고, 재무 API 행과 구분되는 상태를 남긴다."""
+    raw = _finance([("BS", "ifrs-full_Assets", "자산 총계", "2023", "4분기", "200000000", None)]).with_columns(
+        pl.lit("11011").alias("reprt_code"),
+        pl.lit("000001").alias("stock_code"),
+        pl.lit("collected").alias("collect_status"),
+    )
+    path = tmp_path / "000001.parquet"
+    panel = _panel("2024Q1", "20240515000001", _filing("2024.03.31", [["당기순이익", "", "4", "3"]]))
+    panel.with_columns(pl.lit("table").alias("leafType")).write_parquet(path)
+
+    added = ds.newerStatements(raw, path)
+    assert added is not None
+    assert added.select("bsns_year", "reprt_nm", "stock_code", "collect_status").unique().rows() == [
+        ("2024", "1분기", "000001", "document")
+    ]
+    assert ds.newerStatements(pl.concat([raw, added], how="diagonal"), path) is None
+    assert ds.newerStatements(raw, tmp_path / "missing.parquet") is None
