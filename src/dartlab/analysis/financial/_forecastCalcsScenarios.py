@@ -231,7 +231,9 @@ def calcScenarioSimulation(company: Any, *, basePeriod: str | None = None) -> di
         scenarios : dict — 시나리오별 revenue/operatingIncome/netIncome/fcf/wacc (원)
         quarterlyRevTargets : dict — 시나리오별 분기 매출 목표 (원)
         quarterlyOITargets : dict — 시나리오별 분기 영업이익 목표 (원)
-        dcfPerShare : dict — 시나리오별 주당 DCF 가치 (원)
+        dcfPerShare : dict. 시나리오별 주당 DCF 가치 (원). 계산하지 못한 시나리오는 None
+        dcfBlockedReasons : dict. 주당 가치를 계산하지 못한 시나리오와 이유
+        confidence : str. 과거 비율의 연수와 추정으로 채운 입력에서 산출한 신뢰도. 계산하지 못하면 "unavailable"
         seasonality : dict — revenue/operatingIncome 분기 계절성 가중치
 
     Capabilities:
@@ -264,37 +266,18 @@ def calcScenarioSimulation(company: Any, *, basePeriod: str | None = None) -> di
     AIContext:
         "3 시나리오 자동 시뮬" 답변 시 scenarios 각 항목 인용.
     """
+    from dartlab.analysis.financial.proforma import _annualTtmValues
     from dartlab.analysis.forecast.scenarioSim import createSimulation
 
     series, _, _, _, currency = _getSeriesAndMeta(company)
     shares = _getShares(company)
 
-    revVals = []
-    for sj_key in ("sales", "revenue"):
-        vals = series.get("IS", {}).get(sj_key, [])
-        if vals:
-            annuals = []
-            for end in range(len(vals), 3, -4):
-                chunk = [v for v in vals[end - 4 : end] if v is not None]
-                if len(chunk) == 4:
-                    annuals.append(sum(chunk))
-                if len(annuals) >= 4:
-                    break
-            annuals.reverse()
-            if len(annuals) >= 2:
-                revVals = annuals
-                break
-
-    if len(revVals) < 2:
+    annual = _annualTtmValues(series, "IS", "sales", 4) or _annualTtmValues(series, "IS", "revenue", 4)
+    known = [(year, value) for year, value in enumerate(annual) if value is not None and value > 0]
+    if len(known) < 2:
         return None
-
-    first, last = revVals[0], revVals[-1]
-    nYears = len(revVals) - 1
-    if first <= 0 or last <= 0:
-        cagr = 0.0
-    else:
-        cagr = ((last / first) ** (1 / nYears) - 1) * 100
-
+    (firstYear, first), (lastYear, last) = known[0], known[-1]
+    cagr = ((last / first) ** (1 / (lastYear - firstYear)) - 1) * 100
     cagr = max(-20.0, min(50.0, cagr))
 
     try:
@@ -330,6 +313,8 @@ def calcScenarioSimulation(company: Any, *, basePeriod: str | None = None) -> di
         "quarterlyRevTargets": {sc: [round(v) for v in vals] for sc, vals in sim.quarterlyRevTargets.items()},
         "quarterlyOITargets": {sc: [round(v) for v in vals] for sc, vals in sim.quarterlyOITargets.items()},
         "dcfPerShare": sim.dcfPerShare,
+        "dcfBlockedReasons": sim.dcfBlockedReasons,
+        "confidence": sim.confidence,
         "seasonality": {
             "revenue": [round(w, 3) for w in sim.revSeasonality],
             "operatingIncome": [round(w, 3) for w in sim.oiSeasonality],

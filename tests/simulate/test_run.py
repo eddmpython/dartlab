@@ -590,7 +590,6 @@ def test_snapshot_asof_slices_quarterly_series_and_keeps_latest_separate(monkeyp
                 },
                 "BS": {
                     "cash_and_cash_equivalents": [1.0, 2.0, 3.0, 4.0, 999.0],
-                    "shortterm_borrowings": [2.0, 3.0, 4.0, 5.0, 999.0],
                 },
                 "CF": {},
             }

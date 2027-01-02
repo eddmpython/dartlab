@@ -120,7 +120,7 @@ PORTFOLIO_CARDS: dict[str, CatalogEntry] = {
                 "intent": "primary",
                 "unit": "%",
                 "type": "line",
-                "ratio": {"num": {"netIncome": 1}, "den": {"equity": 1}, "scale": 100},
+                "companyRatio": "roe",
             },
             {
                 "key": "roa",
@@ -129,7 +129,7 @@ PORTFOLIO_CARDS: dict[str, CatalogEntry] = {
                 "intent": "positive",
                 "unit": "%",
                 "type": "line",
-                "ratio": {"num": {"netIncome": 1}, "den": {"assets": 1}, "scale": 100},
+                "companyRatio": "roa",
             },
             {
                 "key": "assetTurn",

@@ -188,6 +188,11 @@ def positionNotes(summary: dict[str, Any]) -> list[str]:
     return notes[:4]
 
 
+def _flowSpan(summary: dict[str, Any]) -> str:
+    """표의 손익 금액이 담은 기간."""
+    return "연간" if summary.get("projection") == "annual" else "석 달"
+
+
 def profitBridge(summary: dict[str, Any]) -> list[str]:
     """이익 변동을 매출 효과와 마진 효과로 정확히 쪼갠다.
 
@@ -242,7 +247,7 @@ def profitBridge(summary: dict[str, Any]) -> list[str]:
         f"매출 변동 기여 {_formatAmount(volumeEffect)} (매출 {_formatAmount(salesNow - salesPrev)} x "
         f"직전 이익률 {marginPrev * 100:.1f}%).",
         f"이익률 변동 기여 {_formatAmount(marginEffect)} (이익률 {(marginNow - marginPrev) * 100:+.1f}%p x "
-        f"당기 매출 {salesNow / 1e12:,.1f}조원).",
+        f"{current} {_flowSpan(summary)} 매출 {salesNow / 1e12:,.1f}조원).",
         f"변동의 몸통은 {driver}입니다.",
     ]
 
@@ -358,7 +363,7 @@ def observedRangeAnchors(summary: dict[str, Any]) -> list[str]:
     if lowMargin < marginNow:
         notes.append(
             f"영업이익률이 조회 기간 최저인 {lowPeriod} 수준({lowMargin * 100:.1f}%)으로 돌아가면 "
-            f"당기 매출 기준 영업이익은 {_formatAmount(salesNow * lowMargin).lstrip('+')}입니다. "
+            f"{latest} {_flowSpan(summary)} 매출 기준 영업이익은 {_formatAmount(salesNow * lowMargin).lstrip('+')}입니다. "
             f"다른 조건이 같다고 둔 산술이며 전망이 아닙니다."
         )
     if abs(medianMargin - marginNow) > 0.005 and medianPeriod not in {lowPeriod, latest}:

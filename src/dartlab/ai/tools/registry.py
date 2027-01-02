@@ -349,7 +349,7 @@ _SPECS: dict[str, ToolSpec] = {
     ),
     "PeerCompareN": ToolSpec(
         "PeerCompareN",
-        "N (2~12) 종목 수치 비교와 내부 percentile rank. 최신 기간의 단순 수치 비교는 includeContext=false로 부가 계산을 생략한다. 특정 과거 연도는 EngineCall의 Company.panel(period=..., freq='Y')을 사용한다.",
+        "N (2~12) 종목 수치 비교와 내부 percentile rank. 손익은 기준 분기까지의 12개월 금액, 잔액은 기준 분기말 금액이며 행마다 periodBasis 로 기준 기간을 제공한다. 최신 기간의 단순 수치 비교는 includeContext=false로 부가 계산을 생략한다. 특정 과거 연도는 EngineCall의 Company.panel(period=..., freq='Y')을 사용한다.",
         {
             "type": "object",
             "properties": {
@@ -361,7 +361,7 @@ _SPECS: dict[str, ToolSpec] = {
                 "metrics": {
                     "type": "array",
                     "items": {"type": "string"},
-                    "description": "비교 metric list. 기본 8 종 (revenue/operatingProfit/netIncome/totalAssets/totalEquity/totalLiabilities/debtRatio/roe).",
+                    "description": "비교 metric list. 기본 8 종 (revenue/operatingProfit/netIncome/totalAssets/totalEquity/totalLiabilities/debtRatio/roe). revenue·operatingProfit·netIncome 은 12개월 금액, roe 는 12개월 지배주주순이익/기말 지배주주지분.",
                 },
                 "includeContext": {
                     "type": "boolean",
@@ -378,7 +378,7 @@ _SPECS: dict[str, ToolSpec] = {
     ),
     "CompileFinancialDashboard": ToolSpec(
         "CompileFinancialDashboard",
-        "단일 종목 한 화면 dashboard — growth/value/credit 3 template 자동 spec 생성. Company.panel + _companyMetrics 재사용 + visualRef spec 박음. '대시보드', '한 화면 요약', '성장성 차트' 류 질문에 본 도구 1 회 호출.",
+        "단일 종목 한 화면 dashboard. growth/value/credit 3 template 자동 spec 생성. 손익은 기준 분기까지의 12개월 금액, 잔액은 기준 분기말 금액(periodBasis 에 기준 기간). companyMetrics 재사용 + visualRef spec 박음. '대시보드', '한 화면 요약', '성장성 차트' 류 질문에 본 도구 1 회 호출.",
         {
             "type": "object",
             "properties": {

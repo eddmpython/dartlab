@@ -46,4 +46,5 @@ def testSimulationInputsReturnsCoherentBoundedSeries():
         "requestedAsOf": "2024-Q3",
         "shares": None,
         "sharesEvidence": None,
+        "debtEvidence": {"2024-Q3": {}},
     }

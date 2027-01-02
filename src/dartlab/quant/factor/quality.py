@@ -18,7 +18,7 @@ import logging
 import polars as pl
 
 from dartlab.core.market import resolveMarket
-from dartlab.quant.screen.dataAccess import extractAccount, loadScanParquet
+from dartlab.quant.screen.dataAccess import extractAccount, extractReturnOnEquity, loadScanParquet
 from dartlab.synth.scanBridge import extractAnnualConsolidated, isEdgarSchema
 
 log = logging.getLogger(__name__)
@@ -74,17 +74,17 @@ def _qualityMetrics(stock) -> dict:
     ni = extractAccount(stock, "net_income")
     assets = extractAccount(stock, "total_assets")
     debt = extractAccount(stock, "total_liabilities")
-    equity = extractAccount(stock, "total_equity")
+    roe = extractReturnOnEquity(stock)
 
     metrics: dict = {}
     if sales and sales > 0 and op is not None:
         metrics["operatingMargin"] = round(op / sales * 100, 2)
     if assets and assets > 0 and ni is not None:
         metrics["ROA"] = round(ni / assets * 100, 2)
-    if equity and equity > 0 and ni is not None:
-        metrics["ROE"] = round(ni / equity * 100, 2)
+    if roe is not None:
+        metrics["ROE"] = roe
     if assets and assets > 0 and debt is not None:
-        metrics["debtRatio"] = round(debt / assets * 100, 2)
+        metrics["liabilitiesToAssets"] = round(debt / assets * 100, 2)
     return metrics
 
 
@@ -104,6 +104,8 @@ def calcQuality(stockCode: str, *, market: str = "auto", **kwargs) -> dict:
     Returns:
         dict:
             - ``stockCode``/``market``/``year`` (str): 식별.
+            - ``metrics`` (dict): operatingMargin, ROA, ROE, liabilitiesToAssets (%). ``debtRatio`` 는
+              ``liabilitiesToAssets`` 와 같은 값의 이전 이름이며 다음 minor 버전에서 제거한다.
             - ``profitabilityZ``/``safetyZ`` (float): 컴포넌트 z.
             - ``qualityScore`` (float): 합성 z.
             - ``grade`` (str): A~F.
@@ -216,7 +218,9 @@ def calcQuality(stockCode: str, *, market: str = "auto", **kwargs) -> dict:
             return {**result, "error": f"{yr} 데이터 없음"}
     metrics = _qualityMetrics(stock)
 
-    result["metrics"] = metrics
+    result["metrics"] = dict(metrics)
+    if "liabilitiesToAssets" in metrics:
+        result["metrics"]["debtRatio"] = metrics["liabilitiesToAssets"]
 
     prof_zs = []
     if "operatingMargin" in metrics:
@@ -232,9 +236,9 @@ def calcQuality(stockCode: str, *, market: str = "auto", **kwargs) -> dict:
         prof_z = 0.0
 
     safety_z = 0.0
-    if "debtRatio" in metrics:
+    if "liabilitiesToAssets" in metrics:
         # 부채 낮을수록 안전 → z의 부호 반전
-        raw = _crosssecZscore(metrics["debtRatio"], universe_metrics["debtRatio"])
+        raw = _crosssecZscore(metrics["liabilitiesToAssets"], universe_metrics["liabilitiesToAssets"])
         safety_z = -raw
 
     composite = prof_z * 0.6 + safety_z * 0.4
@@ -273,7 +277,7 @@ def _buildUniverseMetrics(snapYr: pl.DataFrame) -> dict[str, list[float]]:
         "operatingMargin": [],
         "ROA": [],
         "ROE": [],
-        "debtRatio": [],
+        "liabilitiesToAssets": [],
     }
     codes = snapYr.get_column("stockCode").unique().to_list()
     for code in codes:
@@ -282,19 +286,6 @@ def _buildUniverseMetrics(snapYr: pl.DataFrame) -> dict[str, list[float]]:
         if _isFinancial(code):
             continue
         stock = snapYr.filter(pl.col("stockCode") == code)
-        sales = extractAccount(stock, "sales")
-        op = extractAccount(stock, "operating_profit")
-        ni = extractAccount(stock, "net_income")
-        assets = extractAccount(stock, "total_assets")
-        debt = extractAccount(stock, "total_liabilities")
-        equity = extractAccount(stock, "total_equity")
-
-        if sales and sales > 0 and op is not None:
-            result["operatingMargin"].append(op / sales * 100)
-        if assets and assets > 0 and ni is not None:
-            result["ROA"].append(ni / assets * 100)
-        if equity and equity > 0 and ni is not None:
-            result["ROE"].append(ni / equity * 100)
-        if assets and assets > 0 and debt is not None:
-            result["debtRatio"].append(debt / assets * 100)
+        for key, value in _qualityMetrics(stock).items():
+            result[key].append(value)
     return result

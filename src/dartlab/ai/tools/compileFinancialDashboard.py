@@ -9,6 +9,8 @@ template 3 종:
 - value  : ROE/ROIC/PER/PBR/PSR (밸류) + FCF yield
 - credit : 부채비율/이자보상/유동비율/현금흐름 (신용)
 
+손익은 기준 분기까지의 12개월 금액, 잔액은 기준 분기말 금액이고 spec 과 metrics 의 periodBasis 로 기준 기간을 제공한다.
+
 신뢰도 80 (ratio method) — 결정적 비율 계산.
 
 graph 회귀 방지: agent.py 본체·노드 추가 0. LLM 자율 호출 도구.
@@ -65,6 +67,7 @@ def _buildDashboardSpec(template: str, corpName: str, stockCode: str, metrics: d
         "data": data_points,
         "stockCode": stockCode,
         "template": template,
+        "periodBasis": metrics.get("periodBasis"),
     }
 
 
@@ -76,7 +79,7 @@ def compileFinancialDashboard(
     """종목 한 화면 dashboard — growth/value/credit 3 template.
 
     Capabilities:
-        Company.panel 의 IS/BS 데이터 + ratio 계산 → template 별 dashboard spec
+        Company.panel("ratios") 와 같은 최신 금액과 비율 → template 별 dashboard spec
         + ref. companyMetrics.companyMetrics 재사용 (단일 종목 path).
 
     Parameters
@@ -132,13 +135,13 @@ def compileFinancialDashboard(
             - template='invalid' — 'growth' fallback.
             - periods > 20 — 정보성 cap 없음 (spec 본문에 reflect 안 됨).
         OutputSchema:
-            spec = {chartType, title, data, stockCode, template}.
+            spec = {chartType, title, data, stockCode, template, periodBasis}.
         Prerequisites:
             DART/EDGAR 사전 다운로드.
         Freshness:
             분기 결산 발표 후.
         Dataflow:
-            stockCode → Company → IS/BS show → companyMetrics → template 별
+            stockCode → Company → RatioResult → companyMetrics → template 별
             metric subset → spec + visualRef.
         TargetMarkets:
             KR (DART) · US (EDGAR).

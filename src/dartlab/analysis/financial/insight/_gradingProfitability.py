@@ -252,7 +252,7 @@ def analyzeProfitability(
     score = 0
 
     if isFinancial:
-        return _analyzeProfitabilityFinancial(aSeries, details, risks, opps)
+        return _analyzeProfitabilityFinancial(ratios, aSeries, details, risks, opps)
 
     om = ratios.operatingMargin
     nm = ratios.netMargin
@@ -279,6 +279,7 @@ def analyzeProfitability(
 
 
 def _analyzeProfitabilityFinancial(
+    ratios: RatioResult,
     aSeries: dict,
     details: list[str],
     risks: list[Flag],
@@ -288,6 +289,8 @@ def _analyzeProfitabilityFinancial(
 
     Parameters
     ----------
+    ratios : RatioResult
+        회사의 최신 재무비율.
     aSeries : dict
         연간 재무 시계열.
     details : list[str]
@@ -308,16 +311,10 @@ def _analyzeProfitabilityFinancial(
     """
     details.append("[금융업 수익성 기준 적용]")
     score = 0
-    netIncome = getLatest(aSeries, "IS", "net_profit")
-    totalAssets = getLatest(aSeries, "BS", "total_assets")
-    totalEquity = getLatest(aSeries, "BS", "owners_of_parent_equity") or getLatest(
-        aSeries, "BS", "total_stockholders_equity"
-    )
     opIncome = getLatest(aSeries, "IS", "operating_profit")
     opExpense = getLatest(aSeries, "IS", "operating_expense")
 
-    roe = (netIncome / totalEquity) * 100 if netIncome and totalEquity and totalEquity > 0 else None
-    roa = (netIncome / totalAssets) * 100 if netIncome and totalAssets and totalAssets > 0 else None
+    roe, roa = ratios.roe, ratios.roa
     cir = (
         (opExpense / (opExpense + opIncome)) * 100
         if opExpense is not None and opIncome is not None and (opExpense + opIncome) != 0

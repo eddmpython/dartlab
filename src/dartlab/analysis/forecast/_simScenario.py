@@ -5,9 +5,10 @@ simulateScenario + simulateAllScenarios 본체.
 
 from __future__ import annotations
 
+from dartlab.analysis.financial.proforma import extractHistoricalRatios
 from dartlab.analysis.forecast._simTypes import SimulationResult
-from dartlab.core.utils.extract import getLatest, getTTM
-from dartlab.core.utils.fmt import fmtBig, fmtPrice
+from dartlab.analysis.valuation._dcfInputs import _discountFcff, _fcfIssue
+from dartlab.analysis.valuation.dcf import _equityBasis, _equityValues
 from dartlab.frame.sector import SectorParams
 from dartlab.synth.scenario import (
     BASELINE_FX,
@@ -70,8 +71,11 @@ def simulateScenario(
             - ``years`` (int): 시뮬 기간 (3 년)
             - ``revenuePath``/``operatingIncomePath``/``marginPath``/``fcfPath``
               (list[float]): 연도별 시계열
-            - ``dcfValue`` (float): DCF 기업가치
+            - ``fcfPath`` 는 이자를 차감하기 전 기업 잉여현금흐름
+            - ``dcfValue`` (float|None): DCF 기업가치
             - ``perShareValue`` (float|None): 주당 가치
+            - ``blockedReason`` (str|None): 가치를 계산하지 않은 이유. 금융 자회사를 연결하는 회사, 최근
+              12개월이나 전망 마지막 해의 잉여현금흐름이 0 이하인 회사, 순차입금을 확인할 수 없는 회사
             - ``revenueChangePct``/``marginChangeBps`` (float): 최종 변화량
             - ``elasticityUsed`` (SectorElasticity): 적용된 탄성치
             - ``assumptions`` (dict): 가정 투명화
@@ -126,7 +130,7 @@ def simulateScenario(
             series 의 freshness (최신 분기). MacroScenario 는 정적.
         Dataflow:
             scenario 정규화 → 업종 탄성치 룩업 → 매출 path (GDP × β) →
-            영업이익 path (margin × β) → FCF (FCF/NI 비율) → DCF (할인) →
+            영업이익 path (margin × β) → FCFF (과거 세율·투자·운전자본 비율) → DCF (할인) →
             결과 dataclass.
         TargetMarkets: KR + US (sectorKey 인자가 시장별 분기).
     """
@@ -144,7 +148,7 @@ def simulateScenario(
                 operatingIncomePath=[],
                 marginPath=[],
                 fcfPath=[],
-                dcfValue=0,
+                dcfValue=None,
                 perShareValue=None,
                 revenueChangePct=0,
                 marginChangeBps=0,
@@ -169,7 +173,7 @@ def simulateScenario(
             operatingIncomePath=[],
             marginPath=[],
             fcfPath=[],
-            dcfValue=0,
+            dcfValue=None,
             perShareValue=None,
             revenueChangePct=0,
             marginChangeBps=0,
@@ -177,12 +181,14 @@ def simulateScenario(
             warnings=["매출 데이터 부족"],
         )
 
+    issue = _fcfIssue(series)
     if margin is None:
         margin = 10.0
         warnings.append("마진 데이터 미확인 -> 10%로 가정")
+        issue = issue or "최근 12개월 영업이익을 공시에서 확인할 수 없습니다."
 
-    capexRatio = abs(base["capex"] or 0) / rev if rev > 0 else 0.05
-    taxRate = 0.22  # 한국 법인세 기본
+    ratios = extractHistoricalRatios(series)
+    nwc = ratios.workingCapital(rev)
 
     # 3년 경로 시뮬레이션
     horizon = min(len(sc.gdpGrowth), 3)
@@ -205,7 +211,7 @@ def simulateScenario(
             baseWacc,
         )
         adjOi = adjRev * adjMargin / 100
-        adjFcf = adjOi * (1 - taxRate) - adjRev * capexRatio
+        adjFcf, nwc = ratios.freeCashFlow(adjRev, adjOi, nwc, yr)
 
         revenuePath.append(adjRev)
         oiPath.append(adjOi)
@@ -216,27 +222,17 @@ def simulateScenario(
         prevRev = adjRev
         prevMargin = adjMargin
 
-    # DCF 가치 (시나리오 경로의 FCF 합산)
     terminalGrowth = min(sectorParams.growthRate if sectorParams else 3.0, 3.0)
     lastWacc = waccPath[-1] if waccPath else baseWacc
-
-    if lastWacc <= terminalGrowth:
-        terminalGrowth = max(lastWacc - 2.0, 0.5)
-
-    pvSum = sum(fcf / (1 + lastWacc / 100) ** (yr + 1) for yr, fcf in enumerate(fcfPath))
-    terminalFcf = fcfPath[-1] if fcfPath else 0
-    if terminalFcf > 0:
-        tv = terminalFcf * (1 + terminalGrowth / 100) / (lastWacc / 100 - terminalGrowth / 100)
-        pvTv = tv / (1 + lastWacc / 100) ** horizon
-    else:
-        tv = 0
-        pvTv = 0
-        warnings.append("FCF 음수 -> Terminal Value 미적용")
-
-    ev = pvSum + pvTv
-    netDebt = base["netDebt"] or 0
-    equityValue = ev - netDebt
-    perShare = equityValue / shares if shares and shares > 0 else None
+    ev = perShare = None
+    if issue is None:
+        ev, _, issue = _discountFcff(fcfPath, waccPath, terminalGrowth)
+    if ev is not None:
+        equity, perShare, _, issue = _equityValues(ev, _equityBasis(series, shares), None)
+        if equity is not None and equity <= 0:
+            perShare, issue = None, "기업가치가 순차입금과 비지배지분보다 작아 주당 가치를 계산할 수 없습니다."
+    if issue:
+        warnings.append(issue)
 
     # 변화율 계산
     finalRev = revenuePath[-1] if revenuePath else rev
@@ -260,9 +256,10 @@ def simulateScenario(
             "경기감응도(beta)": f"GDP {elasticity.revenueToGdp:.1f}, FX {elasticity.revenueToFx:.1f}",
             "업종 경기민감도": elasticity.cyclicality,
             "할인율": f"{baseWacc:.1f}% -> {lastWacc:.1f}%",
-            "CapEx 비율": f"{capexRatio * 100:.1f}%",
+            "CapEx 비율": f"{ratios.capex_to_revenue:.1f}%",
         },
         warnings=warnings,
+        blockedReason=issue,
     )
 
 

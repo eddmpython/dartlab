@@ -1221,11 +1221,11 @@ def _financialFirmExcessReturnTable(
     latest = _latestUsable(panel) or {}
     equity = _number(latest.get("equity"))
     market_cap = _number(marketData.get("marketCap"))
-    roe = None
+    operatingReturn = None
     if latest.get("nopat") is not None and equity and equity > 0:
-        roe = latest["nopat"] / equity * 100.0
+        operatingReturn = latest["nopat"] / equity * 100.0
     cost_of_equity = _number(assumptions.get("costOfEquityPct"))
-    excess = roe - cost_of_equity if roe is not None and cost_of_equity is not None else None
+    excess = operatingReturn - cost_of_equity if operatingReturn is not None and cost_of_equity is not None else None
     route_status = "usableWithFallback" if not modelFit.get("genericFcffEligible") else "notApplicable"
     return [
         {
@@ -1237,7 +1237,7 @@ def _financialFirmExcessReturnTable(
         },
         {"metric": "bookEquity", "value": _round(equity), "status": "evidence"},
         {"metric": "marketCap", "value": _round(market_cap), "status": "evidence" if market_cap else "missing"},
-        {"metric": "roePctProxy", "value": _round(roe, 2), "status": "fallbackAccepted"},
+        {"metric": "nopatToEquityPct", "value": _round(operatingReturn, 2), "status": "fallbackAccepted"},
         {"metric": "costOfEquityPct", "value": _round(cost_of_equity, 2), "status": "reference"},
         {"metric": "excessReturnPctProxy", "value": _round(excess, 2), "status": "fallbackAccepted"},
     ]

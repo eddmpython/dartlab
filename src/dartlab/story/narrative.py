@@ -176,16 +176,16 @@ def _detectDebtBurdenChain(company, blockMap, *, basePeriod: str | None = None) 
     if icr0 is None or icr1 is None or icr0 >= icr1:
         return None
 
-    # ROE 하락
-    roe0 = op0 / eq0 * 100 if eq0 > 0 else None
-    roe1 = op1 / eq1 * 100 if eq1 > 0 else None
-    if roe0 is None or roe1 is None or roe0 >= roe1:
+    # 자기자본 대비 영업이익률 하락
+    return0 = op0 / eq0 * 100 if eq0 > 0 else None
+    return1 = op1 / eq1 * 100 if eq1 > 0 else None
+    if return0 is None or return1 is None or return0 >= return1:
         return None
 
     evidence = [
         f"부채 YoY {debtGrowth:+.1f}%",
         f"이자보상배율 {icr1:.1f}x→{icr0:.1f}x",
-        f"ROE {roe1:.1f}%→{roe0:.1f}%",
+        f"자기자본 대비 영업이익 {return1:.1f}%→{return0:.1f}%",
     ]
 
     return NarrativeThread(
@@ -194,7 +194,7 @@ def _detectDebtBurdenChain(company, blockMap, *, basePeriod: str | None = None) 
         story=(
             f"부채가 {debtGrowth:+.1f}% 증가하며 이자보상배율이 "
             f"{icr1:.1f}x에서 {icr0:.1f}x로 하락했다. "
-            f"ROE도 {roe1:.1f}%에서 {roe0:.1f}%로 떨어져 "
+            f"자기자본 대비 영업이익도 {return1:.1f}%에서 {return0:.1f}%로 떨어져 "
             f"차입 확대가 수익성을 잠식하고 있다."
         ),
         involvedSections=["자금조달", "안정성", "수익성"],
@@ -571,25 +571,25 @@ def _detectStructuralEfficiency(company, blockMap, *, basePeriod: str | None = N
     if turnover0 <= turnover1:
         return None
 
-    # ROE 상승
-    roe0 = op0 / eq0 * 100
-    roe1 = _get(opRow, col1) / eq1 * 100
-    if roe0 <= roe1:
+    # 자기자본 대비 영업이익 상승
+    return0 = op0 / eq0 * 100
+    return1 = _get(opRow, col1) / eq1 * 100
+    if return0 <= return1:
         return None
 
     evidence = [
         f"영업비용률 {costRatio1:.1f}%→{costRatio0:.1f}%",
         f"자산회전율 {turnover1:.2f}→{turnover0:.2f}",
-        f"ROE {roe1:.1f}%→{roe0:.1f}%",
+        f"자기자본 대비 영업이익 {return1:.1f}%→{return0:.1f}%",
     ]
 
     return NarrativeThread(
         threadId="structural_efficiency_positive",
-        title="비용 절감 + 자산 효율화 + ROE 상승",
+        title="비용 절감 + 자산 효율화 + 자기자본 대비 영업이익 상승",
         story=(
             f"영업비용률이 {costRatio1:.1f}%에서 {costRatio0:.1f}%로 하락하고, "
             f"자산회전율이 {turnover1:.2f}에서 {turnover0:.2f}로 개선되었다. "
-            f"ROE도 {roe1:.1f}%에서 {roe0:.1f}%로 상승하여 구조적 효율화가 진행 중이다."
+            f"자기자본 대비 영업이익도 {return1:.1f}%에서 {return0:.1f}%로 상승하여 구조적 효율화가 진행 중이다."
         ),
         involvedSections=["비용구조", "효율성", "수익성"],
         severity="positive",

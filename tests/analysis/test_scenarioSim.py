@@ -66,20 +66,30 @@ class TestCreateSimulation:
         assert abs(sum(sim.oiSeasonality) - 1.0) < 0.01
 
     def test_dcf_no_reversal(self, samsung):
-        """Bull ≥ Base ≥ Bear DCF 적정가."""
+        """Bull ≥ Base ≥ Bear 주당 가치. 계산하지 못한 시나리오는 이유를 제공한다."""
+        from dartlab.analysis.forecast.scenarioSim import createSimulation
+
+        sim = createSimulation(samsung, "DCF검증", revenueGrowth=15.0, shares=5969782550)
+        values = [sim.dcfPerShare[name] for name in ("bull", "base", "bear")]
+        valued = [value for value in values if value is not None]
+        assert valued == sorted(valued, reverse=True)
+        assert {name for name, value in sim.dcfPerShare.items() if value is None} == set(sim.dcfBlockedReasons)
+
+    def test_dcf_blocked_when_free_cash_flow_is_negative(self, samsung):
+        """2023년은 설비투자가 영업활동현금흐름을 초과해 주당 가치를 비우고 이유를 제공한다."""
         from dartlab.analysis.forecast.scenarioSim import createSimulation
 
         sim = createSimulation(
             samsung,
-            "DCF검증",
+            "잉여현금흐름음수",
             revenueGrowth=15.0,
             baseYear="2023",
             targetYear="2024",
             shares=5969782550,
         )
-        if sim.dcfPerShare:
-            assert sim.dcfPerShare.get("bull", 0) >= sim.dcfPerShare.get("base", 0)
-            assert sim.dcfPerShare.get("base", 0) >= sim.dcfPerShare.get("bear", 0)
+        assert set(sim.dcfPerShare.values()) == {None}
+        assert all("잉여현금흐름이 0 이하" in reason for reason in sim.dcfBlockedReasons.values())
+        assert sim.confidence == "unavailable"
 
     def test_growth_path_from_float(self, samsung):
         """float 입력 → 3년 수렴 경로 자동 생성."""

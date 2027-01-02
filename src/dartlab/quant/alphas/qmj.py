@@ -5,11 +5,11 @@
 
 dartlab 단순화 (단년도 data 기준):
     Profitability : (ROE_rank + ROA_rank + CFOA_rank) / 3
-        ROE  = NI / Equity
+        ROE  = 지배주주순이익 / 지배주주지분
         ROA  = NI / TA
         CFOA = OCF / TA
-    Safety        : (1 − debtRatio_rank) = 저레버리지 선호
-        debtRatio = TL / TA
+    Safety        : (1 − liabilitiesToAssets_rank) = 저레버리지 선호
+        liabilitiesToAssets = TL / TA
     (Growth/Payout 생략 — 5y 시계열 / 배당 데이터 별도)
 
 Q = 0.7 · Profitability + 0.3 · Safety
@@ -27,7 +27,7 @@ import polars as pl
 
 from dartlab.quant.alphas.crossSection import percentileRank
 from dartlab.quant.factor.build import _latestYear
-from dartlab.quant.screen.dataAccess import extractAccount, loadScanParquet
+from dartlab.quant.screen.dataAccess import extractAccount, extractReturnOnEquity, loadScanParquet
 from dartlab.synth.scanBridge import extractAnnualConsolidated, isEdgarSchema
 
 log = logging.getLogger(__name__)
@@ -57,19 +57,18 @@ def _qualityRows(cur) -> list[dict]:
         ocf = extractAccount(stock, "operating_cf")
         if not ta or ta <= 0 or not eq or eq <= 0 or tl is None:
             continue
-        roe = ni / eq if ni is not None else None
+        roe = extractReturnOnEquity(stock)
         roa = ni / ta if ni is not None else None
         cfoa = ocf / ta if ocf is not None else None
-        debt_ratio = tl / ta
         if roe is None or roa is None or cfoa is None:
             continue
         rows.append(
             {
                 "code": code,
-                "roe": roe,
+                "roe": roe / 100,
                 "roa": roa,
                 "cfoa": cfoa,
-                "debtRatio": debt_ratio,
+                "liabilitiesToAssets": tl / ta,
             }
         )
     return rows
@@ -97,6 +96,7 @@ def calcQMJ(
 
     Returns:
         dict — market / year / universe / scores / components / topQuality / topJunk / interpretation
+        components 의 debtRatio 는 liabilitiesToAssets 와 같은 값의 이전 이름이며 다음 minor 버전에서 제거한다.
 
     Guide:
         Asness-Frazzini-Pedersen QMJ — profitability + safety + (payout 제외)
@@ -149,7 +149,7 @@ def calcQMJ(
     roe_r = _rank([r["roe"] for r in rows])
     roa_r = _rank([r["roa"] for r in rows])
     cfoa_r = _rank([r["cfoa"] for r in rows])
-    safety_r = _rank([-r["debtRatio"] for r in rows])  # 낮을수록 좋음
+    safety_r = _rank([-r["liabilitiesToAssets"] for r in rows])  # 낮을수록 좋음
 
     scores = {}
     components = {}
@@ -161,7 +161,8 @@ def calcQMJ(
             "roe": round(r["roe"], 4),
             "roa": round(r["roa"], 4),
             "cfoa": round(r["cfoa"], 4),
-            "debtRatio": round(r["debtRatio"], 4),
+            "liabilitiesToAssets": round(r["liabilitiesToAssets"], 4),
+            "debtRatio": round(r["liabilitiesToAssets"], 4),
             "profScore": round(prof, 3),
             "safetyScore": round(safety_r[i], 3),
         }

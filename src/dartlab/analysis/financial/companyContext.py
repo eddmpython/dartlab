@@ -64,10 +64,10 @@ def fetchNotesDetail(company, noteKeys: list[str]) -> dict[str, list[dict]]:
 
 
 def getRatioSeries(company) -> tuple[dict, list[str]] | None:
-    """Return ``company._ratioSeries()`` as ``(seriesData, allPeriods)`` when available.
+    """Return ``company._finance.ratioSeries`` as ``(seriesData, allPeriods)`` when available.
 
     Requires:
-        Company 가 ``_ratioSeries`` 메서드 제공.
+        Company 가 ``_finance.ratioSeries`` 속성 제공.
 
     Raises:
         없음 (예외 흡수 후 None 반환).
@@ -78,12 +78,36 @@ def getRatioSeries(company) -> tuple[dict, list[str]] | None:
     """
 
     try:
-        result = company._ratioSeries()
-        if result is None:
-            return None
-        return result
+        return company._finance.ratioSeries
     except (ValueError, KeyError, AttributeError):
         return None
+
+
+def annualReturnOnEquity(company) -> dict[str, float | None]:
+    """사업연도별 ROE(%). ``Company.panel("ratioSeries")`` 의 연말 값이다.
+
+    Args:
+        company: Company 객체.
+
+    Returns:
+        ``{"2025": 15.3}``. 비율 시계열이 없으면 빈 사전.
+
+    Raises:
+        없음.
+
+    Example:
+        >>> annualReturnOnEquity(c)["2025"]  # doctest: +SKIP
+        15.3
+    """
+    series = getRatioSeries(company)
+    if series is None:
+        return {}
+    data, periods = series
+    return {
+        str(period)[:4]: roe
+        for period, roe in zip(periods, data.get("RATIO", {}).get("roe", []))
+        if str(period).endswith("Q4") or str(period).isdigit()
+    }
 
 
 def getRatios(company) -> "RatioResult | None":

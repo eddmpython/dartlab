@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
 
+from dartlab.analysis.financial.companyContext import getRatios
 from dartlab.analysis.financial.insight._gradingGovernance import _companyReport, _reportResult
 from dartlab.analysis.financial.insight.anomaly import detectAuditRedFlags, runAnomalyDetection
 from dartlab.analysis.financial.insight.detector import detectFinancialSector
@@ -255,7 +256,7 @@ def analyzeFinancial(
         Ask Workbench 의 ‘재무 분석’ 의도. Company 객체 또는 stockCode 만 있을 때.
 
     How:
-        FinanceDocAccessor 로 series → calcRatios → detectFinancialSector → 10 영역 분석
+        FinanceDocAccessor 로 series → 회사의 최신 재무비율(RatioResult) → detectFinancialSector → 10 영역 분석
         → anomaly → distress → summary 순.
 
     Requires:
@@ -296,7 +297,7 @@ def analyzeFinancial(
         currency = companyCurrency if isinstance(companyCurrency, str) and companyCurrency else "KRW"
     market = "US" if currency == "USD" else "KR"
 
-    ratios = calcRatios(
+    ratios = getRatios(company) or calcRatios(
         aSeries,
         annual=True,
         archetypeOverride=_ratioArchetypeOverride(company),

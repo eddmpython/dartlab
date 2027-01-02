@@ -11,8 +11,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from dartlab.analysis.valuation._parentBasis import parentEquityLatest, parentEquityValues, parentProfitValues
-from dartlab.core.utils.extract import getAnnualValues
+from dartlab.analysis.valuation._parentBasis import (
+    parentEquityLatest,
+    parentEquityValues,
+    parentProfitLatest,
+    parentProfitValues,
+)
+from dartlab.core.ratios import returnOnEquity
 
 
 @dataclass
@@ -253,9 +258,9 @@ def _estimateOmega(
     for i in range(n):
         ni = niVals[i]
         eq = eqVals[i]
-        if ni is not None and eq is not None and eq > 0:
-            roe = ni / eq
-            spreads.append(roe - coeDecimal)
+        roe = returnOnEquity(ni, eq)
+        if roe is not None:
+            spreads.append(roe / 100 - coeDecimal)
 
     if len(spreads) < 2:
         return 0.5
@@ -319,17 +324,11 @@ def _estimateCoe(
 
     # ROE 기반 미세조정 (beta 미지정 시에만)
     if beta is None:
-        niVals = getAnnualValues(series, "IS", "net_profit")
-        eqVals = getAnnualValues(series, "BS", "total_stockholders_equity")
-        if niVals and eqVals and len(niVals) >= 2 and len(eqVals) >= 2:
-            recentNi = niVals[-1]
-            recentEq = eqVals[-1]
-            if recentNi is not None and recentEq and recentEq > 0:
-                roe = recentNi / recentEq * 100
-                if roe < 5:
-                    baseCoe = min(baseCoe + 2.0, 15.0)
-                    warnings.append("ROE 낮음 -- CoE 상향 조정")
-                elif roe > 20:
-                    baseCoe = max(baseCoe - 1.0, 7.0)
+        roe = returnOnEquity(parentProfitLatest(series), parentEquityLatest(series))
+        if roe is not None and roe < 5:
+            baseCoe = min(baseCoe + 2.0, 15.0)
+            warnings.append("ROE 낮음 -- CoE 상향 조정")
+        elif roe is not None and roe > 20:
+            baseCoe = max(baseCoe - 1.0, 7.0)
 
     return baseCoe

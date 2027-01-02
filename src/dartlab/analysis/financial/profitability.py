@@ -14,7 +14,9 @@ from typing import Any
 
 from dartlab.analysis.financial._seriesMath import _yoy
 from dartlab.analysis.financial.accountSums import sumBorrowings
+from dartlab.analysis.financial.companyContext import annualReturnOnEquity
 from dartlab.core.memory import memoizedCalc
+from dartlab.core.ratios import returnOnEquity
 from dartlab.core.utils.helpers import MAX_RATIO_YEARS, annualColsFromPeriods, toDictBySnakeId
 
 _MAX_YEARS = MAX_RATIO_YEARS
@@ -315,6 +317,7 @@ def calcReturnTrend(company, *, basePeriod: str | None = None) -> dict | None:
     yCols = annualColsFromPeriods(isPeriods, basePeriod, _MAX_YEARS)
     if not yCols:
         return None
+    roeByYear = annualReturnOnEquity(company)
     history = []
     for col in yCols:
         r = rev.get(col)
@@ -324,7 +327,7 @@ def calcReturnTrend(company, *, basePeriod: str | None = None) -> dict | None:
         a = ta.get(col)
         e = eq.get(col)
 
-        roe = _pctOf(n, e)
+        roe = roeByYear[col] if col in roeByYear else returnOnEquity(n, e)
         roa = _pctOf(n, a)
 
         # 듀퐁 5요소 (원본에서 직접)

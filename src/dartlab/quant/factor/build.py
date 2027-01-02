@@ -32,6 +32,7 @@ import polars as pl
 from dartlab.core.polarsUtil import isEmptyDf
 from dartlab.quant.screen.dataAccess import (
     extractAccount,
+    extractReturnOnEquity,
     fetchOhlcv,
     loadScanParquet,
     ohlcvToArrays,
@@ -164,7 +165,7 @@ def _buildUniverseMetrics(market: str, year: str) -> dict[str, dict[str, float |
         if not equity or not assets or equity <= 0 or assets <= 0:
             continue
 
-        roe = (ni / equity) if ni is not None else None
+        roe = extractReturnOnEquity(stock)
         book_ratio = equity / assets
 
         asset_growth = None
@@ -182,7 +183,7 @@ def _buildUniverseMetrics(market: str, year: str) -> dict[str, dict[str, float |
             "marketCap": float(mc) if mc is not None else None,
             "totalAssets": float(assets),
             "netIncome": float(ni) if ni is not None else None,
-            "roe": float(roe) if roe is not None else None,
+            "roe": roe / 100 if roe is not None else None,
             "bookRatio": float(book_ratio),
             "bookToMarket": float(book_to_market) if book_to_market is not None else None,
             "assetGrowth": float(asset_growth) if asset_growth is not None else None,

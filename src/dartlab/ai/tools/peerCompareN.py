@@ -4,6 +4,8 @@
 peer ranking 부재 회귀 차단. 재무 추출 SSOT 재사용 — companyMetrics.companyMetrics
 그대로 호출 (N 처리만 추가) + percentile rank helper 신규. 2~12 종목 단일 비교 도구.
 
+손익은 기준 분기까지의 12개월 금액, 잔액은 기준 분기말 금액이고 행마다 periodBasis 로 기준 기간을 제공한다.
+
 신뢰도 80 (ratio method) — 결정적 비율 계산.
 
 graph 회귀 방지: agent.py 본체·노드 추가 0. LLM 자율 호출 도구.
@@ -49,7 +51,7 @@ _LOWER_IS_BETTER: set[str] = {
     "totalLiabilities",
     "debtRatio",
 }
-_INCOME_METRICS = frozenset({"revenue", "operatingProfit", "netIncome"})
+_INCOME_METRICS = frozenset({"revenue", "operatingProfit", "netIncome", "ownersNetIncome", "roe"})
 
 
 def _calcPercentileRanks(rows: list[dict[str, Any]], metric: str) -> dict[str, float]:
@@ -97,8 +99,9 @@ def peerCompareN(
     stockCodes : list[str] | str
         2~12 개 종목 코드. 초과 시 앞 12 개만.
     metrics : list[str] | None
-        기본 8 종 — revenue, operatingProfit, netIncome, totalAssets, totalEquity,
-        totalLiabilities, debtRatio, roe. 일부만 필요 시 명시.
+        기본 8 종: revenue, operatingProfit, netIncome(기준 분기까지 12개월 금액), totalAssets,
+        totalEquity, totalLiabilities(기준 분기말 잔액), debtRatio(부채총계/자본총계),
+        roe(12개월 지배주주순이익/기말 지배주주지분). 일부만 필요 시 명시.
     includeContext : bool
         False면 신용·산업 부가 계산을 생략한다. 수치 비교에 권장한다.
 
@@ -122,7 +125,7 @@ def peerCompareN(
 
     Guide
     -----
-        N=2 도 허용. 각 종목 companyMetrics 호출 (Company.panel 의 IS/BS 1 회씩).
+        N=2 도 허용. 각 종목 companyMetrics 호출 (Company.panel("ratios") 와 같은 RatioResult).
         percentile rank 는 N 종목 *내부* — 외부 sector peer 자동 비교는 후속 PR.
 
     SeeAlso
@@ -133,7 +136,7 @@ def peerCompareN(
 
     Requires
     --------
-        DART/EDGAR 사전 다운로드 (자동). Company.panel("IS"|"BS") 가 정상 동작.
+        DART/EDGAR 사전 다운로드 (자동). Company.panel("ratios") 가 정상 동작.
 
     AIContext
     ---------
@@ -146,13 +149,14 @@ def peerCompareN(
             - stockCodes=[1개만] — peer 비교 의미 0, 단일 종목은 DCFValuation 사용.
             - stockCodes > 12 — 앞 12 개만 처리, 경고.
         OutputSchema:
-            rows[i] = {stockCode, corpName, ...metrics, percentileRanks: {metric: 0.0~1.0}}.
+            rows[i] = {stockCode, corpName, ...metrics, sourcePeriods, periodBasis,
+            percentileRanks: {metric: 0.0~1.0}}.
         Prerequisites:
             DART/EDGAR 사전 다운로드. Company.panel 정상 동작.
         Freshness:
             분기 결산 발표 후 갱신.
         Dataflow:
-            stockCodes → Company × N → IS/BS show × N → companyMetrics × N →
+            stockCodes → Company × N → RatioResult × N → companyMetrics × N →
             _calcPercentileRanks × M metric → tableRef.
         TargetMarkets:
             KR (DART) · US (EDGAR). JP (EDINET) 미가용.
@@ -266,6 +270,7 @@ def _peerRowValueRefs(row: dict[str, Any], metrics: Sequence[str], tableRef: Ref
     stockCode = str(row.get("stockCode") or "")
     rawSourcePeriods = row.get("sourcePeriods")
     sourcePeriods = rawSourcePeriods if isinstance(rawSourcePeriods, dict) else {}
+    periodBasis = row.get("periodBasis") or {}
     refs: list[Ref] = []
     for metric in metrics:
         value = row.get(metric)
@@ -284,6 +289,7 @@ def _peerRowValueRefs(row: dict[str, Any], metrics: Sequence[str], tableRef: Ref
                     "metric": metric,
                     "value": value,
                     "period": period,
+                    "periodBasis": periodBasis.get(statement),
                     "statement": statement,
                 },
             )

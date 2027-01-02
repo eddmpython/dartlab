@@ -46,6 +46,8 @@ class HistoricalRatios:
     dep_in_sga: bool = False  # v3: D&A가 SGA에 포함된 IS 구조 (이중 차감 방지)
     warnings: list[str] = field(default_factory=list)
     trends: dict[str, float] = field(default_factory=dict)  # 비율별 연간 트렌드 (v2)
+    ranges: dict[str, tuple[float, float]] = field(default_factory=dict)
+    missingInputs: list[str] = field(default_factory=list)
     # v4: 영업레버리지 (고정+변동비 분해, 06 D5). 원가·판관비를 매출에 회귀:
     # cost = fixed(원) + var_ratio*revenue. reliable=False 면 순변동비(현행)로 폴백.
     cogs_fixed: float = 0.0
@@ -53,6 +55,78 @@ class HistoricalRatios:
     sga_fixed: float = 0.0
     sga_var_ratio: float = 0.0
     oplev_reliable: bool = False
+
+    def yearValue(self, key: str, yearIndex: int) -> float:
+        """전망 연도의 비율(%). 추세는 관측한 연간 값의 범위 안에서만 연장한다.
+
+        Args:
+            key: 비율 필드 이름.
+            yearIndex: 전망 첫해를 0으로 하는 연도 번호.
+
+        Returns:
+            비율(%).
+
+        Raises:
+            AttributeError: 없는 비율 이름을 지정한 경우.
+
+        Example:
+            >>> ratios.yearValue("gross_margin", 0)  # doctest: +SKIP
+            30.0
+        """
+        base = getattr(self, key)
+        low, high = self.ranges.get(key, (base, base))
+        value = base + self.trends.get(key, 0.0) * yearIndex
+        return max(min(low, base), min(value, max(high, base)))
+
+    def freeCashFlow(
+        self, revenue: float, operatingIncome: float, previousNwc: float, yearIndex: int = 0
+    ) -> tuple[float, float]:
+        """영업이익에서 세금, 순투자, 운전자본 증가를 차감한 기업 잉여현금흐름과 그해 운전자본.
+
+        감가상각비는 설비투자까지만 더한다. 사용권자산 상각처럼 설비투자를 초과하는 상각을 계속 더하면
+        자산을 교체하지 않고 매출을 유지하는 전망이 된다.
+
+        Args:
+            revenue: 그해 매출.
+            operatingIncome: 그해 영업이익.
+            previousNwc: 직전 연도 순운전자본.
+            yearIndex: 전망 첫해를 0으로 하는 연도 번호.
+
+        Returns:
+            (기업 잉여현금흐름, 순운전자본).
+
+        Raises:
+            없음.
+
+        Example:
+            >>> ratios.freeCashFlow(1000.0, 100.0, 50.0)  # doctest: +SKIP
+            (60.0, 55.0)
+        """
+        nwc = self.workingCapital(revenue)
+        netInvestmentRatio = self.yearValue("capex_to_revenue", yearIndex) - self.yearValue(
+            "depreciation_ratio", yearIndex
+        )
+        tax = max(operatingIncome, 0.0) * self.effective_tax_rate / 100
+        netInvestment = revenue * max(netInvestmentRatio, 0.0) / 100
+        return operatingIncome - tax - netInvestment - (nwc - previousNwc), nwc
+
+    def workingCapital(self, revenue: float) -> float:
+        """매출에 비례하는 매출채권 + 재고자산 - 매입채무.
+
+        Args:
+            revenue: 매출.
+
+        Returns:
+            순운전자본.
+
+        Raises:
+            없음.
+
+        Example:
+            >>> ratios.workingCapital(1000.0)  # doctest: +SKIP
+            170.0
+        """
+        return revenue * (self.receivables_to_revenue + self.inventory_to_revenue - self.payables_to_revenue) / 100
 
     def __repr__(self) -> str:
         lines = [f"[과거 비율 분석 ({self.years_used}년, 신뢰도: {self.confidence})]"]
@@ -273,51 +347,37 @@ def _weightedRatio(values: list[float]) -> tuple[float, float]:
     return weighted_val, trend
 
 
-def _annualTtmValues(series: dict, sj: str, key: str, n: int) -> list[float]:
-    """최근 N년간 연간 합산값(TTM 방식) 리스트.
-
-    분기별 시계열에서 4분기 단위 rolling TTM을 역순으로 N개 추출.
-    """
+def _annualTtmValues(series: dict, sj: str, key: str, n: int) -> list[float | None]:
+    """최근 N년의 4분기 합(오래된 해부터). 분기가 하나라도 없는 해는 None 으로 두어 계정 사이의 연도를 맞춘다."""
     vals = series.get(sj, {}).get(key, [])
-    if not vals:
-        return []
-    results = []
+    results: list[float | None] = []
     for end in range(len(vals), 3, -4):
-        chunk = [v for v in vals[end - 4 : end] if v is not None]
-        if len(chunk) == 4:
-            results.append(sum(chunk))
+        chunk = vals[end - 4 : end]
+        results.append(None if any(v is None for v in chunk) else sum(chunk))
         if len(results) >= n:
             break
     results.reverse()
-    return results
+    return results if any(v is not None for v in results) else []
 
 
-def _annualLatestValues(series: dict, sj: str, key: str, n: int) -> list[float]:
-    """최근 N년간 BS 최신값 리스트 (분기 말 잔액)."""
+def _annualLatestValues(series: dict, sj: str, key: str, n: int) -> list[float | None]:
+    """최근 N년의 마지막 잔액(오래된 해부터). 잔액이 없는 해는 None 으로 둔다."""
     vals = series.get(sj, {}).get(key, [])
-    if not vals:
-        return []
-    results = []
-    for end in range(len(vals), 0, -4):
-        chunk = [v for v in vals[max(0, end - 4) : end] if v is not None]
-        if chunk:
-            results.append(chunk[-1])
+    results: list[float | None] = []
+    for end in range(len(vals), 3, -4):
+        results.append(next((v for v in reversed(vals[end - 4 : end]) if v is not None), None))
         if len(results) >= n:
             break
     results.reverse()
-    return results
+    return results if any(v is not None for v in results) else []
 
 
-def _safeRatioList(numVals: list[float], denVals: list[float], *, pct: bool = True) -> list[float]:
-    """두 값 리스트의 비율 리스트 (% 변환 옵션)."""
-    ratios = []
-    for n, d in zip(numVals, denVals):
-        if d and abs(d) > 1e-12:
-            r = n / d
-            if pct:
-                r *= 100
-            ratios.append(r)
-    return ratios
+def _safeRatioList(
+    numVals: Sequence[float | None], denVals: Sequence[float | None], *, pct: bool = True
+) -> list[float]:
+    """같은 연도끼리 나눈 비율 리스트 (% 변환 옵션)."""
+    scale = 100 if pct else 1
+    return [n / d * scale for n, d in zip(numVals, denVals) if n is not None and d and abs(d) > 1e-12]
 
 
 # ══════════════════════════════════════
@@ -363,7 +423,7 @@ def _ehrCollectSeries(series: dict, n: int) -> dict[str, list]:
         "gp": ttm("IS", "gross_profit"),
         "sga": ttm("IS", "selling_and_administrative_expenses"),
         "pbt": ttm("IS", "profit_before_tax"),
-        "tax": ttm("IS", "income_tax_expense"),
+        "tax": ttm("IS", "income_tax_expense") or ttm("IS", "income_taxes"),
         "fc": ttm("IS", "finance_costs") or ttm("IS", "interest_expense"),
         "ni": ttm("IS", "net_profit") or ttm("IS", "net_income"),
         "op": ttm("IS", "operating_profit") or ttm("IS", "operating_income"),
@@ -387,88 +447,74 @@ def _ehrCollectSeries(series: dict, n: int) -> dict[str, list]:
     }
 
 
+def _ehrFillCostStructure(s: dict) -> bool:
+    """매출총이익이나 판관비를 구분하지 않는 회사의 비용을 관측한 영업이익에 맞춘다. 반환: 영업이익으로 채웠는지."""
+    op = s["op"]
+    if not op or (s["gp"] and s["sga"]):
+        return False
+    if s["gp"]:
+        s["sga"] = [g - o if g is not None and o is not None else None for g, o in zip(s["gp"], op)]
+    else:
+        s["sga"] = s["sga"] or [0.0] * len(op)
+        s["gp"] = [o + c if o is not None and c is not None else None for o, c in zip(op, s["sga"])]
+    return True
+
+
 def _ehrDepInSga(s: dict) -> bool:
     """K-IFRS IS 구조 감지 — D&A 가 SGA 에 포함되었는지 (최근 3년 gap<2%p)."""
-    gp, sga, op, rev = s["gp"], s["sga"], s["op"], s["rev"]
-    if not (gp and sga and op):
-        return False
-    check_n = min(3, len(gp), len(sga), len(op), len(rev))
-    if check_n < 1:
-        return False
-    matches = 0
-    for j in range(check_n):
-        idx = -(j + 1)
-        if rev[idx] and rev[idx] > 0:
-            gap_pct = abs((gp[idx] - sga[idx] - op[idx]) / rev[idx]) * 100
-            if gap_pct < 2.0:
-                matches += 1
-    return matches >= max(1, check_n - 1)
+    rows = [
+        (gp, sga, op, rev)
+        for gp, sga, op, rev in zip(s["gp"], s["sga"], s["op"], s["rev"])
+        if None not in (gp, sga, op, rev) and rev > 0
+    ][-3:]
+    matches = sum(1 for gp, sga, op, rev in rows if abs((gp - sga - op) / rev) * 100 < 2.0)
+    return bool(rows) and matches >= max(1, len(rows) - 1)
 
 
 def _ehrInterestRate(s: dict) -> float:
     """FC / 총차입금 가중 비율. 기본 4%."""
-    debt_totals: list[float] = []
-    for i in range(min(len(s["stb"]), len(s["ltb"]))):
-        d = (
-            (s["stb"][i] if i < len(s["stb"]) else 0)
-            + (s["ltb"][i] if i < len(s["ltb"]) else 0)
-            + (s["bond"][i] if i < len(s["bond"]) else 0)
-        )
-        debt_totals.append(d)
-    int_ratios: list[float] = []
-    for fc_v, d_v in zip(s["fc"], debt_totals):
-        if d_v and d_v > 0 and fc_v:
-            r = abs(fc_v) / d_v * 100
-            if 0 < r < 30:
-                int_ratios.append(r)
-    return _weightedRatio(int_ratios)[0] if int_ratios else 4.0
+    ratios: list[float] = []
+    for i, cost in enumerate(s["fc"]):
+        debt = sum(row[i] or 0 for row in (s["stb"], s["ltb"], s["bond"]) if i < len(row))
+        if cost and debt > 0 and 0 < abs(cost) / debt * 100 < 30:
+            ratios.append(abs(cost) / debt * 100)
+    return _weightedRatio(ratios)[0] if ratios else 4.0
 
 
-def _ehrNwcRatio(s: dict, trends: dict) -> float:
+def _ehrNwcRatio(s: dict, trends: dict, ranges: dict) -> float:
     """순운전자본 / 매출 가중 비율. 기본 10%."""
-    nwc_ratios: list[float] = []
-    for i in range(min(len(s["ca"]), len(s["cl"]), len(s["cash"]), len(s["rev"]))):
-        nwc = s["ca"][i] - s["cl"][i] - s["cash"][i]
-        if s["rev"][i] and abs(s["rev"][i]) > 0:
-            nwc_ratios.append(nwc / s["rev"][i] * 100)
-    if nwc_ratios:
-        ratio, trends["nwc_to_revenue"] = _weightedRatio(nwc_ratios)
-        return ratio
-    return 10.0
+    nwc = [ca - cl - cash if None not in (ca, cl, cash) else None for ca, cl, cash in zip(s["ca"], s["cl"], s["cash"])]
+    return _ehrWeightedOrDefault(_safeRatioList(nwc, s["rev"]), 10.0, trends, ranges, "nwc_to_revenue")
 
 
 def _ehrPayoutRatio(s: dict) -> float:
     """배당성향 가중 비율 (0 < p < 200). 기본 0%."""
-    payout_ratios: list[float] = []
-    for dv, ni in zip(s["div"], s["ni"]):
-        if ni and ni > 0 and dv:
-            p = abs(dv) / ni * 100
-            if 0 < p < 200:
-                payout_ratios.append(p)
-    return _weightedRatio(payout_ratios)[0] if payout_ratios else 0.0
+    payouts = [abs(dv) / ni * 100 for dv, ni in zip(s["div"], s["ni"]) if ni and ni > 0 and dv]
+    payouts = [p for p in payouts if 0 < p < 200]
+    return _weightedRatio(payouts)[0] if payouts else 0.0
 
 
-def _ehrWeightedOrDefault(ratios: list[float], default: float, trends: dict, trendKey: str) -> float:
-    """_weighted_ratio(ratios) 계산. 비어있으면 default. trend 는 trends[trend_key] 에 저장."""
+def _ehrWeightedOrDefault(ratios: list[float], default: float, trends: dict, ranges: dict, key: str) -> float:
+    """가중 비율. 비어 있으면 default. 추세와 관측 범위는 key 로 저장한다."""
     if not ratios:
         return default
-    val, trend = _weightedRatio(ratios)
-    trends[trendKey] = trend
+    val, trends[key] = _weightedRatio(ratios)
+    observed = _removeOutliersIqr(ratios) or ratios
+    ranges[key] = (min(observed), max(observed))
     return val
 
 
-def _ehrDepreciationRatio(s: dict, capexRatio: float, trends: dict) -> tuple[float, list[str]]:
+def _ehrDepreciationRatio(s: dict, capexRatio: float, trends: dict, ranges: dict) -> tuple[float, list[str]]:
     """감가상각/매출 비율 계산 — D&A 시계열 없으면 CAPEX×80% 추정. 반환: (비율, warnings)."""
-    dep_list = _safeRatioList(s["dep"], s["rev"]) if s["dep"] else []
-    warnings: list[str] = []
-    if dep_list:
-        ratio, trends["depreciation_ratio"] = _weightedRatio(dep_list)
-        return ratio, warnings
-    if capexRatio > 0:
-        ratio = capexRatio * 0.8
-        warnings.append(f"감가상각 데이터 없음 — CAPEX×80% 추정 ({ratio:.1f}%)")
-        return ratio, warnings
-    return 3.0, warnings
+    depreciation = _safeRatioList(s["dep"], s["rev"])
+    if depreciation:
+        return _ehrWeightedOrDefault(depreciation, 3.0, trends, ranges, "depreciation_ratio"), []
+    ratio = capexRatio * 0.8
+    if "capex_to_revenue" in trends:
+        trends["depreciation_ratio"] = trends["capex_to_revenue"] * 0.8
+        low, high = ranges["capex_to_revenue"]
+        ranges["depreciation_ratio"] = (low * 0.8, high * 0.8)
+    return ratio, [f"감가상각 데이터 없음. CAPEX×80% 추정 ({ratio:.1f}%)"]
 
 
 def _olsFixedVar(y: Sequence[float | None], x: Sequence[float | None]) -> tuple[float, float, float] | None:
@@ -524,17 +570,39 @@ def _ehrOperatingLeverage(s: dict) -> dict:
     }
 
 
-def _ehrBuildWarnings(s: dict, actualYears: int, capexRatio: float) -> list[str]:
+def _ehrMissingInputs(s: dict, costFromOperatingProfit: bool) -> list[str]:
+    """공시에서 확인하지 못해 추정값이나 기본값을 적용한 입력의 이름."""
+    missing = [] if costFromOperatingProfit else [n for n, k in (("매출총이익", "gp"), ("판관비", "sga")) if not s[k]]
+    return missing + [
+        label
+        for label, keys in (
+            ("설비투자", ("capex",)),
+            ("감가상각비", ("dep",)),
+            ("법인세", ("tax", "pbt")),
+            ("운전자본", ("ar", "inv", "ap")),
+        )
+        if (not any(s[k] for k in keys) if label == "운전자본" else not all(s[k] for k in keys))
+    ]
+
+
+def _ehrConfidence(actualYears: int, missing: list[str]) -> str:
+    """과거 비율 신뢰도. 4년 이상이고 추정한 입력이 없을 때만 high 이다."""
+    if actualYears >= 4 and not missing:
+        return "high"
+    return "medium" if actualYears >= 2 and len(missing) <= 1 else "low"
+
+
+def _ehrBuildWarnings(s: dict, actualYears: int, costFromOperatingProfit: bool) -> list[str]:
     """기본값 사용 / 저신뢰 경고 문자열 리스트."""
     warnings: list[str] = []
     if actualYears < 2:
         warnings.append("과거 데이터 2년 미만 — 비율 신뢰도 낮음")
+    if costFromOperatingProfit:
+        warnings.append("매출총이익과 판관비를 구분하지 않는 공시. 영업이익률로 비용 구조 계산")
     if not s["gp"]:
         warnings.append("매출총이익 데이터 없음 — 기본값 30% 사용")
     if not s["sga"]:
         warnings.append("판관비 데이터 없음 — 기본값 15% 사용")
-    if not s["dep"] and capexRatio <= 0:
-        warnings.append("감가상각 데이터 없음 — 기본값 3% 사용")
     if not s["capex"]:
         warnings.append("CAPEX 데이터 없음 — 기본값 5% 사용")
     return warnings
@@ -592,37 +660,41 @@ def extractHistoricalRatios(
         warnings : list[str], trends : dict[str, float]
     """
     s = _ehrCollectSeries(series, years)
+    costFromOperatingProfit = _ehrFillCostStructure(s)
     trends: dict[str, float] = {}
-    actualYears = len(s["rev"])
+    ranges: dict[str, tuple[float, float]] = {}
+    actualYears = sum(1 for v in s["rev"] if v is not None)
 
-    gross_margin = _ehrWeightedOrDefault(
-        _safeRatioList(s["gp"], s["rev"]) if s["gp"] else [], 30.0, trends, "gross_margin"
-    )
-    sga_ratio = _ehrWeightedOrDefault(_safeRatioList(s["sga"], s["rev"]) if s["sga"] else [], 15.0, trends, "sga_ratio")
-    capex_list = [abs(c) / r * 100 for c, r in zip(s["capex"], s["rev"]) if r > 0] if s["capex"] else []
-    capexRatio = _ehrWeightedOrDefault(capex_list, 5.0, trends, "capex_to_revenue")
+    def _weighted(values: list[float], default: float, key: str) -> float:
+        return _ehrWeightedOrDefault(values, default, trends, ranges, key)
 
-    dep_ratio, warnings_extra = _ehrDepreciationRatio(s, capexRatio, trends)
+    gross_margin = _weighted(_safeRatioList(s["gp"], s["rev"]), 30.0, "gross_margin")
+    sga_ratio = _weighted(_safeRatioList(s["sga"], s["rev"]), 15.0, "sga_ratio")
+    capex = [abs(c) if c is not None else None for c in s["capex"]]
+    capexRatio = _weighted(_safeRatioList(capex, s["rev"]), 5.0, "capex_to_revenue")
+
+    dep_ratio, warnings_extra = _ehrDepreciationRatio(s, capexRatio, trends, ranges)
     dep_in_sga = _ehrDepInSga(s)
     if dep_in_sga:
         warnings_extra.append("IS 구조 감지: D&A가 SGA에 포함 — 별도 차감 생략 (EBITDA 계산에만 사용)")
 
-    tax_ratios_raw = _safeRatioList(s["tax"], s["pbt"]) if s["tax"] and s["pbt"] else []
-    effective_tax = _ehrWeightedOrDefault([t for t in tax_ratios_raw if 0 < t < 50], 22.0, trends, "effective_tax_rate")
+    taxRatios = [t for t in _safeRatioList(s["tax"], s["pbt"]) if 0 < t < 50]
+    effective_tax = _weighted(taxRatios, 22.0, "effective_tax_rate")
 
     interest_rate = _ehrInterestRate(s)
-    nwc_ratio = _ehrNwcRatio(s, trends)
+    nwc_ratio = _ehrNwcRatio(s, trends, ranges)
 
-    ar_list = _safeRatioList(s["ar"], s["rev"][: len(s["ar"])]) if s["ar"] else []
-    inv_list = _safeRatioList(s["inv"], s["rev"][: len(s["inv"])]) if s["inv"] else []
-    ap_list = _safeRatioList(s["ap"], s["rev"][: len(s["ap"])]) if s["ap"] else []
+    ar_list = _safeRatioList(s["ar"], s["rev"])
+    inv_list = _safeRatioList(s["inv"], s["rev"])
+    ap_list = _safeRatioList(s["ap"], s["rev"])
     ar_ratio = _weightedRatio(ar_list)[0] if ar_list else 15.0
     inv_ratio = _weightedRatio(inv_list)[0] if inv_list else 10.0
     ap_ratio = _weightedRatio(ap_list)[0] if ap_list else 8.0
 
     payout = _ehrPayoutRatio(s)
-    confidence = "high" if actualYears >= 4 else "medium" if actualYears >= 2 else "low"
-    warnings = _ehrBuildWarnings(s, actualYears, capexRatio) + warnings_extra
+    missing = _ehrMissingInputs(s, costFromOperatingProfit)
+    confidence = _ehrConfidence(actualYears, missing)
+    warnings = _ehrBuildWarnings(s, actualYears, costFromOperatingProfit) + warnings_extra
     # v4: 영업레버리지 분해 (D&A가 SGA에 포함되면 고정비 이중반영 우려로 비활성)
     oplev = {"oplev_reliable": False} if dep_in_sga else _ehrOperatingLeverage(s)
     if oplev.get("oplev_reliable"):
@@ -645,6 +717,8 @@ def extractHistoricalRatios(
         dep_in_sga=dep_in_sga,
         warnings=warnings,
         trends=trends,
+        ranges=ranges,
+        missingInputs=missing,
         cogs_fixed=oplev.get("cogs_fixed", 0.0),
         cogs_var_ratio=oplev.get("cogs_var_ratio", 0.0),
         sga_fixed=oplev.get("sga_fixed", 0.0),

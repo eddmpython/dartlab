@@ -10,6 +10,7 @@ from ._dataAccessAccount import (
     _ACCOUNT_SJ,
     extractAccount,
     extractAccounts,
+    extractReturnOnEquity,
 )
 from ._dataAccessOhlcv import (
     extractSignalSeries,
@@ -37,6 +38,7 @@ __all__ = [
     "_scanDataRoot",
     "extractAccount",
     "extractAccounts",
+    "extractReturnOnEquity",
     "extractSignalSeries",
     "fetchBenchmark",
     "fetchOhlcv",

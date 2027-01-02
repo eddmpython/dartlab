@@ -14,6 +14,7 @@ import re
 from typing import Any
 
 from dartlab.core.memory import memoizedCalc
+from dartlab.core.ratios import returnOnEquity
 
 log = logging.getLogger(__name__)
 
@@ -114,7 +115,7 @@ def _bankRoePbr(company, latest, ownerNi, equity, basePeriod) -> dict:
     niTtm = _sumLast4(ownerNi)
     ownersEquity = equity[-1]
     roePbr: dict = {"period": latest, "netIncomeTTM": niTtm, "ownersEquity": ownersEquity}
-    roePbr["roe"] = _pct(niTtm, ownersEquity)
+    roePbr["roe"] = returnOnEquity(niTtm, ownersEquity)
     if basePeriod is None and ownersEquity and ownersEquity > 0:
         try:
             from dartlab.analysis.financial._companyLookup import _getSharesOutstanding

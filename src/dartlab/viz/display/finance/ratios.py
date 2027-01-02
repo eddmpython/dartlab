@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import polars as pl
 
+from dartlab.analysis.financial.companyContext import getRatioSeries
 from dartlab.synth.rowAccess import safeDiv
 from dartlab.viz.display.finance.accounts import extractSeries
 from dartlab.viz.display.finance.periods import lastNPeriods
@@ -15,8 +16,43 @@ def _pct(x: float | None) -> float | None:
     return x * 100 if x is not None else None
 
 
+_QUARTER_BY_TAG = {"Q1": "Q1", "HY": "Q2", "Q3": "Q3", "FY": "Q4"}
+
+
+def companyRatio(company, field: str, periods: list[str]) -> list[float | None]:
+    """``Company.panel("ratioSeries")`` 의 비율을 화면 기간 순서로 제공한다. 분기 값도 12개월 기준이다.
+
+    Args:
+        company: Company 객체.
+        field: 비율 이름("roe", "roa").
+        periods: 화면 기간("2025-FY", "2026-Q3").
+
+    Returns:
+        기간별 비율. 비율 시계열에 없는 기간은 None.
+
+    Raises:
+        없음.
+
+    Example:
+        >>> companyRatio(company, "roe", ["2025-FY"])  # doctest: +SKIP
+        [35.6]
+    """
+    series = getRatioSeries(company)
+    if series is None:
+        return [None] * len(periods)
+    data, labels = series
+    byPeriod = dict(zip((str(label).replace("-", "") for label in labels), data.get("RATIO", {}).get(field, [])))
+    out: list[float | None] = []
+    for period in periods:
+        year, _, tag = str(period).partition("-")
+        tag = tag or ("FY" if year.isdigit() else "")
+        quarter = byPeriod.get(f"{year}{_QUARTER_BY_TAG.get(tag, tag)}")
+        out.append(byPeriod.get(year) if quarter is None and tag == "FY" else quarter)
+    return out
+
+
 def profitability(norm: pl.DataFrame, nPeriods: int, periodKind: PeriodKind) -> dict:
-    """ROE / ROA / GPM / OPM / NPM."""
+    """ROA / GPM / OPM / NPM. ROE 는 지배주주 금액이 필요해 ``companyRatio`` 로 읽는다."""
     periods = lastNPeriods(norm, nPeriods, periodKind)
     rev = extractSeries(norm, "revenue", periods)
     gp = extractSeries(norm, "grossProfit", periods)
@@ -24,7 +60,6 @@ def profitability(norm: pl.DataFrame, nPeriods: int, periodKind: PeriodKind) -> 
     op = extractSeries(norm, "operatingIncome", periods)
     ni = extractSeries(norm, "netIncome", periods)
     assets = extractSeries(norm, "assets", periods)
-    eq = extractSeries(norm, "equity", periods)
 
     def _gpAt(i: int) -> float | None:
         """매출총이익 보정."""
@@ -37,7 +72,6 @@ def profitability(norm: pl.DataFrame, nPeriods: int, periodKind: PeriodKind) -> 
 
     return {
         "periods": periods,
-        "roe": [_pct(safeDiv(ni[i], eq[i])) for i in range(len(periods))],
         "roa": [_pct(safeDiv(ni[i], assets[i])) for i in range(len(periods))],
         "gpm": [_pct(safeDiv(_gpAt(i), rev[i])) for i in range(len(periods))],
         "opm": [_pct(safeDiv(op[i], rev[i])) for i in range(len(periods))],

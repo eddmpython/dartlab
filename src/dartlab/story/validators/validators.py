@@ -13,6 +13,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from dartlab.core.ratios import returnOnEquity
+
 
 @dataclass
 class TestResult:
@@ -231,14 +233,11 @@ def _invRoicIdentity(m: dict) -> bool:
     return True
 
 
-@_register("ROE = NI / Equity", "roe", "netIncome", "equity")
+@_register("ROE = 지배주주순이익 / 지배주주지분", "roe", "netIncome", "equity")
 def _invRoeIdentity(m: dict) -> bool:
-    roe, ni, eq = m.get("roe"), m.get("netIncome"), m.get("equity")
-    if roe is not None and ni is not None and eq is not None and eq != 0:
-        expected_pct = (ni / eq) * 100
-        if abs(roe - expected_pct) > 5:
-            return False
-    return True
+    roe = m.get("roe")
+    expected = returnOnEquity(m.get("netIncome"), m.get("equity"), m.get("ownersNetIncome"), m.get("ownersEquity"))
+    return roe is None or expected is None or abs(roe - expected) <= 5
 
 
 @_register("Interest Coverage = EBIT / Interest", "interestCoverage", "ebit", "interestExpense")

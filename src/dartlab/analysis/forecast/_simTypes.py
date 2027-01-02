@@ -29,7 +29,7 @@ class SimulationResult:
     operatingIncomePath: list[float]
     marginPath: list[float]
     fcfPath: list[float]
-    dcfValue: float
+    dcfValue: float | None
     perShareValue: float | None
     revenueChangePct: float
     marginChangeBps: float
@@ -37,6 +37,7 @@ class SimulationResult:
     assumptions: dict[str, str] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
     currency: str = "KRW"
+    blockedReason: str | None = None
 
     DISCLAIMER: str = "본 시뮬레이션은 참고용이며 실제 경제 상황과 다를 수 있습니다."
 

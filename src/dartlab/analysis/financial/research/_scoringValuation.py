@@ -18,6 +18,13 @@ from dartlab.analysis.financial.research.types import (
     QmjScore,
     QuantScores,
 )
+from dartlab.analysis.valuation._parentBasis import (
+    parentEquityLatest,
+    parentEquityValues,
+    parentProfitLatest,
+    parentProfitValues,
+)
+from dartlab.core.ratios import returnOnEquity
 
 
 def _qmjProfitability(aSeries: dict, ni: float | None, ta: float | None) -> float | None:
@@ -40,7 +47,8 @@ def _qmjProfitability(aSeries: dict, ni: float | None, ta: float | None) -> floa
     gp = _latest(aSeries, "IS", "gross_profit")
     ocf = _latest(aSeries, "CF", "operating_cashflow")
 
-    roe = ni / eq if ni is not None and eq and eq > 0 else None
+    roe = returnOnEquity(ni, eq, parentProfitLatest(aSeries), parentEquityLatest(aSeries))
+    roe = roe / 100 if roe is not None else None
     roa = ni / ta if ni is not None and ta and ta > 0 else None
     gm = gp / sales if gp is not None and sales and sales > 0 else None
     cfoa = ocf / ta if ocf is not None and ta and ta > 0 else None
@@ -359,6 +367,8 @@ def _duPontFactors(
     ebt: float | None,
     cl: float | None,
     cash: float | None,
+    ownersNi: float | None,
+    ownersEq: float | None,
 ) -> dict[str, float | None]:
     """한 해의 DuPont 3 요소 + 5-factor 확장 + ROIC.
 
@@ -370,6 +380,8 @@ def _duPontFactors(
         영업이익, 세전이익.
     cl, cash : float | None
         유동부채, 현금 (ROIC 의 투하자본 근사용).
+    ownersNi, ownersEq : float | None
+        지배주주순이익, 지배주주지분 (ROE 용).
 
     Returns
     -------
@@ -384,11 +396,12 @@ def _duPontFactors(
             nopat = op * (1 - 0.22)  # 법인세율 22% 근사
             roic = nopat / ic
 
+    roe = returnOnEquity(ni, eq, ownersNi, ownersEq)
     return {
         "margin": ni / s if ni is not None and s and s > 0 else None,
         "turnover": s / ta if s is not None and ta and ta > 0 else None,
         "leverage": ta / eq if ta is not None and eq and eq > 0 else None,
-        "roe": ni / eq if ni is not None and eq and eq > 0 else None,
+        "roe": roe / 100 if roe is not None else None,
         # 5-factor: taxBurden = NI/EBT, interestBurden = EBT/EBIT(=OP)
         "taxBurden": ni / ebt if ni is not None and ebt is not None and ebt != 0 else None,
         "interestBurden": ebt / op if ebt is not None and op is not None and op != 0 else None,
@@ -456,6 +469,8 @@ def calcDuPont(
     eqList = aSeries.get("BS", {}).get("total_stockholders_equity", []) or aSeries.get("BS", {}).get("total_equity", [])
     opList = aSeries.get("IS", {}).get("operating_profit", [])
     ebtList = aSeries.get("IS", {}).get("income_before_tax", []) or aSeries.get("IS", {}).get("profit_before_tax", [])
+    ownersNiList = parentProfitValues(aSeries)
+    ownersEqList = parentEquityValues(aSeries)
     clList = aSeries.get("BS", {}).get("current_liabilities", [])
     cashList = aSeries.get("BS", {}).get("cash_and_cash_equivalents", [])
 
@@ -478,7 +493,10 @@ def calcDuPont(
         cl = clList[i] if i < len(clList) else None
         cash = cashList[i] if i < len(cashList) else None
 
-        f = _duPontFactors(niList[i], salesList[i], taList[i], eqList[i], op, ebt, cl, cash)
+        ownersNi = ownersNiList[i] if i < len(ownersNiList) else None
+        ownersEq = ownersEqList[i] if i < len(ownersEqList) else None
+
+        f = _duPontFactors(niList[i], salesList[i], taList[i], eqList[i], op, ebt, cl, cash, ownersNi, ownersEq)
 
         margins.append(_round(f["margin"]))
         turnovers.append(_round(f["turnover"]))

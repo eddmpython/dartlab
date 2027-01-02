@@ -8,7 +8,7 @@
     1. createSimulation(company, "반도체 회복", revenueGrowth=15)
        → 3개 시나리오(bull/base/bear) × ProForma IS/BS/CF
        → 과거 계절성으로 Q1~Q4 분기 목표 분해
-       → 시나리오별 DCF 적정가치
+       → 시나리오별 주당 DCF 가치 (잉여현금흐름이나 순차입금으로 계산할 수 없으면 비우고 이유 제공)
 
     2. judgeQuarter(sim, "2025Q1", revenue, operatingIncome)
        → 매출 + 영업이익 이중 판정
@@ -20,18 +20,22 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
 from dartlab.analysis.financial.proforma import (
     ProFormaResult,
-    ProFormaYear,
     buildProforma,
     extractHistoricalRatios,
 )
+from dartlab.analysis.valuation._dcfInputs import _discountFcff, _fcfIssue, _withDebtEvidence
+from dartlab.analysis.valuation.dcf import _equityBasis, _equityValues
 from dartlab.core.accounts import reverseKoreanLabels
 from dartlab.core.utils.helpers import parseNumStr
+
+log = logging.getLogger(__name__)
 
 # ══════════════════════════════════════
 # 데이터 구조
@@ -79,8 +83,9 @@ class ScenarioSimulation:
     quarterlyRevTargets: dict[str, list[float]] = field(default_factory=dict)
     quarterlyOITargets: dict[str, list[float]] = field(default_factory=dict)
 
-    # DCF 적정가치
-    dcfPerShare: dict[str, int] = field(default_factory=dict)
+    dcfPerShare: dict[str, int | None] = field(default_factory=dict)
+    dcfBlockedReasons: dict[str, str] = field(default_factory=dict)
+    confidence: str = "unavailable"
 
     # 판정 이력
     judgments: list[QuarterJudgment] = field(default_factory=list)
@@ -363,31 +368,90 @@ def _decideAction(revPath: str, oiPath: str, history: list[QuarterJudgment]) -> 
         return "비중축소 검토", "Bear 시나리오 이탈"
 
 
-def _scenarioDCF(
-    projections: list[ProFormaYear],
-    waccPct: float,
-    netDebt: float = 0,
-    shares: int = 1,
-    terminalGrowth: float = 0.02,
-) -> int:
-    """3년 ProForma FCF → DCF 적정가 (per share)."""
-    wacc = waccPct / 100
-    if wacc <= terminalGrowth:
-        wacc = terminalGrowth + 0.05
+_TERMINAL_GROWTH = 2.0
 
-    pvFcf = sum(p.fcf / (1 + wacc) ** (i + 1) for i, p in enumerate(projections))
 
-    lastP = projections[-1]
-    normalizedFcf = lastP.ocf - lastP.depreciation
-    if normalizedFcf <= 0:
-        normalizedFcf = lastP.ocf * 0.3
+def _scenarioDCF(pf: ProFormaResult, basis: dict, issue: str | None) -> tuple[int | None, str | None]:
+    """3년 기업 잉여현금흐름 → 주당 가치. 반환: (주당 가치, 계산하지 못한 이유)."""
+    if issue:
+        return None, issue
+    ev, _, reason = _discountFcff([p.fcff for p in pf.projections], pf.wacc, _TERMINAL_GROWTH)
+    if ev is None:
+        return None, reason
+    equity, perShare, _, reason = _equityValues(ev, basis, None)
+    if equity is not None and equity <= 0:
+        return None, "기업가치가 순차입금과 비지배지분보다 작아 주당 가치를 계산할 수 없습니다."
+    return (int(perShare), None) if perShare is not None else (None, reason)
 
-    tv = normalizedFcf * (1 + terminalGrowth) / (wacc - terminalGrowth)
-    pvTv = tv / (1 + wacc) ** len(projections)
 
-    ev = pvFcf + pvTv
-    equityValue = ev - netDebt
-    return int(equityValue / shares) if shares > 0 else 0
+def _latestFullYear(periods: list[str]) -> str:
+    """네 분기가 모두 있는 마지막 연도."""
+    year = next((str(period)[:4] for period in reversed(periods) if str(period).endswith("Q4")), None)
+    if year is None:
+        raise ValueError("네 분기가 모두 있는 사업연도가 없습니다")
+    return year
+
+
+def _quartersByYear(series: dict, periods: list[str], snakeId: str, years: list[str]) -> dict[str, list[float]]:
+    """연도별 1~4분기 값. 네 분기가 모두 있는 연도만 반환한다."""
+    values = dict(zip((str(p).replace("-", "") for p in periods), series.get("IS", {}).get(snakeId, [])))
+    byYear = {year: [values.get(f"{year}Q{quarter}") for quarter in range(1, 5)] for year in years}
+    return {year: [v for v in quarters if v is not None] for year, quarters in byYear.items() if None not in quarters}
+
+
+def _annualSum(series: dict, periods: list[str], snakeId: str, year: str) -> float | None:
+    """한 연도의 네 분기 합. 분기가 하나라도 없으면 None."""
+    quarters = _quartersByYear(series, periods, snakeId, [year]).get(year)
+    return sum(quarters) if quarters else None
+
+
+def _scenarioProformas(
+    series: dict,
+    growthPath: list[float],
+    grossMargin: float,
+    *,
+    bullSpread: float,
+    bearSpread: float,
+    overrides: dict[str, float] | None,
+    shares: int | None,
+) -> dict[str, ProFormaResult]:
+    """성장률과 매출총이익률을 다르게 적용한 3개 시나리오의 추정재무제표. 생성하지 못한 시나리오는 제외한다."""
+    scenarioDefs = [
+        ("bull", [g * bullSpread if g > 0 else g * (1 / bullSpread) for g in growthPath], grossMargin + 2),
+        ("base", growthPath, grossMargin),
+        ("bear", [g * bearSpread if g > 0 else g * (1 / bearSpread) for g in growthPath], grossMargin - 2),
+    ]
+    results: dict[str, ProFormaResult] = {}
+    for name, path, margin in scenarioDefs:
+        try:
+            pf = buildProforma(
+                series,
+                revenueGrowthPath=path,
+                scenarioName=name,
+                shares=shares,
+                overrides={"gross_margin": margin, **(overrides or {})},
+            )
+        except (KeyError, ValueError, ZeroDivisionError, TypeError) as exc:
+            log.debug("%s 시나리오의 추정재무제표 생성 실패: %s", name, exc)
+            continue
+        if pf.projections:
+            results[name] = pf
+    return results
+
+
+def _scenarioValues(
+    proformas: dict[str, ProFormaResult], valued: dict, shares: int | None
+) -> tuple[dict[str, int | None], dict[str, str]]:
+    """시나리오별 주당 가치와 계산하지 못한 이유."""
+    basis = _equityBasis(valued, shares)
+    issue = _fcfIssue(valued)
+    values: dict[str, int | None] = {}
+    reasons: dict[str, str] = {}
+    for name, pf in proformas.items():
+        values[name], reason = _scenarioDCF(pf, basis, issue)
+        if reason:
+            reasons[name] = reason
+    return values, reasons
 
 
 # ══════════════════════════════════════
@@ -400,8 +464,8 @@ def createSimulation(
     scenarioName: str,
     revenueGrowth: float | list[float],
     *,
-    baseYear: str = "2024",
-    targetYear: str = "2025",
+    baseYear: str | None = None,
+    targetYear: str | None = None,
     bullSpread: float = 1.5,
     bearSpread: float = 0.3,
     overrides: dict[str, float] | None = None,
@@ -417,8 +481,8 @@ def createSimulation(
         company: Company 객체.
         scenarioName: 사용자 지정 이름 ("반도체 회복" 등).
         revenueGrowth: 연간 매출 성장률 (%). float이면 3년 수렴 자동 생성.
-        baseYear: 기준 연도 (이 해까지의 데이터로 시나리오 설정).
-        targetYear: 검증 대상 연도.
+        baseYear: 기준 연도 (이 해까지의 데이터로 시나리오 설정). 생략하면 네 분기가 모두 공시된 최근 연도.
+        targetYear: 검증 대상 연도. 생략하면 기준 연도의 다음 해.
         bullSpread: Bull 성장률 = base × bullSpread.
         bearSpread: Bear 성장률 = base × bearSpread.
         overrides: ProForma 비율 오버라이드.
@@ -466,53 +530,35 @@ def createSimulation(
     fullSeries = ts[0] if isinstance(ts, tuple) else ts
     periods = ts[1] if isinstance(ts, tuple) else []
 
+    baseYear = baseYear or _latestFullYear(periods)
+    targetYear = targetYear or str(int(baseYear) + 1)
     cutoff = f"{baseYear}-Q4"
     cutIdx = periods.index(cutoff) + 1 if cutoff in periods else len(periods)
     series = {stmt: {k: v[:cutIdx] for k, v in fullSeries[stmt].items()} for stmt in ["IS", "BS", "CF"]}
 
-    # 과거 비율 + 기준연도 비율
     ratios = extractHistoricalRatios(series)
-    isDf = company.panel("is")  # show 은퇴 → panel native IS
 
-    rev_base = sum(_quarterlyValues(isDf, "sales", baseYear))
-    gp_base = sum(_quarterlyValues(isDf, "gross_profit", baseYear))
-    oi_base = sum(_quarterlyValues(isDf, "operating_profit", baseYear))
+    rev_base = _annualSum(fullSeries, periods, "sales", baseYear)
+    gp_base = _annualSum(fullSeries, periods, "gross_profit", baseYear)
+    oi_base = _annualSum(fullSeries, periods, "operating_profit", baseYear)
 
-    baseGM = gp_base / rev_base * 100 if rev_base else ratios.gross_margin
-    baseOpMargin = oi_base / rev_base * 100 if rev_base else 0
-
-    # GM이 0인 경우 (서비스업 등 매출총이익 미보고) → 과거 비율 전적 의존
-    if baseGM < 1.0 and ratios.gross_margin > 5.0:
-        baseGM = ratios.gross_margin
+    baseGM = gp_base / rev_base * 100 if rev_base and gp_base is not None else ratios.gross_margin
+    baseOpMargin = oi_base / rev_base * 100 if rev_base and oi_base is not None else 0
 
     # 마진 블렌딩 가중치
     hw = _blendWeight(baseOpMargin)
     blendedGM = baseGM * (1 - hw) + ratios.gross_margin * hw
 
     # 3개 시나리오 ProForma
-    scenarioDefs = [
-        ("bull", [g * bullSpread if g > 0 else g * (1 / bullSpread) for g in growthPath], blendedGM + 2),
-        ("base", growthPath, blendedGM),
-        ("bear", [g * bearSpread if g > 0 else g * (1 / bearSpread) for g in growthPath], blendedGM - 2),
-    ]
-
-    pfResults: dict[str, ProFormaResult] = {}
-    for scName, path, gm in scenarioDefs:
-        combinedOverrides = {"gross_margin": gm}
-        if overrides:
-            combinedOverrides.update(overrides)
-        try:
-            pf = buildProforma(
-                series,
-                revenueGrowthPath=path,
-                scenarioName=scName,
-                shares=shares,
-                overrides=combinedOverrides,
-            )
-            if pf.projections:
-                pfResults[scName] = pf
-        except (KeyError, ValueError, ZeroDivisionError, TypeError):
-            pass
+    pfResults = _scenarioProformas(
+        series,
+        growthPath,
+        blendedGM,
+        bullSpread=bullSpread,
+        bearSpread=bearSpread,
+        overrides=overrides,
+        shares=shares,
+    )
 
     if "base" not in pfResults:
         msg = f"{baseYear} 데이터로 ProForma 생성 실패"
@@ -520,8 +566,8 @@ def createSimulation(
 
     # 계절성 분해
     seasonYears = [str(int(baseYear) - i) for i in range(3) if int(baseYear) - i >= 2019]
-    revW = computeSeasonality(isDf, "sales", seasonYears)
-    oiW = computeSeasonality(isDf, "operating_profit", seasonYears)
+    revW = seasonalSharesFromYearQuarters(_quartersByYear(fullSeries, periods, "sales", seasonYears))
+    oiW = seasonalSharesFromYearQuarters(_quartersByYear(fullSeries, periods, "operating_profit", seasonYears))
 
     # 분기 목표
     qRevTargets: dict[str, list[float]] = {}
@@ -531,13 +577,8 @@ def createSimulation(
         qRevTargets[sc] = [p.revenue * w for w in revW]
         qOiTargets[sc] = [p.operating_income * w for w in oiW]
 
-    # DCF
-    dcfValues: dict[str, int] = {}
-    if shares and shares > 0:
-        for sc, pf in pfResults.items():
-            p1 = pf.projections[0]
-            netDebt = (p1.short_term_debt + p1.long_term_debt) - p1.cash
-            dcfValues[sc] = _scenarioDCF(pf.projections, pf.wacc, netDebt, shares)
+    valued = _withDebtEvidence(series, getattr(fullSeries, "debtEvidence", None), cutoff)
+    dcfValues, dcfReasons = _scenarioValues(pfResults, valued, shares)
 
     sim = ScenarioSimulation(
         stockCode=company.stockCode,
@@ -551,6 +592,8 @@ def createSimulation(
         quarterlyRevTargets=qRevTargets,
         quarterlyOITargets=qOiTargets,
         dcfPerShare=dcfValues,
+        dcfBlockedReasons=dcfReasons,
+        confidence="unavailable" if "base" in dcfReasons else ratios.confidence,
         revSeasonality=revW,
         oiSeasonality=oiW,
     )

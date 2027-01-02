@@ -7,6 +7,7 @@ DataFrame 에서 표준 계정 (sales/operating_profit 등) 의 값 추출.
 from __future__ import annotations
 
 from dartlab.core.polarsUtil import isEmptyDf
+from dartlab.core.ratios import returnOnEquity
 
 _ACCOUNT_PATTERNS: dict[str, list[str]] = {
     "sales": [
@@ -78,7 +79,20 @@ _ACCOUNT_PATTERNS: dict[str, list[str]] = {
     ],
 }
 
+_ACCOUNT_IDS: dict[str, tuple[str, ...]] = {
+    "owners_net_income": (
+        "ifrs-full_ProfitLossAttributableToOwnersOfParent",
+        "ifrs_ProfitLossAttributableToOwnersOfParent",
+    ),
+    "owners_equity": (
+        "ifrs-full_EquityAttributableToOwnersOfParent",
+        "ifrs_EquityAttributableToOwnersOfParent",
+    ),
+}
+
 _ACCOUNT_SJ: dict[str, list[str]] = {
+    "owners_net_income": ["IS", "CIS"],
+    "owners_equity": ["BS"],
     "sales": ["IS", "CIS"],
     "operating_profit": ["IS", "CIS"],
     "net_income": ["IS", "CIS"],
@@ -165,18 +179,21 @@ def extractAccount(df, key: str) -> float | None:
         except (ValueError, TypeError, IndexError):
             return None
 
-    patterns = _ACCOUNT_PATTERNS.get(key)
     sj_list = _ACCOUNT_SJ.get(key)
-    if patterns is None or sj_list is None:
+    if sj_list is None:
         return None
+    if key in _ACCOUNT_IDS:
+        conditions = [pl.col("account_id").is_in(_ACCOUNT_IDS[key])] if "account_id" in df.columns else []
+    else:
+        conditions = [pl.col("account_nm").str.contains(pattern) for pattern in _ACCOUNT_PATTERNS[key]]
 
     for sj in sj_list:
         base = df.filter(pl.col("sj_div") == sj)
         if base.is_empty():
             continue
-        for pat in patterns:
+        for condition in conditions:
             try:
-                rows = base.filter(pl.col("account_nm").str.contains(pat))
+                rows = base.filter(condition)
             except (pl.exceptions.ComputeError, AttributeError):
                 continue
             if len(rows) == 0:
@@ -189,6 +206,30 @@ def extractAccount(df, key: str) -> float | None:
                 if v is not None:
                     return v
     return None
+
+
+def extractReturnOnEquity(df) -> float | None:
+    """단일 종목/단일 사업연도의 ROE(%). 지배주주순이익 / 기말 지배주주지분이다.
+
+    Args:
+        df: extractAccount 와 같은 단일 종목/단일 기간 DataFrame.
+
+    Returns:
+        백분율. 금액이 없거나 분모가 0 이하이면 None.
+
+    Raises:
+        없음.
+
+    Example:
+        >>> extractReturnOnEquity(df)  # doctest: +SKIP
+        12.3
+    """
+    return returnOnEquity(
+        extractAccount(df, "net_income"),
+        extractAccount(df, "total_equity"),
+        extractAccount(df, "owners_net_income"),
+        extractAccount(df, "owners_equity"),
+    )
 
 
 def extractAccounts(df, keys: list[str]) -> dict[str, float | None]:

@@ -63,30 +63,20 @@ class _BankCompany:
 
     currency = "KRW"
 
-    def select(self, _statement, _accounts):
-        return object()
 
-
-def _patchBankInputs(monkeypatch, *, shares, netIncome=(None, None), netIncomeAlt=None):
-    """은행 모델 입력을 고정한다. 자본 10조, Rf 3.4%, ERP 5.2%, 현재가 50,000원."""
-    from dartlab.analysis.financial import _companyLookup, _valuationInputs
-    from dartlab.core.utils import helpers
-    from dartlab.core.utils.extract import AnnualSeries
+def _patchBankInputs(monkeypatch, *, shares, netIncome):
+    """은행 모델 입력을 고정한다. 지배주주지분 10조, Rf 3.4%, ERP 5.2%, 현재가 50,000원."""
+    from dartlab.analysis.financial import _companyLookup, _valuationInputs, companyContext
+    from dartlab.core.ratios import RatioResult, returnOnEquity
     from dartlab.synth import riskPremiums
 
-    income = {"net_profit": list(netIncome)}
-    if netIncomeAlt is not None:
-        income["net_income"] = list(netIncomeAlt)
-    series = AnnualSeries({"IS": income})
     basis = {"basePeriod": "2026Q3", "basis": "ttm", "label": "2026Q3 TTM"}
-
-    monkeypatch.setattr(_valuationInputs, "_valuationSeries", lambda _c: (series, basis))
-    monkeypatch.setattr(_companyLookup, "_getSharesOutstanding", lambda _c, basePeriod=None: shares)
-    monkeypatch.setattr(
-        helpers,
-        "toDictBySnakeId",
-        lambda _bs: ({"total_stockholders_equity": {"2026Q3": 10e12}}, ["2026Q3"]),
+    ratios = RatioResult(
+        ownersNetIncomeTTM=netIncome, ownersEquity=10e12, roe=returnOnEquity(None, None, netIncome, 10e12)
     )
+    monkeypatch.setattr(companyContext, "getRatios", lambda _c: ratios)
+    monkeypatch.setattr(_valuationInputs, "_valuationSeries", lambda _c: (None, basis))
+    monkeypatch.setattr(_companyLookup, "_getSharesOutstanding", lambda _c, basePeriod=None: shares)
     monkeypatch.setattr(riskPremiums, "loadDamodaranERP", lambda **_kw: {"riskFreeRate": 3.4, "totalERP": 5.2})
     monkeypatch.setattr(bankDFV, "_getCurrentPriceLight", lambda _c: 50_000.0)
 
@@ -98,7 +88,7 @@ def testBankValueUsesReportedSharesWithoutDcf(monkeypatch) -> None:
     None 이라 KB금융도 늘 실패해 일반 기업 경로(상대가치, 할인율 5.0%)로 넘어갔다.
     """
 
-    _patchBankInputs(monkeypatch, shares=100_000_000, netIncome=(900e9, 1_200e9))
+    _patchBankInputs(monkeypatch, shares=100_000_000, netIncome=1_200e9)
 
     result, reason = bankDFV._bankDFVWithReason(_BankCompany())
 
@@ -111,25 +101,21 @@ def testBankValueUsesReportedSharesWithoutDcf(monkeypatch) -> None:
     assert "calcDcf(" not in inspect.getsource(bankDFV._bankDFVWithReason)
 
 
-def testBankNetIncomePrefersTheKeyWithTheLatestColumn(monkeypatch) -> None:
-    """net_profit 이 결산 연도에만 있으면 net_income 의 최근 4분기 값을 쓴다(기업은행)."""
+def testBankWithoutTwelveMonthProfitReturnsReason(monkeypatch) -> None:
+    """최근 12개월 지배주주순이익을 확인할 수 없으면 값 대신 이유를 제공한다."""
 
-    _patchBankInputs(
-        monkeypatch,
-        shares=100_000_000,
-        netIncome=(800e9, None),
-        netIncomeAlt=(780e9, 1_100e9),
-    )
+    _patchBankInputs(monkeypatch, shares=100_000_000, netIncome=None)
 
-    result, _reason = bankDFV._bankDFVWithReason(_BankCompany())
+    result, reason = bankDFV._bankDFVWithReason(_BankCompany())
 
-    assert result["bankModel"]["netIncomeTTM"] == 1_100e9
+    assert result is None
+    assert "12개월 지배주주순이익" in reason
 
 
 def testBankScenariosEqualTheCostOfEquityRange(monkeypatch) -> None:
     """은행 시나리오는 적정가 범위와 같은 자기자본비용 ±1%p 값이다. ±15% 밴드를 따로 싣지 않는다."""
 
-    _patchBankInputs(monkeypatch, shares=100_000_000, netIncome=(900e9, 1_200e9))
+    _patchBankInputs(monkeypatch, shares=100_000_000, netIncome=1_200e9)
 
     result, _reason = bankDFV._bankDFVWithReason(_BankCompany())
     fairRange = result["fairValueRange"]
@@ -145,7 +131,7 @@ def testBankScenariosEqualTheCostOfEquityRange(monkeypatch) -> None:
 def testBankWithoutSharesReturnsReason(monkeypatch) -> None:
     """주식수를 못 읽으면 값 대신 한국어 이유를 낸다. 주가로 주식수를 만들지 않는다."""
 
-    _patchBankInputs(monkeypatch, shares=None, netIncome=(900e9, 1_200e9))
+    _patchBankInputs(monkeypatch, shares=None, netIncome=1_200e9)
 
     result, reason = bankDFV._bankDFVWithReason(_BankCompany())
 

@@ -20,6 +20,7 @@ from dartlab.analysis.financial._valuationDeepProxies import (
 )
 from dartlab.analysis.financial._valuationInputs import _historicalValuationBlock, _quarterlySeries
 from dartlab.core.memory import memoizedCalc
+from dartlab.core.ratios import returnOnEquity
 
 
 @memoizedCalc
@@ -27,8 +28,9 @@ def calcPriceTarget(company: Any, *, basePeriod: str | None = None) -> dict | No
     """거시 시나리오 분포 (5 시나리오 x pro-forma DCF + Monte Carlo). 적정가가 아니다.
 
     매출 성장률은 최근 3년 성장률(dFV 2단계 DCF 와 같은 -5%~25% 범위로 제한)에서 시작해 5년차에
-    장기 성장률(기준 시나리오의 실질 GDP 성장률 + CPI)로 선형 수렴한다. 금융업이거나 모든 시나리오의
-    주당 가치가 0 이하이면 분포를 내지 않고 status "blocked" 와 blockedReason 을 돌려준다.
+    장기 성장률(기준 시나리오의 실질 GDP 성장률 + CPI)로 선형 수렴한다. 금융업, 금융 자회사를 연결하는
+    회사, 최근 12개월이나 전망 마지막 해의 잉여현금흐름이 0 이하인 회사, 순차입금을 확인할 수 없는 회사는
+    값을 비우고 status "blocked" 와 blockedReason 을 제공한다.
 
     Returns
     -------
@@ -39,7 +41,8 @@ def calcPriceTarget(company: Any, *, basePeriod: str | None = None) -> dict | No
         upside : float | None. 현재가 대비 시나리오 가중값 차이 (%)
         probabilityAboveCurrent : float | None. Monte Carlo 값이 현재가를 넘는 비율 (%)
         signal : str | None. 제거 예정(0.15.0). 읽으면 경고가 나며 upside, percentiles 를 쓴다.
-        confidence : str. 과거 비율 신뢰도 ("high" | "medium" | "low" | "unavailable")
+        confidence : str. 과거 비율의 연수와 추정으로 채운 입력에서 산출한 신뢰도
+            ("high" | "medium" | "low" | "unavailable")
         scenarios : list[dict]. 시나리오별 상세 (name, probability, perShareValue(원), enterpriseValue(원))
         waccDetails : dict. WACC 상세
         warnings : list[str]. 경고 메시지
@@ -104,18 +107,12 @@ def calcPriceTarget(company: Any, *, basePeriod: str | None = None) -> dict | No
         waccDetails=resolved,
     )
 
-    # 은행처럼 FCF 로 가치를 계산하지 않는 회사이거나 모든 시나리오의 주당 가치가 0 이하이면 분포를 내지
-    # 않는다. 예전에는 DDM/RIM 값에 고정 배율(0.9, 0.85, 0.75)을 곱해 거시 시나리오처럼 보이게 했다.
     status = result.status
     blockedReason = result.blockedReason
-    isFinancial = _classifyCompanyType(company, series)[0] == "financial"
-    allZero = all(not s.per_share_value for s in result.scenarios) if result.scenarios else True
-    if status == "usable" and (isFinancial or allZero):
+    if _classifyCompanyType(company, series)[0] == "financial":
         status = "blocked"
         blockedReason = (
             "금융업은 FCF로 가치를 계산하지 않아 거시 시나리오 분포를 내지 않습니다. 적정가는 dFV 판정을 봅니다."
-            if isFinancial
-            else "모든 거시 시나리오의 주당 가치가 0 이하라 분포를 내지 않습니다. 적정가는 dFV 판정을 봅니다."
         )
     from dartlab.analysis.valuation.types import withLabelNotice
 
@@ -352,7 +349,7 @@ def _calcModelValues(company: Any, *, basePeriod: str | None = None) -> dict | N
             # ROE 추정: 최근 양수 ROE 또는 섹터 평균 8%
             niVals = parentProfitValues(series)
             recentNi = [v for v in (niVals[-3:] if niVals else []) if v is not None and v > 0]
-            roe = recentNi[-1] / eq * 100 if recentNi and eq > 0 else 8.0
+            roe = returnOnEquity(recentNi[-1] if recentNi else None, eq) or 8.0
             roe = min(max(roe, 3.0), 25.0)
             # Target PBR: 조선 사이클 상단 2.0~4.0, 평균 3.0
             _add("Forward PBR", bps * (1 + roe / 100) ** 2 * 3.0, weights.get("상대가치", 0.45))

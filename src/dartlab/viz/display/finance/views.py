@@ -389,8 +389,9 @@ def ratiosProfitability(stockCode: str, *, periodKind: PeriodKind = "annual", nP
     norm, corpName = _ctx(stockCode)
     r = ratios.profitability(norm, nPeriods, periodKind)
     periods = r["periods"]
+    roe = ratios.companyRatio(getCompany(stockCode), "roe", periods)
     series: list[Series] = [
-        {"key": "roe", "label": "ROE", "data": r["roe"], "unit": "%", "intent": "primary"},
+        {"key": "roe", "label": "ROE", "data": roe, "unit": "%", "intent": "primary"},
         {"key": "roa", "label": "ROA", "data": r["roa"], "unit": "%", "intent": "accent"},
         {"key": "gpm", "label": "GPM", "data": r["gpm"], "unit": "%", "intent": "neutral"},
         {"key": "opm", "label": "OPM", "data": r["opm"], "unit": "%", "intent": "positive"},

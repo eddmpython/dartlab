@@ -169,7 +169,7 @@ def simulateHistorical(
             operatingIncomePath=[],
             marginPath=[],
             fcfPath=[],
-            dcfValue=0,
+            dcfValue=None,
             perShareValue=None,
             revenueChangePct=0,
             marginChangeBps=0,

@@ -72,8 +72,9 @@ class SeriesPlan(TypedDict, total=False):
         - stack: stackId — 같은 stack 의 시리즈는 합산되어 한 막대.
 
     데이터 정의 (아래 중 하나, 우선순위 순):
+        - companyRatio: Company.panel("ratioSeries") 의 비율 이름. ex: "roe" / "roa"
         - ratio: 비율 — {num: {accountKey: sign}, den: {accountKey: sign}, scale?: int}
-                 ex: ROE = {num: {netIncome: 1}, den: {equity: 1}, scale: 100}
+                 ex: 순이익률 = {num: {netIncome: 1}, den: {revenue: 1}, scale: 100}
         - yoy: 단일 account 의 YoY (%) — ex: "revenue"
         - compose: 가산 — {accountKey: sign}
                    ex: 영업부채 = {liabilities: 1, shortDebt: -1, longDebt: -1}
@@ -94,6 +95,7 @@ class SeriesPlan(TypedDict, total=False):
     # 데이터 정의 — 한 series 마다 하나.
     account: str
     compose: dict[str, int]
+    companyRatio: str
     ratio: dict[str, Any]
     yoy: str
     # 확장: analysis/* 모듈 호출 (peerBenchmark / lifeCycle / disclosureDelta 등).

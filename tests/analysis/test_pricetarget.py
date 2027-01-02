@@ -15,6 +15,7 @@ from dartlab.analysis.forecast.simulation import (
     PRESET_SCENARIOS,
     SectorElasticity,
 )
+from dartlab.analysis.valuation.dcf import _equityBasis
 from dartlab.analysis.valuation.pricetarget import (
     PriceTargetResult,
     _classifySignal,
@@ -40,6 +41,7 @@ SERIES: dict = {
         "net_profit": [32, 32, 32, 32, 38, 38, 38, 38],
     },
     "CF": {
+        "operating_cashflow": [45, 45, 45, 45, 54, 54, 54, 54],
         "depreciation_and_amortization": [10, 10, 10, 10, 12, 12, 12, 12],
         "purchase_of_property_plant_and_equipment": [-15, -15, -15, -15, -18, -18, -18, -18],
         "dividends_paid": [-8, -8, -8, -8, -10, -10, -10, -10],
@@ -134,36 +136,91 @@ class TestDeriveRevenuePath:
 # ── _dcf_from_proforma ───────────────────────────────────
 
 
+def _seriesWith(**balances) -> dict:
+    return {**SERIES, "BS": {**SERIES["BS"], **{k: [None] * 7 + [v] for k, v in balances.items()}}}
+
+
 class TestDCFFromProforma:
     @pytest.mark.unit
     def test_basic_dcf(self):
         pf = buildProforma(SERIES, revenueGrowthPath=[5.0, 4.0, 3.0, 2.5, 2.0])
-        ev, eq, per_share = _dcfFromProforma(pf, wacc=10.0, shares=1000)
-        assert ev > 0
-        assert eq > 0
-        assert per_share > 0
-        assert per_share == eq / 1000
+        ev, eq, per_share, reason = _dcfFromProforma(pf, 10.0, _equityBasis(SERIES, 1000))
+        assert reason is None
+        assert eq == pytest.approx(ev - (60 + 120 - 120))
+        assert per_share == pytest.approx(eq / 1000)
+
+    @pytest.mark.unit
+    def test_discounts_cashflow_before_interest(self):
+        """WACC 로 할인하는 금액은 이자를 차감하기 전 기업 잉여현금흐름이다."""
+        pf = buildProforma(SERIES, revenueGrowthPath=[0.0])
+        ev, _, _, _ = _dcfFromProforma(pf, 10.0, _equityBasis(SERIES, 1000), terminalGrowth=2.0)
+        fcff = pf.projections[0].fcff
+        assert fcff > pf.projections[0].fcf
+        assert ev == pytest.approx((fcff + fcff * 1.02 / 0.08) / 1.1)
 
     @pytest.mark.unit
     def test_higher_wacc_lower_value(self):
         pf = buildProforma(SERIES, revenueGrowthPath=[5.0, 4.0, 3.0])
-        _, _, ps_low = _dcfFromProforma(pf, wacc=8.0, shares=100)
-        _, _, ps_high = _dcfFromProforma(pf, wacc=15.0, shares=100)
-        assert ps_low > ps_high
+        basis = _equityBasis(SERIES, 100)
+        assert _dcfFromProforma(pf, 8.0, basis)[2] > _dcfFromProforma(pf, 15.0, basis)[2]
+
+    @pytest.mark.unit
+    def test_noncontrolling_interest_is_deducted(self):
+        pf = buildProforma(SERIES, revenueGrowthPath=[5.0])
+        series = _seriesWith(noncontrolling_interests_equity=70)
+        plain = _dcfFromProforma(pf, 10.0, _equityBasis(SERIES, 100))[1]
+        assert _dcfFromProforma(pf, 10.0, _equityBasis(series, 100))[1] == pytest.approx(plain - 70)
 
     @pytest.mark.unit
     def test_no_shares(self):
         pf = buildProforma(SERIES, revenueGrowthPath=[5.0])
-        ev, eq, per_share = _dcfFromProforma(pf, wacc=10.0, shares=None)
+        ev, eq, per_share, reason = _dcfFromProforma(pf, 10.0, _equityBasis(SERIES, None))
         assert eq > 0
         assert per_share is None
+        assert "주" in reason
 
     @pytest.mark.unit
     def test_empty_proforma(self):
         pf = buildProforma({"IS": {"sales": [0]}, "CF": {}, "BS": {}}, revenueGrowthPath=[5.0])
-        ev, eq, ps = _dcfFromProforma(pf, wacc=10.0)
-        assert ev == 0.0
-        assert eq == 0.0
+        ev, eq, ps, reason = _dcfFromProforma(pf, 10.0, _equityBasis(SERIES, 100))
+        assert (ev, eq, ps) == (None, None, None)
+        assert reason
+
+
+class TestUncomputableCompanies:
+    """잉여현금흐름이나 순차입금으로 가치를 계산할 수 없는 회사는 값을 비우고 이유를 제공한다."""
+
+    def _blocked(self, series: dict) -> PriceTargetResult:
+        result = computePriceTarget(series, currentPrice=500, shares=100, mcIterations=50, mcSeed=1)
+        assert result.status == "blocked"
+        assert result.confidence == "unavailable"
+        assert result.weighted_target is None
+        assert result.percentiles == {}
+        assert all(s.per_share_value is None for s in result.scenarios)
+        return result
+
+    @pytest.mark.unit
+    def test_financial_subsidiary(self):
+        series = _seriesWith(financial_institution_receivables=240)
+        assert "금융업" in self._blocked(series).blockedReason
+
+    @pytest.mark.unit
+    def test_negative_free_cashflow(self):
+        series = {**SERIES, "CF": {**SERIES["CF"], "operating_cashflow": [15] * 8}}
+        assert "0 이하" in self._blocked(series).blockedReason
+
+    @pytest.mark.unit
+    def test_missing_borrowings_are_not_zero_debt(self):
+        balances = {k: v for k, v in SERIES["BS"].items() if "borrowings" not in k and k != "debentures"}
+        assert "순차입금" in self._blocked({**SERIES, "BS": balances}).blockedReason
+
+    @pytest.mark.unit
+    def test_equity_below_zero_in_baseline(self):
+        result = computePriceTarget(
+            _seriesWith(longterm_borrowings=50000), currentPrice=500, shares=100, mcIterations=50, mcSeed=1
+        )
+        assert result.weighted_target is None
+        assert "순차입금" in result.blockedReason
 
 
 # ── _classify_signal ─────────────────────────────────────
@@ -207,7 +264,7 @@ class TestMonteCarlo:
             DEFAULT_ELASTICITY,
             10.0,
             2.0,
-            1000,
+            _equityBasis(SERIES, 1000),
             iterations=500,
             seed=42,
         )
@@ -225,7 +282,7 @@ class TestMonteCarlo:
             DEFAULT_ELASTICITY,
             10.0,
             2.0,
-            100,
+            _equityBasis(SERIES, 100),
             iterations=200,
             seed=123,
         )
@@ -235,7 +292,7 @@ class TestMonteCarlo:
             DEFAULT_ELASTICITY,
             10.0,
             2.0,
-            100,
+            _equityBasis(SERIES, 100),
             iterations=200,
             seed=123,
         )
@@ -244,7 +301,7 @@ class TestMonteCarlo:
     @pytest.mark.unit
     def test_growth_converges_in_monte_carlo(self):
         """Monte Carlo 도 성장률을 장기 성장률로 수렴시켜, 5년 내내 유지할 때보다 값이 작다."""
-        args = (SERIES, 25.0, DEFAULT_ELASTICITY, 10.0, 2.0, 100)
+        args = (SERIES, 25.0, DEFAULT_ELASTICITY, 10.0, 2.0, _equityBasis(SERIES, 100))
         converged, _, _ = _monteCarloPriceDistribution(*args, iterations=300, seed=7)
         flat, _, _ = _monteCarloPriceDistribution(*args, iterations=300, seed=7, longRunGrowth=25.0)
         assert converged["p50"] < flat["p50"]
@@ -362,8 +419,12 @@ class TestComputePriceTarget:
 
     @pytest.mark.unit
     def test_confidence(self):
-        result = computePriceTarget(SERIES, mcIterations=100, mcSeed=1)
-        assert result.confidence == "unavailable"
+        assert computePriceTarget(SERIES, mcIterations=100, mcSeed=1).confidence == "unavailable"
+        assert computePriceTarget(SERIES, shares=100, mcIterations=100, mcSeed=1).confidence == "medium"
+        flows = {k: v for k, v in SERIES["CF"].items() if k != "depreciation_and_amortization"}
+        income = {k: v for k, v in SERIES["IS"].items() if k != "income_tax_expense"}
+        sparse = computePriceTarget({**SERIES, "CF": flows, "IS": income}, shares=100, mcIterations=100, mcSeed=1)
+        assert sparse.confidence == "low"
 
 
 # ── v2: Multi-Noise MC ───────────────────────────────────
@@ -379,7 +440,7 @@ class TestMultiNoiseMC:
             DEFAULT_ELASTICITY,
             10.0,
             2.0,
-            100,
+            _equityBasis(SERIES, 100),
             iterations=500,
             seed=42,
             sizeClass="Small",
@@ -390,7 +451,7 @@ class TestMultiNoiseMC:
             DEFAULT_ELASTICITY,
             10.0,
             2.0,
-            100,
+            _equityBasis(SERIES, 100),
             iterations=500,
             seed=42,
             sizeClass="Large",
@@ -411,7 +472,7 @@ class TestMultiNoiseMC:
             DEFAULT_ELASTICITY,
             10.0,
             2.0,
-            100,
+            _equityBasis(SERIES, 100),
             iterations=200,
             seed=42,
             sizeClass="Mid",

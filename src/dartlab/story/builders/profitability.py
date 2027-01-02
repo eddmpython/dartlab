@@ -151,7 +151,7 @@ def returnTrendBlock(data: dict) -> list:
             (_extractSeries(data, "roa"), "{:.1f}%"),
             (_extractSeries(data, "leverage"), "{:.2f}배"),
         ],
-        ["ROE", "ROA", "레버리지(ROE/ROA)"],
+        ["ROE", "ROA", "레버리지(총자산/자본총계)"],
     )
     if cols is None:
         return []
@@ -160,7 +160,7 @@ def returnTrendBlock(data: dict) -> list:
         HeadingBlock(
             _meta("returnTrend").label,
             level=2,
-            helper="ROE/ROA > 2 → 레버리지로 수익률 확대",
+            helper="ROE 는 지배주주순이익 / 기말 지배주주지분. 레버리지 > 2 → 부채로 수익률 확대",
         ),
         TableBlock("수익률 추이", pl.DataFrame(cols)),
     ]
@@ -186,7 +186,7 @@ def dupontBlock(data: dict) -> list:
         HeadingBlock(
             _meta("dupont").label,
             level=2,
-            helper="ROE = 순이익률 x 자산회전율 x 재무레버리지",
+            helper="ROE = 순이익률 x 자산회전율 x 재무레버리지 (비지배지분이 있으면 지배주주 몫만큼 차이가 난다)",
         ),
         TableBlock("듀퐁 분해", pl.DataFrame(cols)),
     ]

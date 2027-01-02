@@ -12,6 +12,7 @@ import math
 import random
 from dataclasses import field
 
+from dartlab.analysis.financial.proforma import extractHistoricalRatios
 from dartlab.analysis.forecast._simTypes import MonteCarloResult, StressTestResult
 from dartlab.core.utils.extract import getLatest, getTTM
 from dartlab.frame.sector import SectorParams
@@ -191,8 +192,9 @@ def monteCarloForecast(
     finalOis: list[float] = []
     finalFcfs: list[float] = []
 
-    capexRatio = abs(base["capex"] or 0) / rev if rev > 0 else 0.05
-    taxRate = 0.22
+    ratios = extractHistoricalRatios(series)
+    lastYear = len(meanRevPath) - 1
+    previousNwc = ratios.workingCapital(meanRevPath[-2] if lastYear > 0 else rev)
 
     for _ in range(iterations):
         simRev = rev
@@ -212,7 +214,7 @@ def monteCarloForecast(
             simMargin = meanMarginPath[yr] + cumMarginNoise
 
         simOi = simRev * max(simMargin, -50) / 100
-        simFcf = simOi * (1 - taxRate) - simRev * capexRatio
+        simFcf, _ = ratios.freeCashFlow(simRev, simOi, previousNwc, max(lastYear, 0))
 
         finalRevenues.append(simRev)
         finalOis.append(simOi)

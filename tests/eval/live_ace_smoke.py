@@ -42,10 +42,11 @@ def main() -> int:
     print(f"[INFO] DARTLAB_CONTEXT_V2={os.environ.get('DARTLAB_CONTEXT_V2')}")
     print()
 
-    from dartlab import Company
     from dartlab.ai.context import ContextBuilder
     from dartlab.ai.persistence import KnowledgeDB
     from dartlab.ai.runtime.core import runAsk
+
+    from dartlab import Company
 
     # Company 로드
     print("[1/5] Company('005930') 로드...")

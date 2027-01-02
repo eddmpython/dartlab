@@ -7,7 +7,9 @@ select()로 IS/BS/CF 원본 계정을 가져와서
 from __future__ import annotations
 
 from dartlab.analysis.financial._seriesMath import _yoy, profitTurn
+from dartlab.analysis.financial.companyContext import annualReturnOnEquity
 from dartlab.core.memory import memoizedCalc
+from dartlab.core.ratios import returnOnEquity
 from dartlab.core.utils.helpers import MAX_RATIO_YEARS, toDictBySnakeId
 from dartlab.core.utils.helpers import annualColsFromPeriods as _annualColsFromPeriods
 
@@ -335,7 +337,7 @@ def calcSustainableGrowthRate(company, *, basePeriod: str | None = None) -> dict
         외부 자금 의존도·자사주 환원 여력 진단, 재무 정책 적정성 검토.
 
     How:
-        IS/BS/CF 매핑 → ROE = NI/Equity → payoutRatio = 배당/NI → SGR =
+        IS/BS/CF 매핑 → ROE = 지배주주순이익/지배주주지분 → payoutRatio = 배당/NI → SGR =
         ROE × (1 - payout/100) → gap = actualGrowth - SGR.
 
     SeeAlso:
@@ -362,7 +364,7 @@ def calcSustainableGrowthRate(company, *, basePeriod: str | None = None) -> dict
         Freshness:
             최신 분기.
         Dataflow:
-            IS → revenue/NI → BS → equity → ROE = NI/Equity → CF/dividends
+            IS → revenue/NI → BS → equity → ROE = 지배주주순이익/지배주주지분 → CF/dividends
             → payoutRatio → SGR = ROE × (1 - payout/100) → gap = actual - SGR.
         TargetMarkets: KR (DART), US (EDGAR).
     """
@@ -389,6 +391,7 @@ def calcSustainableGrowthRate(company, *, basePeriod: str | None = None) -> dict
     yCols = _annualColsFromPeriods(isPeriods, basePeriod=basePeriod, maxYears=_MAX_YEARS + 1)
     if len(yCols) < 2:
         return None
+    roeByYear = annualReturnOnEquity(company)
     history = []
     for i, col in enumerate(yCols[:-1]):
         prevCol = yCols[i + 1] if i + 1 < len(yCols) else None
@@ -397,7 +400,7 @@ def calcSustainableGrowthRate(company, *, basePeriod: str | None = None) -> dict
         revVal = rev.get(col)
         revPrev = rev.get(prevCol) if prevCol else None
 
-        roe = round(niVal / eqVal * 100, 2) if niVal is not None and eqVal and eqVal != 0 else None
+        roe = roeByYear[col] if col in roeByYear else returnOnEquity(niVal, eqVal)
         actualGrowth = _yoy(revVal, revPrev)
         divPaid = abs(divRow.get(col) or 0)
         payoutRatio = round(divPaid / niVal * 100, 2) if niVal and niVal > 0 and divPaid > 0 else None

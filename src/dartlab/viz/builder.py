@@ -7,6 +7,7 @@
 - statements/ratios 함수 신설 0 — accounts.py 의 표준 28 항목만 활용.
 
 SeriesPlan 데이터 정의 우선순위 (한 series 마다 하나):
+0. companyRatio: 비율 이름         Company.panel("ratioSeries") 의 값 (ROE, ROA)
 1. ratio    — {num, den, scale?}     비율 = sum(num) / sum(den) * scale
 2. yoy      — account 문자열          YoY % = (cur-prev)/prev * 100
 3. compose  — {accountKey: sign}     가산 합성
@@ -27,7 +28,7 @@ from dartlab.viz.adapterPlans import ADAPTER_PLANS, ALWAYS, NORM_ADAPTERS
 from dartlab.viz.catalog import CATALOG
 from dartlab.viz.data import _cache, normalize, ratios, statements  # noqa: F401 — _cache.getCompany + normalize 호환
 from dartlab.viz.display.finance._cache import getNormFinance, getTtmNorm
-from dartlab.viz.display.finance.accounts import allStock, extractSeries
+from dartlab.viz.display.finance.accounts import extractSeries
 from dartlab.viz.display.finance.periods import lastNPeriods
 from dartlab.viz.schema import (
     CatalogEntry,
@@ -75,19 +76,17 @@ def _ratioSeries(norm: Any, ratio: dict[str, Any], periods: list[str]) -> list[f
     """ratio = {num, den, scale?, denMethod?} → 시계열.
 
     denMethod (분모 처리):
-        - "latest" : 시점값 그대로 (default, legacy).
-        - "average": (begin+end)/2 trailing-2 평균. textbook ROE 정공법 — stock
-          분모 (BS 항목) 일 때만 의미 있음. flow/stock 자동 판정 안 됨.
-          명시 안 했고 den_terms 가 *모두* stock 이면 자동 "average" 적용.
+        - "latest" : 기말 잔액 그대로 (default). Company.panel("ratios") 와 같은 기준이다.
+        - "average": (begin+end)/2 trailing-2 평균. stock 분모 (BS 항목) 일 때만 의미 있다.
     """
     num_terms: dict[str, int] = ratio.get("num") or ratio.get("numerator") or {}
     den_terms: dict[str, int] = ratio.get("den") or ratio.get("denominator") or {}
     scale = float(ratio.get("scale", 100))
-    denMethod: str = ratio.get("denMethod") or ("average" if allStock(den_terms.keys()) else "latest")
+    denMethod: str = ratio.get("denMethod") or "latest"
     num = _sumWeighted(norm, num_terms, periods)
     den_raw = _sumWeighted(norm, den_terms, periods)
     if denMethod == "average":
-        # trailing-2 평균 — i==0 은 자기값. textbook (begin+end)/2 ROE 일치.
+        # trailing-2 평균. i==0 은 자기값.
         den: list[float | None] = []
         for i in range(len(periods)):
             cur = den_raw[i]
@@ -202,6 +201,8 @@ def _seriesDataFromPlan(
     plan: SeriesPlan, norm: Any, periods: list[str], stockCode: str = ""
 ) -> list[float | None] | None:
     """SeriesPlan 의 데이터 정의 → 시계열. None 반환 시 fallback (raw lookup)."""
+    if "companyRatio" in plan and stockCode:
+        return ratios.companyRatio(_cache.getCompany(stockCode), plan["companyRatio"], periods)
     if "ratio" in plan:
         return _ratioSeries(norm, plan["ratio"], periods)
     if "yoy" in plan:
@@ -333,7 +334,9 @@ def _buildSpecDrivenFields(adapterName: str, spec: dict, company: Any, norm, per
     from dartlab.viz.display import adapters
 
     if adapterName in ("kpiFromNorm", "diffFromNorm"):
-        fields: dict[str, Any] = {"tiles": adapters.buildKpiTilesFromNorm(norm, periods, spec.get("tilePlans", []))}
+        fields: dict[str, Any] = {
+            "tiles": adapters.buildKpiTilesFromNorm(norm, periods, spec.get("tilePlans", []), company)
+        }
         if adapterName == "diffFromNorm":
             fields["periodLabel"] = spec.get("periodLabel", "YoY")
         return fields
@@ -464,7 +467,7 @@ def buildView(
 
     plans = entry.get("seriesPlan", [])
     allHaveDataDef = all(
-        ("ratio" in p) or ("yoy" in p) or ("compose" in p) or ("account" in p) or ("analysisCall" in p) for p in plans
+        any(key in p for key in ("companyRatio", "ratio", "yoy", "compose", "account", "analysisCall")) for p in plans
     )
 
     if allHaveDataDef and not topic.startswith(_ANALYSIS_PREFIX):

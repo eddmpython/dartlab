@@ -15,7 +15,10 @@ dict
 
 from __future__ import annotations
 
+from dartlab.analysis.financial.companyContext import annualReturnOnEquity, getRatios
 from dartlab.core.memory import memoizedCalc
+from dartlab.core.ratios import returnOnEquity
+from dartlab.core.utils.calc import safePctPositive
 
 
 # 레버 이름에 이미 나가 있는 긴 줄표 (U+2014). 문자열 내용이 곧 반환 계약이라 바꾸지 않고,
@@ -30,7 +33,7 @@ def _latestAnnualRow(company, topic: str, keys: list[str], *, basePeriod: str | 
     Returns
     -------
     dict | None
-        {계정 snakeId: 원값}. 조회 실패 또는 연간 컬럼 부재 시 None.
+        {계정 snakeId: 원값, "period": 사업연도}. 조회 실패 또는 연간 컬럼 부재 시 None.
     """
     from dartlab.core.utils.helpers import annualColsFromPeriods, toDictBySnakeId
 
@@ -42,7 +45,7 @@ def _latestAnnualRow(company, topic: str, keys: list[str], *, basePeriod: str | 
     if not cols:
         return None
     col = cols[0]
-    return {key: data.get(key, {}).get(col) for key in keys}
+    return {"period": col, **{key: data.get(key, {}).get(col) for key in keys}}
 
 
 def _asFloat(value) -> float | None:
@@ -53,6 +56,65 @@ def _asFloat(value) -> float | None:
 def _round1(value) -> float | None:
     """0 과 None 을 함께 None 으로 접는 소수 1 자리 반올림 (표시용 관용구)."""
     return round(value, 1) if value else None
+
+
+def _baseAmounts(company, basePeriod: str | None) -> dict | None:
+    """민감도의 기준 금액과 비율. 기준 기간이 없으면 회사의 최신 12개월 재무비율, 있으면 그 사업연도 금액이다."""
+    ratios = getRatios(company) if basePeriod is None else None
+    if ratios is not None and ratios.revenueTTM is not None and ratios.operatingIncomeTTM is not None:
+        return {
+            "period": "최신 분기까지 12개월",
+            "revenue": ratios.revenueTTM,
+            "operatingIncome": ratios.operatingIncomeTTM,
+            "interest": ratios.financeCosts,
+            "equity": ratios.totalEquity,
+            "liabilities": ratios.totalLiabilities,
+            "roe": ratios.roe,
+            "debtRatio": ratios.debtRatio,
+            "fcf": ratios.fcf,
+        }
+    isRow = _latestAnnualRow(
+        company,
+        "IS",
+        ["sales", "operating_income", "net_profit", "interest_expense", "finance_cost"],
+        basePeriod=basePeriod,
+    )
+    if isRow is None:
+        return None
+    revenue = _asFloat(isRow["sales"])
+    opIncome = _asFloat(isRow["operating_income"])
+    netIncome = _asFloat(isRow["net_profit"])
+    if revenue is None or opIncome is None:
+        return None
+    interest = _asFloat(isRow["interest_expense"]) or _asFloat(isRow["finance_cost"])
+    if interest is None and netIncome is not None:
+        interest = opIncome - netIncome  # 조세+이자 합산 근사
+
+    bsRow = _latestAnnualRow(company, "BS", ["total_equity", "total_liabilities"], basePeriod=basePeriod) or {}
+    equity = _asFloat(bsRow.get("total_equity"))
+    liabilities = _asFloat(bsRow.get("total_liabilities"))
+    cfRow = _latestAnnualRow(
+        company,
+        "CF",
+        ["operating_cashflow", "purchase_of_property_plant_and_equipment"],
+        basePeriod=basePeriod,
+    )
+    fcf = None
+    if cfRow is not None and cfRow["operating_cashflow"] is not None:
+        fcf = float(cfRow["operating_cashflow"]) - abs(float(cfRow["purchase_of_property_plant_and_equipment"] or 0))
+    year = isRow["period"]
+    roeByYear = annualReturnOnEquity(company)
+    return {
+        "period": f"{year}년",
+        "revenue": revenue,
+        "operatingIncome": opIncome,
+        "interest": interest,
+        "equity": equity,
+        "liabilities": liabilities,
+        "roe": roeByYear[year] if year in roeByYear else returnOnEquity(netIncome, equity),
+        "debtRatio": safePctPositive(liabilities, equity),
+        "fcf": fcf,
+    }
 
 
 @memoizedCalc
@@ -97,6 +159,7 @@ def calcScenarioSensitivity(company, *, basePeriod: str | None = None) -> dict |
             interestCoverage : float. 이자보상배율
             debtRatio : float. 부채비율 (%)
             fcf : float. FCF (원)
+            period : str. 기준 기간. basePeriod 가 없으면 최신 분기까지 12개월
         shocks : dict
             opm_minus_5pp : dict. OPM -5%p 시
             revenue_minus_15pct : dict. 매출 -15% 시
@@ -104,55 +167,16 @@ def calcScenarioSensitivity(company, *, basePeriod: str | None = None) -> dict |
         criticalAssumptions : list[str]
         breakdownPoint : dict | None
     """
-    isRow = _latestAnnualRow(
-        company,
-        "IS",
-        [
-            "sales",
-            "operating_income",
-            "net_profit",
-            "interest_expense",
-            "finance_cost",
-        ],
-        basePeriod=basePeriod,
+    amounts = _baseAmounts(company, basePeriod)
+    if amounts is None:
+        return None
+    revenue, opIncome, equity, debtTotal = (
+        amounts[key] for key in ("revenue", "operatingIncome", "equity", "liabilities")
     )
-    if isRow is None:
-        return None
-
-    revenue = _asFloat(isRow["sales"])
-    opIncome = _asFloat(isRow["operating_income"])
-    ni = _asFloat(isRow["net_profit"])
-    # 이자비용 다중 키 fallback
-    interest = _asFloat(isRow["interest_expense"]) or _asFloat(isRow["finance_cost"])
-    if interest is None and opIncome is not None and ni is not None:
-        interest = opIncome - ni  # 조세+이자 합산 근사
-
-    if revenue is None or opIncome is None:
-        return None
-
     opm = opIncome / revenue * 100 if revenue else None
-
-    bsRow = _latestAnnualRow(company, "BS", ["total_equity", "total_liabilities"], basePeriod=basePeriod)
-    equity = _asFloat(bsRow["total_equity"]) if bsRow else None
-    debtTotal = _asFloat(bsRow["total_liabilities"]) if bsRow else None
-
-    roe = ni / equity * 100 if ni and equity and equity > 0 else None
-    debtRatio = debtTotal / equity * 100 if debtTotal and equity and equity > 0 else None
-    interestAbs = abs(float(interest)) if interest else 0
+    roe, debtRatio, fcf = amounts["roe"], amounts["debtRatio"], amounts["fcf"]
+    interestAbs = abs(amounts["interest"] or 0)
     ic = opIncome / interestAbs if interestAbs > 0 else None
-
-    cfRow = _latestAnnualRow(
-        company,
-        "CF",
-        ["operating_cashflow", "purchase_of_property_plant_and_equipment"],
-        basePeriod=basePeriod,
-    )
-    fcf = None
-    if cfRow is not None:
-        ocf = cfRow["operating_cashflow"]
-        capex = cfRow["purchase_of_property_plant_and_equipment"]
-        if ocf is not None:
-            fcf = float(ocf) - abs(float(capex or 0))
 
     baseCase = {
         "opm": _round1(opm),
@@ -160,6 +184,7 @@ def calcScenarioSensitivity(company, *, basePeriod: str | None = None) -> dict |
         "interestCoverage": _round1(ic),
         "debtRatio": _round1(debtRatio),
         "fcf": fcf,
+        "period": amounts["period"],
         # 내부 값 (calcImprovementLevers에서 재사용)
         "_revenue": revenue,
         "_op_income": opIncome,
@@ -171,13 +196,13 @@ def calcScenarioSensitivity(company, *, basePeriod: str | None = None) -> dict |
     # 세 shock 은 서로 독립한 규칙이라 각자 자기 게이트를 들고 나간다. 성립하지 않는
     # shock 만 None 으로 빠지고 dict 삽입 순서는 여기서 고정된다.
     shocks = {}
-    opmShock = _shockOperatingMargin(revenue, opm, interestAbs, equity)
+    opmShock = _shockOperatingMargin(revenue, opm, interestAbs, equity, roe)
     if opmShock is not None:
         shocks["opm_minus_5pp"] = opmShock
-    revenueShock = _shockRevenue(revenue, opm, interestAbs, equity)
+    revenueShock = _shockRevenue(revenue, opm, interestAbs, equity, roe)
     if revenueShock is not None:
         shocks["revenue_minus_15pct"] = revenueShock
-    rateShock = _shockInterestRate(opIncome, interestAbs, debtTotal, equity)
+    rateShock = _shockInterestRate(opIncome, interestAbs, debtTotal, equity, roe)
     if rateShock is not None:
         shocks["interest_plus_2pp"] = rateShock
 
@@ -189,14 +214,20 @@ def calcScenarioSensitivity(company, *, basePeriod: str | None = None) -> dict |
     }
 
 
-def _shockOperatingMargin(revenue, opm, interestAbs, equity) -> dict | None:
+def _shiftedRoe(roe, profitChange, equity) -> float | None:
+    """세전 이익이 profitChange 만큼 달라졌을 때의 ROE(%). 세율 25%를 적용하고 지배주주 몫은 지분 비율과 같다고 본다."""
+    if roe is None or not equity or equity <= 0:
+        return None
+    return roe + profitChange * 0.75 / equity * 100
+
+
+def _shockOperatingMargin(revenue, opm, interestAbs, equity, roe) -> dict | None:
     """Shock 1: OPM -5%p. 성립하지 않으면 None."""
     if opm is None or not revenue:
         return None
     shockedOpm = opm - 5
     shockedOp = revenue * shockedOpm / 100
-    shockedNi = shockedOp - interestAbs if interestAbs else shockedOp * 0.75
-    shockedRoe = shockedNi / equity * 100 if equity and equity > 0 else None
+    shockedRoe = _shiftedRoe(roe, shockedOp - revenue * opm / 100, equity)
     shockedIc = shockedOp / interestAbs if interestAbs > 0 else None
     return {
         "opm": round(shockedOpm, 1),
@@ -206,14 +237,13 @@ def _shockOperatingMargin(revenue, opm, interestAbs, equity) -> dict | None:
     }
 
 
-def _shockRevenue(revenue, opm, interestAbs, equity) -> dict | None:
+def _shockRevenue(revenue, opm, interestAbs, equity, roe) -> dict | None:
     """Shock 2: 매출 -15%. 마진율은 유지하고 절대액만 줄인다."""
     if not revenue or opm is None:
         return None
     shockedRev = revenue * 0.85
     shockedOp = shockedRev * opm / 100
-    shockedNi = shockedOp - interestAbs if interestAbs else shockedOp * 0.75
-    shockedRoe = shockedNi / equity * 100 if equity and equity > 0 else None
+    shockedRoe = _shiftedRoe(roe, shockedOp - revenue * opm / 100, equity)
     shockedIc = shockedOp / interestAbs if interestAbs > 0 else None
     return {
         "revenue_change": "-15%",
@@ -224,15 +254,14 @@ def _shockRevenue(revenue, opm, interestAbs, equity) -> dict | None:
     }
 
 
-def _shockInterestRate(opIncome, interestAbs, debtTotal, equity) -> dict | None:
+def _shockInterestRate(opIncome, interestAbs, debtTotal, equity, roe) -> dict | None:
     """Shock 3: 금리 +2%p. 총부채 전액이 재조달된다고 본 상한 시나리오."""
     if not (interestAbs > 0 and debtTotal and debtTotal > 0):
         return None
     additionalInterest = debtTotal * 0.02
     shockedInterest = interestAbs + additionalInterest
     shockedIc = opIncome / shockedInterest if shockedInterest > 0 else None
-    shockedNi = opIncome - shockedInterest
-    shockedRoe = shockedNi / equity * 100 if equity and equity > 0 else None
+    shockedRoe = _shiftedRoe(roe, -additionalInterest, equity)
     return {
         "additionalInterest": round(additionalInterest),
         "interestCoverage": _round1(shockedIc),
@@ -346,7 +375,7 @@ def calcImprovementLevers(company, *, basePeriod: str | None = None) -> dict | N
             opm,
             fcf,
             equity,
-            interestAbs,
+            roe,
             deltaPp=3,
             name="매출원가 3%p 절감",
             driver="cogs_reduction_3pp",
@@ -359,14 +388,14 @@ def calcImprovementLevers(company, *, basePeriod: str | None = None) -> dict | N
             opm,
             fcf,
             equity,
-            interestAbs,
+            roe,
             deltaPp=2,
             name="판관비 2%p 절감",
             driver="sga_reduction_2pp",
             difficulty="easy",
             period="6개월-1년",
         ),
-        _revenueGrowthLever(revenue, opm, equity, interestAbs),
+        _revenueGrowthLever(revenue, opm, equity, roe),
         _debtReductionLever(revenue, opIncome, interestAbs),
     ):
         if lever is not None:
@@ -404,7 +433,7 @@ def _marginCostLever(
     opm,
     fcf,
     equity,
-    interestAbs,
+    roe,
     *,
     deltaPp: int,
     name: str,
@@ -417,8 +446,7 @@ def _marginCostLever(
         return None
     improvedOpm = opm + deltaPp
     improvedOp = revenue * improvedOpm / 100
-    improvedNi = improvedOp - interestAbs if interestAbs else improvedOp * 0.75
-    improvedRoe = improvedNi / equity * 100 if equity and equity > 0 else None
+    improvedRoe = _shiftedRoe(roe, improvedOp - opIncome, equity)
     fcfChange = ((improvedOp - opIncome) / abs(fcf) * 100) if fcf and fcf != 0 else None
     return {
         "name": name,
@@ -434,7 +462,7 @@ def _marginCostLever(
     }
 
 
-def _revenueGrowthLever(revenue, opm, equity, interestAbs) -> dict | None:
+def _revenueGrowthLever(revenue, opm, equity, roe) -> dict | None:
     """레버 3: 매출 10% 성장. 고정비는 그대로 두고 변동비만 비례 증가시킨다."""
     if opm is None or not revenue:
         return None
@@ -443,8 +471,7 @@ def _revenueGrowthLever(revenue, opm, equity, interestAbs) -> dict | None:
     variableCost = revenue * (1 - opm / 100)
     grownOp = grownRev - variableCost * 1.10  # 변동비 비례 증가
     grownOpm = grownOp / grownRev * 100
-    grownNi = grownOp - interestAbs if interestAbs else grownOp * 0.75
-    grownRoe = grownNi / equity * 100 if equity and equity > 0 else None
+    grownRoe = _shiftedRoe(roe, grownOp - revenue * opm / 100, equity)
     return {
         "name": "매출 10% 성장",
         "driver": "revenue_growth_10pct",
@@ -522,8 +549,7 @@ def _dividendExpansionLever(base, fcf, equity) -> dict | None:
     # FLEV 마이너스 = 순현금. 배당성향 20%p 확대분만큼 자본이 줄어 ROE 분모가 작아진다.
     dividendIncrease = fcf * 0.20
     reducedEquity = equity - dividendIncrease
-    ni = base.get("roe", 0) / 100 * equity if base.get("roe") else None
-    newRoe = ni / reducedEquity * 100 if ni and reducedEquity > 0 else None
+    newRoe = base["roe"] * equity / reducedEquity if base.get("roe") and reducedEquity > 0 else None
     if not (newRoe and base.get("roe")):
         return None
     return {

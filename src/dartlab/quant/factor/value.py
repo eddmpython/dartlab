@@ -28,6 +28,7 @@ from dartlab.core.market import resolveMarket
 from dartlab.quant.factor.quality import _isFinancial
 from dartlab.quant.screen.dataAccess import (
     extractAccount,
+    extractReturnOnEquity,
     fetchOhlcv,
     loadScanParquet,
     ohlcvToArrays,
@@ -113,8 +114,9 @@ def _buildUniverse(market: str, year: str) -> dict[str, list[float]]:
         sales = extractAccount(stock, "sales")
         if not equity or equity <= 0:
             continue
-        if ni is not None:
-            out["earningsToBook"].append(ni / equity)
+        roe = extractReturnOnEquity(stock)
+        if roe is not None:
+            out["earningsToBook"].append(roe / 100)
         if sales is not None:
             out["salesToBook"].append(sales / equity)
         if assets and assets > 0:
@@ -147,10 +149,10 @@ def _zscore(value: float, allValues: list[float]) -> float:
     return float(max(-3, min(3, z)))
 
 
-def _valueComponents(stockCode, market, yr, equity, assets, ni, sales):
+def _valueComponents(stockCode, market, yr, equity, assets, ni, sales, roe):
     components: dict = {}
-    if ni is not None:
-        components["earningsToBook"] = round(ni / equity, 4)  # = ROE
+    if roe is not None:
+        components["earningsToBook"] = round(roe / 100, 4)
     if sales is not None:
         components["salesToBook"] = round(sales / equity, 4)
     if assets and assets > 0:
@@ -327,7 +329,7 @@ def calcValue(stockCode: str, *, market: str = "auto", **kwargs) -> dict:
         return {**result, "error": "자본총계 없음"}
 
     result["year"] = str(yr)
-    components, mc = _valueComponents(stockCode, market, yr, equity, assets, ni, sales)
+    components, mc = _valueComponents(stockCode, market, yr, equity, assets, ni, sales, extractReturnOnEquity(stock))
 
     # 가격 참고
     try:

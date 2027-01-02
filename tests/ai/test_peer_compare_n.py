@@ -179,6 +179,7 @@ def testPeerFactsSkipWideBoardAndUnrequestedContext(monkeypatch):
 
     class Company:
         corpName = "기업"
+        _finance = SimpleNamespace(ratios=SimpleNamespace(revenueTTM=100.0, totalAssets=300.0))
 
         @property
         def panel(self):

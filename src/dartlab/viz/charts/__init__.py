@@ -21,6 +21,7 @@ from typing import Any
 import polars as pl
 
 from dartlab.core.palette import COLORS
+from dartlab.viz.display.finance.ratios import companyRatio
 from dartlab.viz.renderers.plotly import _applyTheme, _ensurePlotly
 
 _PERIOD_COL_RE = re.compile(r"^\d{4}(Q[1-4])?$")
@@ -65,14 +66,13 @@ def _findRowValue(df: pl.DataFrame, keyword: str, yearCol: str) -> float | None:
     return float(val) if isinstance(val, (int, float)) and val is not None else None
 
 
-def _ratioTable(bs: pl.DataFrame, is_: pl.DataFrame) -> pl.DataFrame:
+def _ratioTable(company: Any, bs: pl.DataFrame, is_: pl.DataFrame) -> pl.DataFrame:
     year_cols = sorted([c for c in bs.columns if _PERIOD_COL_RE.match(c)], reverse=True)
     if not year_cols:
         return pl.DataFrame()
 
     rows = []
-    for year in year_cols:
-        equity = _findRowValue(bs, "자본총계", year)
+    for year, roe in zip(year_cols, companyRatio(company, "roe", year_cols)):
         total_asset = _findRowValue(bs, "자산총계", year)
         revenue = _findRowValue(is_, "매출액", year)
         operating_income = _findRowValue(is_, "영업이익", year)
@@ -91,9 +91,7 @@ def _ratioTable(bs: pl.DataFrame, is_: pl.DataFrame) -> pl.DataFrame:
                     if net_income is not None and revenue and revenue != 0
                     else None
                 ),
-                "ROE": (
-                    round(net_income / equity * 100, 1) if net_income is not None and equity and equity != 0 else None
-                ),
+                "ROE": roe,
                 "ROA": (
                     round(net_income / total_asset * 100, 1)
                     if net_income is not None and total_asset and total_asset != 0
@@ -473,7 +471,7 @@ def profitability(company: Any, *, nYears: int = 5) -> Any:
     bs_df = _statementFrame(company, "BS", "재무상태표")
     isDf = _statementFrame(company, "IS", "손익계산서")
 
-    ratios = _ratioTable(bs_df, isDf)
+    ratios = _ratioTable(company, bs_df, isDf)
     if ratios.height == 0:
         raise ValueError("재무비율 계산 실패.")
 

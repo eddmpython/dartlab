@@ -14,11 +14,13 @@ import importlib
 from collections.abc import Iterable
 from typing import Any
 
+from dartlab.analysis.financial.companyContext import getRatios
 from dartlab.core.logger import getLogger
 from dartlab.core.pluginDiscovery import validateOwnedModule
 from dartlab.viz.data import normalize  # noqa: F401 (_cache.getNormFinance 호출 시 lazy 사용)
 from dartlab.viz.display.finance._cache import getNormFinance
 from dartlab.viz.display.finance.accounts import extractSeries
+from dartlab.viz.display.finance.ratios import companyRatio
 from dartlab.viz.display.finance.schema import PeriodKind
 
 _log = getLogger(__name__)
@@ -96,10 +98,12 @@ def _drill(obj: Any, path: str) -> Any:
 # ─────────────────────────────────────────────────────────────
 
 
-def buildKpiTilesFromNorm(norm: Any, periods: list[str], tilePlans: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def buildKpiTilesFromNorm(
+    norm: Any, periods: list[str], tilePlans: list[dict[str, Any]], company: Any = None
+) -> list[dict[str, Any]]:
     """norm + tilePlans → KpiTile dict list (P-DASH-V1 D11: sparkline + range bar).
 
-    tilePlans 각 항목: {label, account?: str, ratio?: dict, unit, intent, subtitle?}.
+    tilePlans 각 항목: {label, account?: str, companyRatio?: str, ratio?: dict, unit, intent, subtitle?}.
 
     출력 tile 각 항목:
         - value/prev/unit/intent/subtitle (기존)
@@ -115,6 +119,8 @@ def buildKpiTilesFromNorm(norm: Any, periods: list[str], tilePlans: list[dict[st
         data: list[float | None] = []
         if "account" in plan:
             data = extractSeries(norm, plan["account"], periods)
+        elif "companyRatio" in plan:
+            data = companyRatio(company, plan["companyRatio"], periods)
         elif "yoy" in plan:
             base = extractSeries(norm, plan["yoy"], periods)
             data = [None]
@@ -662,13 +668,11 @@ def buildPeerScatter(company: Any) -> dict[str, Any]:
     if len(periods) < 2:
         return {}
     points: list[dict[str, Any]] = []
-    for p in periods:
-        ni = _toFloat(extractSeries(norm, "netIncome", [p])[0])
+    for p, roe in zip(periods, companyRatio(company, "roe", periods)):
         eq = _toFloat(extractSeries(norm, "equity", [p])[0])
         tl = _toFloat(extractSeries(norm, "liabilities", [p])[0])
-        if ni is None or eq is None or tl is None or eq <= 0:
+        if roe is None or eq is None or tl is None or eq <= 0:
             continue
-        roe = ni / eq * 100
         de = tl / eq * 100
         points.append({"x": roe, "y": de, "label": p, "self": p == periods[-1]})
     if not points:
@@ -719,8 +723,8 @@ def buildPeerComparison(company: Any) -> dict[str, Any]:
     metrics = [
         ("매출총이익률", {"grossProfit": 1}, {"revenue": 1}, 100, "%", True),
         ("영업이익률", {"operatingIncome": 1}, {"revenue": 1}, 100, "%", True),
-        ("ROE", {"netIncome": 1}, {"equity": 1}, 100, "%", True),
-        ("ROA", {"netIncome": 1}, {"assets": 1}, 100, "%", True),
+        ("ROE", "roe", None, 1, "%", True),
+        ("ROA", "roa", None, 1, "%", True),
         ("부채비율", {"liabilities": 1}, {"equity": 1}, 100, "%", False),
         ("유동비율", {"currentAssets": 1}, {"currentLiabilities": 1}, 100, "%", True),
         ("자산회전율", {"revenue": 1}, {"assets": 1}, 1, "회", True),
@@ -728,7 +732,7 @@ def buildPeerComparison(company: Any) -> dict[str, Any]:
     ]
     rows: list[dict[str, Any]] = []
     for label, num, den, scale, unit, higher in metrics:
-        series = _series(num, den, scale)
+        series = companyRatio(company, num, periods) if isinstance(num, str) else _series(num, den, scale)
         non_null = [v for v in series if v is not None]
         if len(non_null) < 2:
             continue
@@ -1305,13 +1309,13 @@ def buildSnowflakeRadar(company: Any) -> dict[str, Any]:
     """5 정통 axis 0~10 점수 radar — Simply Wall St "Snowflake" 패턴.
 
     각 axis 절대 임계값 (peer 불필요, industry-agnostic):
-      - 수익성   ROE %               : 0/5/10/15/20 → 0/3/6/8/10p
+      - 수익성   ROE %(최신 12개월)  : 0/5/10/15/20 → 0/3/6/8/10p
       - 자본효율 ROIC %              : 동일
       - 안정성   자기자본/자산 %     : 0/20/40/60/80
       - 유동성   유동비율 (배)       : 0.5/1.0/1.5/2.0/3.0
       - 현금흐름 FCF/매출 %          : -5/0/5/10/15
 
-    최근 4 분기 평균 (단일 분기 노이즈 흡수). 데이터 부족 axis 는 0p 처리 (radar 표시).
+    ROE 를 뺀 축은 최근 4 분기 평균 (단일 분기 노이즈 흡수). 데이터 부족 axis 는 0p 처리 (radar 표시).
     회사 강·약점이 한 장에 보임.
     """
     from dartlab.viz.display.finance.accounts import extractSeries
@@ -1347,7 +1351,8 @@ def buildSnowflakeRadar(company: Any) -> dict[str, Any]:
                 return round(s0 + (v - v0) / (v1 - v0) * (s1 - s0), 1)
         return None
 
-    roe = _ratio("netIncome", "equity")
+    ratios = getRatios(company)
+    roe = ratios.roe if ratios is not None else None
     roicRes = _safeCall("dartlab.analysis.financial._investmentAnalysisRoic", "calcRoicTimeline", company)
     roicHist = _drill(roicRes, "history") if isinstance(roicRes, dict) else None
     roicValues: list[float] = []

@@ -1,6 +1,8 @@
 """거시 시나리오 주당 가치 분포 엔진.
 
-5개 매크로 시나리오 × pro-forma → DCF → Monte Carlo 분포.
+5개 매크로 시나리오 × pro-forma 기업 잉여현금흐름(FCFF) → DCF → Monte Carlo 분포.
+기업가치에서 dcf 와 같은 순차입금과 비지배지분을 차감한다. 잉여현금흐름이나 순차입금으로 가치를
+계산할 수 없는 회사는 값을 비우고 이유를 제공한다.
 적정가가 아니라 거시 충격에 주당 가치가 흔들리는 폭을 보인다. 적정가 숫자는 dFV 하나다.
 매출 성장률은 최근 3년 성장률(dFV 2단계 DCF와 같은 상한·하한)에서 시작해
 마지막 해에 장기 명목 성장률(기준 시나리오 실질 GDP 성장률 + CPI)로 수렴한다.
@@ -12,7 +14,7 @@ from __future__ import annotations
 
 import math
 import random
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 from dartlab.analysis.financial.proforma import (
@@ -21,8 +23,10 @@ from dartlab.analysis.financial.proforma import (
     extractHistoricalRatios,
 )
 from dartlab.analysis.forecast.prediction import adjustProbabilities
+from dartlab.analysis.valuation._dcfInputs import _discountFcff, _fcfIssue
+from dartlab.analysis.valuation.dcf import _equityBasis, _equityValues
 from dartlab.analysis.valuation.types import HIGH_GROWTH_CAP, HIGH_GROWTH_FLOOR, clampHighGrowth
-from dartlab.core.utils.extract import getLatest, getTTM
+from dartlab.core.utils.extract import getTTM
 from dartlab.synth.scenario import (
     PRESET_SCENARIOS,
     MacroScenario,
@@ -77,12 +81,13 @@ class ScenarioPriceTarget:
     scenarioName: str
     probability: float
     proforma: ProFormaResult
-    enterprise_value: float
-    equity_value: float
+    enterprise_value: float | None
+    equity_value: float | None
     per_share_value: float | None
     wacc_used: float
     terminalGrowth: float
     implied_per: float | None
+    blockedReason: str | None = None
 
 
 @dataclass
@@ -125,10 +130,9 @@ class PriceTargetResult:
         lines.append("  시나리오         | 확률  | 주당 가치     | EV")
         lines.append("  -----------------|-------|--------------|----------")
         for s in self.scenarios:
-            lines.append(
-                f"  {s.scenarioName:<16s} | {s.probability * 100:4.0f}% "
-                f"| {s.per_share_value:>12,.0f}원 | {s.enterprise_value / 1e8:>8,.0f}억"
-            )
+            value = f"{s.per_share_value:>12,.0f}원" if s.per_share_value is not None else f"{'미산출':>12s}"
+            ev = f"{s.enterprise_value / 1e8:>8,.0f}억" if s.enterprise_value is not None else "미산출"
+            lines.append(f"  {s.scenarioName:<16s} | {s.probability * 100:4.0f}% | {value} | {ev}")
 
         # 분포
         lines.append("")
@@ -218,71 +222,19 @@ def _deriveRevenuePathFromMacro(
 
 
 def _dcfFromProforma(
-    proforma: ProFormaResult,
-    wacc: float,
-    terminalGrowth: float = 2.0,
-    shares: int | None = None,
-) -> tuple[float, float, float | None]:
-    """Pro-forma FCF → Terminal Value → EV → Equity → 주당가치.
+    proforma: ProFormaResult, wacc: float, basis: dict, terminalGrowth: float = 2.0
+) -> tuple[float | None, float | None, float | None, str | None]:
+    """추정재무제표의 기업 잉여현금흐름을 할인하고 dcf 와 같은 순차입금·비지배지분을 차감한다.
 
     Returns:
-        (enterprise_value, equity_value, per_share_value)
+        (기업가치, 지배주주 지분가치, 주당 가치, 계산하지 못한 이유). 지분가치가 음수이면 주주의 유한책임에
+        따라 주당 가치는 0이다.
     """
-    if not proforma.projections:
-        return 0.0, 0.0, 0.0
-
-    discount_rate = wacc / 100
-    tg = terminalGrowth / 100
-
-    # FCF 현가 합
-    pv_fcf = 0.0
-    for p in proforma.projections:
-        df = (1 + discount_rate) ** p.year_offset
-        pv_fcf += p.fcf / df
-
-    last = proforma.projections[-1]
-    last_year = last.year_offset
-
-    # FCF 양수면 Gordon Growth, 음수면 EBITDA exit multiple fallback
-    if last.fcf > 0:
-        if discount_rate > tg:
-            terminal_value = last.fcf * (1 + tg) / (discount_rate - tg)
-        else:
-            terminal_value = last.fcf * 20
-        pv_tv = terminal_value / ((1 + discount_rate) ** last_year)
-        enterprise_value = pv_fcf + pv_tv
-    else:
-        # CAPEX 집약 산업 — EBITDA exit multiple로 전체 EV 대체
-        # FCF PV가 음수인 경우 누적 FCF를 사용하면 EBITDA TV를 압도하므로,
-        # EBITDA 기반 순수 EV 계산으로 전환
-        ebitda = last.ebitda if last.ebitda > 0 else last.operating_income
-        if ebitda > 0:
-            exit_multiple = max(6.0, min(1 / discount_rate, 15.0))
-            terminal_value = ebitda * exit_multiple
-            pv_tv = terminal_value / ((1 + discount_rate) ** last_year)
-            enterprise_value = pv_tv  # FCF PV 무시, EBITDA exit만 사용
-        elif last.revenue > 0:
-            # EBITDA 음수 기업 — EV/Sales fallback (보수적)
-            # 적자 지속 → 낮은 배수. 시나리오별 매출 차이는 반영
-            sales_multiple = max(0.2, min(1 / discount_rate * 0.08, 0.8))
-            terminal_value = last.revenue * sales_multiple
-            pv_tv = terminal_value / ((1 + discount_rate) ** last_year)
-            enterprise_value = pv_tv
-        else:
-            enterprise_value = 0
-
-    # EV → Equity
-    total_debt = proforma.base_year.get("total_debt") or 0
-    cash = proforma.base_year.get("cash") or 0
-    equity_value = enterprise_value - total_debt + cash
-
-    # 주당가치
-    if shares and shares > 0:
-        per_share = equity_value / shares
-    else:
-        per_share = None
-
-    return enterprise_value, equity_value, max(per_share, 0) if per_share is not None else None
+    ev, _, reason = _discountFcff([p.fcff for p in proforma.projections], wacc, terminalGrowth)
+    if ev is None:
+        return None, None, None, reason
+    equity, perShare, _, reason = _equityValues(ev, basis, None)
+    return ev, equity, max(perShare, 0.0) if perShare is not None else None, reason
 
 
 def _monteCarloPriceDistribution(
@@ -291,7 +243,7 @@ def _monteCarloPriceDistribution(
     elasticity: SectorElasticity,
     wacc: float,
     terminalGrowth: float,
-    shares: int | None,
+    basis: dict,
     iterations: int = 5000,
     seed: int | None = None,
     sizeClass: str = "Mid",
@@ -306,27 +258,13 @@ def _monteCarloPriceDistribution(
     Returns:
         (percentiles, probability_above_current, all_values)
     """
-    if shares is None or shares <= 0:
+    revenue = getTTM(series, "IS", "sales") or 0
+    if basis["shares"] is None or basis["netDebt"] is None or revenue <= 0:
         return {}, None, []
 
     # 로컬 RNG 인스턴스 — 전역 random 상태 미오염 (동일 seed → 동일 시퀀스, 동작 무변경).
     rng = random.Random(seed)
-
     ratios = extractHistoricalRatios(series)
-    base = {
-        "revenue": getTTM(series, "IS", "sales") or 0,
-        "cash": getLatest(series, "BS", "cash_and_cash_equivalents") or 0,
-        "total_debt": (
-            (getLatest(series, "BS", "shortterm_borrowings") or 0)
-            + (getLatest(series, "BS", "longterm_borrowings") or 0)
-            + (getLatest(series, "BS", "debentures") or 0)
-        ),
-    }
-    if base["revenue"] <= 0:
-        return {}, None, []
-
-    discount_rate = wacc / 100
-    tg = terminalGrowth / 100
     values: list[float] = []
     if longRunGrowth is None:
         longRunGrowth = _longRunNominalGrowth()
@@ -350,6 +288,12 @@ def _monteCarloPriceDistribution(
         [0.0, 0.0, 0.1, 0.0, 1.0],  # tax
     ]
     chol = _choleskyDecompose(corr)
+    margins = [
+        ratios.yearValue("gross_margin", i)
+        - ratios.yearValue("sga_ratio", i)
+        - (0.0 if ratios.dep_in_sga else ratios.yearValue("depreciation_ratio", i))
+        for i in range(5)
+    ]
 
     for _ in range(iterations):
         # v3: Cholesky 기반 상관 noise
@@ -361,69 +305,24 @@ def _monteCarloPriceDistribution(
         capex_noise = correlated[3] * sigmas[3]
         tax_noise = correlated[4] * sigmas[4]
 
-        noisy_margin = max(5.0, min(ratios.gross_margin + margin_noise, 80.0))
-        noisy_wacc = max(0.03, min(discount_rate + wacc_noise / 100, 0.25))
-        noisy_capex = max(0.5, ratios.capex_to_revenue + capex_noise)
-        noisy_tax = max(5.0, min(ratios.effective_tax_rate + tax_noise, 50.0))
-
-        # v2: IS + NWC 반영 5년 DCF
-        rev = base["revenue"]
-        fcf_pv = 0.0
-        last_fcf = 0.0
-        last_ebitda = 0.0
-        prev_nwc = (
-            rev * ratios.receivables_to_revenue / 100
-            + rev * ratios.inventory_to_revenue / 100
-            - rev * ratios.payables_to_revenue / 100
+        noisyRatios = replace(
+            ratios,
+            capex_to_revenue=max(0.0, ratios.capex_to_revenue + capex_noise),
+            effective_tax_rate=max(0.0, min(ratios.effective_tax_rate + tax_noise, 50.0)),
         )
-        for yr in range(1, 6):
-            rev = rev * (1 + (growthAnchor[yr - 1] + growth_noise) / 100)
-            gross = rev * noisy_margin / 100
-            dep = rev * ratios.depreciation_ratio / 100
-            # v3: IS 구조 분기 — D&A가 SGA에 포함된 경우 별도 차감하지 않음
-            if ratios.dep_in_sga:
-                opIncome = gross - rev * ratios.sga_ratio / 100
-            else:
-                opIncome = gross - rev * ratios.sga_ratio / 100 - dep
-            ebitda = opIncome + dep
-            ebt = max(opIncome, 0)
-            ni = ebt * (1 - noisy_tax / 100)
-            capex = rev * noisy_capex / 100
-            # v2: NWC 변동 반영
-            nwc = (
-                rev * ratios.receivables_to_revenue / 100
-                + rev * ratios.inventory_to_revenue / 100
-                - rev * ratios.payables_to_revenue / 100
-            )
-            delta_nwc = nwc - prev_nwc
-            fcf = ni + dep - delta_nwc - capex
-            df = (1 + noisy_wacc) ** yr
-            fcf_pv += fcf / df
-            last_fcf = fcf
-            last_ebitda = ebitda
-            prev_nwc = nwc
+        noisyWacc = max(terminalGrowth + 1.0, min(wacc + wacc_noise, 25.0))
 
-        # Terminal Value — FCF 음수 시 EBITDA exit multiple fallback
-        if last_fcf > 0:
-            if noisy_wacc > tg:
-                tv = last_fcf * (1 + tg) / (noisy_wacc - tg)
-            else:
-                tv = last_fcf * 20
-        elif last_ebitda > 0:
-            exit_mult = max(6.0, min(1 / noisy_wacc, 15.0))
-            tv = last_ebitda * exit_mult
-        elif rev > 0:
-            # EBITDA 음수 — EV/Sales fallback (보수적)
-            sales_mult = max(0.2, min(1 / noisy_wacc * 0.08, 0.8))
-            tv = rev * sales_mult
-        else:
-            tv = 0
-        pv_tv = tv / ((1 + noisy_wacc) ** 5)
+        rev = revenue
+        nwc = ratios.workingCapital(rev)
+        flows: list[float] = []
+        for i in range(5):
+            rev *= 1 + (growthAnchor[i] + growth_noise) / 100
+            fcff, nwc = noisyRatios.freeCashFlow(rev, rev * (margins[i] + margin_noise) / 100, nwc, i)
+            flows.append(fcff)
 
-        ev = fcf_pv + pv_tv
-        eq = ev - base["total_debt"] + base["cash"]
-        per_share = eq / shares
-        values.append(max(per_share, 0))
+        ev, _, _ = _discountFcff(flows, noisyWacc, terminalGrowth)
+        equity = ev - basis["netDebt"] - basis["nci"] if ev is not None else 0.0
+        values.append(max(equity / basis["shares"], 0.0))
 
     if not values:
         return {}, None, []
@@ -509,9 +408,9 @@ def _sectorProbabilities(sectorKey, probs) -> dict[str, float]:
 
 
 def _projectScenarioTargets(
-    probs, baseGrowth, elasticity, longRunGrowth, pfSeries, marketCap, wacc, terminalGrowth, shares, warnings
+    probs, baseGrowth, elasticity, longRunGrowth, pfSeries, marketCap, wacc, terminalGrowth, basis, issue, warnings
 ) -> list[ScenarioPriceTarget]:
-    # 시나리오별 pro-forma + DCF
+    """시나리오별 추정재무제표와 주당 가치. issue 가 있으면 추정재무제표만 만들고 가치는 비운다."""
     scenario_targets: list[ScenarioPriceTarget] = []
     for name, prob in probs.items():
         scenario = PRESET_SCENARIOS.get(name)
@@ -527,11 +426,13 @@ def _projectScenarioTargets(
             marketCap=marketCap,
             scenarioName=scenario.label,
         )
-        ev, eq, per_share = _dcfFromProforma(pf, wacc, terminalGrowth, shares)
+        ev, eq, per_share, reason = None, None, None, issue
+        if issue is None:
+            ev, eq, per_share, reason = _dcfFromProforma(pf, wacc, basis, terminalGrowth)
 
         # Implied P/E
         last_ni = pf.projections[-1].net_income if pf.projections else 0
-        implied_per = eq / last_ni if last_ni and last_ni > 0 else None
+        implied_per = eq / last_ni if eq is not None and last_ni and last_ni > 0 else None
 
         scenario_targets.append(
             ScenarioPriceTarget(
@@ -544,9 +445,22 @@ def _projectScenarioTargets(
                 wacc_used=wacc,
                 terminalGrowth=terminalGrowth,
                 implied_per=implied_per,
+                blockedReason=reason,
             )
         )
     return scenario_targets
+
+
+def _weightedTarget(targets: list[ScenarioPriceTarget], issue: str | None) -> tuple[float | None, str | None]:
+    """시나리오 가중값과 계산하지 못한 이유. 계산하지 못한 시나리오가 있으면 나머지만으로 가중하지 않는다."""
+    if issue or not targets:
+        return None, issue or "계산한 거시 시나리오가 없습니다."
+    for target in targets:
+        if target.per_share_value is None:
+            return None, f"{target.proforma.scenarioName} 시나리오: {target.blockedReason}"
+    if any(t.scenarioName == "baseline" and not t.per_share_value for t in targets):
+        return None, "기준 시나리오의 기업가치가 순차입금과 비지배지분보다 작아 주당 가치를 계산할 수 없습니다."
+    return sum((t.per_share_value or 0.0) * t.probability for t in targets), None
 
 
 def computePriceTarget(
@@ -642,10 +556,8 @@ def computePriceTarget(
         적정가로 인용하지 않는다. 적정가는 dFV 를 인용하고, 이 결과는 p10/p90 을 거시 충격 폭으로만 인용한다.
     """
     warnings: list[str] = []
-    blocked_reason = None
-    if shares is None or shares <= 0:
-        blocked_reason = "발행주식수 근거가 없어 총 주주가치를 주당 가치로 변환할 수 없습니다."
-        warnings.append(blocked_reason)
+    basis = _equityBasis(series, shares)
+    issue = _fcfIssue(series) or _equityValues(0.0, basis, None)[3]
     probs = scenarioProbabilities or dict(SCENARIO_PROBABILITIES)
     elasticity = getElasticity(sectorKey)
 
@@ -693,26 +605,38 @@ def computePriceTarget(
     probs = _sectorProbabilities(sectorKey, probs)
 
     scenario_targets = _projectScenarioTargets(
-        probs, baseGrowth, elasticity, longRunGrowth, pfSeries, marketCap, wacc, terminalGrowth, shares, warnings
-    )
-
-    # 시나리오 가중값
-    per_share_targets = [s.per_share_value * s.probability for s in scenario_targets if s.per_share_value is not None]
-    weighted_target = sum(per_share_targets) if per_share_targets else None
-
-    # Monte Carlo 분포
-    percentiles, _, mc_values = _monteCarloPriceDistribution(
-        pfSeries,
+        probs,
         baseGrowth,
         elasticity,
+        longRunGrowth,
+        pfSeries,
+        marketCap,
         wacc,
         terminalGrowth,
-        shares,
-        mcIterations,
-        mcSeed,
-        sizeClass=sizeClass,
-        longRunGrowth=longRunGrowth,
+        basis,
+        issue,
+        warnings,
     )
+
+    weighted_target, blocked_reason = _weightedTarget(scenario_targets, issue)
+    if blocked_reason:
+        warnings.append(blocked_reason)
+
+    percentiles: dict[str, float] = {}
+    mc_values: list[float] = []
+    if weighted_target is not None:
+        percentiles, _, mc_values = _monteCarloPriceDistribution(
+            pfSeries,
+            baseGrowth,
+            elasticity,
+            wacc,
+            terminalGrowth,
+            basis,
+            mcIterations,
+            mcSeed,
+            sizeClass=sizeClass,
+            longRunGrowth=longRunGrowth,
+        )
 
     # upside
     upsidePct: float | None = None
@@ -732,6 +656,7 @@ def computePriceTarget(
     # 신뢰도
     ratios = extractHistoricalRatios(pfSeries)
     confidence = ratios.confidence if weighted_target is not None else "unavailable"
+    warnings.extend(w for w in ratios.warnings if w not in warnings)
 
     return PriceTargetResult(
         scenarios=scenario_targets,

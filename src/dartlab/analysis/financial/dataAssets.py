@@ -125,6 +125,7 @@ def simulationInputs(
         "series": series,
         "shares": sharesEvidence["value"] if sharesEvidence is not None else None,
         "sharesEvidence": sharesEvidence,
+        "debtEvidence": {effectiveAsOf: getattr(rawSeries, "debtEvidence", {}).get(effectiveAsOf, {})},
         "asOf": effectiveAsOf,
         "latestAsOf": latestAsOf,
         "requestedAsOf": requestedAsOf,

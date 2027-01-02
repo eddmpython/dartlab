@@ -8,7 +8,9 @@ from typing import Optional
 
 from dartlab.analysis.valuation._dcfDdm import _annualDividends, ddmValuation
 from dartlab.analysis.valuation._dcfInputs import (
+    FINANCIAL_BUSINESS_REASON,
     _computeExitMultipleTv,
+    _discountFcff,
     _epsGrowth3Y,
     _estimateSectorPsr,
     _fallbackNormalizedEarningsFcf,
@@ -368,6 +370,8 @@ def _equityValues(
     """순차입금과 비지배지분을 한 번씩 빼고, 확인된 분모가 있을 때만 주당가치를 계산한다."""
     if basis["netDebt"] is None:
         reason = "순차입금 근거가 없어 주주가치·주당가치를 발행하지 않습니다."
+        if basis["netDebtBasis"] == "financialBusiness":
+            reason = FINANCIAL_BUSINESS_REASON
         if basis["netDebtBasis"] in ("overlappingDebt", "uncertainAmount"):
             reason = "순차입금 계정의 중복 또는 금액 결손으로 주주가치·주당가치를 보류합니다."
         elif basis["netDebtBasis"] in ("inconsistentStatement", "inconsistentFiling"):
@@ -542,11 +546,10 @@ def dcfValuation(
     if proformaFCF is None:
         warnings.append("기업 잉여현금흐름 전망이 없어 대용치를 적용합니다.")
 
-    finalFcf = projections[-1]
-    tv = finalFcf * (1 + tg / 100) / (wacc / 100 - tg / 100)
-    pvFcfs = sum(fcf / (1 + wacc / 100) ** yr for yr, fcf in enumerate(projections, 1))
-    pvTv = tv / (1 + wacc / 100) ** projectionYears
-    ev = pvFcfs + pvTv
+    ev, tv, issue = _discountFcff(projections, wacc, tg)
+    if issue or ev is None or tv is None:
+        return unavailable(issue or "기업가치를 계산할 수 없습니다.")
+    pvFcfs = ev - tv / (1 + wacc / 100) ** projectionYears
 
     eqValue, perShare, mos, blockedReason = _equityValues(ev, basis, currentPrice)
     if blockedReason:

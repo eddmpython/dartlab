@@ -116,8 +116,8 @@ def calcBankDFV(company: Any, *, basePeriod: str | None = None, overrides: dict 
         {"dFV": 48000, "opinion": "보유", ...}
 
     Guide:
-        Book Equity ≤ 0, 최근 4분기(TTM) 순이익 ≤ 0, 공시 주식수 없음이면 None.
-        ROE 는 TTM 순이익 / 최근 분기 말 자본총계다. 주식수는 정기보고서의 발행주식 총수다.
+        지배주주지분 ≤ 0, 최근 12개월 지배주주순이익 ≤ 0, 공시 주식수 없음이면 None.
+        ROE 와 금액은 Company.panel("ratios") 의 값이다. 주식수는 정기보고서의 발행주식 총수다.
         실패 이유는 `_bankDFVWithReason` 이 돌려주고 calcDFV 가 그 이유로 결과를 막는다.
 
     When:
@@ -127,7 +127,7 @@ def calcBankDFV(company: Any, *, basePeriod: str | None = None, overrides: dict 
         calcBankDFV(company) 또는 overrides 로 가정 주입.
 
     Requires:
-        company.select(BS, [자본총계]), select(IS, [당기순이익]) 가용 +
+        company 의 최신 재무비율(RatioResult) 가용 +
         bankValuation.calcBankExcessReturn + synth.overrides + riskPremiums.
 
     Raises:
@@ -158,9 +158,8 @@ def _bankDFVWithReason(
     try:
         from dartlab.analysis.financial._companyLookup import _getSharesOutstanding
         from dartlab.analysis.financial._valuationInputs import _valuationSeries
+        from dartlab.analysis.financial.companyContext import getRatios
         from dartlab.analysis.valuation.bankValuation import calcBankExcessReturn
-        from dartlab.core.utils.extract import getTTM
-        from dartlab.core.utils.helpers import toDictBySnakeId
         from dartlab.synth.overrides import applyOverride
         from dartlab.synth.riskPremiums import loadDamodaranERP
     except ImportError:
@@ -168,43 +167,15 @@ def _bankDFVWithReason(
 
     overrides = overrides or {}
 
-    # Book Equity 추출 (BS, 최근 분기 말 값)
-    book_equity: float | None = None
-    try:
-        bs = company.select("BS", ["자본총계"])
-        parsed = toDictBySnakeId(bs)
-        if parsed:
-            data, periods = parsed
-            if periods:
-                latest = periods[0]
-                eq_row = data.get("total_stockholders_equity") or {}
-                v = eq_row.get(latest)
-                if v and v > 0:
-                    book_equity = float(v)
-    except (AttributeError, KeyError, TypeError, ValueError):
-        pass
-
-    if not book_equity:
-        return None, "자본총계를 공시에서 읽지 못했습니다."
-
-    # ROE = 최근 4분기(TTM) 순이익 / 자본총계. 최근 1개 분기 순이익을 쓰면 ROE 가 연환산되지 않아
-    # 4분의 1로 줄어든다. 결산 전 연도이면 가치평가 입력 시계열의 마지막 열이 TTM 이다.
-    series, basis = _valuationSeries(company)
-    net_income = None
-    if series:
-        # 최신 열에 값이 있는 키를 먼저 쓴다. 연간 시계열의 getTTM 은 마지막 열이 비면 그 앞 결산 연도
-        # 값을 내므로, net_profit 이 결산 연도에만 있는 회사(기업은행)는 net_income 의 TTM 대신
-        # 지난 결산 연도 값이 잡혔다.
-        net_income = (
-            getTTM(series, "IS", "net_profit", maxTrailingNones=0)
-            or getTTM(series, "IS", "net_income", maxTrailingNones=0)
-            or getTTM(series, "IS", "net_profit")
-            or getTTM(series, "IS", "net_income")
-        )
-    if not net_income or net_income <= 0:
-        return None, "최근 4분기 순이익이 없거나 적자라 초과수익 모델을 쓸 수 없습니다."
-
-    roe_pct = net_income / book_equity * 100  # 한국 은행 일반 5~12%
+    ratios = getRatios(company)
+    if ratios is None or ratios.ownersEquity is None or ratios.ownersEquity <= 0:
+        return None, "지배주주지분을 공시에서 읽지 못했습니다."
+    book_equity = ratios.ownersEquity
+    net_income = ratios.ownersNetIncomeTTM
+    roe_pct = ratios.roe
+    if net_income is None or net_income <= 0 or roe_pct is None:
+        return None, "최근 12개월 지배주주순이익이 없거나 적자라 초과수익 모델을 쓸 수 없습니다."
+    _, basis = _valuationSeries(company)
 
     # Cost of Equity (CAPM, 은행 beta 0.95 기본)
     currency = getattr(company, "currency", "KRW")

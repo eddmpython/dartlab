@@ -32,9 +32,9 @@ Born-clean (§10): this module does NOT import the legacy simulation flow
 (`analysis/forecast/simulation.py`, `_applyMacroShock`, `_simScenario`). It imports forward only:
 L0 (`core.utils.extract`), L1.5 (`synth.scenario`), and L2 leafs
 (`analysis.financial.proforma.buildProforma`, the `analysis.financial._valuationInputs` sector /
-series / shares accessors). The FCFF discount in the `dcf` node ports the legacy terminal-value
-formula and discounts each year at that year's scenario WACC, so the value reflects THIS scenario's
-proforma FCF and rate path.
+series / shares accessors, `analysis.valuation` FCFF discount and net debt). The `dcf` node discounts
+each year's FCFF at that year's scenario WACC, so the value reflects THIS scenario's proforma and rate
+path, and shares the net debt, minority interest and not-computable rules with `analysis` DCF.
 
 Layer: L3. Forward imports: L0 (core), L1.5 (synth), L2 (analysis.financial/dataHub).
 """
@@ -47,7 +47,9 @@ from typing import Any
 from dartlab.analysis.financial._valuationInputs import _resolveSectorKey
 from dartlab.analysis.financial.dataAssets import _periodKey
 from dartlab.analysis.financial.proforma import buildProforma
-from dartlab.core.utils.extract import getLatest, getTTM
+from dartlab.analysis.valuation._dcfInputs import _discountFcff, _fcfIssue, _withDebtEvidence
+from dartlab.analysis.valuation.dcf import _equityBasis, _equityValues
+from dartlab.core.utils.extract import getTTM
 from dartlab.simulate.channels import (
     DRIVER_FX,
     DRIVER_MACRO,
@@ -90,26 +92,19 @@ DRIVER_PROFORMA = "proforma"
 DRIVER_DCF = "dcf"
 
 _DEFAULT_BASE_WACC = 10.0  # legacy baseWacc default when sectorParams.discountRate is absent.
-_TAX_RATE = 0.22  # legacy KR corporate effective-rate default for the FCFF proxy.
 _TERMINAL_GROWTH_CAP = 3.0  # legacy terminal growth cap.
 
 
 def _baseMetrics(series: dict) -> dict[str, float | None]:
-    """Extract the base revenue / margin / net debt the simulate snapshot needs (born-clean).
-
-    Capabilities:
-        Reads the minimal base metrics the driver DAG consumes (TTM revenue, operating margin,
-        and net debt) directly from a finance series using L0 extract helpers. Replicates the
-        same accounts the legacy `_extractBaseMetrics` reads (sales/operating_profit and the
-        debt/cash balance-sheet lines) without importing the legacy simulation flow.
+    """Extract the base revenue and operating margin the simulate snapshot needs.
 
     Args:
-        series: a finance series dict (``{sjDiv: {account: [..]}}``) as built by
+        series: a finance series dict (``{sjDiv: {account: [..]}}``) as built by the
             ``analysis.simulationInputs`` Data Workbench asset.
 
     Returns:
-        dict[str, float | None]: ``{"revenue", "margin", "netDebt"}``. Values are None when
-        the underlying accounts are absent (honest-gap, never 0).
+        dict[str, float | None]: ``{"revenue", "margin"}``. Values are None when the underlying
+        accounts are absent (honest-gap, never 0).
 
     Raises:
         None. Every lookup is None-tolerant.
@@ -117,24 +112,10 @@ def _baseMetrics(series: dict) -> dict[str, float | None]:
     Example:
         >>> _baseMetrics({"IS": {"sales": [None]}})["revenue"] is None
         True
-
-    Requires:
-        L0 ``getTTM`` / ``getLatest`` (no dartlab analysis import).
     """
     rev = getTTM(series, "IS", "sales") or getTTM(series, "IS", "revenue")
     oi = getTTM(series, "IS", "operating_profit") or getTTM(series, "IS", "operating_income")
-    margin = (oi / rev * 100) if rev and oi and rev > 0 else None
-
-    cash = getLatest(series, "BS", "cash_and_cash_equivalents")
-    stb = getLatest(series, "BS", "shortterm_borrowings")
-    ltb = getLatest(series, "BS", "longterm_borrowings")
-    bonds = getLatest(series, "BS", "debentures")
-    if cash is None or stb is None or ltb is None or bonds is None:
-        netDebt = None
-    else:
-        netDebt = stb + ltb + bonds - cash
-
-    return {"revenue": rev, "margin": margin, "netDebt": netDebt}
+    return {"revenue": rev, "margin": (oi / rev * 100) if rev and oi and rev > 0 else None}
 
 
 def _periodLabel(key: tuple[int, int]) -> str:
@@ -309,7 +290,8 @@ def buildSnapshot(company: Any, *, asOf: str | None = None) -> dict:
 
     Returns:
         dict: the snapshot with keys ``series`` (dict | None), ``baseRevenue`` (float | None),
-        ``baseMargin`` (float | None), ``netDebt`` (float), ``shares`` (int | None),
+        ``baseMargin`` (float | None), ``netDebt`` (float | None), ``nci`` (float),
+        ``dcfIssue`` (str | None, why free cash flow cannot value the company), ``shares`` (int | None),
         ``elasticity`` (SectorElasticity), ``sectorKey`` (str | None), ``baseWacc`` (float),
         ``asOf`` (str), ``latestAsOf`` (str). Missing accounts leave revenue/margin None
         (honest-gap), never 0.
@@ -359,7 +341,10 @@ def buildSnapshot(company: Any, *, asOf: str | None = None) -> dict:
     effectiveAsOf = workbenchInput["asOf"]
     latestAsOf = workbenchInput["latestAsOf"]
     requestedAsOf = workbenchInput["requestedAsOf"]
-    base = _baseMetrics(series) if series else {"revenue": None, "margin": None, "netDebt": None}
+    base = _baseMetrics(series) if series else {"revenue": None, "margin": None}
+    valued = _withDebtEvidence(series or {}, workbenchInput.get("debtEvidence"), effectiveAsOf)
+    basis = _equityBasis(valued, shares)
+    dcfIssue = _fcfIssue(valued)
 
     parameterVintageAvailable = effectiveAsOf == latestAsOf
     sectorKey = _resolveSectorKey(company) if parameterVintageAvailable else None
@@ -389,8 +374,10 @@ def buildSnapshot(company: Any, *, asOf: str | None = None) -> dict:
     )
     if base["margin"] is None and base["revenue"] is not None:
         assumptions.append("baseMargin10Pct")
-    if base["netDebt"] is None:
+    if basis["netDebt"] is None:
         warnings.append("netDebtUnavailable")
+    if dcfIssue:
+        warnings.append(f"dcfUnavailable: {dcfIssue}")
 
     if effectiveAsOf != latestAsOf and shares is None:
         warnings.append("historicalSharesUnavailable")
@@ -401,7 +388,10 @@ def buildSnapshot(company: Any, *, asOf: str | None = None) -> dict:
         "series": series,
         "baseRevenue": base["revenue"],
         "baseMargin": base["margin"],
-        "netDebt": base["netDebt"],
+        "netDebt": basis["netDebt"],
+        "netDebtBasis": basis["netDebtBasis"],
+        "nci": basis["nci"],
+        "dcfIssue": dcfIssue,
         "shares": shares,
         "elasticity": elasticity,
         "sectorKey": sectorKey,
@@ -449,8 +439,8 @@ def _fnProforma(node: DriverNode, sheet: DriverSheet, depValues: dict):
         `buildProforma` expects and the margin.path vector into a per-year operating-margin shock
         over the base margin (edge wiring owned by the node, not leaf math), then calls the L2
         leaf `analysis.financial.proforma.buildProforma` to produce IS/BS/CF projections. The
-        node value is the terminal-year revenue; the vector is per-year FCF (so the dcf node can
-        discount it). honest-gap: if rev.path or margin.path produced no path the node is None.
+        node value is the terminal-year revenue; the vector is per-year FCFF before interest (so the
+        dcf node can discount it at WACC). honest-gap: if rev.path or margin.path produced no path the node is None.
 
     Args:
         node: the proforma DriverNode (depends on rev.path and margin.path).
@@ -508,7 +498,7 @@ def _fnProforma(node: DriverNode, sheet: DriverSheet, depValues: dict):
         }
         return None, None, "proforma:gap(no_projections)", (), frozen, snap["asOf"], snap["latestAsOf"]
 
-    fcf = tuple(round(y.fcf, 2) for y in proj)
+    fcf = tuple(round(y.fcff, 2) for y in proj)
     frozen = {
         "growthPath": [round(g, 9) for g in growthPath],
         "marginShockPath": [round(m, 9) for m in marginShockPath],
@@ -523,14 +513,12 @@ def _fnDcf(node: DriverNode, sheet: DriverSheet, depValues: dict):
     """`dcf` node: FCFF discount off the proforma FCF path -> per-share value (§5).
 
     Capabilities:
-        Discounts the proforma node's per-year FCF vector year by year at the wacc.path vector,
-        adds a Gordon terminal value at the terminal-year WACC (terminal growth capped at the
-        sector cap), nets out the snapshot net debt, and divides by shares for a per-share value.
-        It ports the legacy terminal-value formula so the value reflects THIS scenario's proforma
-        FCF and rate path rather than re-running an independent model (see module docstring on
-        why not `calcDFV`). A flat WACC path reproduces the constant-rate formula exactly.
-        honest-gap: a missing FCF path, WACC path or shares yields a None per-share value with a
-        partial-marking provenance.
+        Discounts the proforma node's per-year FCFF vector at the wacc.path vector with the same
+        `analysis` DCF owner (`_discountFcff`), then deducts net debt and minority interest and
+        divides by shares (`_equityValues`). A flat WACC path reproduces the constant-rate formula.
+        honest-gap: a company that free cash flow cannot value (consolidated financial business,
+        non-positive reported or terminal free cash flow, non-positive equity), a missing path or
+        missing shares yields a None per-share value with the gap code in provenance.
 
     Args:
         node: the dcf DriverNode (depends on proforma and wacc.path).
@@ -560,61 +548,34 @@ def _fnDcf(node: DriverNode, sheet: DriverSheet, depValues: dict):
         return gapValue("dcf", "fcfPath_incomplete", snap)
     if not _completePath(waccNv.vector) or len(waccNv.vector) != len(pfNv.vector):
         return gapValue("dcf", "waccPath_absent", snap)
+    if snap.get("dcfIssue"):
+        return gapValue("dcf", "freeCashflowNotValuable", snap)
     fcfPath = [float(x) for x in pfNv.vector]
-    # WACC: the scenario's per-year path (base WACC plus half the rate change). Discounting year by
-    # year at that path is what lets a rate shock move the value; a flat path reproduces the
-    # constant-rate formula exactly.
     waccPath = [float(w) for w in waccNv.vector]
-    terminalWacc = waccPath[-1]
     terminalGrowth = float(snap["terminalGrowth"])
-    if terminalWacc <= terminalGrowth or any(w <= -100.0 for w in waccPath):
-        frozen = {
-            "gap": "terminalGrowth_not_below_wacc",
-            "waccPath": [round(w, 9) for w in waccPath],
-            "terminalGrowth": terminalGrowth,
-        }
-        return (
-            None,
-            None,
-            "dcf:gap(terminalGrowth_not_below_wacc)",
-            (),
-            frozen,
-            snap["asOf"],
-            snap["latestAsOf"],
+    frozen = {"waccPath": [round(w, 9) for w in waccPath], "terminalGrowth": round(terminalGrowth, 9)}
+    ev, _, _ = _discountFcff(fcfPath, waccPath, terminalGrowth)
+    if ev is None:
+        reason = "terminalFcff_not_positive" if waccPath[-1] > terminalGrowth else "terminalGrowth_not_below_wacc"
+        return None, None, f"dcf:gap({reason})", (), {"gap": reason, **frozen}, snap["asOf"], snap["latestAsOf"]
+
+    netDebt, shares, nci = snap["netDebt"], snap["shares"], snap.get("nci", 0.0)
+    basis = {"netDebt": netDebt, "netDebtBasis": snap.get("netDebtBasis", ""), "nci": nci, "shares": shares or None}
+    equity, perShare, _, _ = _equityValues(ev, basis, None)
+    gaps = [
+        name
+        for name, absent in (
+            ("netDebt_absent", netDebt is None),
+            ("shares_absent", not shares),
+            ("equity_not_positive", equity is not None and equity <= 0),
         )
-
-    discount = 1.0
-    pvSum = 0.0
-    for fcf, wacc in zip(fcfPath, waccPath):
-        discount *= 1 + wacc / 100
-        pvSum += fcf / discount
-    terminalFcf = fcfPath[-1]
-    if terminalFcf > 0:
-        tv = terminalFcf * (1 + terminalGrowth / 100) / (terminalWacc / 100 - terminalGrowth / 100)
-        pvTv = tv / discount
-    else:
-        pvTv = 0.0
-    ev = pvSum + pvTv
-    netDebt = snap["netDebt"]
-    equityValue = ev - netDebt if netDebt is not None else None
-    shares = snap["shares"]
-    perShare = (equityValue / shares) if equityValue is not None and shares and shares > 0 else None
-
-    frozen = {
-        "waccPath": [round(w, 9) for w in waccPath],
-        "terminalGrowth": round(terminalGrowth, 9),
-        "netDebt": round(netDebt, 2) if netDebt is not None else None,
-        "shares": shares,
-    }
-    gaps: list[str] = []
-    if netDebt is None:
-        gaps.append("netDebt_absent")
-    if shares is None or shares <= 0:
-        gaps.append("shares_absent")
+        if absent
+    ]
+    frozen.update(netDebt=round(netDebt, 2) if netDebt is not None else None, nci=round(nci, 2), shares=shares)
     gap = f"({','.join(gaps)})" if gaps else ""
-    prov = f"dcf:fcff,wacc={waccPath[0]:.2f}..{terminalWacc:.2f},g={terminalGrowth:.2f}{gap}"
-    refs = ("simulate.registry:fcffDiscount", "analysis.financial.proforma:buildProforma")
-    return perShare, (round(ev, 2),), prov, refs, frozen, snap["asOf"], snap["latestAsOf"]
+    prov = f"dcf:fcff,wacc={waccPath[0]:.2f}..{waccPath[-1]:.2f},g={terminalGrowth:.2f}{gap}"
+    refs = ("analysis.valuation._dcfInputs:_discountFcff", "analysis.financial.proforma:buildProforma")
+    return None if gaps else perShare, (round(ev, 2),), prov, refs, frozen, snap["asOf"], snap["latestAsOf"]
 
 
 # ──────────────────────────────────────────────────────────────────────

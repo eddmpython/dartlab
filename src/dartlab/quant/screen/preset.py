@@ -17,8 +17,8 @@ from dartlab.synth.scanBridge import extractAnnualConsolidated, isEdgarSchema
 log = logging.getLogger(__name__)
 
 _PRESETS = {
-    "quality": {"desc": "고품질: ROA > 5%, 부채비율 < 60%", "roa_min": 5, "debt_max": 60},
-    "value": {"desc": "가치주: 부채비율 < 40%, 영업마진 > 10%", "debt_max": 40, "margin_min": 10},
+    "quality": {"desc": "고품질: ROA > 5%, 총자산 대비 부채 < 60%", "roa_min": 5, "debt_max": 60},
+    "value": {"desc": "가치주: 총자산 대비 부채 < 40%, 영업마진 > 10%", "debt_max": 40, "margin_min": 10},
     "growth": {"desc": "성장주: 매출 YoY 성장 > 10%", "growth_min": 10},
     "dividend": {"desc": "배당주: DPS > 0 (배당 지급 종목)"},
     "momentum": {"desc": "모멘텀: 가격 데이터 필요 — dartlab.quant('모멘텀', code) 사용", "price_only": True},
@@ -185,7 +185,13 @@ def _matchingStocks(stocks, preset, cfg) -> list[dict]:
         if preset == "quality":
             if roa is not None and roa > cfg["roa_min"] and dr is not None and dr < cfg["debt_max"]:
                 passed.append(
-                    {"stockCode": code, "name": s.get("name", ""), "ROA": round(roa, 2), "debtRatio": round(dr, 2)}
+                    {
+                        "stockCode": code,
+                        "name": s.get("name", ""),
+                        "ROA": round(roa, 2),
+                        "liabilitiesToAssets": round(dr, 2),
+                        "debtRatio": round(dr, 2),
+                    }
                 )
         elif preset == "value":
             if dr is not None and dr < cfg["debt_max"] and margin is not None and margin > cfg["margin_min"]:
@@ -194,6 +200,7 @@ def _matchingStocks(stocks, preset, cfg) -> list[dict]:
                         "stockCode": code,
                         "name": s.get("name", ""),
                         "opMargin": round(margin, 2),
+                        "liabilitiesToAssets": round(dr, 2),
                         "debtRatio": round(dr, 2),
                     }
                 )
@@ -232,6 +239,8 @@ def calcScreen(*, market: str = "KR", preset: str = "quality", stockCode: str | 
         stocks : list[dict] — 통과 종목 리스트 (최대 30개)
             stockCode : str, name : str,
             ROA : float (%) | opMargin : float (%) | salesGrowth : float (%)
+            liabilitiesToAssets : float (%). 총자산 대비 부채. debtRatio 는 같은 값의 이전 이름이며
+            다음 minor 버전에서 제거한다.
         targetPassed : bool — stockCode 지정 시 통과 여부
         target : dict | None — stockCode 지정 시 해당 종목 정보
 

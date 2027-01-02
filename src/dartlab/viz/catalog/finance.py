@@ -526,7 +526,7 @@ FINANCE_CARDS: dict[str, CatalogEntry] = {
                 "intent": "primary",
                 "unit": "%",
                 "type": "line",
-                "ratio": {"num": {"netIncome": 1}, "den": {"equity": 1}, "scale": 100},
+                "companyRatio": "roe",
             },
             {
                 "key": "roa",
@@ -535,7 +535,7 @@ FINANCE_CARDS: dict[str, CatalogEntry] = {
                 "intent": "accent",
                 "unit": "%",
                 "type": "line",
-                "ratio": {"num": {"netIncome": 1}, "den": {"assets": 1}, "scale": 100},
+                "companyRatio": "roa",
             },
         ],
         "options": {"unit": "%"},
@@ -1094,7 +1094,7 @@ FINANCE_CARDS: dict[str, CatalogEntry] = {
                 "intent": "primary",
                 "unit": "%",
                 "type": "line",
-                "ratio": {"num": {"netIncome": 1}, "den": {"equity": 1}, "scale": 100},
+                "companyRatio": "roe",
             },
             {
                 "key": "roa",
@@ -1103,7 +1103,7 @@ FINANCE_CARDS: dict[str, CatalogEntry] = {
                 "intent": "accent",
                 "unit": "%",
                 "type": "line",
-                "ratio": {"num": {"netIncome": 1}, "den": {"assets": 1}, "scale": 100},
+                "companyRatio": "roa",
             },
             {
                 "key": "roic",

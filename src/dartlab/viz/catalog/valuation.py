@@ -11,19 +11,19 @@ from dartlab.viz.schema import CatalogEntry
 
 
 def _kpi(
-    title: str, label: str, *, account=None, ratio=None, compose=None, unit: str, intent: str, helpText: str
+    title: str, label: str, *, account=None, companyRatio=None, compose=None, unit: str, intent: str, helpText: str
 ) -> CatalogEntry:
     tile: dict = {"label": label, "unit": unit, "intent": intent}
     if account:
         tile["account"] = account
-    if ratio:
-        tile["ratio"] = ratio
+    if companyRatio:
+        tile["companyRatio"] = companyRatio
     if compose:
         tile["compose"] = compose
     return {
         "kind": "kpiTile",
         "title": title,
-        "topic": "ratios" if ratio else "IS",
+        "topic": "ratios" if companyRatio else "IS",
         "tab": "financial",
         "subCategory": "value",
         "seriesPlan": [],
@@ -62,7 +62,7 @@ VALUATION_CARDS: dict[str, CatalogEntry] = {
     "valuationKpiRoe": _kpi(
         "ROE",
         "ROE",
-        ratio={"num": {"netIncome": 1}, "den": {"equity": 1}, "scale": 100},
+        companyRatio="roe",
         unit="%",
         intent="primary",
         helpText="자본 효율. 정당화 PBR 의 입력.",

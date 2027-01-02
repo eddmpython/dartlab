@@ -253,6 +253,7 @@ def _rankingMetrics(allCodes, sales, op, ni, assets, debt, equity, marketCaps, h
                     "stockCode": code,
                     "opMargin": round(margin, 2) if margin else None,
                     "ROA": round(roa, 2) if roa else None,
+                    "liabilitiesToAssets": round(dr, 2) if dr else None,
                     "debtRatio": round(dr, 2) if dr else None,
                     "marketCap": round(mc, 0) if mc else None,
                     "bookYield": round(by, 4) if by else None,
@@ -271,7 +272,7 @@ def calcRanking(
     """전종목 멀티팩터 횡단면 순위 — 5 팩터 (KR) / 3 팩터 (US) 복합 score.
 
     Capabilities:
-        scan finance.parquet 의 최신 연도 데이터로 영업이익률/ROA/부채비율 (3 팩터) + KR 한정
+        scan finance.parquet 의 최신 연도 데이터로 영업이익률/ROA/총자산 대비 부채 (3 팩터) + KR 한정
         시가총액/북수익률 (size/value 2 팩터 추가) 의 백분위 평균을 복합 점수로 산출하고
         상위 50 종목을 반환. stockCode 지정 시 해당 종목 순위 + 상위 10 인용 반환.
 
@@ -291,7 +292,8 @@ def calcRanking(
         year : str — 기준 연도 (데이터 풍부한 최신 연도 자동 선택)
         totalStocks : int — 순위 산출 종목 수
         factorsUsed : list[str] — 사용된 팩터 명 리스트
-        rankings : list[dict] — 상위 50 종목 (stockCode/opMargin/ROA/debtRatio/marketCap/bookYield/compositeScore/rank)
+        rankings : list[dict]. 상위 50 종목 (stockCode/opMargin/ROA/liabilitiesToAssets/marketCap/bookYield/compositeScore/rank).
+            debtRatio 는 liabilitiesToAssets 와 같은 값의 이전 이름이며 다음 minor 버전에서 제거한다.
         target : dict | None — stockCode 지정 시 (해당 종목 + 상위 10 인용)
         데이터 부재 시 {**result, "error": str}.
 
@@ -392,7 +394,7 @@ def calcRanking(
     n = len(ranked)
     margins = np.array([r["opMargin"] or 0 for r in ranked])
     roas = np.array([r["ROA"] or 0 for r in ranked])
-    debts = np.array([r["debtRatio"] or 100 for r in ranked])
+    debts = np.array([r["liabilitiesToAssets"] or 100 for r in ranked])
 
     m_rank = np.argsort(np.argsort(-margins)) / max(n - 1, 1)
     r_rank = np.argsort(np.argsort(-roas)) / max(n - 1, 1)
@@ -415,7 +417,7 @@ def calcRanking(
         factors_used = ["margin", "ROA", "debt"]
     # composite 는 0 이 최고다. 각 factor 를 `argsort(argsort(-x))` 로 만들었기 때문에
     # 가장 좋은 종목이 0 순위를 받고 그 평균도 0 에 가깝다. 그런데 내림차순으로 정렬해
-    # 왔기 때문에 가장 나쁜 종목이 1 위로 올라갔다. 마진 -5%, ROA -3%, 부채비율 400%
+    # 왔기 때문에 가장 나쁜 종목이 1 위로 올라갔다. 마진 -5%, ROA -3%, 총자산 대비 부채 400%
     # 짜리가 "상위 50 종목" 맨 앞에 서던 것이 그 결과다.
     order = np.argsort(composites)
 

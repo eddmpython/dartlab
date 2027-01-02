@@ -15,9 +15,14 @@ from math import isfinite
 from typing import Optional
 
 from dartlab.analysis.valuation._parentBasis import parentEquityValues, parentProfitLatest, parentProfitValues
+from dartlab.core.ratios import returnOnEquity
 from dartlab.core.utils.calc import cagr as _cagr
 from dartlab.core.utils.extract import getAnnualValues, getLatest, getRevenueGrowth3Y, getTTM
 from dartlab.frame.sector import SectorParams
+
+FINANCIAL_BUSINESS_REASON = (
+    "연결 재무제표에 금융업의 채권과 차입금이 포함되어 순차입금과 잉여현금흐름으로 주당 가치를 계산할 수 없습니다."
+)
 
 
 def _getFcfFromSeries(series: dict, annual: bool = False) -> Optional[float]:
@@ -77,8 +82,82 @@ def _filingDebt(series: dict) -> tuple[float | None, float | None, str]:
     return debt, entries[cash]["amount"], "filing"
 
 
+_FINANCIAL_BUSINESS_BALANCES = (
+    "financial_institution_receivables",
+    "installment_loan_receivables",
+    "loans",
+    "insurance_contract_liabilities",
+    "deposits_from_customers",
+)
+_REPORTABLE_SEGMENT_SHARE = 0.10
+
+
+def _consolidatesFinancialBusiness(series: dict) -> bool:
+    """금융업 채권·부채가 총자산의 10%(기업회계기준서 제1108호의 보고부문 기준) 이상인지 확인한다."""
+    latest = {
+        key: (getAnnualValues(series, "BS", key) or [None])[-1]
+        for key in ("total_assets", *_FINANCIAL_BUSINESS_BALANCES)
+    }
+    assets = latest.pop("total_assets")
+    if not assets or assets <= 0:
+        return False
+    return max((abs(value) for value in latest.values() if value is not None), default=0) / assets >= (
+        _REPORTABLE_SEGMENT_SHARE
+    )
+
+
+def _fcfIssue(series: dict) -> str | None:
+    """최근 12개월 잉여현금흐름으로 기업가치를 계산할 수 없는 이유. 계산할 수 있으면 None."""
+    if _consolidatesFinancialBusiness(series):
+        return FINANCIAL_BUSINESS_REASON
+    fcf = _getFcfFromSeries(series)
+    if fcf is None:
+        return getattr(series, "flowBlockedReason", None) or (
+            "최근 12개월 영업활동현금흐름과 설비투자를 공시에서 확인할 수 없습니다."
+        )
+    if fcf <= 0:
+        return "최근 12개월 잉여현금흐름이 0 이하라 현금흐름 할인으로 가치를 계산할 수 없습니다."
+    return None
+
+
+def _discountFcff(
+    flows: list[float], waccPct: float | list[float], terminalGrowthPct: float
+) -> tuple[float | None, float | None, str | None]:
+    """연도별 기업 잉여현금흐름을 그해 할인율로 할인한다. 반환: (기업가치, 영구가치, 계산하지 못한 이유)."""
+    rates = waccPct if isinstance(waccPct, list) else [waccPct] * len(flows)
+    if not flows or len(rates) != len(flows) or not all(isfinite(flow) for flow in flows):
+        return None, None, "전망 기간의 기업 잉여현금흐름을 확인할 수 없습니다."
+    if rates[-1] <= terminalGrowthPct or any(rate <= -100 for rate in rates):
+        return None, None, "할인율이 영구성장률 이하라 영구가치를 계산할 수 없습니다."
+    if flows[-1] <= 0:
+        return None, None, "전망 마지막 해의 기업 잉여현금흐름이 0 이하라 영구가치를 계산할 수 없습니다."
+    terminalValue = flows[-1] * (1 + terminalGrowthPct / 100) / ((rates[-1] - terminalGrowthPct) / 100)
+    present, discount = 0.0, 1.0
+    for flow, rate in zip(flows, rates):
+        discount *= 1 + rate / 100
+        present += flow / discount
+    return present + terminalValue / discount, terminalValue, None
+
+
+class _QuarterSeries(dict):
+    """분기 시계열과 마지막 분기의 차입금 원문."""
+
+    debtInputs: dict
+    flowPeriods: list[str]
+
+
+def _withDebtEvidence(series: dict, debtEvidence: dict | None, period: str) -> _QuarterSeries:
+    """공급 계층이 보존한 차입금 원문을 시계열에 붙여 dcf 와 같은 순차입금을 계산하게 한다."""
+    out = _QuarterSeries(series)
+    out.debtInputs = (debtEvidence or {}).get(period, {})
+    out.flowPeriods = [period]
+    return out
+
+
 def _resolveNetDebt(series: dict) -> tuple[float | None, str]:
     """유동·비유동 구분이 확인되는 원문을 우선하고, 나머지는 기존 기말 계정을 쓴다."""
+    if _consolidatesFinancialBusiness(series):
+        return None, "financialBusiness"
     gross, cash, source = _filingDebt(series)
     if source != "balanceSheet":
         return (gross - cash if gross is not None and cash is not None else None), source
@@ -280,8 +359,9 @@ def _normalizedEarnings(series: dict, shares: int | None) -> tuple[float | None,
     for i in range(-n, 0):
         ni = niVals[i] if abs(i) <= len(niVals) else None
         eq = eqVals[i] if abs(i) <= len(eqVals) else None
-        if ni is not None and eq is not None and eq > 0:
-            roes.append(ni / eq)
+        roe = returnOnEquity(ni, eq)
+        if roe is not None:
+            roes.append(roe / 100)
 
     if len(roes) < 2:
         return None, None, False
@@ -338,16 +418,20 @@ def _epsGrowth3Y(series: dict, shares: int) -> Optional[float]:
 
 
 __all__ = [
+    "FINANCIAL_BUSINESS_REASON",
     "_computeExitMultipleTv",
+    "_discountFcff",
     "_epsGrowth3Y",
     "_estimateSectorPsr",
     "_fallbackNormalizedEarningsFcf",
     "_fallbackOcfBasedFcf",
     "_fcfHistory",
+    "_fcfIssue",
     "_getFcfFromSeries",
     "_getNetDebt",
     "_normalizedEarnings",
     "_normalizeBaseFcf",
     "_projectFcf",
     "_resolveBaseFcf",
+    "_withDebtEvidence",
 ]

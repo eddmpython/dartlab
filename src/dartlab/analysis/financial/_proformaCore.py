@@ -473,20 +473,14 @@ def buildProforma(
     prev_other_cl = max(prev_other_cl, 0)
     prev_other_ncl = max(prev_other_ncl, 0)
 
-    # v2: 비율 트렌드 경로 — 연도별 비율이 트렌드 방향으로 점진 변화
-    def _ratioForYear(baseVal: float, trendKey: str, yrIdx: int, floor: float = 0.0, ceiling: float = 100.0) -> float:
-        trend = ratios.trends.get(trendKey, 0.0)
-        val = baseVal + trend * yrIdx
-        return max(floor, min(val, ceiling))
-
     for i, growth_pct_in in enumerate(revenueGrowthPath):
         yr = ProFormaYear(year_offset=i + 1)
 
         # v2: 연도별 비율 (트렌드 반영)
-        yr_gm = _ratioForYear(ratios.gross_margin, "gross_margin", i, floor=5.0, ceiling=90.0)
-        yr_sga = _ratioForYear(ratios.sga_ratio, "sga_ratio", i, floor=1.0, ceiling=50.0)
-        yr_dep = _ratioForYear(ratios.depreciation_ratio, "depreciation_ratio", i, floor=0.5, ceiling=30.0)
-        yr_capex = _ratioForYear(ratios.capex_to_revenue, "capex_to_revenue", i, floor=0.5, ceiling=40.0)
+        yr_gm = ratios.yearValue("gross_margin", i)
+        yr_sga = ratios.yearValue("sga_ratio", i)
+        yr_dep = ratios.yearValue("depreciation_ratio", i)
+        yr_capex = ratios.yearValue("capex_to_revenue", i)
 
         # === IS ===
         # 매출 앵커: 절대레벨 경로가 있으면 봉인 레벨 직접 사용(D2), 없으면 base 상대성장.
@@ -616,7 +610,7 @@ def buildProforma(
         # 적자 때 즉시 세금 환급을 가정하지 않는 손익계산서 규칙을 그대로 적용한다.
         yr.operating_tax = max(yr.operating_income, 0.0) * ratios.effective_tax_rate / 100
         yr.delta_nwc = delta_nwc
-        yr.fcff = yr.operating_income - yr.operating_tax + yr.depreciation + yr.capex - delta_nwc
+        yr.fcff = ratios.freeCashFlow(yr.revenue, yr.operating_income, prev_nwc, i)[0]
         delta_debt = (yr.short_term_debt + yr.long_term_debt) - (prev_stb + prev_ltb)
         yr.financing_cf = delta_debt - yr.dividends
         yr.net_cash_change = yr.ocf + yr.capex + yr.financing_cf
