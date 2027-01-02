@@ -27,6 +27,9 @@ _log = logging.getLogger(__name__)
 
 _STATEMENT_DIVS = ("BS", "IS", "CIS", "CF")
 _QUARTERS = {"1분기": 1, "2분기": 2, "3분기": 3, "4분기": 4}
+_REPORT_CODES = {"1분기": "11013", "2분기": "11012", "3분기": "11014", "4분기": "11011"}
+_STATEMENT_NAMES = {"BS": "재무상태표", "IS": "손익계산서", "CIS": "포괄손익계산서", "CF": "현금흐름표"}
+_SCOPE_NAMES = {"CFS": "연결재무제표", "OFS": "재무제표"}
 _NONSTANDARD_ID = "-표준계정코드 미사용-"
 _OUTPUT_COLS = (
     "rcept_no",
@@ -189,11 +192,16 @@ def newerStatements(df: pl.DataFrame, panelPath: Path) -> pl.DataFrame | None:
     if tables is None or not (rows := documentRows(df, tables, newer)):
         return None
     _alignSigns(rows, df, documentRows(df, tables, overlap))
-    added = pl.DataFrame(rows, schema={c: pl.Utf8 for c in _OUTPUT_COLS})
-    names = {"reprt_nm": "reprt_code", "sj_div": "sj_nm", "fs_div": "fs_nm stock_code corp_code corp_name"}
-    for key, labels in names.items():
-        known = filed.select(key, pl.selectors.by_name(labels.split(), require_all=False))
-        added = added.join(known.drop_nulls().unique(key, keep="last"), on=key, how="left")
+    added = pl.DataFrame(rows, schema={c: pl.Utf8 for c in _OUTPUT_COLS}).with_columns(
+        pl.col("reprt_nm").replace_strict(_REPORT_CODES).alias("reprt_code"),
+        pl.col("sj_div").replace_strict(_STATEMENT_NAMES).alias("sj_nm"),
+        pl.col("fs_div").replace_strict(_SCOPE_NAMES).alias("fs_nm"),
+        *(
+            pl.lit(filed[c].drop_nulls().last(), pl.Utf8).alias(c)
+            for c in ("stock_code", "corp_code", "corp_name")
+            if c in filed.columns
+        ),
+    )
     return added.select(c for c in added.columns if c in df.columns).with_columns(collect_status=pl.lit("document"))
 
 

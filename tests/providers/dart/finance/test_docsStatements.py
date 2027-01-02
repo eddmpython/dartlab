@@ -331,8 +331,10 @@ def testNewerStatementsAddsOnlyTheQuarterTheApiNeverReturned(tmp_path):
 
     added = ds.newerStatements(raw, path)
     assert added is not None
-    assert added.select("bsns_year", "reprt_nm", "stock_code", "collect_status").unique().rows() == [
-        ("2024", "1분기", "000001", "document")
+    assert added.select("bsns_year", "reprt_nm", "reprt_code", "stock_code", "collect_status").unique().rows() == [
+        ("2024", "1분기", "11013", "000001", "document")
     ]
+    assert set(added.select("fs_div", "sj_div").unique().iter_rows()) >= {("CFS", "BS")}
+    assert added.select("bsns_year", "reprt_code", "fs_div").null_count().row(0) == (0, 0, 0)
     assert ds.newerStatements(pl.concat([raw, added], how="diagonal"), path) is None
     assert ds.newerStatements(raw, tmp_path / "missing.parquet") is None
