@@ -32,13 +32,12 @@ def main() -> None:
     severityFilter = set(args.severity.split(",")) if args.severity else None
 
     # lazy import
+    import dartlab
     from dartlab.ai.eval import (
         loadPersonaCases,
         replaySuite,
         summarizeReplayResults,
     )
-
-    import dartlab
 
     # provider 설정
     dartlab.llm.configure(provider=args.provider, model=args.model)
