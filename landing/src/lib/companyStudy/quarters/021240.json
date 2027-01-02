@@ -1,0 +1,4220 @@
+{
+	"axis": [
+		"2024Q1",
+		"2024Q2",
+		"2024Q3",
+		"2024Q4",
+		"2025Q1",
+		"2025Q2",
+		"2025Q3",
+		"2025Q4",
+		"2026Q1",
+		"2026Q2",
+		"2026Q3"
+	],
+	"sales": [
+		10018.4,
+		10822.6,
+		11003.4,
+		11257.1,
+		11749.2,
+		12588.7,
+		12544.0,
+		12753.7,
+		13297.4,
+		14422.1,
+		14261.1
+	],
+	"quarters": [
+		{
+			"period": "2026Q3",
+			"label": "2026년 3분기",
+			"receipt": "20261113000636",
+			"cause": {
+				"name": "환율 변동에 따른 외화환산 손실",
+				"amount": "927억 원"
+			},
+			"outflow": "매출로 기록했지만 아직 받지 못한 렌탈 대금(금융리스채권)이 2,604억 원 늘어",
+			"links": {
+				"4. 매출 및 수주상황": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20261113000636&dcmNo=11653941&eleId=13&offset=72358&length=3835&dtd=dart4.xsd",
+				"25. 매출과 매출원가 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20261113000636&dcmNo=11653941&eleId=49&offset=1709958&length=84860&dtd=dart4.xsd",
+				"2. 주요 제품 및 서비스": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20261113000636&dcmNo=11653941&eleId=11&offset=14269&length=7429&dtd=dart4.xsd",
+				"2. 연결재무제표 작성기준 및 중요한 회계정책 (연결), 2025년 사업보고서": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260323000924&dcmNo=11164491&eleId=26&offset=552123&length=45949&dtd=dart4.xsd",
+				"3. 영업부문 정보 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20261113000636&dcmNo=11653941&eleId=27&offset=331370&length=69116&dtd=dart4.xsd",
+				"1. 일반 사항 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20261113000636&dcmNo=11653941&eleId=25&offset=283082&length=41034&dtd=dart4.xsd",
+				"2-4. 연결 현금흐름표": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20261113000636&dcmNo=11653941&eleId=23&offset=253017&length=29902&dtd=dart4.xsd",
+				"2-2. 연결 포괄손익계산서": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20261113000636&dcmNo=11653941&eleId=21&offset=162720&length=37133&dtd=dart4.xsd",
+				"1. 사업의 개요": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20261113000636&dcmNo=11653941&eleId=10&offset=12882&length=1383&dtd=dart4.xsd",
+				"28. 기타수익 및 기타비용 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20261113000636&dcmNo=11653941&eleId=52&offset=1945799&length=35139&dtd=dart4.xsd",
+				"3. 원재료 및 생산설비": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20261113000636&dcmNo=11653941&eleId=12&offset=21702&length=50652&dtd=dart4.xsd",
+				"3. 원재료 및 생산설비, 2025년 3분기 보고서": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20251114001322&dcmNo=10880281&eleId=12&offset=21624&length=50531&dtd=dart4.xsd",
+				"2. 주요 제품 및 서비스, 2025년 3분기 보고서": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20251114001322&dcmNo=10880281&eleId=11&offset=14139&length=7481&dtd=dart4.xsd",
+				"31. 현금흐름표 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20261113000636&dcmNo=11653941&eleId=55&offset=2016758&length=52371&dtd=dart4.xsd",
+				"2-1. 연결 재무상태표": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20261113000636&dcmNo=11653941&eleId=20&offset=123290&length=39430&dtd=dart4.xsd",
+				"18. 사채 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20261113000636&dcmNo=11653941&eleId=42&offset=1304550&length=62476&dtd=dart4.xsd",
+				"21. 우발채무와 약정사항 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20261113000636&dcmNo=11653941&eleId=45&offset=1440348&length=129639&dtd=dart4.xsd",
+				"2. 우발부채 등에 관한 사항": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20261113000636&dcmNo=11653941&eleId=125&offset=4544187&length=34721&dtd=dart4.xsd",
+				"6. 배당에 관한 사항": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20261113000636&dcmNo=11653941&eleId=98&offset=4134077&length=22605&dtd=dart4.xsd",
+				"23. 자기주식 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20261113000636&dcmNo=11653941&eleId=47&offset=1583482&length=14671&dtd=dart4.xsd",
+				"34. 보고기간 후 사건 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20261113000636&dcmNo=11653941&eleId=58&offset=2287965&length=3088&dtd=dart4.xsd",
+				"VII. 주주에 관한 사항": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20261113000636&dcmNo=11653941&eleId=117&offset=4402153&length=27318&dtd=dart4.xsd",
+				"1. 공시내용 진행 및 변경사항": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20261113000636&dcmNo=11653941&eleId=124&offset=4542522&length=1661&dtd=dart4.xsd"
+			}
+		},
+		{
+			"period": "2026Q2",
+			"label": "2026년 2분기",
+			"receipt": "20260814002001",
+			"outflow": "매출로 기록했지만 아직 받지 못한 렌탈 대금(금융리스채권)이 2,937억 원 늘어",
+			"links": {
+				"4. 매출 및 수주상황": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814002001&dcmNo=11531725&eleId=13&offset=211155&length=3825&dtd=dart4.xsd",
+				"25. 매출과 매출원가 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814002001&dcmNo=11531725&eleId=49&offset=2051622&length=84846&dtd=dart4.xsd",
+				"2. 주요 제품 및 서비스": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814002001&dcmNo=11531725&eleId=11&offset=153585&length=7415&dtd=dart4.xsd",
+				"2. 연결재무제표 작성기준 및 중요한 회계정책 (연결), 2025년 사업보고서": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260323000924&dcmNo=11164491&eleId=26&offset=552123&length=45949&dtd=dart4.xsd",
+				"3. 영업부문 정보 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814002001&dcmNo=11531725&eleId=27&offset=474168&length=68376&dtd=dart4.xsd",
+				"1. 일반 사항 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814002001&dcmNo=11531725&eleId=25&offset=422112&length=44798&dtd=dart4.xsd",
+				"2-4. 연결 현금흐름표": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814002001&dcmNo=11531725&eleId=23&offset=392107&length=29841&dtd=dart4.xsd",
+				"2-2. 연결 포괄손익계산서": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814002001&dcmNo=11531725&eleId=21&offset=301803&length=37132&dtd=dart4.xsd",
+				"1. 사업의 개요": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814002001&dcmNo=11531725&eleId=10&offset=152201&length=1380&dtd=dart4.xsd",
+				"28. 기타수익 및 기타비용 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814002001&dcmNo=11531725&eleId=52&offset=2289466&length=35143&dtd=dart4.xsd",
+				"3. 원재료 및 생산설비": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814002001&dcmNo=11531725&eleId=12&offset=161004&length=50147&dtd=dart4.xsd",
+				"3. 원재료 및 생산설비, 2025년 2분기 보고서": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20250814003091&dcmNo=10770169&eleId=12&offset=116719&length=46277&dtd=dart4.xsd",
+				"2. 주요 제품 및 서비스, 2025년 2분기 보고서": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20250814003091&dcmNo=10770169&eleId=11&offset=109198&length=7517&dtd=dart4.xsd",
+				"31. 현금흐름표 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814002001&dcmNo=11531725&eleId=55&offset=2359935&length=50578&dtd=dart4.xsd",
+				"2-1. 연결 재무상태표": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814002001&dcmNo=11531725&eleId=20&offset=262406&length=39397&dtd=dart4.xsd",
+				"18. 사채 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814002001&dcmNo=11531725&eleId=42&offset=1654166&length=63111&dtd=dart4.xsd",
+				"21. 우발채무와 약정사항 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814002001&dcmNo=11531725&eleId=45&offset=1790587&length=120934&dtd=dart4.xsd",
+				"2. 우발부채 등에 관한 사항": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814002001&dcmNo=11531725&eleId=123&offset=5351552&length=33213&dtd=dart4.xsd",
+				"6. 배당에 관한 사항": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814002001&dcmNo=11531725&eleId=96&offset=4543034&length=21648&dtd=dart4.xsd",
+				"23. 자기주식 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814002001&dcmNo=11531725&eleId=47&offset=1925016&length=14679&dtd=dart4.xsd",
+				"4. 주식의 총수 등": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814002001&dcmNo=11531725&eleId=7&offset=48581&length=62103&dtd=dart4.xsd",
+				"VII. 주주에 관한 사항": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260814002001&dcmNo=11531725&eleId=115&offset=4992092&length=39091&dtd=dart4.xsd"
+			}
+		},
+		{
+			"period": "2026Q1",
+			"label": "2026년 1분기",
+			"receipt": "20260515001011",
+			"links": {
+				"4. 매출 및 수주상황": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260515001011&dcmNo=11383091&eleId=13&offset=68304&length=3821&dtd=dart4.xsd",
+				"25. 매출과 매출원가 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260515001011&dcmNo=11383091&eleId=49&offset=1603320&length=52982&dtd=dart4.xsd",
+				"2. 주요 제품 및 서비스": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260515001011&dcmNo=11383091&eleId=11&offset=14270&length=7419&dtd=dart4.xsd",
+				"2. 연결재무제표 작성기준 및 중요한 회계정책 (연결), 2025년 사업보고서": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260323000924&dcmNo=11164491&eleId=26&offset=552123&length=45949&dtd=dart4.xsd",
+				"3. 영업부문 정보 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260515001011&dcmNo=11383091&eleId=27&offset=317452&length=70489&dtd=dart4.xsd",
+				"1. 일반 사항 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260515001011&dcmNo=11383091&eleId=25&offset=270412&length=39765&dtd=dart4.xsd",
+				"2-4. 연결 현금흐름표": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260515001011&dcmNo=11383091&eleId=23&offset=244766&length=25483&dtd=dart4.xsd",
+				"2-2. 연결 포괄손익계산서": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260515001011&dcmNo=11383091&eleId=21&offset=159096&length=37429&dtd=dart4.xsd",
+				"1. 사업의 개요": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260515001011&dcmNo=11383091&eleId=10&offset=12890&length=1376&dtd=dart4.xsd",
+				"28. 기타수익 및 기타비용 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260515001011&dcmNo=11383091&eleId=52&offset=1768102&length=21006&dtd=dart4.xsd",
+				"3. 원재료 및 생산설비": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260515001011&dcmNo=11383091&eleId=12&offset=21693&length=46607&dtd=dart4.xsd",
+				"3. 원재료 및 생산설비, 2025년 1분기 보고서": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20250515002478&dcmNo=10647342&eleId=12&offset=22176&length=45515&dtd=dart4.xsd",
+				"2. 주요 제품 및 서비스, 2025년 1분기 보고서": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20250515002478&dcmNo=10647342&eleId=11&offset=14457&length=7715&dtd=dart4.xsd",
+				"31. 현금흐름표 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260515001011&dcmNo=11383091&eleId=55&offset=1808195&length=49027&dtd=dart4.xsd",
+				"2-1. 연결 재무상태표": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260515001011&dcmNo=11383091&eleId=20&offset=119612&length=39484&dtd=dart4.xsd",
+				"18. 사채 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260515001011&dcmNo=11383091&eleId=42&offset=1202394&length=59320&dtd=dart4.xsd",
+				"21. 우발채무와 약정사항 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260515001011&dcmNo=11383091&eleId=45&offset=1328886&length=127111&dtd=dart4.xsd",
+				"2. 우발부채 등에 관한 사항": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260515001011&dcmNo=11383091&eleId=123&offset=4328390&length=33452&dtd=dart4.xsd",
+				"6. 배당에 관한 사항": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260515001011&dcmNo=11383091&eleId=96&offset=3865654&length=20466&dtd=dart4.xsd",
+				"23. 자기주식 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260515001011&dcmNo=11383091&eleId=47&offset=1469489&length=15192&dtd=dart4.xsd",
+				"VII. 주주에 관한 사항": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260515001011&dcmNo=11383091&eleId=115&offset=4184502&length=24338&dtd=dart4.xsd"
+			}
+		},
+		{
+			"period": "2025Q4",
+			"label": "2025년 4분기",
+			"receipt": "20260323000924",
+			"links": {
+				"4. 매출 및 수주상황": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260323000924&dcmNo=11164491&eleId=13&offset=228443&length=3806&dtd=dart4.xsd",
+				"27. 매출과 매출원가 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260323000924&dcmNo=11164491&eleId=51&offset=2081630&length=57034&dtd=dart4.xsd",
+				"2. 주요 제품 및 서비스": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260323000924&dcmNo=11164491&eleId=11&offset=173557&length=7522&dtd=dart4.xsd",
+				"2. 연결재무제표 작성기준 및 중요한 회계정책 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260323000924&dcmNo=11164491&eleId=26&offset=552123&length=45949&dtd=dart4.xsd",
+				"3. 영업부문 정보 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260323000924&dcmNo=11164491&eleId=27&offset=598072&length=70322&dtd=dart4.xsd",
+				"1. 일반 사항 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260323000924&dcmNo=11164491&eleId=25&offset=509164&length=42959&dtd=dart4.xsd",
+				"2. 회사의 연혁": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260323000924&dcmNo=11164491&eleId=5&offset=32976&length=9144&dtd=dart4.xsd",
+				"2-4. 연결 현금흐름표": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260323000924&dcmNo=11164491&eleId=23&offset=469866&length=39135&dtd=dart4.xsd",
+				"2-2. 연결 포괄손익계산서": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260323000924&dcmNo=11164491&eleId=21&offset=354020&length=29780&dtd=dart4.xsd",
+				"1. 사업의 개요": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260323000924&dcmNo=11164491&eleId=10&offset=172100&length=1453&dtd=dart4.xsd",
+				"39. 재무위험관리 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260323000924&dcmNo=11164491&eleId=63&offset=2851224&length=152992&dtd=dart4.xsd",
+				"3. 원재료 및 생산설비": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260323000924&dcmNo=11164491&eleId=12&offset=181083&length=47356&dtd=dart4.xsd",
+				"3. 원재료 및 생산설비, 2024년 사업보고서": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20250321001734&dcmNo=10449755&eleId=12&offset=117363&length=47326&dtd=dart4.xsd",
+				"2. 주요 제품 및 서비스, 2024년 사업보고서": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20250321001734&dcmNo=10449755&eleId=11&offset=109720&length=7639&dtd=dart4.xsd",
+				"36. 현금흐름표 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260323000924&dcmNo=11164491&eleId=60&offset=2489951&length=100724&dtd=dart4.xsd",
+				"2-1. 연결 재무상태표": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260323000924&dcmNo=11164491&eleId=20&offset=299757&length=54263&dtd=dart4.xsd",
+				"18. 사채 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260323000924&dcmNo=11164491&eleId=42&offset=1565762&length=46670&dtd=dart4.xsd",
+				"21. 우발채무와 약정사항 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260323000924&dcmNo=11164491&eleId=45&offset=1769038&length=124427&dtd=dart4.xsd",
+				"2. 우발부채 등에 관한 사항": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260323000924&dcmNo=11164491&eleId=140&offset=6127960&length=33281&dtd=dart4.xsd",
+				"6. 배당에 관한 사항": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260323000924&dcmNo=11164491&eleId=113&offset=5409415&length=19868&dtd=dart4.xsd",
+				"25. 자기주식 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260323000924&dcmNo=11164491&eleId=49&offset=1933749&length=15148&dtd=dart4.xsd",
+				"VII. 주주에 관한 사항": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260323000924&dcmNo=11164491&eleId=132&offset=5874709&length=37115&dtd=dart4.xsd"
+			}
+		},
+		{
+			"period": "2025Q3",
+			"label": "2025년 3분기",
+			"receipt": "20251114001322",
+			"links": {
+				"4. 매출 및 수주상황": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20251114001322&dcmNo=10880281&eleId=13&offset=72159&length=3818&dtd=dart4.xsd",
+				"25. 매출과 매출원가 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20251114001322&dcmNo=10880281&eleId=49&offset=1696602&length=85529&dtd=dart4.xsd",
+				"2. 주요 제품 및 서비스": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20251114001322&dcmNo=10880281&eleId=11&offset=14139&length=7481&dtd=dart4.xsd",
+				"2. 연결재무제표 작성기준 및 중요한 회계정책 (연결), 2025년 사업보고서": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20260323000924&dcmNo=11164491&eleId=26&offset=552123&length=45949&dtd=dart4.xsd",
+				"3. 영업부문 정보 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20251114001322&dcmNo=10880281&eleId=27&offset=320976&length=70578&dtd=dart4.xsd",
+				"1. 일반 사항 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20251114001322&dcmNo=10880281&eleId=25&offset=280508&length=36867&dtd=dart4.xsd",
+				"2-4. 연결 현금흐름표": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20251114001322&dcmNo=10880281&eleId=23&offset=253867&length=26477&dtd=dart4.xsd",
+				"2-2. 연결 포괄손익계산서": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20251114001322&dcmNo=10880281&eleId=21&offset=162133&length=37439&dtd=dart4.xsd",
+				"1. 사업의 개요": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20251114001322&dcmNo=10880281&eleId=10&offset=12690&length=1445&dtd=dart4.xsd",
+				"28. 기타수익 및 기타비용 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20251114001322&dcmNo=10880281&eleId=52&offset=1925646&length=31047&dtd=dart4.xsd",
+				"3. 원재료 및 생산설비": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20251114001322&dcmNo=10880281&eleId=12&offset=21624&length=50531&dtd=dart4.xsd",
+				"3. 원재료 및 생산설비, 2024년 3분기 보고서": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20241114002041&dcmNo=10184540&eleId=12&offset=21090&length=27736&dtd=dart4.xsd",
+				"2. 주요 제품 및 서비스, 2024년 3분기 보고서": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20241114002041&dcmNo=10184540&eleId=11&offset=13414&length=7672&dtd=dart4.xsd",
+				"31. 현금흐름표 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20251114001322&dcmNo=10880281&eleId=55&offset=1978877&length=49401&dtd=dart4.xsd",
+				"2-1. 연결 재무상태표": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20251114001322&dcmNo=10880281&eleId=20&offset=122569&length=39564&dtd=dart4.xsd",
+				"18. 사채 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20251114001322&dcmNo=10880281&eleId=42&offset=1255762&length=46564&dtd=dart4.xsd",
+				"21. 우발채무와 약정사항 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20251114001322&dcmNo=10880281&eleId=45&offset=1373858&length=162814&dtd=dart4.xsd",
+				"2. 우발부채 등에 관한 사항": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20251114001322&dcmNo=10880281&eleId=118&offset=4467871&length=41643&dtd=dart4.xsd",
+				"6. 배당에 관한 사항": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20251114001322&dcmNo=10880281&eleId=97&offset=4120674&length=19540&dtd=dart4.xsd",
+				"23. 자기주식 (연결)": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20251114001322&dcmNo=10880281&eleId=47&offset=1550309&length=14987&dtd=dart4.xsd",
+				"VII. 주주에 관한 사항": "https://dart.fss.or.kr/report/viewer.do?rcpNo=20251114001322&dcmNo=10880281&eleId=110&offset=4329938&length=23977&dtd=dart4.xsd"
+			}
+		}
+	],
+	"rows": [
+		{
+			"id": "4",
+			"see": "금융리스 비중은 2024년 1~3월 37%에서 2026년 1~9월 51%로 높아졌습니다.",
+			"note": "비중은 연초부터 그 분기까지의 매출로 계산했습니다. 렌탈은 금융리스, 운용리스, 서비스의 합계입니다. 운용리스는 요금을 리스 기간에 나누어 매출로 기록하는 방식입니다. 금융리스는 이자를 포함합니다. 2024년 1~3분기는 2025년 보고서의 금액입니다.",
+			"key": {
+				"unit": "%",
+				"digits": 1,
+				"sum": true,
+				"name": "금융리스 비중",
+				"values": [
+					36.9,
+					38.5,
+					39.5,
+					39.6,
+					42.9,
+					45.0,
+					46.1,
+					46.2,
+					49.8,
+					47.5,
+					51.0
+				]
+			},
+			"term": "금융리스는 리스를 시작할 때 제품 대금을 한꺼번에 매출로 기록하고 현금은 나누어 받는 방식입니다.",
+			"unit": "%",
+			"digits": 1,
+			"series": [
+				{
+					"name": "금융리스",
+					"values": [
+						36.9,
+						38.5,
+						39.5,
+						39.6,
+						42.9,
+						45.0,
+						46.1,
+						46.2,
+						49.8,
+						47.5,
+						51.0
+					]
+				},
+				{
+					"name": "운용리스",
+					"values": [
+						20.5,
+						19.5,
+						18.9,
+						18.3,
+						15.4,
+						14.7,
+						14.3,
+						13.9,
+						11.7,
+						11.1,
+						10.8
+					]
+				},
+				{
+					"name": "서비스",
+					"values": [
+						34.7,
+						33.6,
+						33.3,
+						33.3,
+						32.3,
+						31.1,
+						30.7,
+						30.8,
+						30.5,
+						32.8,
+						28.7
+					]
+				},
+				{
+					"name": "일시불·기타",
+					"values": [
+						7.8,
+						8.4,
+						8.4,
+						8.9,
+						9.4,
+						9.3,
+						8.9,
+						9.1,
+						8.0,
+						8.6,
+						9.5
+					]
+				}
+			],
+			"cells": [
+				{
+					"answer": "정수기, 청정기, 비데 등의 렌탈이 1~9월 매출의 90.5%입니다.",
+					"origin": [
+						{
+							"name": "금융리스의 매출이익(손실)",
+							"at": [
+								[
+									"2025년 1~9월",
+									"1,509,507"
+								],
+								[
+									"2026년 1~9월",
+									"1,891,415"
+								]
+							]
+						},
+						{
+							"name": "금융리스(이자부분)",
+							"at": [
+								[
+									"2025년 1~9월",
+									"190,408"
+								],
+								[
+									"2026년 1~9월",
+									"251,495"
+								]
+							]
+						},
+						{
+							"name": "운용리스수익",
+							"at": [
+								[
+									"2025년 1~9월",
+									"526,851"
+								],
+								[
+									"2026년 1~9월",
+									"451,758"
+								]
+							]
+						},
+						{
+							"name": "렌탈 및 멤버쉽",
+							"at": [
+								[
+									"2025년 1~9월",
+									"3,359,506"
+								],
+								[
+									"2026년 1~9월",
+									"3,799,920"
+								]
+							]
+						},
+						{
+							"name": "매출 합계",
+							"at": [
+								[
+									"2025년 1~9월",
+									"3,688,194"
+								],
+								[
+									"2026년 1~9월",
+									"4,198,055"
+								]
+							]
+						}
+					],
+					"sources": [
+						"4. 매출 및 수주상황",
+						"25. 매출과 매출원가 (연결)",
+						"2. 주요 제품 및 서비스",
+						"2. 연결재무제표 작성기준 및 중요한 회계정책 (연결), 2025년 사업보고서"
+					]
+				},
+				{
+					"answer": "정수기, 청정기, 비데 등의 렌탈이 1~6월 매출의 91.4%입니다.",
+					"origin": [
+						{
+							"name": "금융리스의 매출이익(손실)",
+							"at": [
+								[
+									"2025년 1~6월",
+									"972,218"
+								],
+								[
+									"2026년 1~6월",
+									"1,153,549"
+								]
+							]
+						},
+						{
+							"name": "금융리스(이자부분)",
+							"at": [
+								[
+									"2025년 1~6월",
+									"122,574"
+								],
+								[
+									"2026년 1~6월",
+									"163,788"
+								]
+							]
+						},
+						{
+							"name": "운용리스수익",
+							"at": [
+								[
+									"2025년 1~6월",
+									"357,781"
+								],
+								[
+									"2026년 1~6월",
+									"306,415"
+								]
+							]
+						},
+						{
+							"name": "렌탈 및 멤버쉽",
+							"at": [
+								[
+									"2025년 1~6월",
+									"2,208,656"
+								],
+								[
+									"2026년 1~6월",
+									"2,532,904"
+								]
+							]
+						},
+						{
+							"name": "매출 합계",
+							"at": [
+								[
+									"2025년 1~6월",
+									"2,433,794"
+								],
+								[
+									"2026년 1~6월",
+									"2,771,943"
+								]
+							]
+						}
+					],
+					"sources": [
+						"4. 매출 및 수주상황",
+						"25. 매출과 매출원가 (연결)",
+						"2. 주요 제품 및 서비스",
+						"2. 연결재무제표 작성기준 및 중요한 회계정책 (연결), 2025년 사업보고서"
+					]
+				},
+				{
+					"answer": "정수기, 청정기, 비데 등의 렌탈이 1~3월 매출의 92.0%입니다.",
+					"origin": [
+						{
+							"name": "금융리스(이자제외)",
+							"at": [
+								[
+									"2025년 1~3월",
+									"445,223"
+								],
+								[
+									"2026년 1~3월",
+									"582,920"
+								]
+							]
+						},
+						{
+							"name": "금융리스(이자부분)",
+							"at": [
+								[
+									"2025년 1~3월",
+									"59,201"
+								],
+								[
+									"2026년 1~3월",
+									"78,785"
+								]
+							]
+						},
+						{
+							"name": "운용리스수익",
+							"at": [
+								[
+									"2025년 1~3월",
+									"181,229"
+								],
+								[
+									"2026년 1~3월",
+									"155,986"
+								]
+							]
+						},
+						{
+							"name": "렌탈 및 멤버쉽",
+							"at": [
+								[
+									"2025년 1~3월",
+									"1,064,884"
+								],
+								[
+									"2026년 1~3월",
+									"1,223,133"
+								]
+							]
+						},
+						{
+							"name": "매출 합계",
+							"at": [
+								[
+									"2025년 1~3월",
+									"1,174,919"
+								],
+								[
+									"2026년 1~3월",
+									"1,329,736"
+								]
+							]
+						}
+					],
+					"sources": [
+						"4. 매출 및 수주상황",
+						"25. 매출과 매출원가 (연결)",
+						"2. 주요 제품 및 서비스",
+						"2. 연결재무제표 작성기준 및 중요한 회계정책 (연결), 2025년 사업보고서"
+					]
+				},
+				{
+					"answer": "정수기, 청정기, 비데 등의 렌탈이 2025년 매출의 90.9%입니다.",
+					"origin": [
+						{
+							"name": "금융리스(이자제외)",
+							"at": [
+								[
+									"2024년 1~12월",
+									"1,507,592"
+								],
+								[
+									"2025년 1~12월",
+									"2,030,235"
+								]
+							]
+						},
+						{
+							"name": "금융리스(이자부분)",
+							"at": [
+								[
+									"2024년 1~12월",
+									"198,821"
+								],
+								[
+									"2025년 1~12월",
+									"263,614"
+								]
+							]
+						},
+						{
+							"name": "운용리스수익",
+							"at": [
+								[
+									"2024년 1~12월",
+									"787,163"
+								],
+								[
+									"2025년 1~12월",
+									"689,325"
+								]
+							]
+						},
+						{
+							"name": "렌탈 및 멤버쉽",
+							"at": [
+								[
+									"2024년 1~12월",
+									"3,927,198"
+								],
+								[
+									"2025년 1~12월",
+									"4,513,777"
+								]
+							]
+						},
+						{
+							"name": "매출 합계",
+							"at": [
+								[
+									"2024년 1~12월",
+									"4,310,141"
+								],
+								[
+									"2025년 1~12월",
+									"4,963,566"
+								]
+							]
+						}
+					],
+					"sources": [
+						"4. 매출 및 수주상황",
+						"27. 매출과 매출원가 (연결)",
+						"2. 주요 제품 및 서비스",
+						"2. 연결재무제표 작성기준 및 중요한 회계정책 (연결)"
+					]
+				},
+				{
+					"answer": "정수기, 청정기, 비데 등의 렌탈이 1~9월 매출의 91.1%입니다.",
+					"origin": [
+						{
+							"name": "금융리스(이자제외)",
+							"at": [
+								[
+									"2024년 1~9월",
+									"1,112,269"
+								],
+								[
+									"2025년 1~9월",
+									"1,509,507"
+								]
+							]
+						},
+						{
+							"name": "금융리스(이자부분)",
+							"at": [
+								[
+									"2024년 1~9월",
+									"144,035"
+								],
+								[
+									"2025년 1~9월",
+									"190,408"
+								]
+							]
+						},
+						{
+							"name": "운용리스수익",
+							"at": [
+								[
+									"2024년 1~9월",
+									"601,468"
+								],
+								[
+									"2025년 1~9월",
+									"526,851"
+								]
+							]
+						},
+						{
+							"name": "렌탈 및 멤버쉽",
+							"at": [
+								[
+									"2024년 1~9월",
+									"2,917,298"
+								],
+								[
+									"2025년 1~9월",
+									"3,359,506"
+								]
+							]
+						},
+						{
+							"name": "매출 합계",
+							"at": [
+								[
+									"2024년 1~9월",
+									"3,184,431"
+								],
+								[
+									"2025년 1~9월",
+									"3,688,194"
+								]
+							]
+						}
+					],
+					"sources": [
+						"4. 매출 및 수주상황",
+						"25. 매출과 매출원가 (연결)",
+						"2. 주요 제품 및 서비스",
+						"2. 연결재무제표 작성기준 및 중요한 회계정책 (연결), 2025년 사업보고서"
+					]
+				}
+			]
+		},
+		{
+			"id": "54",
+			"see": "화장품, 수처리 등 다른 사업은 2024년 1분기 매출의 2.0%에서 3.6%로 늘었지만 2026년 3분기까지 7개 분기 연속 영업적자입니다.",
+			"guide": "위는 분기 매출이며 보라색이 화장품, 수처리 등 다른 사업입니다. 아래는 다른 사업의 분기 영업손익이며 눈금이 다릅니다(억 원).",
+			"key": {
+				"unit": "%",
+				"digits": 1,
+				"name": "다른 사업 비중",
+				"values": [
+					2.0,
+					2.1,
+					1.9,
+					3.2,
+					2.1,
+					2.4,
+					1.8,
+					3.0,
+					2.2,
+					2.8,
+					3.6
+				]
+			},
+			"unit": "억",
+			"stack": 2,
+			"series": [
+				{
+					"name": "주력 환경가전",
+					"values": [
+						9818,
+						10594,
+						10791,
+						10893,
+						11504,
+						12289,
+						12321,
+						12370,
+						13004,
+						14018,
+						13751
+					]
+				},
+				{
+					"name": "다른 사업",
+					"values": [
+						201,
+						228,
+						212,
+						364,
+						245,
+						300,
+						223,
+						384,
+						294,
+						404,
+						511
+					]
+				},
+				{
+					"name": "다른 사업 영업손익",
+					"values": [
+						-9,
+						65,
+						34,
+						80,
+						-24,
+						-27,
+						-40,
+						-16,
+						-61,
+						-157,
+						-48
+					]
+				}
+			],
+			"cells": [
+				{
+					"answer": "3분기 매출의 96.4%가 주력인 환경가전에서 발생합니다.",
+					"text": "수처리 회사 코웨이엔텍은 미국에 COWAY ENTECH USA, Inc.를 설립했습니다.",
+					"more": "다른 사업의 매출은 511억 원으로 2분기보다 107억 원 늘었습니다. 영업손실은 48억 원입니다. 사업별 투자액은 영업부문 정보에 없습니다.",
+					"origin": [
+						{
+							"name": "기타부문 수익",
+							"at": [
+								[
+									"1~6월",
+									"69,745"
+								],
+								[
+									"1~9월",
+									"120,804"
+								]
+							]
+						},
+						{
+							"name": "기타부문 영업이익(손실)",
+							"at": [
+								[
+									"1~6월",
+									"−21,824"
+								],
+								[
+									"1~9월",
+									"−26,670"
+								]
+							]
+						},
+						"연결범위 포함 ⟦COWAY ENTECH USA, Inc. 신규 설립⟧"
+					],
+					"sources": [
+						"3. 영업부문 정보 (연결)",
+						"1. 일반 사항 (연결)"
+					]
+				},
+				{
+					"answer": "2분기 매출의 97.2%가 주력인 환경가전에서 발생합니다.",
+					"text": "공업용수를 공급하던 포천맑은물(주)은 3월 30일 파산관재인이 선임되어 이번 보고서부터 연결 대상에서 제외됐습니다.",
+					"more": "다른 사업의 매출은 404억 원으로 1분기보다 110억 원 늘었습니다. 영업손실은 157억 원입니다. 사업별 투자액은 영업부문 정보에 없습니다.",
+					"origin": [
+						{
+							"name": "기타부문 수익",
+							"at": [
+								[
+									"1~3월",
+									"29,377"
+								],
+								[
+									"1~6월",
+									"69,745"
+								]
+							]
+						},
+						{
+							"name": "기타부문 영업이익(손실)",
+							"at": [
+								[
+									"1~3월",
+									"−6,119"
+								],
+								[
+									"1~6월",
+									"−21,824"
+								]
+							]
+						},
+						"⟦2026년 3월 30일 파산관재인 선임으로 인해 연결회사의 지배력이 상실되어 연결대상에서 제외되었습니다.⟧"
+					],
+					"sources": [
+						"3. 영업부문 정보 (연결)",
+						"1. 일반 사항 (연결)"
+					]
+				},
+				{
+					"answer": "1분기 매출의 97.8%가 주력인 환경가전에서 발생합니다.",
+					"text": "인도네시아에는 정수기 서비스를 대행할 PT COWAY CSM INDONESIA를 설립했습니다.",
+					"more": "다른 사업의 매출은 294억 원으로 4분기보다 90억 원 줄었습니다. 영업손실은 61억 원입니다. 사업별 투자액은 영업부문 정보에 없습니다.",
+					"origin": [
+						{
+							"name": "기타부문 수익",
+							"at": [
+								[
+									"1~3월",
+									"29,377"
+								]
+							]
+						},
+						{
+							"name": "기타부문 영업이익(손실)",
+							"at": [
+								[
+									"1~3월",
+									"−6,119"
+								]
+							]
+						},
+						"PT COWAY CSM INDONESIA ⟦당분기 중 신규 설립되었습니다.⟧"
+					],
+					"sources": [
+						"3. 영업부문 정보 (연결)",
+						"1. 일반 사항 (연결)"
+					]
+				},
+				{
+					"answer": "4분기 매출의 97.0%가 주력인 환경가전에서 발생합니다.",
+					"text": "9월에 설립한 인도 정수기 판매·렌탈 회사가 연결 대상에 포함됐습니다.",
+					"more": "다른 사업의 매출은 384억 원으로 3분기보다 161억 원 늘었습니다. 영업손실은 16억 원입니다. 사업별 투자액은 영업부문 정보에 없습니다.",
+					"origin": [
+						{
+							"name": "기타부문 수익",
+							"at": [
+								[
+									"1~9월",
+									"76,800"
+								],
+								[
+									"1~12월",
+									"115,166"
+								]
+							]
+						},
+						{
+							"name": "기타부문 영업이익(손실)",
+							"at": [
+								[
+									"1~9월",
+									"−9,056"
+								],
+								[
+									"1~12월",
+									"−10,694"
+								]
+							]
+						},
+						"연결범위 포함 ⟦COWAY INDIA PRIVATE LIMITED 신규 설립⟧"
+					],
+					"sources": [
+						"3. 영업부문 정보 (연결)",
+						"1. 일반 사항 (연결)",
+						"2. 회사의 연혁"
+					]
+				},
+				{
+					"answer": "3분기 매출의 98.2%가 주력인 환경가전에서 발생합니다.",
+					"text": "연결 대상인 종속기업은 19개로 2분기와 같습니다.",
+					"more": "다른 사업의 매출은 223억 원으로 2분기보다 77억 원 줄었습니다. 영업손실은 40억 원입니다. 사업별 투자액은 영업부문 정보에 없습니다.",
+					"origin": [
+						{
+							"name": "기타부문 수익",
+							"at": [
+								[
+									"1~6월",
+									"54,521"
+								],
+								[
+									"1~9월",
+									"76,800"
+								]
+							]
+						},
+						{
+							"name": "기타부문 영업이익(손실)",
+							"at": [
+								[
+									"1~6월",
+									"−5,012"
+								],
+								[
+									"1~9월",
+									"−9,056"
+								]
+							]
+						},
+						"COWAY (Malaysia) SDN. BHD. 등 ⟦19개 종속기업⟧"
+					],
+					"sources": [
+						"3. 영업부문 정보 (연결)",
+						"1. 일반 사항 (연결)"
+					]
+				}
+			]
+		},
+		{
+			"id": "21",
+			"see": "2024년 1분기부터 11개 분기를 합하면 순이익은 1조 6,547억 원이고 영업활동에서 들어온 현금은 1,501억 원입니다.",
+			"guide": "위는 이자를 포함한 금융리스의 분기 매출, 아래는 분기 순이익과 영업활동 현금흐름이며 눈금이 다릅니다(억 원).",
+			"key": {
+				"unit": "억",
+				"name": "영업활동 현금흐름",
+				"values": [
+					1201,
+					647,
+					927,
+					529,
+					-65,
+					-93,
+					116,
+					397,
+					60,
+					-607,
+					-1611
+				]
+			},
+			"unit": "억",
+			"series": [
+				{
+					"name": "금융리스 매출",
+					"values": [
+						3701,
+						4330,
+						4533,
+						4501,
+						5044,
+						5904,
+						6051,
+						5939,
+						6617,
+						6556,
+						8256
+					]
+				},
+				{
+					"name": "순이익",
+					"values": [
+						1277,
+						1542,
+						1795,
+						1041,
+						1388,
+						1555,
+						1760,
+						1472,
+						1820,
+						1783,
+						1115
+					]
+				},
+				{
+					"name": "영업활동 현금흐름",
+					"values": [
+						1201,
+						647,
+						927,
+						529,
+						-65,
+						-93,
+						116,
+						397,
+						60,
+						-607,
+						-1611
+					]
+				}
+			],
+			"cells": [
+				{
+					"answer": "금융리스 매출은 1년 전보다 36.4% 늘었지만 영업활동에서는 현금 1,611억 원이 나갔습니다.",
+					"last": "금융리스 매출은 2분기보다 25.9% 늘었지만 영업활동에서는 현금 1,611억 원이 나갔습니다.",
+					"text": "금융리스는 리스를 시작할 때 제품 대금을 매출로 기록하고 현금은 나누어 받습니다.",
+					"more": "3분기 순이익은 1,115억 원으로 영업활동 현금흐름보다 2,726억 원 많습니다. 금융리스 매출은 이자를 포함해 8,256억 원입니다. 1~9월 누적으로는 1년 전보다 26.1% 늘었습니다. 수량, 가격, 환율이 각각 미친 금액은 보고서에서 확인하지 못했습니다.",
+					"origin": [
+						{
+							"name": "금융리스의 매출이익(손실)",
+							"at": [
+								[
+									"2025년 3분기",
+									"537,288"
+								],
+								[
+									"2026년 3분기",
+									"737,866"
+								]
+							]
+						},
+						{
+							"name": "금융리스(이자부분)",
+							"at": [
+								[
+									"2025년 3분기",
+									"67,834"
+								],
+								[
+									"2026년 3분기",
+									"87,707"
+								]
+							]
+						},
+						{
+							"name": "영업활동현금흐름",
+							"at": [
+								[
+									"1~6월",
+									"−54,679"
+								],
+								[
+									"1~9월",
+									"−215,774"
+								]
+							]
+						}
+					],
+					"sources": [
+						"2-4. 연결 현금흐름표",
+						"25. 매출과 매출원가 (연결)",
+						"2-2. 연결 포괄손익계산서",
+						"2. 연결재무제표 작성기준 및 중요한 회계정책 (연결), 2025년 사업보고서"
+					]
+				},
+				{
+					"answer": "금융리스 매출은 1년 전보다 11.1% 늘었지만 영업활동에서는 현금 607억 원이 나갔습니다.",
+					"last": "금융리스 매출은 1분기보다 0.9% 줄었고 영업활동에서는 현금 607억 원이 나갔습니다.",
+					"text": "금융리스는 리스를 시작할 때 제품 대금을 매출로 기록하고 현금은 나누어 받습니다.",
+					"more": "2분기 순이익은 1,783억 원으로 영업활동 현금흐름보다 2,390억 원 많습니다. 금융리스 매출은 이자를 포함해 6,556억 원입니다. 1~6월 누적으로는 1년 전보다 20.3% 늘었습니다. 수량, 가격, 환율이 각각 미친 금액은 보고서에서 확인하지 못했습니다.",
+					"origin": [
+						{
+							"name": "금융리스의 매출이익(손실)",
+							"at": [
+								[
+									"2025년 2분기",
+									"526,995"
+								],
+								[
+									"2026년 2분기",
+									"570,629"
+								]
+							]
+						},
+						{
+							"name": "금융리스(이자부분)",
+							"at": [
+								[
+									"2025년 2분기",
+									"63,373"
+								],
+								[
+									"2026년 2분기",
+									"85,003"
+								]
+							]
+						},
+						{
+							"name": "영업활동현금흐름",
+							"at": [
+								[
+									"1~3월",
+									"6,036"
+								],
+								[
+									"1~6월",
+									"−54,679"
+								]
+							]
+						}
+					],
+					"sources": [
+						"2-4. 연결 현금흐름표",
+						"25. 매출과 매출원가 (연결)",
+						"2-2. 연결 포괄손익계산서",
+						"2. 연결재무제표 작성기준 및 중요한 회계정책 (연결), 2025년 사업보고서"
+					]
+				},
+				{
+					"answer": "금융리스 매출은 1년 전보다 31.2% 늘었고 영업활동에서 들어온 현금은 60억 원입니다.",
+					"last": "금융리스 매출은 4분기보다 11.4% 늘었고 영업활동에서 들어온 현금은 60억 원입니다.",
+					"text": "금융리스는 리스를 시작할 때 제품 대금을 매출로 기록하고 현금은 나누어 받습니다.",
+					"more": "1분기 순이익은 1,820억 원으로 영업활동 현금흐름보다 1,760억 원 많습니다. 금융리스 매출은 이자를 포함해 6,617억 원입니다. 수량, 가격, 환율이 각각 미친 금액은 보고서에서 확인하지 못했습니다.",
+					"origin": [
+						{
+							"name": "금융리스(이자제외)",
+							"at": [
+								[
+									"2025년 1분기",
+									"445,223"
+								],
+								[
+									"2026년 1분기",
+									"582,920"
+								]
+							]
+						},
+						{
+							"name": "금융리스(이자부분)",
+							"at": [
+								[
+									"2025년 1분기",
+									"59,201"
+								],
+								[
+									"2026년 1분기",
+									"78,785"
+								]
+							]
+						},
+						{
+							"name": "영업활동현금흐름",
+							"at": [
+								[
+									"1~3월",
+									"6,036"
+								]
+							]
+						}
+					],
+					"sources": [
+						"2-4. 연결 현금흐름표",
+						"25. 매출과 매출원가 (연결)",
+						"2-2. 연결 포괄손익계산서",
+						"2. 연결재무제표 작성기준 및 중요한 회계정책 (연결), 2025년 사업보고서"
+					]
+				},
+				{
+					"answer": "금융리스 매출은 1년 전보다 32.0% 늘었고 영업활동에서 들어온 현금은 397억 원입니다.",
+					"last": "금융리스 매출은 3분기보다 1.8% 줄었지만 영업활동에서 들어온 현금은 397억 원입니다.",
+					"text": "금융리스는 리스를 시작할 때 제품 대금을 매출로 기록하고 현금은 나누어 받습니다.",
+					"more": "4분기 순이익은 1,472억 원으로 영업활동 현금흐름보다 1,075억 원 많습니다. 금융리스 매출은 이자를 포함해 5,939억 원입니다. 2025년 누적으로는 1년 전보다 34.4% 늘었습니다. 수량, 가격, 환율이 각각 미친 금액은 보고서에서 확인하지 못했습니다.",
+					"origin": [
+						{
+							"name": "금융리스(이자제외)",
+							"at": [
+								[
+									"1~9월",
+									"1,509,507"
+								],
+								[
+									"1~12월",
+									"2,030,235"
+								]
+							]
+						},
+						{
+							"name": "금융리스(이자부분)",
+							"at": [
+								[
+									"1~9월",
+									"190,408"
+								],
+								[
+									"1~12월",
+									"263,614"
+								]
+							]
+						},
+						{
+							"name": "영업활동현금흐름",
+							"at": [
+								[
+									"1~9월",
+									"−4,205"
+								],
+								[
+									"1~12월",
+									"35,544"
+								]
+							]
+						}
+					],
+					"sources": [
+						"2-4. 연결 현금흐름표",
+						"27. 매출과 매출원가 (연결)",
+						"2-2. 연결 포괄손익계산서",
+						"2. 연결재무제표 작성기준 및 중요한 회계정책 (연결)"
+					]
+				},
+				{
+					"answer": "금융리스 매출은 1년 전보다 33.5% 늘었고 영업활동에서 들어온 현금은 116억 원입니다.",
+					"last": "금융리스 매출은 2분기보다 2.5% 늘었고 영업활동에서 들어온 현금은 116억 원입니다.",
+					"text": "금융리스는 리스를 시작할 때 제품 대금을 매출로 기록하고 현금은 나누어 받습니다.",
+					"more": "3분기 순이익은 1,760억 원으로 영업활동 현금흐름보다 1,643억 원 많습니다. 금융리스 매출은 이자를 포함해 6,051억 원입니다. 1~9월 누적으로는 1년 전보다 35.3% 늘었습니다. 수량, 가격, 환율이 각각 미친 금액은 보고서에서 확인하지 못했습니다.",
+					"origin": [
+						{
+							"name": "금융리스(이자제외)",
+							"at": [
+								[
+									"2024년 3분기",
+									"402,638"
+								],
+								[
+									"2025년 3분기",
+									"537,288"
+								]
+							]
+						},
+						{
+							"name": "금융리스(이자부분)",
+							"at": [
+								[
+									"2024년 3분기",
+									"50,618"
+								],
+								[
+									"2025년 3분기",
+									"67,834"
+								]
+							]
+						},
+						{
+							"name": "영업활동현금흐름",
+							"at": [
+								[
+									"1~6월",
+									"−15,822"
+								],
+								[
+									"1~9월",
+									"−4,205"
+								]
+							]
+						}
+					],
+					"sources": [
+						"2-4. 연결 현금흐름표",
+						"25. 매출과 매출원가 (연결)",
+						"2-2. 연결 포괄손익계산서",
+						"2. 연결재무제표 작성기준 및 중요한 회계정책 (연결), 2025년 사업보고서"
+					]
+				}
+			]
+		},
+		{
+			"id": "22",
+			"see": "계정은 2023년 말보다 21% 늘었고, 석 달 동안 늘어난 수가 2024년 1분기 6만 개에서 20만 개로 많아졌습니다.",
+			"guide": "계단 하나의 높이가 석 달 동안 늘어난 계정입니다(만 개). 세로축은 0부터 시작하지 않습니다.",
+			"key": {
+				"unit": "만 개",
+				"name": "국내 계정",
+				"values": [
+					685,
+					693,
+					700,
+					713,
+					721,
+					736,
+					752,
+					765,
+					781,
+					804,
+					824
+				]
+			},
+			"unit": "만 개",
+			"start": 679,
+			"level": "국내 계정",
+			"series": [
+				{
+					"name": "늘어난 계정",
+					"values": [
+						6,
+						8,
+						7,
+						13,
+						8,
+						15,
+						16,
+						13,
+						16,
+						23,
+						20
+					]
+				}
+			],
+			"cells": [
+				{
+					"answer": "국내 렌탈·멤버십 계정 수입니다. 824만 개보다 늘었는지 확인합니다.",
+					"text": "1년 전보다 72만 개, 2분기보다 20만 개 늘었습니다.",
+					"origin": [
+						"2026년 ⟨6월말⟩⟦9월말⟧ 현재 국내 기준 약 ⟨804만의⟩⟦824만의⟧ 렌탈 및 멤버쉽 계정을 확보하고 있습니다."
+					],
+					"sources": [
+						"1. 사업의 개요"
+					]
+				},
+				{
+					"answer": "국내 렌탈·멤버십 계정 수입니다. 804만 개보다 늘었는지 확인합니다.",
+					"text": "1년 전보다 68만 개, 1분기보다 23만 개 늘었습니다.",
+					"origin": [
+						"2026년 ⟨3월말⟩⟦6월말⟧ 현재 국내 기준 약 ⟨781만의⟩⟦804만의⟧ 렌탈 및 멤버쉽 계정을 확보하고 있습니다."
+					],
+					"sources": [
+						"1. 사업의 개요"
+					]
+				},
+				{
+					"answer": "국내 렌탈·멤버십 계정 수입니다. 781만 개보다 늘었는지 확인합니다.",
+					"text": "1년 전보다 60만 개, 4분기보다 16만 개 늘었습니다.",
+					"origin": [
+						"⟨2025년 12월말⟩⟦2026년 3월말⟧ 현재 국내 기준 약 ⟨765만의⟩⟦781만의⟧ 렌탈 및 멤버쉽 계정을 확보하고 있습니다."
+					],
+					"sources": [
+						"1. 사업의 개요"
+					]
+				},
+				{
+					"answer": "국내 렌탈·멤버십 계정 수입니다. 765만 개보다 늘었는지 확인합니다.",
+					"text": "1년 전보다 52만 개, 3분기보다 13만 개 늘었습니다.",
+					"origin": [
+						"2025년 ⟨9월말⟩⟦12월말⟧ 현재 국내 기준 약 ⟨752만의⟩⟦765만의⟧ 렌탈 및 멤버쉽 계정을 확보하고 있습니다."
+					],
+					"sources": [
+						"1. 사업의 개요"
+					]
+				},
+				{
+					"answer": "국내 렌탈·멤버십 계정 수입니다. 752만 개보다 늘었는지 확인합니다.",
+					"text": "1년 전보다 52만 개, 2분기보다 16만 개 늘었습니다.",
+					"origin": [
+						"2025년 ⟨6월말⟩⟦9월말⟧ 현재 국내 기준 약 ⟨736만의⟩⟦752만의⟧ 렌탈 및 멤버쉽 계정을 확보하고 있습니다."
+					],
+					"sources": [
+						"1. 사업의 개요"
+					]
+				}
+			]
+		},
+		{
+			"id": "6",
+			"see": "순손실을 기록한 분기는 11개 가운데 말레이시아 0개, 태국 4개, 미국(Coway USA) 5개, 인도네시아 8개입니다.",
+			"guide": "원의 크기는 석 달 동안의 손익이며 채운 원은 순이익, 빈 원은 순손실입니다(억 원). 작은 원은 크게, 1억 원 미만의 손익은 1억 원으로 표시했습니다.",
+			"note": "네 법인은 말레이시아, 미국(Coway USA), 태국, 인도네시아입니다.",
+			"key": {
+				"unit": "%",
+				"name": "네 법인 매출의 말레이시아 비중",
+				"values": [
+					77,
+					76,
+					76,
+					75,
+					74,
+					76,
+					76,
+					75,
+					76,
+					75,
+					73
+				]
+			},
+			"unit": "억",
+			"series": [
+				{
+					"name": "말레이시아",
+					"values": [
+						220,
+						306,
+						651,
+						113,
+						377,
+						642,
+						434,
+						508,
+						549,
+						597,
+						553
+					],
+					"more": "매출 4,280억"
+				},
+				{
+					"name": "미국(Coway USA)",
+					"values": [
+						-25,
+						29,
+						-26,
+						-38,
+						7,
+						41,
+						-13,
+						-3,
+						20,
+						84,
+						143
+					],
+					"more": "매출 839억"
+				},
+				{
+					"name": "태국",
+					"values": [
+						-77,
+						-12,
+						209,
+						18,
+						8,
+						52,
+						7,
+						40,
+						-66,
+						-37,
+						1
+					],
+					"more": "매출 577억"
+				},
+				{
+					"name": "인도네시아",
+					"values": [
+						-19,
+						-22,
+						8,
+						-37,
+						-17,
+						10,
+						-15,
+						94,
+						-12,
+						-45,
+						-3
+					],
+					"more": "매출 161억"
+				}
+			],
+			"cells": [
+				{
+					"answer": "해외 법인의 3분기 순이익은 말레이시아 553억 원에 집중되어 있습니다.",
+					"text": "네 법인 3분기 매출의 73%도 말레이시아에서 발생합니다. 환율 변동으로 외화 자산과 부채의 환산에서 세금 차감 전 927억 원 손실이 발생했습니다.",
+					"more": "3분기 미국(Coway USA)은 순이익 143억 원, 태국은 순이익 1억 원, 인도네시아는 순손실 3억 원입니다. 태국은 1~9월을 합하면 순손실 102억 원이며 1년 전에는 순이익 66억 원이었습니다.",
+					"origin": [
+						{
+							"name": "말레이시아 법인 매출액",
+							"at": [
+								[
+									"1~6월",
+									"840,700"
+								],
+								[
+									"1~9월",
+									"1,268,655"
+								]
+							]
+						},
+						{
+							"name": "말레이시아 법인 당기손익",
+							"at": [
+								[
+									"1~6월",
+									"114,591"
+								],
+								[
+									"1~9월",
+									"169,902"
+								]
+							]
+						},
+						{
+							"name": "태국 법인 당기손익",
+							"at": [
+								[
+									"2025년 1~9월",
+									"6,635"
+								],
+								[
+									"2026년 1~9월",
+									"−10,233"
+								]
+							]
+						},
+						{
+							"name": "외화환산이익",
+							"at": [
+								[
+									"2026년 3분기",
+									"−34,351"
+								]
+							]
+						},
+						{
+							"name": "외화환산손실",
+							"at": [
+								[
+									"2026년 3분기",
+									"58,329"
+								]
+							]
+						},
+						{
+							"name": "이익에서 손실을 뺀 금액",
+							"at": [
+								[
+									"2026년 3분기",
+									"−92,680"
+								]
+							]
+						}
+					],
+					"sources": [
+						"1. 일반 사항 (연결)",
+						"28. 기타수익 및 기타비용 (연결)"
+					]
+				},
+				{
+					"answer": "해외 법인의 2분기 순이익은 말레이시아 597억 원에 집중되어 있습니다.",
+					"text": "네 법인 2분기 매출의 75%도 말레이시아에서 발생합니다. 환율 변동으로 외화 자산과 부채의 환산에서 세금 차감 전 27억 원 손실이 발생했습니다.",
+					"more": "2분기 미국(Coway USA)은 순이익 84억 원, 태국은 순손실 37억 원, 인도네시아는 순손실 45억 원입니다. 태국은 1~6월을 합하면 순손실 103억 원이며 1년 전에는 순이익 60억 원이었습니다.",
+					"origin": [
+						{
+							"name": "말레이시아 법인 매출액",
+							"at": [
+								[
+									"1~3월",
+									"406,153"
+								],
+								[
+									"1~6월",
+									"840,700"
+								]
+							]
+						},
+						{
+							"name": "말레이시아 법인 당기손익",
+							"at": [
+								[
+									"1~3월",
+									"54,913"
+								],
+								[
+									"1~6월",
+									"114,591"
+								]
+							]
+						},
+						{
+							"name": "태국 법인 당기손익",
+							"at": [
+								[
+									"2025년 1~6월",
+									"5,965"
+								],
+								[
+									"2026년 1~6월",
+									"−10,317"
+								]
+							]
+						},
+						{
+							"name": "외화환산이익",
+							"at": [
+								[
+									"2026년 2분기",
+									"11,635"
+								]
+							]
+						},
+						{
+							"name": "외화환산손실",
+							"at": [
+								[
+									"2026년 2분기",
+									"14,372"
+								]
+							]
+						},
+						{
+							"name": "이익에서 손실을 뺀 금액",
+							"at": [
+								[
+									"2026년 2분기",
+									"−2,738"
+								]
+							]
+						}
+					],
+					"sources": [
+						"1. 일반 사항 (연결)",
+						"28. 기타수익 및 기타비용 (연결)"
+					]
+				},
+				{
+					"answer": "해외 법인의 1분기 순이익은 말레이시아 549억 원에 집중되어 있습니다.",
+					"text": "네 법인 1분기 매출의 76%도 말레이시아에서 발생합니다. 환율 변동으로 외화 자산과 부채의 환산에서 세금 차감 전 92억 원 이익이 발생했습니다.",
+					"more": "1분기 미국(Coway USA)은 순이익 20억 원, 태국은 순손실 66억 원, 인도네시아는 순손실 12억 원입니다. 태국은 순손실 66억 원이며 1년 전에는 순이익 8억 원이었습니다.",
+					"origin": [
+						{
+							"name": "말레이시아 법인 매출액",
+							"at": [
+								[
+									"1~3월",
+									"406,153"
+								]
+							]
+						},
+						{
+							"name": "말레이시아 법인 당기손익",
+							"at": [
+								[
+									"1~3월",
+									"54,913"
+								]
+							]
+						},
+						{
+							"name": "태국 법인 당기손익",
+							"at": [
+								[
+									"2025년 1~3월",
+									"773"
+								],
+								[
+									"2026년 1~3월",
+									"−6,587"
+								]
+							]
+						},
+						{
+							"name": "외화환산이익",
+							"at": [
+								[
+									"2026년 1분기",
+									"43,428"
+								]
+							]
+						},
+						{
+							"name": "외화환산손실",
+							"at": [
+								[
+									"2026년 1분기",
+									"34,225"
+								]
+							]
+						},
+						{
+							"name": "이익에서 손실을 뺀 금액",
+							"at": [
+								[
+									"2026년 1분기",
+									"9,203"
+								]
+							]
+						}
+					],
+					"sources": [
+						"1. 일반 사항 (연결)",
+						"28. 기타수익 및 기타비용 (연결)"
+					]
+				},
+				{
+					"answer": "해외 법인의 4분기 순이익은 말레이시아 508억 원에 집중되어 있습니다.",
+					"text": "네 법인 4분기 매출의 75%도 말레이시아에서 발생합니다. 환율이 5% 변동하면 세금 차감 전 이익이 177억 원 달라진다고 공시했습니다.",
+					"more": "4분기 미국(Coway USA)은 순손실 3억 원, 태국은 순이익 40억 원, 인도네시아는 순이익 94억 원입니다. 태국은 2025년 전체로는 순이익 107억 원이며 1년 전에는 순이익 137억 원이었습니다.",
+					"origin": [
+						{
+							"name": "말레이시아 법인 매출액",
+							"at": [
+								[
+									"1~9월",
+									"1,036,558"
+								],
+								[
+									"1~12월",
+									"1,409,516"
+								]
+							]
+						},
+						{
+							"name": "말레이시아 법인 당기손익",
+							"at": [
+								[
+									"1~9월",
+									"145,209"
+								],
+								[
+									"1~12월",
+									"196,057"
+								]
+							]
+						},
+						{
+							"name": "태국 법인 당기손익",
+							"at": [
+								[
+									"2024년 1~12월",
+									"13,732"
+								],
+								[
+									"2025년 1~12월",
+									"10,684"
+								]
+							]
+						},
+						{
+							"name": "환율 5% 변동 시 법인세차감전순이익에 미치는 영향",
+							"at": [
+								[
+									"2025년 말",
+									"17,676"
+								]
+							]
+						}
+					],
+					"sources": [
+						"1. 일반 사항 (연결)",
+						"39. 재무위험관리 (연결)"
+					]
+				},
+				{
+					"answer": "해외 법인의 3분기 순이익은 말레이시아 434억 원에 집중되어 있습니다.",
+					"text": "네 법인 3분기 매출의 76%도 말레이시아에서 발생합니다. 환율 변동으로 외화 자산과 부채의 환산에서 세금 차감 전 183억 원 이익이 발생했습니다.",
+					"more": "3분기 미국(Coway USA)은 순손실 13억 원, 태국은 순이익 7억 원, 인도네시아는 순손실 15억 원입니다. 태국은 1~9월을 합하면 순이익 66억 원이며 1년 전에는 순이익 120억 원이었습니다.",
+					"origin": [
+						{
+							"name": "말레이시아 법인 매출액",
+							"at": [
+								[
+									"1~6월",
+									"684,454"
+								],
+								[
+									"1~9월",
+									"1,036,558"
+								]
+							]
+						},
+						{
+							"name": "말레이시아 법인 당기손익",
+							"at": [
+								[
+									"1~6월",
+									"101,811"
+								],
+								[
+									"1~9월",
+									"145,209"
+								]
+							]
+						},
+						{
+							"name": "태국 법인 당기손익",
+							"at": [
+								[
+									"2024년 1~9월",
+									"11,962"
+								],
+								[
+									"2025년 1~9월",
+									"6,635"
+								]
+							]
+						},
+						{
+							"name": "외화환산이익",
+							"at": [
+								[
+									"2025년 3분기",
+									"6,718"
+								]
+							]
+						},
+						{
+							"name": "외화환산손실",
+							"at": [
+								[
+									"2025년 3분기",
+									"−11,597"
+								]
+							]
+						},
+						{
+							"name": "이익에서 손실을 뺀 금액",
+							"at": [
+								[
+									"2025년 3분기",
+									"18,315"
+								]
+							]
+						}
+					],
+					"sources": [
+						"1. 일반 사항 (연결)",
+						"28. 기타수익 및 기타비용 (연결)"
+					]
+				}
+			]
+		},
+		{
+			"id": "24",
+			"see": "2년 전 같은 기간보다 제어장치 구입 단가는 14.1% 올랐지만 정수기 판매 단가는 4.9% 내렸습니다.",
+			"note": "단가는 연초부터 그 분기까지의 평균이며 2024년 1분기를 100으로 표시했습니다. 제어장치는 PBA아세이입니다. 판매 단가는 국내 일시불 판매의 평균이며 월 렌탈 요금이 아닙니다.",
+			"key": {
+				"unit": "원",
+				"sum": true,
+				"name": "정수기 판매 단가",
+				"values": [
+					1205757,
+					1249395,
+					1271149,
+					1229245,
+					1225984,
+					1176537,
+					1189074,
+					1104699,
+					1178549,
+					1216417,
+					1209271
+				]
+			},
+			"digits": 1,
+			"start": 100,
+			"series": [
+				{
+					"name": "제어장치 구입 단가",
+					"values": [
+						100.0,
+						106.798,
+						102.102,
+						100.031,
+						101.872,
+						98.515,
+						100.544,
+						101.349,
+						101.611,
+						109.726,
+						116.513
+					]
+				},
+				{
+					"name": "정수기 판매 단가",
+					"values": [
+						100.0,
+						103.619,
+						105.423,
+						101.948,
+						101.678,
+						97.577,
+						98.616,
+						91.619,
+						97.743,
+						100.884,
+						100.291
+					]
+				}
+			],
+			"cells": [
+				{
+					"last": "1~6월 평균보다 정수기 판매 단가는 0.6% 내렸고 제어장치 단가는 6.2% 올랐습니다.",
+					"answer": "1년 전보다 정수기 판매 단가는 1.7%, 제어장치 단가는 15.9% 올랐습니다.",
+					"text": "제어장치는 보고서에 이름을 기재한 부품 가운데 매입액이 가장 큽니다. 1~9월 평균 단가는 제어장치가 11,141원, 정수기가 1,209,271원입니다.",
+					"more": "다른 부품은 와이어콘덴서가 17.3% 올랐고 헤파필터가 9.0% 내렸습니다. 제품 한 대에 사용하는 부품의 수량이 보고서에 없어 판매가에 반영한 금액은 계산할 수 없습니다.",
+					"origin": [
+						{
+							"name": "PBA아세이",
+							"unit": "원",
+							"at": [
+								[
+									"2025년 1~9월",
+									"9,614"
+								],
+								[
+									"2026년 1~9월",
+									"11,141"
+								]
+							]
+						},
+						{
+							"name": "정수기",
+							"unit": "원",
+							"at": [
+								[
+									"2025년 1~9월",
+									"1,189,074"
+								],
+								[
+									"2026년 1~9월",
+									"1,209,271"
+								]
+							]
+						}
+					],
+					"sources": [
+						"3. 원재료 및 생산설비",
+						"2. 주요 제품 및 서비스",
+						"3. 원재료 및 생산설비, 2025년 3분기 보고서",
+						"2. 주요 제품 및 서비스, 2025년 3분기 보고서"
+					]
+				},
+				{
+					"last": "1~3월 평균보다 정수기 판매 단가는 3.2%, 제어장치 단가는 8.0% 올랐습니다.",
+					"answer": "1년 전보다 정수기 판매 단가는 3.4%, 제어장치 단가는 11.4% 올랐습니다.",
+					"text": "제어장치는 보고서에 이름을 기재한 부품 가운데 매입액이 가장 큽니다. 1~6월 평균 단가는 제어장치가 10,492원, 정수기가 1,216,417원입니다.",
+					"more": "다른 부품은 와이어콘덴서가 16.8% 올랐고 컴프레샤가 4.2% 내렸습니다. 제품 한 대에 사용하는 부품의 수량이 보고서에 없어 판매가에 반영한 금액은 계산할 수 없습니다.",
+					"origin": [
+						{
+							"name": "PBA아세이",
+							"unit": "원",
+							"at": [
+								[
+									"2025년 1~6월",
+									"9,420"
+								],
+								[
+									"2026년 1~6월",
+									"10,492"
+								]
+							]
+						},
+						{
+							"name": "정수기",
+							"unit": "원",
+							"at": [
+								[
+									"2025년 1~6월",
+									"1,176,537"
+								],
+								[
+									"2026년 1~6월",
+									"1,216,417"
+								]
+							]
+						}
+					],
+					"sources": [
+						"3. 원재료 및 생산설비",
+						"2. 주요 제품 및 서비스",
+						"3. 원재료 및 생산설비, 2025년 2분기 보고서",
+						"2. 주요 제품 및 서비스, 2025년 2분기 보고서"
+					]
+				},
+				{
+					"last": "2025년 평균보다 정수기 판매 단가는 6.7%, 제어장치 단가는 0.3% 올랐습니다.",
+					"answer": "1년 전보다 정수기 판매 단가는 3.9% 내렸고 제어장치 단가는 0.3% 내렸습니다.",
+					"text": "제어장치는 보고서에 이름을 기재한 부품 가운데 매입액이 가장 큽니다. 1~3월 평균 단가는 제어장치가 9,716원, 정수기가 1,178,549원입니다.",
+					"more": "다른 부품은 와이어콘덴서가 21.1% 올랐고 헤파필터가 4.0% 내렸습니다. 제품 한 대에 사용하는 부품의 수량이 보고서에 없어 판매가에 반영한 금액은 계산할 수 없습니다.",
+					"origin": [
+						{
+							"name": "PBA아세이",
+							"unit": "원",
+							"at": [
+								[
+									"2025년 1~3월",
+									"9,741"
+								],
+								[
+									"2026년 1~3월",
+									"9,716"
+								]
+							]
+						},
+						{
+							"name": "정수기",
+							"unit": "원",
+							"at": [
+								[
+									"2025년 1~3월",
+									"1,225,984"
+								],
+								[
+									"2026년 1~3월",
+									"1,178,549"
+								]
+							]
+						}
+					],
+					"sources": [
+						"3. 원재료 및 생산설비",
+						"2. 주요 제품 및 서비스",
+						"3. 원재료 및 생산설비, 2025년 1분기 보고서",
+						"2. 주요 제품 및 서비스, 2025년 1분기 보고서"
+					]
+				},
+				{
+					"last": "1~9월 평균보다 정수기 판매 단가는 7.1% 내렸고 제어장치 단가는 0.8% 올랐습니다.",
+					"answer": "1년 전보다 정수기 판매 단가는 10.1% 내렸고 제어장치 단가는 1.3% 올랐습니다.",
+					"text": "제어장치는 보고서에 이름을 기재한 부품 가운데 매입액이 가장 큽니다. 2025년 평균 단가는 제어장치가 9,691원, 정수기가 1,104,699원입니다.",
+					"more": "다른 부품은 와이어콘덴서가 8.3% 올랐고 헤파필터가 1.8% 내렸습니다. 제품 한 대에 사용하는 부품의 수량이 보고서에 없어 판매가에 반영한 금액은 계산할 수 없습니다.",
+					"origin": [
+						{
+							"name": "PBA아세이",
+							"unit": "원",
+							"at": [
+								[
+									"2024년 1~12월",
+									"9,565"
+								],
+								[
+									"2025년 1~12월",
+									"9,691"
+								]
+							]
+						},
+						{
+							"name": "정수기",
+							"unit": "원",
+							"at": [
+								[
+									"2024년 1~12월",
+									"1,229,245"
+								],
+								[
+									"2025년 1~12월",
+									"1,104,699"
+								]
+							]
+						}
+					],
+					"sources": [
+						"3. 원재료 및 생산설비",
+						"2. 주요 제품 및 서비스",
+						"3. 원재료 및 생산설비, 2024년 사업보고서",
+						"2. 주요 제품 및 서비스, 2024년 사업보고서"
+					]
+				},
+				{
+					"last": "1~6월 평균보다 정수기 판매 단가는 1.1%, 제어장치 단가는 2.1% 올랐습니다.",
+					"answer": "1년 전보다 정수기 판매 단가는 6.5% 내렸고 제어장치 단가는 1.5% 내렸습니다.",
+					"text": "제어장치는 보고서에 이름을 기재한 부품 가운데 매입액이 가장 큽니다. 1~9월 평균 단가는 제어장치가 9,614원, 정수기가 1,189,074원입니다.",
+					"more": "다른 부품은 와이어콘덴서가 7.9% 올랐고 노즐아세이가 3.5% 내렸습니다. 제품 한 대에 사용하는 부품의 수량이 보고서에 없어 판매가에 반영한 금액은 계산할 수 없습니다.",
+					"origin": [
+						{
+							"name": "PBA아세이",
+							"unit": "원",
+							"at": [
+								[
+									"2024년 1~9월",
+									"9,763"
+								],
+								[
+									"2025년 1~9월",
+									"9,614"
+								]
+							]
+						},
+						{
+							"name": "정수기",
+							"unit": "원",
+							"at": [
+								[
+									"2024년 1~9월",
+									"1,271,149"
+								],
+								[
+									"2025년 1~9월",
+									"1,189,074"
+								]
+							]
+						}
+					],
+					"sources": [
+						"3. 원재료 및 생산설비",
+						"2. 주요 제품 및 서비스",
+						"3. 원재료 및 생산설비, 2024년 3분기 보고서",
+						"2. 주요 제품 및 서비스, 2024년 3분기 보고서"
+					]
+				}
+			]
+		},
+		{
+			"id": "55",
+			"see": "매출은 11개 분기 모두 1년 전보다 늘었지만 순이익은 2025년 3분기와 2026년 3분기에 줄었습니다.",
+			"guide": "위는 분기 매출, 아래는 분기 영업이익과 순이익이며 눈금이 다릅니다(억 원).",
+			"key": {
+				"unit": "%",
+				"digits": 1,
+				"name": "영업이익률",
+				"values": [
+					19.3,
+					19.5,
+					18.8,
+					16.3,
+					18.0,
+					19.3,
+					19.4,
+					14.2,
+					18.9,
+					17.6,
+					18.3
+				]
+			},
+			"unit": "억",
+			"series": [
+				{
+					"name": "매출",
+					"values": [
+						10018,
+						10823,
+						11003,
+						11257,
+						11749,
+						12589,
+						12544,
+						12754,
+						13297,
+						14422,
+						14261
+					]
+				},
+				{
+					"name": "영업이익",
+					"values": [
+						1937,
+						2112,
+						2071,
+						1834,
+						2112,
+						2427,
+						2431,
+						1816,
+						2509,
+						2532,
+						2608
+					]
+				},
+				{
+					"name": "순이익",
+					"values": [
+						1277,
+						1542,
+						1795,
+						1041,
+						1388,
+						1555,
+						1760,
+						1472,
+						1820,
+						1783,
+						1115
+					]
+				}
+			],
+			"cells": [
+				{
+					"answer": "1년 전보다 매출과 영업이익은 늘고 순이익은 36.6% 줄었습니다.",
+					"last": "2분기보다 영업이익은 늘고 매출과 순이익은 줄었습니다.",
+					"text": "순이익이 줄어든 가장 큰 원인은 환율 변동으로 외화 자산과 부채의 환산에서 발생한 세금 차감 전 927억 원 손실입니다. 1년 전에는 183억 원 이익이었습니다.",
+					"more": "영업이익률은 1년 전 19.4%에서 18.3%로 낮아졌습니다. 매출은 1조 4,261억 원, 영업이익은 2,608억 원, 순이익은 1,115억 원입니다.",
+					"origin": [
+						{
+							"name": "매출",
+							"at": [
+								[
+									"2025년 3분기",
+									"1,254,401"
+								],
+								[
+									"2026년 3분기",
+									"1,426,112"
+								]
+							]
+						},
+						{
+							"name": "영업이익",
+							"at": [
+								[
+									"2025년 3분기",
+									"243,057"
+								],
+								[
+									"2026년 3분기",
+									"260,840"
+								]
+							]
+						},
+						{
+							"name": "순이익",
+							"at": [
+								[
+									"2025년 3분기",
+									"175,961"
+								],
+								[
+									"2026년 3분기",
+									"111,500"
+								]
+							]
+						},
+						{
+							"name": "외화환산이익",
+							"at": [
+								[
+									"2025년 3분기",
+									"6,718"
+								],
+								[
+									"2026년 3분기",
+									"−34,351"
+								]
+							]
+						},
+						{
+							"name": "외화환산손실",
+							"at": [
+								[
+									"2025년 3분기",
+									"−11,597"
+								],
+								[
+									"2026년 3분기",
+									"58,329"
+								]
+							]
+						},
+						{
+							"name": "이익에서 손실을 뺀 금액",
+							"at": [
+								[
+									"2025년 3분기",
+									"18,315"
+								],
+								[
+									"2026년 3분기",
+									"−92,680"
+								]
+							]
+						}
+					],
+					"sources": [
+						"2-2. 연결 포괄손익계산서",
+						"28. 기타수익 및 기타비용 (연결)"
+					]
+				},
+				{
+					"answer": "1년 전보다 매출, 영업이익, 순이익이 모두 늘었습니다.",
+					"last": "1분기보다 매출과 영업이익은 늘고 순이익은 줄었습니다.",
+					"text": "영업이익률은 1년 전 19.3%에서 17.6%로 낮아졌습니다.",
+					"more": "매출은 1조 4,422억 원, 영업이익은 2,532억 원, 순이익은 1,783억 원입니다.",
+					"origin": [
+						{
+							"name": "매출",
+							"at": [
+								[
+									"2025년 2분기",
+									"1,258,875"
+								],
+								[
+									"2026년 2분기",
+									"1,442,207"
+								]
+							]
+						},
+						{
+							"name": "영업이익",
+							"at": [
+								[
+									"2025년 2분기",
+									"242,721"
+								],
+								[
+									"2026년 2분기",
+									"253,206"
+								]
+							]
+						},
+						{
+							"name": "순이익",
+							"at": [
+								[
+									"2025년 2분기",
+									"155,507"
+								],
+								[
+									"2026년 2분기",
+									"178,271"
+								]
+							]
+						}
+					],
+					"sources": [
+						"2-2. 연결 포괄손익계산서"
+					]
+				},
+				{
+					"answer": "1년 전보다 매출, 영업이익, 순이익이 모두 늘었습니다.",
+					"last": "4분기보다 매출, 영업이익, 순이익이 모두 늘었습니다.",
+					"text": "영업이익률은 1년 전 18.0%에서 18.9%로 높아졌습니다.",
+					"more": "매출은 1조 3,297억 원, 영업이익은 2,509억 원, 순이익은 1,820억 원입니다.",
+					"origin": [
+						{
+							"name": "매출",
+							"at": [
+								[
+									"2025년 1분기",
+									"1,174,919"
+								],
+								[
+									"2026년 1분기",
+									"1,329,735"
+								]
+							]
+						},
+						{
+							"name": "영업이익",
+							"at": [
+								[
+									"2025년 1분기",
+									"211,245"
+								],
+								[
+									"2026년 1분기",
+									"250,935"
+								]
+							]
+						},
+						{
+							"name": "순이익",
+							"at": [
+								[
+									"2025년 1분기",
+									"138,830"
+								],
+								[
+									"2026년 1분기",
+									"182,015"
+								]
+							]
+						}
+					],
+					"sources": [
+						"2-2. 연결 포괄손익계산서"
+					]
+				},
+				{
+					"answer": "1년 전보다 매출과 순이익은 늘고 영업이익은 1.0% 줄었습니다.",
+					"last": "3분기보다 매출은 늘고 영업이익과 순이익은 줄었습니다.",
+					"text": "영업이익률은 1년 전 16.3%에서 14.2%로 낮아졌습니다.",
+					"more": "매출은 1조 2,754억 원, 영업이익은 1,816억 원, 순이익은 1,472억 원입니다.",
+					"origin": [
+						{
+							"name": "매출",
+							"at": [
+								[
+									"1~9월",
+									"3,688,195"
+								],
+								[
+									"1~12월",
+									"4,963,566"
+								]
+							]
+						},
+						{
+							"name": "영업이익",
+							"at": [
+								[
+									"1~9월",
+									"697,023"
+								],
+								[
+									"1~12월",
+									"878,652"
+								]
+							]
+						},
+						{
+							"name": "순이익",
+							"at": [
+								[
+									"1~9월",
+									"470,298"
+								],
+								[
+									"1~12월",
+									"617,510"
+								]
+							]
+						}
+					],
+					"sources": [
+						"2-2. 연결 포괄손익계산서"
+					]
+				},
+				{
+					"answer": "1년 전보다 매출과 영업이익은 늘고 순이익은 2.0% 줄었습니다.",
+					"last": "2분기보다 영업이익과 순이익은 늘고 매출은 줄었습니다.",
+					"text": "영업이익률은 1년 전 18.8%에서 19.4%로 높아졌습니다.",
+					"more": "매출은 1조 2,544억 원, 영업이익은 2,431억 원, 순이익은 1,760억 원입니다.",
+					"origin": [
+						{
+							"name": "매출",
+							"at": [
+								[
+									"2024년 3분기",
+									"1,100,336"
+								],
+								[
+									"2025년 3분기",
+									"1,254,401"
+								]
+							]
+						},
+						{
+							"name": "영업이익",
+							"at": [
+								[
+									"2024년 3분기",
+									"207,051"
+								],
+								[
+									"2025년 3분기",
+									"243,057"
+								]
+							]
+						},
+						{
+							"name": "순이익",
+							"at": [
+								[
+									"2024년 3분기",
+									"179,481"
+								],
+								[
+									"2025년 3분기",
+									"175,961"
+								]
+							]
+						}
+					],
+					"sources": [
+						"2-2. 연결 포괄손익계산서"
+					]
+				}
+			]
+		},
+		{
+			"id": "31",
+			"guide": "왼쪽부터 더하면 마지막 막대의 값이 됩니다(억 원).",
+			"note": "석 달 동안 순이익에서 차감하거나 더한 운전자본 항목입니다. 감가상각비, 법인세 등 다른 항목은 제외했습니다.",
+			"key": {
+				"unit": "억",
+				"name": "운전자본 변동에 따른 현금 유출",
+				"values": [
+					1602,
+					2249,
+					1555,
+					2533,
+					2616,
+					2554,
+					2189,
+					2048,
+					2984,
+					3288,
+					3676
+				]
+			},
+			"unit": "억",
+			"cells": [
+				{
+					"see": "차감된 금액은 1년 전 2,189억 원에서 3,676억 원으로 늘었습니다.",
+					"items": [
+						[
+							"금융리스​채권",
+							-2604,
+							"−2,604"
+						],
+						[
+							"매출채권",
+							-1316,
+							"−1,316"
+						],
+						[
+							"재고자산",
+							-569,
+							"−569"
+						],
+						[
+							"렌탈자산",
+							-158,
+							"−158"
+						],
+						[
+							"매입채무",
+							805,
+							"+805"
+						],
+						[
+							"그 밖",
+							166,
+							"+166"
+						],
+						[
+							"운전자본 변동",
+							-3676,
+							"−3,676"
+						]
+					],
+					"answer": "운전자본 변동이 현금흐름을 3,676억 원 줄였습니다.",
+					"text": "아직 받지 못한 렌탈 대금(금융리스채권) 증가로 2,604억 원, 외상 판매 대금(매출채권) 증가로 1,316억 원이 차감됐습니다.",
+					"more": "재고 증가로 569억 원이 차감됐습니다. 외상 매입 대금(매입채무) 증가로 805억 원은 더해졌습니다. 줄어든 금액이 2분기보다 388억 원 많습니다.",
+					"origin": [
+						{
+							"name": "영업활동으로 인한 자산부채의 변동",
+							"at": [
+								[
+									"1~6월",
+									"−627,130"
+								],
+								[
+									"1~9월",
+									"−994,721"
+								]
+							]
+						},
+						{
+							"name": "금융리스채권의 감소(증가)",
+							"at": [
+								[
+									"1~6월",
+									"−521,906"
+								],
+								[
+									"1~9월",
+									"−782,340"
+								]
+							]
+						},
+						{
+							"name": "매출채권의 감소(증가)",
+							"at": [
+								[
+									"1~6월",
+									"31,845"
+								],
+								[
+									"1~9월",
+									"−99,802"
+								]
+							]
+						}
+					],
+					"sources": [
+						"2-4. 연결 현금흐름표",
+						"31. 현금흐름표 (연결)"
+					]
+				},
+				{
+					"see": "차감된 금액은 1년 전 2,554억 원에서 3,288억 원으로 늘었습니다.",
+					"items": [
+						[
+							"금융리스​채권",
+							-2937,
+							"−2,937"
+						],
+						[
+							"매출채권",
+							57,
+							"+57"
+						],
+						[
+							"재고자산",
+							-524,
+							"−524"
+						],
+						[
+							"렌탈자산",
+							-178,
+							"−178"
+						],
+						[
+							"매입채무",
+							39,
+							"+39"
+						],
+						[
+							"그 밖",
+							255,
+							"+255"
+						],
+						[
+							"운전자본 변동",
+							-3288,
+							"−3,288"
+						]
+					],
+					"answer": "운전자본 변동이 현금흐름을 3,288억 원 줄였습니다.",
+					"text": "아직 받지 못한 렌탈 대금(금융리스채권) 증가로 2,937억 원, 재고 증가로 524억 원이 차감됐습니다.",
+					"more": "줄어든 금액이 1분기보다 304억 원 많습니다.",
+					"origin": [
+						{
+							"name": "영업활동으로 인한 자산부채의 변동",
+							"at": [
+								[
+									"1~3월",
+									"−298,355"
+								],
+								[
+									"1~6월",
+									"−627,130"
+								]
+							]
+						},
+						{
+							"name": "금융리스채권의 감소(증가)",
+							"at": [
+								[
+									"1~3월",
+									"−228,230"
+								],
+								[
+									"1~6월",
+									"−521,906"
+								]
+							]
+						}
+					],
+					"sources": [
+						"2-4. 연결 현금흐름표",
+						"31. 현금흐름표 (연결)"
+					]
+				},
+				{
+					"see": "차감된 금액은 1년 전 2,616억 원에서 2,984억 원으로 늘었습니다.",
+					"items": [
+						[
+							"금융리스​채권",
+							-2282,
+							"−2,282"
+						],
+						[
+							"매출채권",
+							262,
+							"+262"
+						],
+						[
+							"재고자산",
+							100,
+							"+100"
+						],
+						[
+							"렌탈자산",
+							-200,
+							"−200"
+						],
+						[
+							"매입채무",
+							-535,
+							"−535"
+						],
+						[
+							"그 밖",
+							-329,
+							"−329"
+						],
+						[
+							"운전자본 변동",
+							-2984,
+							"−2,984"
+						]
+					],
+					"answer": "운전자본 변동이 현금흐름을 2,984억 원 줄였습니다.",
+					"text": "아직 받지 못한 렌탈 대금(금융리스채권) 증가로 2,282억 원, 외상 매입 대금(매입채무) 감소로 535억 원이 차감됐습니다.",
+					"more": "외상 판매 대금(매출채권) 감소로 262억 원은 더해졌습니다. 줄어든 금액이 4분기보다 936억 원 많습니다.",
+					"origin": [
+						{
+							"name": "영업활동으로 인한 자산부채의 변동",
+							"at": [
+								[
+									"1~3월",
+									"−298,355"
+								]
+							]
+						},
+						{
+							"name": "금융리스채권의 감소(증가)",
+							"at": [
+								[
+									"1~3월",
+									"−228,230"
+								]
+							]
+						}
+					],
+					"sources": [
+						"2-4. 연결 현금흐름표",
+						"31. 현금흐름표 (연결)"
+					]
+				},
+				{
+					"see": "차감된 금액은 1년 전 2,533억 원에서 2,048억 원으로 줄었습니다.",
+					"items": [
+						[
+							"금융리스​채권",
+							-2313,
+							"−2,313"
+						],
+						[
+							"매출채권",
+							288,
+							"+288"
+						],
+						[
+							"재고자산",
+							56,
+							"+56"
+						],
+						[
+							"렌탈자산",
+							-168,
+							"−168"
+						],
+						[
+							"매입채무",
+							13,
+							"+13"
+						],
+						[
+							"그 밖",
+							76,
+							"+76"
+						],
+						[
+							"운전자본 변동",
+							-2048,
+							"−2,048"
+						]
+					],
+					"answer": "운전자본 변동이 현금흐름을 2,048억 원 줄였습니다.",
+					"text": "아직 받지 못한 렌탈 대금(금융리스채권) 증가로 2,313억 원이 차감됐습니다.",
+					"more": "외상 판매 대금(매출채권) 감소로 288억 원은 더해졌습니다. 줄어든 금액이 3분기보다 141억 원 적습니다.",
+					"origin": [
+						{
+							"name": "영업활동으로 인한 자산부채의 변동",
+							"at": [
+								[
+									"1~9월",
+									"−735,900"
+								],
+								[
+									"1~12월",
+									"−940,677"
+								]
+							]
+						},
+						{
+							"name": "금융리스채권의 감소(증가)",
+							"at": [
+								[
+									"1~9월",
+									"−604,958"
+								],
+								[
+									"1~12월",
+									"−836,238"
+								]
+							]
+						}
+					],
+					"sources": [
+						"2-4. 연결 현금흐름표",
+						"36. 현금흐름표 (연결)"
+					]
+				},
+				{
+					"see": "차감된 금액은 1년 전 1,555억 원에서 2,189억 원으로 늘었습니다.",
+					"items": [
+						[
+							"금융리스​채권",
+							-2122,
+							"−2,122"
+						],
+						[
+							"매출채권",
+							104,
+							"+104"
+						],
+						[
+							"재고자산",
+							7,
+							"+7"
+						],
+						[
+							"렌탈자산",
+							-230,
+							"−230"
+						],
+						[
+							"매입채무",
+							-243,
+							"−243"
+						],
+						[
+							"그 밖",
+							295,
+							"+295"
+						],
+						[
+							"운전자본 변동",
+							-2189,
+							"−2,189"
+						]
+					],
+					"answer": "운전자본 변동이 현금흐름을 2,189억 원 줄였습니다.",
+					"text": "아직 받지 못한 렌탈 대금(금융리스채권) 증가로 2,122억 원이 차감됐습니다.",
+					"origin": [
+						{
+							"name": "영업활동으로 인한 자산부채의 변동",
+							"at": [
+								[
+									"1~6월",
+									"−516,985"
+								],
+								[
+									"1~9월",
+									"−735,900"
+								]
+							]
+						},
+						{
+							"name": "금융리스채권의 감소(증가)",
+							"at": [
+								[
+									"1~6월",
+									"−392,736"
+								],
+								[
+									"1~9월",
+									"−604,958"
+								]
+							]
+						}
+					],
+					"sources": [
+						"2-4. 연결 현금흐름표",
+						"31. 현금흐름표 (연결)"
+					]
+				}
+			]
+		},
+		{
+			"id": "25",
+			"see": "1년 안에 갚을 차입금은 2024년 1분기 6,371억 원에서 2026년 3분기 1조 1,730억 원으로 늘었고 회사채 발행액도 해마다 커졌습니다.",
+			"guide": "넓은 막대는 1년 안에 갚을 차입금과 회사채, 안쪽 막대는 사용할 수 있는 현금입니다. 맨 위는 새로 발행한 회사채이며 빈 분기에는 발행하지 않았습니다(억 원).",
+			"note": "매입채무와 미지급금은 제외했습니다.",
+			"key": {
+				"unit": "%",
+				"name": "갚을 차입금 대비 현금",
+				"values": [
+					44,
+					17,
+					15,
+					15,
+					14,
+					10,
+					18,
+					15,
+					40,
+					11,
+					18
+				]
+			},
+			"unit": "억",
+			"series": [
+				{
+					"name": "갚을 차입금",
+					"values": [
+						6371,
+						6466,
+						7320,
+						8255,
+						7917,
+						11782,
+						11400,
+						11556,
+						13313,
+						12626,
+						11730
+					]
+				},
+				{
+					"name": "현금",
+					"values": [
+						2790,
+						1106,
+						1123,
+						1277,
+						1093,
+						1237,
+						2061,
+						1770,
+						5369,
+						1357,
+						2127
+					]
+				},
+				{
+					"name": "회사채 발행",
+					"values": [
+						2700,
+						0,
+						0,
+						0,
+						3000,
+						0,
+						2300,
+						0,
+						6500,
+						0,
+						4000
+					]
+				}
+			],
+			"cells": [
+				{
+					"answer": "현금만으로는 부족합니다. 갚을 차입금의 18%입니다.",
+					"text": "9월에 회사채 4,000억 원을 연 4.34~4.71%로 발행해 자금을 조달했습니다.",
+					"more": "영업활동에서는 현금 1,611억 원이 나갔습니다. 종속회사에 보증하거나 자금 보충을 약정한 한도는 7,332억 원이며 이 중 종속회사가 사용한 금액은 5,885억 원입니다.",
+					"origin": [
+						{
+							"name": "단기차입금",
+							"at": [
+								[
+									"6월 말",
+									"889,967"
+								],
+								[
+									"9월 말",
+									"808,197"
+								]
+							]
+						},
+						{
+							"name": "유동성장기차입금",
+							"at": [
+								[
+									"6월 말",
+									"62,755"
+								],
+								[
+									"9월 말",
+									"54,883"
+								]
+							]
+						},
+						{
+							"name": "유동성사채",
+							"at": [
+								[
+									"6월 말",
+									"309,836"
+								],
+								[
+									"9월 말",
+									"309,900"
+								]
+							]
+						},
+						{
+							"name": "현금및현금성자산",
+							"at": [
+								[
+									"6월 말",
+									"139,504"
+								],
+								[
+									"9월 말",
+									"216,530"
+								]
+							]
+						},
+						{
+							"name": "사용이 제한된 현금및현금성자산",
+							"at": [
+								[
+									"6월 말",
+									"3,796"
+								],
+								[
+									"9월 말",
+									"3,877"
+								]
+							]
+						},
+						{
+							"name": "종속회사 보증·자금보충 약정 한도액",
+							"at": [
+								[
+									"6월 말",
+									"749,030"
+								],
+								[
+									"9월 말",
+									"733,198"
+								]
+							]
+						},
+						{
+							"name": "종속회사 보증·자금보충 약정 실행액",
+							"at": [
+								[
+									"6월 말",
+									"598,999"
+								],
+								[
+									"9월 말",
+									"588,483"
+								]
+							]
+						},
+						"무보증사채 발행일 ⟦2026-09-10⟧ · 명목금액 ⟦90,000 + 200,000 + 110,000⟧ 백만 원"
+					],
+					"sources": [
+						"2-1. 연결 재무상태표",
+						"18. 사채 (연결)",
+						"21. 우발채무와 약정사항 (연결)",
+						"2. 우발부채 등에 관한 사항",
+						"2-4. 연결 현금흐름표"
+					]
+				},
+				{
+					"answer": "현금만으로는 부족합니다. 갚을 차입금의 11%입니다.",
+					"text": "2분기에 새로 발행한 회사채는 없습니다.",
+					"more": "영업활동에서는 현금 607억 원이 나갔습니다. 종속회사에 보증하거나 자금 보충을 약정한 한도는 7,490억 원이며 이 중 종속회사가 사용한 금액은 5,990억 원입니다.",
+					"origin": [
+						{
+							"name": "단기차입금",
+							"at": [
+								[
+									"3월 말",
+									"954,795"
+								],
+								[
+									"6월 말",
+									"889,967"
+								]
+							]
+						},
+						{
+							"name": "유동성장기차입금",
+							"at": [
+								[
+									"3월 말",
+									"66,678"
+								],
+								[
+									"6월 말",
+									"62,755"
+								]
+							]
+						},
+						{
+							"name": "유동성사채",
+							"at": [
+								[
+									"3월 말",
+									"309,778"
+								],
+								[
+									"6월 말",
+									"309,836"
+								]
+							]
+						},
+						{
+							"name": "현금및현금성자산",
+							"at": [
+								[
+									"3월 말",
+									"542,763"
+								],
+								[
+									"6월 말",
+									"139,504"
+								]
+							]
+						},
+						{
+							"name": "사용이 제한된 현금및현금성자산",
+							"at": [
+								[
+									"3월 말",
+									"5,815"
+								],
+								[
+									"6월 말",
+									"3,796"
+								]
+							]
+						},
+						{
+							"name": "종속회사 보증·자금보충 약정 한도액",
+							"at": [
+								[
+									"3월 말",
+									"740,081"
+								],
+								[
+									"6월 말",
+									"749,030"
+								]
+							]
+						},
+						{
+							"name": "종속회사 보증·자금보충 약정 실행액",
+							"at": [
+								[
+									"3월 말",
+									"594,695"
+								],
+								[
+									"6월 말",
+									"598,999"
+								]
+							]
+						}
+					],
+					"sources": [
+						"2-1. 연결 재무상태표",
+						"18. 사채 (연결)",
+						"21. 우발채무와 약정사항 (연결)",
+						"2. 우발부채 등에 관한 사항",
+						"2-4. 연결 현금흐름표"
+					]
+				},
+				{
+					"answer": "현금만으로는 부족합니다. 갚을 차입금의 40%입니다.",
+					"text": "3월에 회사채 6,500억 원을 연 3.56~4.09%로 발행해 자금을 조달했습니다.",
+					"more": "영업활동에서는 현금 60억 원이 들어왔습니다. 종속회사에 보증하거나 자금 보충을 약정한 한도는 7,401억 원이며 이 중 종속회사가 사용한 금액은 5,947억 원입니다.",
+					"origin": [
+						{
+							"name": "단기차입금",
+							"at": [
+								[
+									"12월 말",
+									"910,395"
+								],
+								[
+									"3월 말",
+									"954,795"
+								]
+							]
+						},
+						{
+							"name": "유동성장기차입금",
+							"at": [
+								[
+									"12월 말",
+									"95,177"
+								],
+								[
+									"3월 말",
+									"66,678"
+								]
+							]
+						},
+						{
+							"name": "유동성사채",
+							"at": [
+								[
+									"12월 말",
+									"149,988"
+								],
+								[
+									"3월 말",
+									"309,778"
+								]
+							]
+						},
+						{
+							"name": "현금및현금성자산",
+							"at": [
+								[
+									"12월 말",
+									"182,191"
+								],
+								[
+									"3월 말",
+									"542,763"
+								]
+							]
+						},
+						{
+							"name": "사용이 제한된 현금및현금성자산",
+							"at": [
+								[
+									"12월 말",
+									"5,232"
+								],
+								[
+									"3월 말",
+									"5,815"
+								]
+							]
+						},
+						{
+							"name": "종속회사 보증·자금보충 약정 한도액",
+							"at": [
+								[
+									"12월 말",
+									"704,782"
+								],
+								[
+									"3월 말",
+									"740,081"
+								]
+							]
+						},
+						{
+							"name": "종속회사 보증·자금보충 약정 실행액",
+							"at": [
+								[
+									"12월 말",
+									"572,457"
+								],
+								[
+									"3월 말",
+									"594,695"
+								]
+							]
+						},
+						"무보증사채 발행일 ⟦2026-03-05⟧ · 명목금액 ⟦90,000 + 440,000 + 120,000⟧ 백만 원"
+					],
+					"sources": [
+						"2-1. 연결 재무상태표",
+						"18. 사채 (연결)",
+						"21. 우발채무와 약정사항 (연결)",
+						"2. 우발부채 등에 관한 사항",
+						"2-4. 연결 현금흐름표"
+					]
+				},
+				{
+					"answer": "현금만으로는 부족합니다. 갚을 차입금의 15%입니다.",
+					"text": "4분기에 새로 발행한 회사채는 없습니다.",
+					"more": "영업활동에서는 현금 397억 원이 들어왔습니다. 종속회사에 보증하거나 자금 보충을 약정한 한도는 7,048억 원이며 이 중 종속회사가 사용한 금액은 5,725억 원입니다.",
+					"origin": [
+						{
+							"name": "단기차입금",
+							"at": [
+								[
+									"9월 말",
+									"890,993"
+								],
+								[
+									"12월 말",
+									"910,395"
+								]
+							]
+						},
+						{
+							"name": "유동성장기차입금",
+							"at": [
+								[
+									"9월 말",
+									"99,023"
+								],
+								[
+									"12월 말",
+									"95,177"
+								]
+							]
+						},
+						{
+							"name": "유동성사채",
+							"at": [
+								[
+									"9월 말",
+									"149,967"
+								],
+								[
+									"12월 말",
+									"149,988"
+								]
+							]
+						},
+						{
+							"name": "현금및현금성자산",
+							"at": [
+								[
+									"9월 말",
+									"211,449"
+								],
+								[
+									"12월 말",
+									"182,191"
+								]
+							]
+						},
+						{
+							"name": "사용이 제한된 현금및현금성자산",
+							"at": [
+								[
+									"9월 말",
+									"5,306"
+								],
+								[
+									"12월 말",
+									"5,232"
+								]
+							]
+						},
+						{
+							"name": "종속회사 보증·자금보충 약정 한도액",
+							"at": [
+								[
+									"9월 말",
+									"683,705"
+								],
+								[
+									"12월 말",
+									"704,782"
+								]
+							]
+						},
+						{
+							"name": "종속회사 보증·자금보충 약정 실행액",
+							"at": [
+								[
+									"9월 말",
+									"557,712"
+								],
+								[
+									"12월 말",
+									"572,457"
+								]
+							]
+						}
+					],
+					"sources": [
+						"2-1. 연결 재무상태표",
+						"18. 사채 (연결)",
+						"21. 우발채무와 약정사항 (연결)",
+						"2. 우발부채 등에 관한 사항",
+						"2-4. 연결 현금흐름표"
+					]
+				},
+				{
+					"answer": "현금만으로는 부족합니다. 갚을 차입금의 18%입니다.",
+					"text": "9월에 회사채 2,300억 원을 연 2.80~2.97%로 발행해 자금을 조달했습니다.",
+					"more": "영업활동에서는 현금 116억 원이 들어왔습니다. 종속회사에 보증하거나 자금 보충을 약정한 한도는 6,837억 원이며 이 중 종속회사가 사용한 금액은 5,577억 원입니다.",
+					"origin": [
+						{
+							"name": "단기차입금",
+							"at": [
+								[
+									"6월 말",
+									"910,338"
+								],
+								[
+									"9월 말",
+									"890,993"
+								]
+							]
+						},
+						{
+							"name": "유동성장기차입금",
+							"at": [
+								[
+									"6월 말",
+									"117,921"
+								],
+								[
+									"9월 말",
+									"99,023"
+								]
+							]
+						},
+						{
+							"name": "유동성사채",
+							"at": [
+								[
+									"6월 말",
+									"149,937"
+								],
+								[
+									"9월 말",
+									"149,967"
+								]
+							]
+						},
+						{
+							"name": "현금및현금성자산",
+							"at": [
+								[
+									"6월 말",
+									"125,541"
+								],
+								[
+									"9월 말",
+									"211,449"
+								]
+							]
+						},
+						{
+							"name": "사용이 제한된 현금및현금성자산",
+							"at": [
+								[
+									"6월 말",
+									"1,830"
+								],
+								[
+									"9월 말",
+									"5,306"
+								]
+							]
+						},
+						{
+							"name": "종속회사 보증·자금보충 약정 한도액",
+							"at": [
+								[
+									"6월 말",
+									"685,779"
+								],
+								[
+									"9월 말",
+									"683,705"
+								]
+							]
+						},
+						{
+							"name": "종속회사 보증·자금보충 약정 실행액",
+							"at": [
+								[
+									"6월 말",
+									"539,746"
+								],
+								[
+									"9월 말",
+									"557,712"
+								]
+							]
+						},
+						"무보증사채 발행일 ⟦2025-09-08⟧ · 명목금액 ⟦150,000 + 80,000⟧ 백만 원"
+					],
+					"sources": [
+						"2-1. 연결 재무상태표",
+						"18. 사채 (연결)",
+						"21. 우발채무와 약정사항 (연결)",
+						"2. 우발부채 등에 관한 사항",
+						"2-4. 연결 현금흐름표"
+					]
+				}
+			]
+		},
+		{
+			"id": "50",
+			"see": "주주환원 40%와 자기주식 소각을 2년 연속 이행했습니다.",
+			"guide": "세로선은 발표한 날이고 점선은 예정입니다. 체크는 소각한 날, 배당을 결정한 날, 주주환원 비율을 보고서로 확인한 날입니다.",
+			"note": "주주환원 비율은 배당과 자기주식 취득액을 더해 순이익으로 나눈 값입니다.",
+			"lanes": [
+				{
+					"name": "순이익의 40% 주주환원",
+					"done": "2년 연속 40.0%",
+					"events": [
+						[
+							4.05,
+							"said",
+							"2025년 1월 6일 발표"
+						],
+						[
+							4.89,
+							"kept",
+							"2024년분 40.0%"
+						],
+						[
+							8.91,
+							"kept",
+							"2025년분 40.0%"
+						],
+						[
+							11.7,
+							"plan",
+							"2026년분 확인 전"
+						]
+					]
+				},
+				{
+					"name": "자기주식 취득·소각",
+					"done": "세 번 소각",
+					"events": [
+						[
+							4.05,
+							"said",
+							"2025년 1월 6일 발표"
+						],
+						[
+							4.4,
+							"kept",
+							"124만 주"
+						],
+						[
+							5.4,
+							"kept",
+							"65만 주"
+						],
+						[
+							8.45,
+							"kept",
+							"114만 주"
+						],
+						[
+							11.47,
+							"plan",
+							"11월 13일"
+						]
+					]
+				},
+				{
+					"name": "분기배당",
+					"done": "세 번 결정",
+					"events": [
+						[
+							8.91,
+							"said",
+							"2026년 3월 23일 예고"
+						],
+						[
+							9.4,
+							"kept",
+							"5월 7일"
+						],
+						[
+							10.4,
+							"kept",
+							"8월 7일"
+						],
+						[
+							11.38,
+							"kept",
+							"11월 5일"
+						]
+					]
+				}
+			],
+			"cells": [
+				{
+					"answer": "예고한 분기배당을 세 번 모두 결정했습니다.",
+					"text": "11월 5일에 3분기 배당을 1주당 700원으로 결정했습니다.",
+					"more": "순이익의 40%를 주주에게 돌려준다는 약속은 연간 목표이므로 사업보고서에서 확인합니다. 9월까지의 비율은 41.8%입니다.",
+					"origin": [
+						"공시서류 작성기준일 이후 당사는 2026년 ⟨8월 7일⟩⟦11월 5일⟧ 이사회 결의에 따라, 보통주 1주당 700원(배당총액 490.9억원)의 제38기 ⟨2분기⟩⟦3분기⟧ 배당을 결정하였습니다.",
+						{
+							"name": "현금배당금총액",
+							"at": [
+								[
+									"2026년 1~9월",
+									"147,271"
+								]
+							]
+						},
+						{
+							"name": "자기주식 증가",
+							"at": [
+								[
+									"2026년 1~9월",
+									"50,000"
+								]
+							]
+						},
+						{
+							"name": "(연결)당기순이익",
+							"at": [
+								[
+									"2026년 1~9월",
+									"471,786"
+								]
+							]
+						}
+					],
+					"sources": [
+						"6. 배당에 관한 사항",
+						"23. 자기주식 (연결)"
+					]
+				},
+				{
+					"answer": "예고한 분기배당을 두 번 모두 결정했습니다.",
+					"text": "8월 7일에 2분기 배당을 1주당 700원으로 결정했습니다.",
+					"more": "순이익의 40%를 주주에게 돌려준다는 약속은 연간 목표이므로 사업보고서에서 확인합니다. 6월까지의 비율은 41.1%입니다.",
+					"origin": [
+						"공시서류 작성기준일 이후 당사는 2026년 ⟨5월⟩⟦8월⟧ 7일 이사회 결의에 따라, 보통주 1주당 700원(배당총액 490.9억원)의 제38기 ⟨1분기⟩⟦2분기⟧ 배당을 결정하였습니다.",
+						{
+							"name": "현금배당금총액",
+							"at": [
+								[
+									"2026년 1~6월",
+									"98,180"
+								]
+							]
+						},
+						{
+							"name": "자기주식 증가",
+							"at": [
+								[
+									"2026년 1~6월",
+									"50,000"
+								]
+							]
+						},
+						{
+							"name": "(연결)당기순이익",
+							"at": [
+								[
+									"2026년 1~6월",
+									"360,287"
+								]
+							]
+						}
+					],
+					"sources": [
+						"6. 배당에 관한 사항",
+						"23. 자기주식 (연결)"
+					]
+				},
+				{
+					"answer": "예고한 분기배당을 결정했습니다.",
+					"text": "5월 7일에 1분기 배당을 1주당 700원으로 결정했습니다.",
+					"more": "순이익의 40%를 주주에게 돌려준다는 약속은 연간 목표이므로 사업보고서에서 확인합니다. 3월까지의 비율은 54.3%입니다. 2026년부터는 '고배당 기업' 요건 충족도 원칙으로 정했습니다.",
+					"origin": [
+						"⟦공시서류 작성기준일 이후 당사는 2026년 5월 7일 이사회 결의에 따라, 보통주 1주당 700원(배당총액 490.9억원)의 제38기 1분기 배당을 결정하였습니다.⟧",
+						{
+							"name": "현금배당금총액",
+							"at": [
+								[
+									"2026년 1~3월",
+									"49,090"
+								]
+							]
+						},
+						{
+							"name": "자기주식 증가",
+							"at": [
+								[
+									"2026년 1~3월",
+									"49,664"
+								]
+							]
+						},
+						{
+							"name": "(연결)당기순이익",
+							"at": [
+								[
+									"2026년 1~3월",
+									"182,015"
+								]
+							]
+						}
+					],
+					"sources": [
+						"6. 배당에 관한 사항",
+						"23. 자기주식 (연결)"
+					]
+				},
+				{
+					"answer": "2025년 주주환원은 순이익의 40.0%로 약속한 수준입니다.",
+					"text": "배당 1,373억 원과 자기주식 취득액 1,100억 원을 더해 순이익 6,177억 원으로 나눈 비율입니다. 2024년에도 40.0%였습니다.",
+					"more": "2026년 1분기부터 분기배당을 시행한다고 예고했습니다.",
+					"origin": [
+						"주주환원 재원 규모: 연결 당기순이익의 40% 수준으로 확대",
+						"⟦'26년 1분기부터 분기배당 시행 예정⟧",
+						{
+							"name": "현금배당금총액",
+							"at": [
+								[
+									"2025년 1~12월",
+									"137,289"
+								]
+							]
+						},
+						{
+							"name": "자기주식 증가",
+							"at": [
+								[
+									"2025년 1~12월",
+									"110,000"
+								]
+							]
+						},
+						{
+							"name": "(연결)당기순이익",
+							"at": [
+								[
+									"2025년 1~12월",
+									"617,725"
+								]
+							]
+						}
+					],
+					"sources": [
+						"6. 배당에 관한 사항",
+						"25. 자기주식 (연결)"
+					]
+				},
+				{
+					"answer": "자기주식은 621억 원을 취득했고 배당은 연말 배당으로 예정했습니다.",
+					"text": "순이익의 40%를 배당과 자기주식 취득으로 돌려준다고 약속했습니다. 1~9월에 자기주식 621억 원을 취득했습니다.",
+					"more": "배당은 연말 배당으로 예정되어 있어 약속한 비율은 사업보고서에서 확인합니다.",
+					"origin": [
+						"주주환원 방법: ⟦기말 현금배당 및 자기주식 취득·소각⟧",
+						{
+							"name": "자기주식 증가",
+							"at": [
+								[
+									"2025년 1~9월",
+									"62,114"
+								]
+							]
+						}
+					],
+					"sources": [
+						"6. 배당에 관한 사항",
+						"23. 자기주식 (연결)"
+					]
+				}
+			]
+		},
+		{
+			"id": "K6",
+			"see": "처분한 주식은 없고 2025년과 2026년에 303만 주를 소각했습니다.",
+			"guide": "위는 취득, 아래는 소각한 주식이며 점선은 소각 예정입니다(만 주).",
+			"key": {
+				"unit": "만 주",
+				"name": "2024년부터 소각한 자기주식",
+				"values": [
+					0,
+					0,
+					0,
+					0,
+					124,
+					189,
+					189,
+					189,
+					303,
+					303,
+					303
+				]
+			},
+			"unit": "만 주",
+			"start": 123.59,
+			"level": "보유 주식",
+			"plan": -63.85,
+			"series": [
+				{
+					"name": "취득",
+					"values": [
+						0.0,
+						65.46,
+						0.0,
+						0.0,
+						0.0,
+						15.32,
+						46.6,
+						52.25,
+						63.45,
+						0.41,
+						0.0
+					]
+				},
+				{
+					"name": "소각",
+					"values": [
+						0.0,
+						0.0,
+						0.0,
+						0.0,
+						-123.59,
+						-65.46,
+						0.0,
+						0.0,
+						-114.17,
+						0.0,
+						0.0
+					]
+				}
+			],
+			"cells": [
+				{
+					"answer": "보유한 638,513주를 소각하기로 결정했습니다.",
+					"text": "11월 5일 이사회에서 소각을 결의했습니다. 보고서 제출일 기준 소각 예정일은 11월 13일입니다.",
+					"more": "석 달 동안 새로 취득하거나 처분한 주식은 없습니다.",
+					"origin": [
+						"연결회사는 2026년 신탁계약을 통해 취득한 자기주식 638,513주를 주주가치 제고를 위해 소각하기로 ⟦2026년 11월 5일 이사회를 통해 결의하였으며⟧, 2026년 11월 13일 소각할 예정입니다."
+					],
+					"sources": [
+						"34. 보고기간 후 사건 (연결)",
+						"23. 자기주식 (연결)"
+					]
+				},
+				{
+					"answer": "처분하지 않고 보유했습니다. 2026년 안에 소각할 예정입니다.",
+					"text": "석 달 동안 4,062주를 새로 취득했습니다. 보유한 638,513주는 2026년 안에 소각할 예정이라고 공시했습니다.",
+					"origin": [
+						{
+							"name": "취득한 자기주식수",
+							"unit": "주",
+							"at": [
+								[
+									"1~3월",
+									"634,451"
+								],
+								[
+									"1~6월",
+									"638,513"
+								]
+							]
+						},
+						"638,513주는 ⟦연내(2026년 중) 소각될 예정⟧입니다."
+					],
+					"sources": [
+						"23. 자기주식 (연결)",
+						"4. 주식의 총수 등"
+					]
+				},
+				{
+					"answer": "처분하지 않고 1,141,707주를 소각했습니다.",
+					"text": "2025년에 취득한 주식을 모두 소각했습니다. 같은 분기에 634,451주를 새로 취득했습니다.",
+					"origin": [
+						{
+							"name": "취득한 자기주식수",
+							"unit": "주",
+							"at": [
+								[
+									"1~3월",
+									"634,451"
+								]
+							]
+						},
+						{
+							"name": "처분한 자기주식수",
+							"unit": "주",
+							"at": [
+								[
+									"1~3월",
+									"1,141,707"
+								]
+							]
+						},
+						"⟦배당가능이익을 재원으로 한 자기주식 소각에 따라 감소하였습니다.⟧"
+					],
+					"sources": [
+						"23. 자기주식 (연결)"
+					]
+				},
+				{
+					"answer": "처분하거나 소각하지 않고 보유했습니다.",
+					"text": "석 달 동안 522,494주를 새로 취득했습니다. 분기 말 보유 주식은 1,141,707주입니다.",
+					"origin": [
+						{
+							"name": "취득한 자기주식수",
+							"unit": "주",
+							"at": [
+								[
+									"1~9월",
+									"619,213"
+								],
+								[
+									"1~12월",
+									"1,141,707"
+								]
+							]
+						}
+					],
+					"sources": [
+						"25. 자기주식 (연결)"
+					]
+				},
+				{
+					"answer": "처분하거나 소각하지 않고 보유했습니다.",
+					"text": "석 달 동안 466,000주를 새로 취득했습니다. 분기 말 보유 주식은 619,213주입니다.",
+					"origin": [
+						{
+							"name": "취득한 자기주식수",
+							"unit": "주",
+							"at": [
+								[
+									"1~6월",
+									"153,213"
+								],
+								[
+									"1~9월",
+									"619,213"
+								]
+							]
+						}
+					],
+					"sources": [
+						"23. 자기주식 (연결)"
+					]
+				}
+			]
+		},
+		{
+			"id": "K1",
+			"see": "지분율은 2024년 25.10%에서 27.68%로 높아졌습니다. 2026년 2분기부터는 주식 매수가 원인입니다.",
+			"guide": "계단 하나의 높이가 석 달 동안 높아진 지분율입니다(%p). 세로축은 0부터 시작하지 않습니다.",
+			"note": "자기주식을 소각하면 전체 주식 수가 줄어 지분율이 높아집니다.",
+			"key": {
+				"unit": "%",
+				"digits": 2,
+				"name": "최대주주와 특수관계인 지분율",
+				"values": [
+					25.1,
+					25.1,
+					25.1,
+					25.1,
+					25.53,
+					25.77,
+					25.77,
+					25.77,
+					26.19,
+					26.95,
+					27.68
+				]
+			},
+			"unit": "%",
+			"digits": 2,
+			"start": 25.1,
+			"level": "최대주주와 특수관계인",
+			"series": [
+				{
+					"name": "자기주식 소각",
+					"values": [
+						0,
+						0,
+						0,
+						0,
+						0.43,
+						0.24,
+						0,
+						0,
+						0.42,
+						0,
+						0
+					]
+				},
+				{
+					"name": "주식 매수",
+					"values": [
+						0,
+						0.0,
+						0.0,
+						0.0,
+						0.0,
+						0.0,
+						0.0,
+						0.0,
+						0.0,
+						0.76,
+						0.73
+					]
+				}
+			],
+			"cells": [
+				{
+					"answer": "지분율이 27.68%로 2분기보다 0.73%p 높아졌습니다.",
+					"origin": [
+						{
+							"name": "최대주주와 특수관계인 합계",
+							"unit": "주",
+							"at": [
+								[
+									"6월 말",
+									"19,074,084"
+								],
+								[
+									"9월 말",
+									"19,589,344"
+								]
+							]
+						},
+						{
+							"name": "넷마블(주)",
+							"unit": "주",
+							"at": [
+								[
+									"6월 말",
+									"18,943,446"
+								],
+								[
+									"9월 말",
+									"19,458,706"
+								]
+							]
+						},
+						{
+							"name": "발행주식총수",
+							"unit": "주",
+							"at": [
+								[
+									"6월 말",
+									"70,767,426"
+								],
+								[
+									"9월 말",
+									"70,767,426"
+								]
+							]
+						}
+					],
+					"sources": [
+						"VII. 주주에 관한 사항",
+						"1. 공시내용 진행 및 변경사항"
+					],
+					"text": "최대주주 넷마블이 515,260주를 장내에서 취득했습니다. 10월에는 약 600억 원어치를 추가로 매수하겠다고 공시했습니다."
+				},
+				{
+					"answer": "지분율이 26.95%로 1분기보다 0.76%p 높아졌습니다.",
+					"origin": [
+						{
+							"name": "최대주주와 특수관계인 합계",
+							"unit": "주",
+							"at": [
+								[
+									"3월 말",
+									"18,533,342"
+								],
+								[
+									"6월 말",
+									"19,074,084"
+								]
+							]
+						},
+						{
+							"name": "넷마블(주)",
+							"unit": "주",
+							"at": [
+								[
+									"3월 말",
+									"18,511,446"
+								],
+								[
+									"6월 말",
+									"18,943,446"
+								]
+							]
+						},
+						{
+							"name": "방준혁",
+							"unit": "주",
+							"at": [
+								[
+									"3월 말",
+									"0"
+								],
+								[
+									"6월 말",
+									"107,942"
+								]
+							]
+						},
+						{
+							"name": "발행주식총수",
+							"unit": "주",
+							"at": [
+								[
+									"3월 말",
+									"70,767,426"
+								],
+								[
+									"6월 말",
+									"70,767,426"
+								]
+							]
+						}
+					],
+					"sources": [
+						"VII. 주주에 관한 사항"
+					],
+					"text": "넷마블이 432,000주, 넷마블의 최대주주 방준혁이 107,942주를 장내에서 취득했습니다."
+				},
+				{
+					"answer": "지분율이 26.19%로 4분기보다 0.42%p 높아졌습니다.",
+					"origin": [
+						{
+							"name": "최대주주와 특수관계인 합계",
+							"unit": "주",
+							"at": [
+								[
+									"12월 말",
+									"18,528,542"
+								],
+								[
+									"3월 말",
+									"18,533,342"
+								]
+							]
+						},
+						{
+							"name": "발행주식총수",
+							"unit": "주",
+							"at": [
+								[
+									"12월 말",
+									"71,909,133"
+								],
+								[
+									"3월 말",
+									"70,767,426"
+								]
+							]
+						}
+					],
+					"sources": [
+						"VII. 주주에 관한 사항"
+					],
+					"text": "회사가 자기주식 1,141,707주를 소각해 전체 주식 수가 줄면서 지분율이 높아졌습니다. 넷마블은 주식을 매수하지 않았고 임원 두 명의 주식이 4,800주 늘었습니다."
+				},
+				{
+					"answer": "지분율이 25.77%로 3분기와 같습니다.",
+					"origin": [
+						{
+							"name": "최대주주와 특수관계인 합계",
+							"unit": "주",
+							"at": [
+								[
+									"9월 말",
+									"18,528,962"
+								],
+								[
+									"12월 말",
+									"18,528,542"
+								]
+							]
+						},
+						{
+							"name": "넷마블(주)",
+							"unit": "주",
+							"at": [
+								[
+									"9월 말",
+									"18,511,446"
+								],
+								[
+									"12월 말",
+									"18,511,446"
+								]
+							]
+						},
+						{
+							"name": "발행주식총수",
+							"unit": "주",
+							"at": [
+								[
+									"9월 말",
+									"71,909,133"
+								],
+								[
+									"12월 말",
+									"71,909,133"
+								]
+							]
+						}
+					],
+					"sources": [
+						"VII. 주주에 관한 사항"
+					],
+					"text": "최대주주 넷마블의 주식은 18,511,446주로 3분기와 같습니다."
+				},
+				{
+					"answer": "지분율이 25.77%로 2분기와 같습니다.",
+					"origin": [
+						{
+							"name": "최대주주와 특수관계인 합계",
+							"unit": "주",
+							"at": [
+								[
+									"6월 말",
+									"18,528,962"
+								],
+								[
+									"9월 말",
+									"18,528,962"
+								]
+							]
+						},
+						{
+							"name": "넷마블(주)",
+							"unit": "주",
+							"at": [
+								[
+									"6월 말",
+									"18,511,446"
+								],
+								[
+									"9월 말",
+									"18,511,446"
+								]
+							]
+						},
+						{
+							"name": "발행주식총수",
+							"unit": "주",
+							"at": [
+								[
+									"6월 말",
+									"71,909,133"
+								],
+								[
+									"9월 말",
+									"71,909,133"
+								]
+							]
+						}
+					],
+					"sources": [
+						"VII. 주주에 관한 사항"
+					],
+					"text": "최대주주 넷마블의 주식은 18,511,446주로 2분기와 같습니다."
+				}
+			]
+		}
+	],
+	"open": [
+		{
+			"id": "10",
+			"reason": "보고서에 해지하거나 다시 계약한 계정 수가 없습니다."
+		}
+	]
+}

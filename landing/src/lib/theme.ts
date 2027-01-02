@@ -60,7 +60,7 @@ export function toggleTermTheme(): void {
 }
 
 // base(GH Pages /dartlab) 접두 제거 후 판정한다. 앞에서부터 맞춘다(/viewer/company/... 는 viewer 로 맞는다).
-const PAPER_RE = /^\/(?:(?:company|about|skills|blog|developers|cards|viewer|report|map|scan|changes|compare|search|insights|industry|data|cheatsheet|docs|screener)(?:\/|$)|$)/;
+const PAPER_RE = /^\/(?:(?:company|about|skills|blog|developers|cards|viewer|report|map|scan|changes|compare|search|insights|industry|data|cheatsheet|docs|screener|lab\/company)(?:\/|$)|$)/;
 const PREF_RE = /^\/notebooks(?:\/|$)/;
 const TERM_RE = /^\/terminal(?:\/|$)/;
 
