@@ -21,6 +21,7 @@ jobs:
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - run: python3 .github/scripts/ops/dartWatch.py
+        continue-on-error: true  # 감시 결과는 실행 화면에 남기고 실패 메일은 보내지 않는다
         env:
           GH_TOKEN: ${{ github.token }}
           DART_WATCH_RECEIVER: '1'

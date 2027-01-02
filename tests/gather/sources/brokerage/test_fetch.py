@@ -121,6 +121,20 @@ def test_health_every_broker_zero_rows_stays_red_even_if_network() -> None:
     assert problems == ["전 증권사 0행: 네트워크 장애로 수집 전체 실패"]
 
 
+@pytest.mark.parametrize(("status", "refused"), [(403, True), (404, False)])
+def test_site_refusal_is_unavailable_not_breakage(status: int, refused: bool) -> None:
+    """사이트의 접속 거부(403)는 수집하지 못한 상태다. 주소가 없어진 404 는 깨짐으로 남는다."""
+    import httpx
+
+    from dartlab.gather.sources.brokerage.fetch import _isNetworkFailure
+    from dartlab.gather.types import SourceUnavailableError
+
+    request = httpx.Request("GET", "https://refused.example/list")
+    outer = SourceUnavailableError("refused.example 요청 실패 (3회 재시도)")
+    outer.__cause__ = httpx.HTTPStatusError("x", request=request, response=httpx.Response(status, request=request))
+    assert _isNetworkFailure(outer) is refused
+
+
 def test_fetch_broker_records_network_and_http_outcomes(monkeypatch) -> None:
     """_fetchBroker 는 카테고리별 결과를 남긴다: 성공 ok, 전송 장애 network, HTTP 상태 오류 error."""
     import asyncio

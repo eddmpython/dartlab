@@ -30,7 +30,9 @@ jobs:
             /.github/scripts/prebuild/planning/prebuildManifest.py
           sparse-checkout-cone-mode: false
           persist-credentials: false
+      # 실행 실패는 GitHub 가 실패 메일을 보낸다. 판정은 기록 단계와 실행 화면의 오류 표시에 남긴다.
       - id: observe
+        continue-on-error: true
         run: python3 .github/scripts/ops/dartWatch.py
         env:
           GH_TOKEN: ${{ github.token }}

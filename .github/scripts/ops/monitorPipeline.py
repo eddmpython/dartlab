@@ -14,8 +14,10 @@ Issue 를 열지 않는다. 재실행으로 회복되면 감사 요약에만 남
 외부 연결·code)을 분류해 actionable 하게 적는다.
 
 skipped run(상위 실패로 조건부 job 이 건너뛴 run)은 판정에서 뺀다. 건강 신호가 아니다. 재실행이나
-자동 트리거한 run 이 진행 중이면 직전 실패·누락 판정을 유지하고, 완료된 성공을 확인한 뒤에만 Issue 를
-닫는다(진행 중을 정상으로 보고 닫았다가 재실행 실패 시 새 번호로 다시 여는 반복 방지).
+자동 트리거한 run 이 진행 중이면 직전 실패·누락 판정을 유지하고, 완료된 성공을 확인한 뒤에만 정상으로 기록한다.
+
+Issue 는 현재 상태를 보는 곳이며 메일을 보내지 않는다. 댓글, 닫기, 새 Issue 는 메일을 보내므로 열린 Issue 하나의
+제목과 본문만 수정한다(2027-01-02 운영자 결정).
 
 감시 대상 = **scheduled(cron) 데이터/자동화 파이프라인 전체**. 새 scheduled 워크플로우를
 추가하면 여기 name 도 등록해야 그 실패가 알림된다(미등록 = 조용한 실패).
@@ -180,8 +182,6 @@ def _issueView(number: int) -> dict:
 
 # 열린 Issue 에 한 번이라도 올라온 워크플로 이름. 본문을 매번 새로 쓰므로 숨김 표지로 이어 간다.
 ISSUE_NAMES_MARKER = "<!-- pipeline-monitor workflows: "
-# 댓글로 통지를 마친 장애. GitHub 은 본문과 제목 수정을 알리지 않아 2026-12-08 시세 중단이 24일 동안 전달되지 않았다.
-ISSUE_NOTIFIED_MARKER = "<!-- pipeline-monitor notified: "
 
 
 def _issueNames(body: str, marker: str = ISSUE_NAMES_MARKER) -> list[str]:
@@ -883,7 +883,7 @@ def _issueAction(*, alerting: bool, retrying: bool, openIssue: int | None, mayCl
         mayClose: 신선도 판정상 닫아도 되는지(``_mayCloseIssue``).
 
     Returns:
-        "create" · "update" · "keep" · "close" · "none".
+        "create" · "update" · "keep" · "clear" · "none".
 
     Raises:
         없음.
@@ -900,7 +900,7 @@ def _issueAction(*, alerting: bool, retrying: bool, openIssue: int | None, mayCl
         return "none"
     if retrying or not mayClose:
         return "keep"
-    return "close"
+    return "clear"
 
 
 def _ensureLabel() -> None:
@@ -929,51 +929,6 @@ def _findOpenIssue() -> int | None:
 def _updateIssue(number: int, title: str, body: str) -> None:
     """열린 이슈의 제목과 본문을 함께 갱신해 오래된 원인이 남지 않게 한다."""
     _gh(["issue", "edit", str(number), "--title", title, "--body", body])
-
-
-def _failureChanges(notified: list[str], statuses: list[dict]) -> tuple[list[dict], list[dict]]:
-    """직전 통지 이후 새로 발생한 장애와 회복한 작업을 구분한다(순수 함수).
-
-    반복 재실행은 이미 회복한 실패이므로 통지하지 않는다. 실행 중이거나 이번에 측정하지 못한 작업은 회복으로 보지 않는다.
-
-    Args:
-        notified: 댓글로 통지를 마친 작업 이름.
-        statuses: 이번 감사의 전체 entry.
-
-    Returns:
-        (새로 발생한 장애 entry, 회복한 entry).
-
-    Raises:
-        없음.
-
-    Example:
-        >>> _failureChanges(["A"], [{"name": "A", "state": "ok"}, {"name": "B", "state": "persistent"}])
-        ([{'name': 'B', 'state': 'persistent'}], [{'name': 'A', 'state': 'ok'}])
-    """
-    opened = [e for e in statuses if _alertReason(e) not in (None, ESCALATED) and e["name"] not in notified]
-    cleared = [e for e in statuses if e.get("state") == "ok" and e["name"] in notified]
-    return opened, cleared
-
-
-def _notifyChanges(number: int, notified: list[str], statuses: list[dict]) -> list[str]:
-    """달라진 장애를 댓글로 통지하고 본문에 남길 통지 목록을 반환한다.
-
-    댓글 주소가 접수 번호다. 등록하지 못하면 이전 목록을 유지해 다음 감사에서 다시 보낸다.
-    """
-    opened, cleared = _failureChanges(notified, statuses)
-    if not opened and not cleared:
-        return notified
-    owner = os.environ.get("GITHUB_REPOSITORY_OWNER", "")
-    lines = [f"@{owner}"] if owner else []
-    lines += [f"- 장애 발생 **{e['name']}** · {_alertReason(e)} · [실행 기록]({e.get('url') or '-'})" for e in opened]
-    lines += [f"- 복구 확인 **{e['name']}** · [실행 기록]({e.get('url') or '-'})" for e in cleared]
-    receipt = _gh(["issue", "comment", str(number), "--body", "\n".join(lines)])
-    if not receipt:
-        print("::warning::장애 통지 미접수. 다음 감사에서 재전송")
-        return notified
-    print(f"[monitor] 장애 통지 접수 {receipt} (발생 {len(opened)} · 복구 {len(cleared)})")
-    recovered = {e["name"] for e in cleared}
-    return [name for name in notified if name not in recovered] + [e["name"] for e in opened]
 
 
 def _issueTitle(alerting: list[dict], names: list[str] | None = None, previousTitle: str = "") -> str:
@@ -1096,15 +1051,7 @@ def main():
     counts = f"Issue 대상 {len(alerting)} · 연속 {len(persistent)} · 누락 {len(stale)} · 단발 {len(retried)}"
     body = ""
     if action in ("create", "update") or (action == "keep" and retrying):
-        # 새 Issue 는 생성 자체가 통지다. 열린 Issue 는 본문을 수정하기 전에 달라진 장애를 댓글로 보낸다.
-        notified = _issueNames(previous.get("body", ""), ISSUE_NOTIFIED_MARKER)
-        notified = (
-            _notifyChanges(openIssue, notified, statuses)
-            if openIssue
-            else [entry["name"] for entry in _failureChanges([], statuses)[0]]
-        )
         body = _buildIssueBody(statuses, persistent, retried, stale, names)
-        body += f"\n{ISSUE_NOTIFIED_MARKER}{' | '.join(notified)} -->"
 
     if action == "create":
         out = _gh(
@@ -1119,9 +1066,10 @@ def main():
         print(f"[monitor] Issue #{openIssue} 유지 (단발 재실행 결과 대기, {counts})")
     elif action == "keep":
         print(f"[monitor] Issue #{openIssue} 유지 (신선도 실패가 열려 있는데 이번 run 은 신선도를 재지 못함)")
-    elif action == "close":
-        _gh(["issue", "close", str(openIssue), "--comment", "Issue 대상 실패가 모두 해소됨. 자동 닫기."])
-        print(f"[monitor] Issue #{openIssue} 자동 닫기")
+    elif action == "clear":
+        # 댓글, 닫기, 새 Issue 는 모두 메일을 보낸다. 열린 Issue 하나의 본문만 수정해 현재 상태를 표시한다.
+        _updateIssue(openIssue, "Pipeline 정상", _buildIssueBody(statuses, persistent, retried, stale, []))
+        print(f"[monitor] Issue #{openIssue} 정상 상태 기록")
     elif retried:
         print(f"[monitor] 단발 실패는 자동 재실행만 하고 Issue 를 열지 않음 ({counts})")
     else:
@@ -1220,7 +1168,7 @@ def _buildIssueBody(
     lines.append(
         f"\n> 자동 생성 by Pipeline Monitor ({now}). Issue 는 연속 실패(재실행 실패 포함), 데이터 정지, "
         f"최근 {RESCUE_WINDOW_HOURS // 24}일 {RESCUE_ESCALATE}회 이상 재실행 회복, 재실행 불가 단발에만 연다. "
-        "단발 실패는 자동 재실행만 한다. 모두 해소되면 자동으로 닫힌다."
+        "단발 실패는 자동 재실행만 한다. 모두 해소되면 제목이 '정상'으로 바뀐다."
     )
     if names:
         lines.append(ISSUE_NAMES_MARKER + " | ".join(names) + " -->")

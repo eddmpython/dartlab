@@ -26,7 +26,7 @@ _fetchOutcomes: dict[str, dict[str, str]] = {}
 
 
 def _isNetworkFailure(exc: BaseException) -> bool:
-    """예외 사슬(__cause__/__context__)에 전송 계층 장애(연결·DNS·타임아웃)나 그 결과인 circuit open 이 있으면 True.
+    """예외 사슬(__cause__/__context__)에 전송 계층 장애나 사이트의 접속 거부(403)가 있으면 True.
 
     HTTP 상태 오류(404 등 보드 URL 변경)와 파서 예외는 False 라 기존대로 깨짐으로 남는다.
     """
@@ -39,6 +39,8 @@ def _isNetworkFailure(exc: BaseException) -> bool:
     while current is not None and id(current) not in seen:
         seen.add(id(current))
         if isinstance(current, (httpx.TransportError, OSError, CircuitOpenError)):
+            return True
+        if getattr(getattr(current, "response", None), "status_code", None) == 403:
             return True
         current = current.__cause__ or current.__context__
     return False
