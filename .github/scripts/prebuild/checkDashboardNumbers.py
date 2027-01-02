@@ -7,6 +7,7 @@
 - 기준 기간: 제출 기한이 지난 가장 최근 보고서까지 포함하는지
 - 공시 금액: 대표 회사의 금액이 공시 원문과 일치하는지
 - 파일 간 일치: 산업지도의 최근 12개월 매출과 증가율이 분기 파일에서 다시 계산한 값과 일치하는지
+- 전 회사 공시 대조: 산업지도의 12개월 금액, 자본, ROE가 공시 행에서 따로 계산한 금액과 일치하는지
 
 실행::
 
@@ -152,6 +153,146 @@ def checkMap(ecosystem: dict, quarters: dict, today: date) -> list[str]:
     return failures
 
 
+_FILED_FLOWS = {
+    "ifrs-full_Revenue": "revenue",
+    "dart_OperatingIncomeLoss": "operatingIncome",
+    "ifrs-full_ProfitLoss": "netIncome",
+    "ifrs-full_ProfitLossAttributableToOwnersOfParent": "ownersNetIncome",
+}
+_FILED_BALANCES = {
+    "ifrs-full_Assets": "assets",
+    "ifrs-full_Equity": "equity",
+    "ifrs-full_EquityAttributableToOwnersOfParent": "ownersEquity",
+}
+_MISMATCH_LIMIT = 0.01
+_QUARTERS = {"1분기": 1, "2분기": 2, "3분기": 3, "4분기": 4}
+
+
+def _amount(text: object) -> float | None:
+    try:
+        return float(str(text).replace(",", ""))
+    except ValueError:
+        return None
+
+
+def readFiledAmounts(financePath: Path, since: int) -> dict[str, dict[tuple, tuple[float | None, float | None]]]:
+    """회사마다 ``(재무제표 구분, 분기 순번, 항목)`` 에 공시한 누적 금액과 같은 보고서의 전년 누적 금액."""
+    import polars as pl
+
+    income = pl.col("sj_div").is_in(["IS", "CIS"]) & pl.col("account_id").is_in(list(_FILED_FLOWS))
+    balance = (pl.col("sj_div") == "BS") & pl.col("account_id").is_in(list(_FILED_BALANCES))
+    rows = (
+        pl.scan_parquet(financePath)
+        .filter((income | balance) & (pl.col("bsns_year").cast(pl.Int32, strict=False) >= since))
+        .select(
+            "stockCode",
+            "bsns_year",
+            "reprt_nm",
+            "reprt_code",
+            "fs_nm",
+            "account_id",
+            "thstrm_amount",
+            "thstrm_add_amount",
+            "frmtrm_amount",
+            "frmtrm_add_amount",
+        )
+        .collect()
+    )
+    filed: dict[str, dict[tuple, tuple[float | None, float | None]]] = {}
+    for code, year, quarter, report, scope, account, amount, added, prior, priorAdded in rows.iter_rows():
+        if quarter not in _QUARTERS:
+            continue
+        period = int(year) * 4 + _QUARTERS[quarter] - 1
+        if account in _FILED_BALANCES:
+            key, value = ("연결" in scope, period, _FILED_BALANCES[account]), (_amount(amount), None)
+        else:
+            annual, first = report == "11011", report == "11013"
+            current = amount if annual else (added if _amount(added) is not None or not first else amount)
+            key = ("연결" in scope, period, _FILED_FLOWS[account])
+            value = (_amount(current), _amount(prior if annual else priorAdded))
+        filed.setdefault(code, {}).setdefault(key, value)
+        filed[code].setdefault(("annual", period), (1.0 if report == "11011" else 0.0, None))
+    return filed
+
+
+def filedTrailing(amounts: dict[tuple, tuple], scope: bool, period: int, name: str) -> dict[str, float]:
+    """기준마다 계산한 12개월 금액. 전년 누적을 재작성하지 않았으면 원래 기준(``filed``)과 재작성 기준(``restated``)이 같다."""
+    current = amounts.get((scope, period, name))
+    if current is None or current[0] is None:
+        return {}
+    if amounts.get(("annual", period), (0.0, None))[0]:
+        return {"filed": current[0]}
+    last = next((p for p in range(period - 1, period - 4, -1) if amounts.get(("annual", p), (0.0, None))[0]), None)
+    whole = amounts.get((scope, last, name)) if last is not None else None
+    if whole is None or whole[0] is None:
+        return {}
+    own = amounts.get((scope, period - 4, name))
+    priors = {"filed": own[0] if own else None, "restated": current[1]}
+    return {basis: current[0] + whole[0] - prior for basis, prior in priors.items() if prior is not None}
+
+
+def checkFilings(ecosystem: dict, filed: dict[str, dict[tuple, tuple]], today: date) -> list[str]:
+    """산업지도의 모든 회사를 공시 행과 대조한다.
+
+    금액이 공시와 다르거나, 한 회사의 손익 항목이 서로 다른 기준으로 계산됐거나, ROE가 지배주주 금액과 맞지 않거나,
+    12개월을 계산하지 못한 회사에 다른 기간의 매출이 표시되면 불일치다.
+    """
+    wrong: dict[str, list[str]] = {}
+    compared: Counter[str] = Counter()
+    stale = []
+    for node in ecosystem["nodes"]:
+        code, latest = node["id"], node.get("latest") or {}
+        if node.get("revenue") is not None and node["revenue"] != latest.get("revenue"):
+            wrong.setdefault("표시 매출", []).append(code)
+        if not latest or code not in filed:
+            continue
+        if latest["asOf"] < expectedQuarter(today):
+            stale.append(code)
+        year, quarter = latest["asOf"].split("Q")
+        period, amounts = int(year) * 4 + int(quarter) - 1, filed[code]
+        scope = any(key[0] is True and key[1] == period for key in amounts if len(key) == 3)
+        bases = set()
+        for name in (*_FILED_FLOWS.values(), *_FILED_BALANCES.values()):
+            shown = latest.get(name)
+            if name in _FILED_BALANCES.values():
+                value = amounts.get((scope, period, name), (None, None))[0]
+                wanted = {} if value is None else {"filed": value}
+            else:
+                wanted = filedTrailing(amounts, scope, period, name)
+            if shown is None or not wanted:
+                continue
+            compared[name] += 1
+            matched = {basis for basis, value in wanted.items() if abs(shown - value) <= max(abs(shown) * 1e-3, 2)}
+            if not matched:
+                wrong.setdefault(name, []).append(code)
+            elif len(wanted) == 2 and len(matched) == 1:
+                bases |= matched
+        if len(bases) > 1:
+            wrong.setdefault("재작성 기준 혼용", []).append(code)
+        whole, share = latest.get("equity"), latest.get("ownersEquity")
+        if latest.get("ownersNetIncome") is None and None not in (whole, share, latest.get("netIncome")):
+            if abs(whole - share) > abs(whole) * 0.05:
+                wrong.setdefault("지배주주순이익 누락", []).append(code)
+        owners = latest.get("ownersNetIncome") is not None and latest.get("ownersEquity") is not None
+        income = latest.get("ownersNetIncome" if owners else "netIncome")
+        equity = latest.get("ownersEquity" if owners else "equity")
+        roe = income / equity * 100 if income is not None and equity is not None and equity > 1e6 else None
+        compared["roe"] += roe is not None
+        if (roe is None) != (node.get("roe") is None) or (roe is not None and abs(roe - node["roe"]) > 0.06):
+            wrong.setdefault("roe", []).append(code)
+    failures = []
+    for name, codes in wrong.items():
+        share = len(codes) / compared[name] if compared[name] else 0.0
+        print(f"[공시 대조] {name}: 불일치 {len(codes)}개 {', '.join(codes[:20])}")
+        if name in ("표시 매출", "roe", "재작성 기준 혼용") or share > _MISMATCH_LIMIT or len(codes) > 20:
+            failures.append(f"ecosystem.json {name} 공시 불일치 {len(codes)}개({', '.join(codes[:10])})")
+    for name, least in (("revenue", 2_000), ("netIncome", 2_200), ("equity", 2_200), ("roe", 2_200)):
+        if compared[name] < least:
+            failures.append(f"공시와 대조한 {name} {compared[name]}개, 필요 {least:,}개")
+    print(f"[공시 대조] 최신 분기가 반영되지 않은 회사 {len(stale)}개 {', '.join(stale[:30])}")
+    return failures
+
+
 def checkFinanceUs(finance: dict, today: date) -> list[str]:
     """finance-us.json 의 마지막 연도와 보유율을 검사한다."""
     failures = []
@@ -178,7 +319,12 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--market", choices=["kr", "us"], required=True)
     parser.add_argument("--static", type=Path, default=STATIC, help="map/ 과 dashboards/ 가 있는 폴더")
+    parser.add_argument("--finance", type=Path, help="전 회사 공시 재무제표(dart/scan/finance.parquet)")
     args = parser.parse_args()
+    if args.market == "kr" and args.finance is None:
+        from dartlab.core.dataLoader import _dataDir
+
+        args.finance = Path(_dataDir("scan")) / "finance.parquet"
 
     def load(name: str) -> dict:
         return json.loads((args.static / name).read_text(encoding="utf-8"))
@@ -189,7 +335,9 @@ def main() -> int:
     else:
         quarters = load("dashboards/quarters.json")
         failures = checkFinance(load("dashboards/finance.json"), quarters, today)
-        failures += checkMap(load("map/ecosystem.json"), quarters, today)
+        ecosystem = load("map/ecosystem.json")
+        failures += checkMap(ecosystem, quarters, today)
+        failures += checkFilings(ecosystem, readFiledAmounts(args.finance, today.year - 3), today)
         companies = len(list((args.static / "map" / "companies").glob("*.json")))
         if companies < 2_000:
             failures.append(f"companies 폴더의 회사 {companies}개, 필요 2,000개")

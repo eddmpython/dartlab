@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
+
 from dartlab.core.ratioCategories import RATIO_CATEGORIES
 from dartlab.core.ratios.common import _resolveArchetype
 from dartlab.core.ratios.models import RatioSeriesResult
@@ -40,6 +42,7 @@ def calcRatioSeries(
     annual: bool,
     yoyLag: int,
     archetypeOverride: str | None = None,
+    amounts: Sequence[Mapping[str, float | None] | None] | None = None,
 ) -> RatioSeriesResult:
     """재무비율 시계열을 단일 공식으로 계산한다.
 
@@ -49,6 +52,7 @@ def calcRatioSeries(
         annual: 연간 series면 True, standalone 분기 series면 False.
         yoyLag: 전년 비교 간격. 연간은 1, 분기는 4.
         archetypeOverride: 명시적 업종 정책. None이면 계정에서 판별한다.
+        amounts: years와 같은 순서의 공시 확정 금액. 형식은 calcRatios의 amounts와 같다.
 
     Returns:
         모든 비율이 years와 같은 길이인 RatioSeriesResult.
@@ -67,6 +71,7 @@ def calcRatioSeries(
             annual=annual,
             archetypeOverride=archetype,
             yoyLag=yoyLag,
+            amounts=amounts[index] if amounts else None,
         )
         for fieldName in (*_SERIES_FIELDS, *_EXTRA_FIELDS):
             sourceName = _ABSOLUTE_SOURCES.get(fieldName, fieldName)

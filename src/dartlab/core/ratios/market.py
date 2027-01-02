@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
-from dartlab.core.ratios.common import _calcEbitdaValue
+from dartlab.core.ratios.common import _calcEbitdaValue, ownersShare
 from dartlab.core.ratios.models import RatioResult
+
+
+def _holders(result: RatioResult) -> tuple[float | None, float | None]:
+    return ownersShare(result.netIncomeTTM, result.totalEquity, result.ownersNetIncomeTTM, result.ownersEquity)
 
 
 def _calcPerShare(result: RatioResult) -> None:
@@ -12,10 +16,10 @@ def _calcPerShare(result: RatioResult) -> None:
     if not shares or shares <= 0:
         return
 
-    if result.netIncomeTTM is not None:
-        result.eps = round(result.netIncomeTTM / shares, 0)
+    income, equity = _holders(result)
+    if income is not None:
+        result.eps = round(income / shares, 0)
 
-    equity = result.ownersEquity if result.ownersEquity is not None else result.totalEquity
     if equity is not None:
         result.bps = round(equity / shares, 0)
 
@@ -29,10 +33,11 @@ def _calcValuation(result: RatioResult) -> None:
     if marketCap is None:
         return
 
-    if result.netIncomeTTM is not None and result.netIncomeTTM > 0:
-        result.per = round(marketCap / result.netIncomeTTM, 2)
-    if result.totalEquity is not None and result.totalEquity > 0:
-        result.pbr = round(marketCap / result.totalEquity, 2)
+    income, equity = _holders(result)
+    if income is not None and income > 0:
+        result.per = round(marketCap / income, 2)
+    if equity is not None and equity > 0:
+        result.pbr = round(marketCap / equity, 2)
     if result.revenueTTM is not None and result.revenueTTM > 0:
         result.psr = round(marketCap / result.revenueTTM, 2)
 

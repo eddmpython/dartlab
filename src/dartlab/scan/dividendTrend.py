@@ -5,7 +5,7 @@ from __future__ import annotations
 import polars as pl
 
 from dartlab.core.logger import getLogger
-from dartlab.scan.io.accounts import amountExpr
+from dartlab.providers.dart.finance.accounts import amountExpr
 
 _log = getLogger(__name__)
 

@@ -5,14 +5,9 @@ from __future__ import annotations
 import polars as pl
 import pytest
 
+from dartlab.providers.dart.finance.accounts import EQ_OWNERS_IDS, EQ_OWNERS_NMS, NI_OWNERS_IDS, NI_OWNERS_NMS
+from dartlab.providers.dart.finance.periodAmounts import latestAccountValues
 from dartlab.scan.builders.kr import financeLite
-from dartlab.scan.io.accounts import (
-    EQ_OWNERS_IDS,
-    EQ_OWNERS_NMS,
-    NI_OWNERS_IDS,
-    NI_OWNERS_NMS,
-    latestAccountValues,
-)
 
 pytestmark = pytest.mark.unit
 
@@ -31,6 +26,7 @@ def _row(code: str, period: str, amount: int, cumulative: int | None = None, com
         "currency": "KRW",
         "thstrm_amount": str(amount),
         "thstrm_add_amount": None if cumulative is None else str(cumulative),
+        "frmtrm_amount": None,
         "frmtrm_add_amount": None if compared is None else str(compared),
         "frmtrm_q_amount": None if compared is None else str(compared),
     }
@@ -41,7 +37,10 @@ def testLiteFileReproducesTheFullTwelveMonths(tmp_path, monkeypatch) -> None:
         [
             _row("FULL", "2025Q3", 20, 70),
             _row("FULL", "2025Q4", 100),
-            _row("FULL", "2026Q3", 40, 90, 65),
+            _row("FULL", "2026Q3", 40, 90, 70),
+            _row("RESTATED", "2025Q3", 20, 70),
+            _row("RESTATED", "2025Q4", 100),
+            _row("RESTATED", "2026Q3", 40, 90, 65),
             _row("GAP", "2025Q4", 100),
             _row("GAP", "2026Q3", 40, 90, 65),
         ],
@@ -67,6 +66,6 @@ def testLiteFileReproducesTheFullTwelveMonths(tmp_path, monkeypatch) -> None:
         "equity": (EQ_OWNERS_IDS, EQ_OWNERS_NMS, {"BS"}),
     }
     assert latestAccountValues(lite, specs).equals(latestAccountValues(rows, specs))
-    assert latestAccountValues(lite, specs)["netIncome"].to_list() == [120.0, 125.0]
+    assert latestAccountValues(lite, specs)["netIncome"].to_list() == [120.0, 125.0, 120.0]
     kept = lite.filter(pl.col("frmtrm_add_amount").is_not_null() & (pl.col("sj_div") == "CIS"))
-    assert kept["stockCode"].to_list() == ["GAP"]  # 작년 보고서가 있는 계정의 비교 금액은 비워 파일 크기를 줄인다
+    assert sorted(kept["stockCode"].to_list()) == ["GAP", "RESTATED"]

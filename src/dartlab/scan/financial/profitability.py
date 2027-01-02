@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import polars as pl
 
-from dartlab.scan.io.accounts import (
+from dartlab.providers.dart.finance.accounts import (
     EQ_IDS,
     EQ_NMS,
     EQ_OWNERS_IDS,
@@ -19,8 +19,8 @@ from dartlab.scan.io.accounts import (
     REVENUE_NMS,
     TA_IDS,
     TA_NMS,
-    latestAccountValues,
 )
+from dartlab.providers.dart.finance.periodAmounts import latestAccountValues
 from dartlab.scan.io.parquet import financeAccountRows
 
 _INCOME = {"IS", "CIS"}

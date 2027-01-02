@@ -4,15 +4,8 @@ from __future__ import annotations
 
 import polars as pl
 
-from dartlab.scan.io.accounts import (
-    EQ_IDS,
-    EQ_NMS,
-    LIABILITY_IDS,
-    LIABILITY_NMS,
-    NI_IDS,
-    NI_NMS,
-    latestAccountValues,
-)
+from dartlab.providers.dart.finance.accounts import EQ_IDS, EQ_NMS, LIABILITY_IDS, LIABILITY_NMS, NI_IDS, NI_NMS
+from dartlab.providers.dart.finance.periodAmounts import latestAccountValues
 from dartlab.scan.io.parquet import (
     financeAccountRows,
     latestDataRows,

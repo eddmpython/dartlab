@@ -11,7 +11,7 @@ from pathlib import Path
 
 import polars as pl
 
-from dartlab.scan.io.accounts import FINCF_IDS, FINCF_NMS, ICF_IDS, ICF_NMS, OCF_IDS, OCF_NMS
+from dartlab.providers.dart.finance.accounts import FINCF_IDS, FINCF_NMS, ICF_IDS, ICF_NMS, OCF_IDS, OCF_NMS
 from dartlab.scan.io.parquet import (
     ScanDataError,
     _ensureScanData,

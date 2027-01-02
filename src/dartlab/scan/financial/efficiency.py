@@ -7,7 +7,7 @@ from pathlib import Path
 import polars as pl
 
 from dartlab.core.logger import getLogger
-from dartlab.scan.io.accounts import (
+from dartlab.providers.dart.finance.accounts import (
     AP_IDS,
     AP_NMS,
     AR_IDS,

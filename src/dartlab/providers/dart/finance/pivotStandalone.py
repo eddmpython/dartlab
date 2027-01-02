@@ -263,7 +263,8 @@ def _normalizeQ4(df: pl.DataFrame) -> pl.DataFrame:
 
     Standalone 변환 로직:
     - BS: 시점 잔액이므로 thstrm_amount 그대로
-    - CF: Q1은 그대로, Q2~Q4는 전분기 thstrm_amount 차분
+    - CF: Q1은 그대로, Q2~Q4는 전분기 thstrm_amount 차분. 취득액의 부호가 보고서마다 다르면(LG화학 2025년
+      1~3분기 음수, 연간 양수) 최신 보고서의 부호에 맞추어 차분한다
     - IS/CIS:
       - Q1: thstrm_amount 그대로 (없으면 thstrm_add_amount fallback)
       - Q2~Q3: thstrm_add_amount - 전분기 thstrm_add_amount
@@ -369,6 +370,8 @@ def _normalizeQ4(df: pl.DataFrame) -> pl.DataFrame:
             .then(pl.col("thstrm_amount"))
             .when(pl.col("_prevAmount").is_null())
             .then(None)
+            .when(accountId.str.contains("_PurchaseOf") & (pl.col("thstrm_amount") * pl.col("_prevAmount") < 0))
+            .then(pl.col("thstrm_amount") + pl.col("_prevAmount"))
             .otherwise(pl.col("thstrm_amount") - pl.col("_prevAmount"))
         )
         # IS/CIS Q1: thstrm_amount null이면 thstrm_add_amount fallback

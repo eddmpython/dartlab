@@ -20,6 +20,9 @@ from dartlab.core.ratios.common import (
     _yoy as _yoy,
 )
 from dartlab.core.ratios.common import (
+    returnOnEquity as returnOnEquity,
+)
+from dartlab.core.ratios.common import (
     yoyPct as yoyPct,
 )
 from dartlab.core.ratios.models import RatioResult as RatioResult
@@ -36,6 +39,7 @@ __all__ = [
     "RatioSeriesResult",
     "calcRatios",
     "calcRatioSeries",
+    "returnOnEquity",
     "toSeriesDict",
     "yoyPct",
 ]

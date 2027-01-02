@@ -6,7 +6,7 @@ from pathlib import Path
 
 import polars as pl
 
-from dartlab.scan.io.accounts import CA_IDS, CA_NMS, CL_IDS, CL_NMS, INV_IDS, INV_NMS, NI_IDS, NI_NMS
+from dartlab.providers.dart.finance.accounts import CA_IDS, CA_NMS, CL_IDS, CL_NMS, INV_IDS, INV_NMS, NI_IDS, NI_NMS
 from dartlab.scan.io.parquet import (
     ScanDataError,
     _ensureScanData,

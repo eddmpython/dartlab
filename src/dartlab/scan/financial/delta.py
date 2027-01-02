@@ -6,8 +6,9 @@ from typing import Any
 
 import polars as pl
 
+from dartlab.providers.dart.finance.accounts import LIABILITY_IDS, LIABILITY_NMS
+from dartlab.providers.dart.finance.periodAmounts import latestAccountValues
 from dartlab.scan.financial.profitability import PROFIT_ACCOUNTS, profitRatios
-from dartlab.scan.io.accounts import LIABILITY_IDS, LIABILITY_NMS, latestAccountValues
 from dartlab.scan.io.parquet import financeAccountRows
 
 _ACCOUNTS = {**PROFIT_ACCOUNTS, "_liabilities": (LIABILITY_IDS, LIABILITY_NMS, {"BS"})}
@@ -34,7 +35,7 @@ def computeYoyDelta() -> dict[str, dict[str, Any]]:
         327.9
 
     SeeAlso:
-        :func:`dartlab.scan.io.accounts.latestAccountValues`: 최신 기준의 계산 규칙.
+        :func:`dartlab.providers.dart.finance.periodAmounts.latestAccountValues`: 최신 기준의 계산 규칙.
     """
     rows = financeAccountRows(_ACCOUNTS)
 

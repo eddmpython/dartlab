@@ -159,7 +159,7 @@ def test_loadRawFinance_calendarizeApplied(tmp_path):
 
     # _loadRawFinanceViaDuckDb 는 빌더의 _fiscalMonthMap 을 호출하는데
     # 실 데이터 디렉토리 의존 (data/dart/finance) → 단위 테스트에서는 환원 식 자체만 검증.
-    # _calendarizeWithFmMap 동작은 prebuild path 의 _calendarizeFiscalColumns 와 동일 수학.
+    # _calendarizeWithFmMap 동작은 prebuild path 의 calendarizeFiscalColumns 와 동일 수학.
     # 본 테스트는 LazyFrame 반환 + 빈 결과 없음만 확인.
     lz = _loadRawFinanceViaDuckDb(tmp_path)
     assert lz is not None

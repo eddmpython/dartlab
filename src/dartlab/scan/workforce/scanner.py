@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import polars as pl
 
-from dartlab.scan.io.accounts import OP_IDS, OP_NMS, REVENUE_IDS, REVENUE_NMS
+from dartlab.providers.dart.finance.accounts import OP_IDS, OP_NMS, REVENUE_IDS, REVENUE_NMS
 from dartlab.scan.io.parquet import (
     findLatestYear,
     latestDataRows,

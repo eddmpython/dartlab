@@ -137,3 +137,97 @@ def test_us_amounts_rounded_to_zero_are_blocked(check) -> None:
     for index in range(40):
         companies[f"T{index}"]["bs"]["totals"]["totalAsset"] = [0.0]
     assert check.checkFinanceUs(finance, _TODAY) == ["finance-us.json 총자산이 0으로 반올림된 회사 40개, 허용 31개"]
+
+
+_REPORTS = {1: "11013", 2: "11012", 3: "11014", 4: "11011"}
+
+
+def _filings(path: Path, rows: list[tuple]) -> Path:
+    """(종목, 연도, 분기, 계정, 금액, 전년 금액) 으로 연결재무제표 parquet을 만든다. 손익은 연초부터의 누적이다."""
+    import polars as pl
+
+    balances = {"ifrs-full_Assets", "ifrs-full_Equity", "ifrs-full_EquityAttributableToOwnersOfParent"}
+    records = []
+    for code, year, quarter, account, amount, prior in rows:
+        records.append(
+            {
+                "stockCode": code,
+                "bsns_year": str(year),
+                "reprt_nm": f"{quarter}분기",
+                "reprt_code": _REPORTS[quarter],
+                "fs_nm": "연결재무제표",
+                "sj_div": "BS" if account in balances else "IS",
+                "account_id": account,
+                "thstrm_amount": str(amount),
+                "thstrm_add_amount": str(amount) if quarter < 4 else None,
+                "frmtrm_amount": None if prior is None else str(prior),
+                "frmtrm_add_amount": None if prior is None or quarter == 4 else str(prior),
+            }
+        )
+    pl.DataFrame(records, infer_schema_length=None).write_parquet(path)
+    return path
+
+
+_REVENUE, _OPERATING, _NET = "ifrs-full_Revenue", "dart_OperatingIncomeLoss", "ifrs-full_ProfitLoss"
+
+
+@pytest.fixture
+def restatedFilings(check, tmp_path):
+    """매출과 영업이익의 전년 누적을 재작성한 회사. 사업보고서부터 재작성 기준이다(AK홀딩스)."""
+    million = 10**6
+    rows = [
+        ("006840", 2025, 3, _REVENUE, 900 * million, None),
+        ("006840", 2025, 3, _OPERATING, 90 * million, None),
+        ("006840", 2025, 4, _REVENUE, 1_000 * million, None),
+        ("006840", 2025, 4, _OPERATING, 80 * million, None),
+        ("006840", 2026, 3, _REVENUE, 800 * million, 700 * million),
+        ("006840", 2026, 3, _OPERATING, 70 * million, 50 * million),
+        ("006840", 2026, 3, "ifrs-full_Equity", 500 * million, None),
+    ]
+    return check.readFiledAmounts(_filings(tmp_path / "finance.parquet", rows), 2023)
+
+
+def _node(**changes) -> dict:
+    million = 10**6
+    latest = {
+        "asOf": "2026Q3",
+        "currency": "KRW",
+        "revenue": 1_100 * million,
+        "operatingIncome": 100 * million,
+        "equity": 500 * million,
+        **changes,
+    }
+    return {"id": "006840", "revenue": latest["revenue"], "roe": None, "latest": latest}
+
+
+def testFilingsAcceptOneBasisAndRejectMixedBases(check, restatedFilings, capsys):
+    """한 회사의 매출과 영업이익은 같은 기준의 누적을 빼야 한다."""
+    check.checkFilings({"nodes": [_node()]}, restatedFilings, _TODAY)
+    assert "불일치" not in capsys.readouterr().out
+
+    failures = check.checkFilings({"nodes": [_node(operatingIncome=60 * 10**6)]}, restatedFilings, _TODAY)
+    assert any("재작성 기준 혼용" in failure for failure in failures)
+
+
+def testFilingsRejectRevenueOfAnotherPeriodAndWrongRoe(check, restatedFilings):
+    """12개월 금액과 다른 매출, 지배주주 금액과 맞지 않는 ROE를 표시하면 발행하지 않는다."""
+    stale = {**_node(), "revenue": 6 * 10**6}
+    assert any("표시 매출" in f for f in check.checkFilings({"nodes": [stale]}, restatedFilings, _TODAY))
+
+    owners = _node(netIncome=20 * 10**6, ownersNetIncome=-15 * 10**6, ownersEquity=250 * 10**6)
+    assert not any(
+        "roe" in f and "불일치" in f
+        for f in check.checkFilings({"nodes": [{**owners, "roe": -6.0}]}, restatedFilings, _TODAY)
+    )
+    assert any(
+        "roe" in f and "불일치" in f
+        for f in check.checkFilings({"nodes": [{**owners, "roe": 4.0}]}, restatedFilings, _TODAY)
+    )
+
+
+def testFilingsReportOwnersIncomeThatWasNotRead(check, restatedFilings, capsys):
+    """지배주주지분이 자본총계와 다른데 지배주주순이익이 없으면 목록에 기록한다."""
+    check.checkFilings(
+        {"nodes": [{**_node(netIncome=20 * 10**6, ownersEquity=250 * 10**6), "roe": 4.0}]}, restatedFilings, _TODAY
+    )
+    assert "지배주주순이익 누락: 불일치 1개 006840" in capsys.readouterr().out

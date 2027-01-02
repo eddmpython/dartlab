@@ -38,7 +38,7 @@ from pathlib import Path
 import polars as pl
 from buildFinanceJson import YEAR_COUNT, trillion
 
-from dartlab.scan.io.accounts import coveredPeriods
+from dartlab.providers.dart.finance.periodAmounts import coveredPeriods
 
 ROOT = Path(__file__).resolve().parents[3]
 SRC = ROOT / "data" / "edgar" / "scan" / "finance.parquet"

@@ -46,13 +46,14 @@ from pathlib import Path
 import polars as pl
 
 from dartlab.core.logger import getLogger
+from dartlab.providers.dart.finance.fiscal import calendarizeFiscalColumns
 from dartlab.scan.builders.kr.common import BATCH_SIZE as _BATCH
 from dartlab.scan.builders.kr.common import financeDir as _financeDir
 from dartlab.scan.builders.kr.common import mergeBatchFiles as _mergeBatchFiles
 from dartlab.scan.builders.kr.common import releaseNativeMemory as _releaseNativeMemory
 from dartlab.scan.builders.kr.common import say as _say
 from dartlab.scan.builders.kr.common import scanDir as _scanDir
-from dartlab.scan.builders.kr.fiscal import _calendarizeFiscalColumns, _fiscalMonthMap
+from dartlab.scan.builders.kr.fiscal import _fiscalMonthMap
 
 _log = getLogger(__name__)
 
@@ -133,7 +134,7 @@ def buildFinance(*, sinceYear: int = 2021, verbose: bool = True) -> Path | None:
 
     How:
         ``buildScan`` 의 두 번째 단계 (``buildChanges`` 직후). 종목당 파이프라인 = read_parquet →
-        stockCode 컬럼 보강 → bsns_year 필터 → ``_calendarizeFiscalColumns`` → account_id_std 추가 →
+        stockCode 컬럼 보강 → bsns_year 필터 → ``calendarizeFiscalColumns`` → account_id_std 추가 →
         실행별 임시 파일로 분할 저장 후 병합한다. 읽기 실패 또는 행 수 불일치 시 기존 결과를 보존한다.
 
     Requires:
@@ -142,7 +143,7 @@ def buildFinance(*, sinceYear: int = 2021, verbose: bool = True) -> Path | None:
         - ``src/dartlab/reference/data/accountMappings.json`` (snakeId SSOT)
 
     SeeAlso:
-        - :func:`_fiscalMonthMap` · :func:`_calendarizeFiscalColumns` · :func:`_sanityCheckCalendarYears`
+        - :func:`_fiscalMonthMap` · :func:`calendarizeFiscalColumns` · :func:`_sanityCheckCalendarYears`
         - :func:`_loadAccountMap` — accountMappings.json 로더
         - :func:`dartlab.scan.builders.kr.financeLite.buildFinanceLite`
         - :mod:`dartlab.scan.io.parquet` — 호출자측 LazyFrame 스캔/필터 헬퍼
@@ -205,7 +206,7 @@ def buildFinance(*, sinceYear: int = 2021, verbose: bool = True) -> Path | None:
             code = pf.stem
             fm = fmMap.get(code, 12)
             if "bsns_year" in df.columns and "reprt_nm" in df.columns:
-                df = _calendarizeFiscalColumns(df, fm)
+                df = calendarizeFiscalColumns(df, fm)
 
             if acctMap and "account_nm" in df.columns:
                 df = df.with_columns(

@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from dartlab.core.ratios.common import (
     _applyArchetypePolicyResult,
-    _averageLatest,
     _calcEbitdaValue,
     _calcNetDebt,
     _detectArchetype,
@@ -18,10 +19,28 @@ from dartlab.core.ratios.common import (
     _safeRound,
     _sumComplete,
     _yoy,
+    ownersShare,
+    returnOnEquity,
 )
 from dartlab.core.ratios.market import _calcPerShare, _calcValuation
 from dartlab.core.ratios.models import RatioResult
 from dartlab.core.utils.extract import getLatest, getRevenueGrowth3Y, getTTM
+
+_OWNERS_NET_INCOME = "net_incomenet_loss_for_the_year_attributable_toowners_of_parent_equity"
+_REPORTED_FIELDS = {
+    "revenue": "revenueTTM",
+    "operatingIncome": "operatingIncomeTTM",
+    "netIncome": "netIncomeTTM",
+    "ownersNetIncome": "ownersNetIncomeTTM",
+    "operatingCashflow": "operatingCashflowTTM",
+    "investingCashflow": "investingCashflowTTM",
+    "assets": "totalAssets",
+    "currentAssets": "currentAssets",
+    "liabilities": "totalLiabilities",
+    "currentLiabilities": "currentLiabilities",
+    "equity": "totalEquity",
+    "ownersEquity": "ownersEquity",
+}
 
 
 def calcRatios(
@@ -33,6 +52,7 @@ def calcRatios(
     shares: int | None = None,
     currency: str = "KRW",
     yoyLag: int | None = None,
+    amounts: Mapping[str, float | None] | None = None,
 ) -> RatioResult:
     """시계열 → 재무비율 단일 시점 계산 . DART/EDGAR 공통 백엔드.
 
@@ -63,6 +83,8 @@ def calcRatios(
         currency: 통화 코드 ("KRW" / "USD" / "JPY"). grading 시장별 임계값 분기에 사용.
         yoyLag: 성장률과 Piotroski 비교 간격. None이면 annual=True는 1,
             annual=False는 4를 사용한다.
+        amounts: 공시 보고서로 확정한 12개월 손익·현금흐름과 분기말 잔액(``_REPORTED_FIELDS`` 의 키).
+            지정하면 시계열에서 계산한 같은 금액을 대체한다. 값이 None 인 항목은 계산할 수 없는 금액이다.
 
     Returns:
         RatioResult . dataclass with 60+ float|None fields + ``currency`` / ``warnings``.
@@ -180,6 +202,7 @@ def calcRatios(
         annual=annual,
         maxTrailingNones=ttmMaxTrailingNones,
     )
+    r.ownersNetIncomeTTM = _flow(series, "IS", _OWNERS_NET_INCOME)
     r.operatingCashflowTTM = _flow(series, "CF", "operating_cashflow")
     r.investingCashflowTTM = _flow(series, "CF", "investing_cashflow")
 
@@ -221,12 +244,7 @@ def calcRatios(
         ["total_stockholders_equity", "owners_of_parent_equity"],
         annual=True,
     )
-    r.ownersEquity = _pickFirst(
-        series,
-        "BS",
-        ["owners_of_parent_equity", "total_stockholders_equity"],
-        annual=True,
-    )
+    r.ownersEquity = getLatest(series, "BS", "owners_of_parent_equity")
     r.totalLiabilities = getLatest(series, "BS", "total_liabilities")
     r.currentAssets = getLatest(series, "BS", "current_assets")
     r.currentLiabilities = getLatest(series, "BS", "current_liabilities")
@@ -243,31 +261,6 @@ def calcRatios(
     r.noncurrentAssets = getLatest(series, "BS", "noncurrent_assets")
     r.noncurrentLiabilities = getLatest(series, "BS", "noncurrent_liabilities")
 
-    balanceLag = 1 if annual else 4
-    r._averageTotalAssets = _averageLatest(series, "BS", ["total_assets"], balanceLag)
-    r._averageTotalEquity = _averageLatest(
-        series,
-        "BS",
-        ["total_stockholders_equity", "owners_of_parent_equity"],
-        balanceLag,
-    )
-    r._averageOwnersEquity = _averageLatest(
-        series,
-        "BS",
-        ["owners_of_parent_equity", "total_stockholders_equity"],
-        balanceLag,
-    )
-    r._averageCurrentLiabilities = _averageLatest(series, "BS", ["current_liabilities"], balanceLag)
-    r._averageTangibleAssets = _averageLatest(series, "BS", ["tangible_assets"], balanceLag)
-    r._averageInventories = _averageLatest(series, "BS", ["inventories"], balanceLag)
-    r._averageReceivables = _averageLatest(series, "BS", ["trade_and_other_receivables"], balanceLag)
-    r._averagePayables = _averageLatest(series, "BS", ["trade_and_other_payables"], balanceLag)
-    averageShortDebt = _averageLatest(series, "BS", ["shortterm_borrowings"], balanceLag)
-    averageLongDebt = _averageLatest(series, "BS", ["longterm_borrowings"], balanceLag)
-    averageBonds = _averageLatest(series, "BS", ["debentures"], balanceLag)
-    averageCash = _averageLatest(series, "BS", ["cash_and_cash_equivalents"], balanceLag)
-    r._averageNetDebt = _calcNetDebt(averageShortDebt, averageLongDebt, averageBonds, averageCash)
-
     r.profitBeforeTax = _pickFirst(
         series,
         "IS",
@@ -282,6 +275,10 @@ def calcRatios(
         annual=annual,
         maxTrailingNones=ttmMaxTrailingNones,
     )
+
+    if amounts is not None:
+        for name, fieldName in _REPORTED_FIELDS.items():
+            setattr(r, fieldName, amounts.get(name))
 
     if marketCap and marketCap > 0:
         r.marketCap = marketCap
@@ -331,18 +328,9 @@ def calcRatios(
 
 def _calcProfitability(r: RatioResult) -> None:
     """수익성 비율 (12개)."""
-    # 자본이 음수면 ROE 는 부호가 뒤집힌다. 적자 기업이 +200% 로 읽혀 수익성
-    # 랭킹 맨 위에 올라가고, -500~500 범위 검사도 그 값을 잡지 못한다. 같은
-    # 저장소의 scan 빌더와 roce, noncurrentRatio 는 이미 분모 양수를 요구한다.
-    ownersEquity = r._averageOwnersEquity if r._averageOwnersEquity is not None else r.ownersEquity
-    totalAssets = r._averageTotalAssets if r._averageTotalAssets is not None else r.totalAssets
-    currentLiabilities = (
-        r._averageCurrentLiabilities if r._averageCurrentLiabilities is not None else r.currentLiabilities
-    )
-    r.roe = _safePctPositive(r.netIncomeTTM, ownersEquity)
-    if r.roe is not None and not (-500 <= r.roe <= 500):
-        r.warnings.append(f"ROE {r.roe:.0f}% 범위 초과")
-        r.roe = None
+    totalAssets = r.totalAssets
+    currentLiabilities = r.currentLiabilities
+    r.roe = returnOnEquity(r.netIncomeTTM, r.totalEquity, r.ownersNetIncomeTTM, r.ownersEquity)
 
     r.roa = _safePctPositive(r.netIncomeTTM, totalAssets)
     if r.roa is not None and not (-200 <= r.roa <= 200):
@@ -414,11 +402,11 @@ def _calcStability(r: RatioResult) -> None:
 
 def _calcEfficiency(r: RatioResult) -> None:
     """효율성 비율 (6개)."""
-    totalAssets = r._averageTotalAssets if r._averageTotalAssets is not None else r.totalAssets
-    tangibleAssets = r._averageTangibleAssets if r._averageTangibleAssets is not None else r.tangibleAssets
-    inventories = r._averageInventories if r._averageInventories is not None else r.inventories
-    receivables = r._averageReceivables if r._averageReceivables is not None else r.receivables
-    payables = r._averagePayables if r._averagePayables is not None else r.payables
+    totalAssets = r.totalAssets
+    tangibleAssets = r.tangibleAssets
+    inventories = r.inventories
+    receivables = r.receivables
+    payables = r.payables
     r.totalAssetTurnover = _safeRound(_safeDiv(r.revenueTTM, totalAssets), 2)
     r.fixedAssetTurnover = _safeRound(_safeDiv(r.revenueTTM, tangibleAssets), 2)
     r.inventoryTurnover = _safeRound(_safeDiv(r.revenueTTM, inventories), 2)
@@ -508,8 +496,8 @@ def _calcRoic(r: RatioResult) -> None:
     effectiveTax = 0.22
     if r.effectiveTaxRate is not None and 0 <= r.effectiveTaxRate <= 50:
         effectiveTax = r.effectiveTaxRate / 100
-    totalEquity = r._averageTotalEquity if r._averageTotalEquity is not None else r.totalEquity
-    netDebt = r._averageNetDebt if r._averageNetDebt is not None else r.netDebt
+    totalEquity = r.totalEquity
+    netDebt = r.netDebt
     if r.operatingIncomeTTM is not None and totalEquity and netDebt is not None:
         nopat = r.operatingIncomeTTM * (1 - effectiveTax)
         invested = totalEquity + max(netDebt, 0)
@@ -518,13 +506,12 @@ def _calcRoic(r: RatioResult) -> None:
 
 
 def _calcDupont(r: RatioResult) -> None:
-    """DuPont 3분해: ROE = Margin × Turnover × Leverage."""
-    totalAssets = r._averageTotalAssets if r._averageTotalAssets is not None else r.totalAssets
-    totalEquity = r._averageTotalEquity if r._averageTotalEquity is not None else r.totalEquity
-    r.dupontMargin = _safePct(r.netIncomeTTM, r.revenueTTM)
-    r.dupontTurnover = _safeRound(_safeDiv(r.revenueTTM, totalAssets), 2)
-    if totalAssets and totalEquity and totalEquity > 0:
-        r.dupontLeverage = _safeRound(totalAssets / totalEquity, 2)
+    """DuPont 3분해: ROE = 지배주주 순이익률 × 자산회전 × 총자산/지배주주지분."""
+    income, equity = ownersShare(r.netIncomeTTM, r.totalEquity, r.ownersNetIncomeTTM, r.ownersEquity)
+    r.dupontMargin = _safePct(income, r.revenueTTM)
+    r.dupontTurnover = _safeRound(_safeDiv(r.revenueTTM, r.totalAssets), 2)
+    if r.totalAssets and equity and equity > 0:
+        r.dupontLeverage = _safeRound(r.totalAssets / equity, 2)
 
 
 def _calcDebtToEbitda(r: RatioResult) -> None:
@@ -538,9 +525,9 @@ def _calcDebtToEbitda(r: RatioResult) -> None:
 
 def _calcCCC(r: RatioResult) -> None:
     """Cash Conversion Cycle + 영업순환주기."""
-    receivables = r._averageReceivables if r._averageReceivables is not None else r.receivables
-    inventories = r._averageInventories if r._averageInventories is not None else r.inventories
-    payables = r._averagePayables if r._averagePayables is not None else r.payables
+    receivables = r.receivables
+    inventories = r.inventories
+    payables = r.payables
     if r.revenueTTM and r.revenueTTM > 0:
         # 존재 여부로 본다. 매출채권이나 재고가 0 인 것은 값이 없는 것이 아니라
         # 0 일이라는 값이다. 진리값으로 보면 재고를 거의 두지 않는 회사가 전부
@@ -690,7 +677,7 @@ def _calcSloanAccrual(r: RatioResult) -> None:
 
     높으면 발생주의 이익 비중 과다 (조작 의심).
     """
-    totalAssets = r._averageTotalAssets if r._averageTotalAssets is not None else r.totalAssets
+    totalAssets = r.totalAssets
     if r.netIncomeTTM is not None and r.operatingCashflowTTM is not None and totalAssets and totalAssets > 0:
         accrual = r.netIncomeTTM - r.operatingCashflowTTM
         r.sloanAccrualRatio = _safeRound((accrual / totalAssets) * 100, 2)

@@ -132,31 +132,87 @@ def test_us_file_keeps_small_companies_and_drops_partial_years(tmp_path: Path) -
     assert finance["companies"]["AAA"]["is"]["sales"] == [0.000012, 0.000012]
 
 
-def test_map_revenue_is_last_twelve_months_and_empty_for_foreign_currency(monkeypatch) -> None:
-    from dartlab.industry.types import IndustryNode
+@pytest.fixture
+def mapBuilder(monkeypatch):
+    from dartlab.industry.build import pipeline
+    from dartlab.industry.types import IndustryEdge, IndustryNode
 
     builder = _load("buildIndustryMap")
     nodes = [
-        IndustryNode(stockCode=code, corpName=code, industry="machinery", stage="", role="", revenue=7.0)
-        for code in ("000001", "000002", "000003")
+        IndustryNode(stockCode=code, corpName=code, industry="machinery", stage="", revenue=7.0)
+        for code in ("000001", "000002", "000003", "000004")
     ]
+    edges = [IndustryEdge("000001", "옛이름", code, code, "supplier", "machinery") for code in ("000002", "000004")]
+    listing = pl.DataFrame(
+        [
+            {"종목코드": code, "회사명": name, "시장구분": "유가", "업종": "일반 목적용 기계 제조업", "주요제품": ""}
+            for code, name in (("000001", "새이름"), ("000002", "나"), ("000003", "다"), ("0005A0", "신규상장"))
+        ]
+    )
     latest = {
-        "000001": {"currency": "KRW", "revenue": 120.0},
+        "000001": {"currency": "KRW", "revenue": 12e9},
         "000002": {"currency": "USD", "revenue": 120.0},
+        "000003": {"currency": "KRW"},
     }
-    monkeypatch.setattr(builder, "pipeline", SimpleNamespace(loadNodes=lambda: nodes))
+    monkeypatch.setattr(
+        builder,
+        "pipeline",
+        SimpleNamespace(loadNodes=lambda: nodes, loadEdges=lambda: edges, syncListing=pipeline.syncListing),
+    )
+    monkeypatch.setattr(builder, "loadKindMirror", lambda: listing)
     monkeypatch.setattr(builder, "loadLatest", lambda: latest)
+    return builder
 
-    assert [node.revenue for node in builder.loadNodes()] == [120.0, None, 7.0]
+
+def test_map_revenue_is_empty_without_twelve_months_in_won(mapBuilder) -> None:
+    """12개월을 계산할 수 없는 회사 50개가 2026년 4월에 저장한 사업연도 매출을 12개월 매출로 표시했다."""
+    assert {node.stockCode: node.revenue for node in mapBuilder.loadNodes()} == {
+        "000001": 12e9,
+        "000002": None,
+        "000003": None,
+        "0005A0": None,
+    }
+    assert {row["stockCode"]: row["revenue"] for row in mapBuilder.buildSearchIndex()} == {
+        "000001": 120,
+        "000002": None,
+        "000003": None,
+        "0005A0": None,
+    }
+
+
+def test_map_companies_match_the_listing(mapBuilder) -> None:
+    """상장폐지된 회사와 그 회사의 거래 관계는 제외하고, 새로 상장한 회사와 변경된 회사명을 반영한다."""
+    assert [(node.stockCode, node.corpName) for node in mapBuilder.loadNodes()] == [
+        ("000001", "새이름"),
+        ("000002", "나"),
+        ("000003", "다"),
+        ("0005A0", "신규상장"),
+    ]
+    assert [(edge.fromName, edge.toCode) for edge in mapBuilder.loadEdges()] == [("새이름", "000002")]
+    assert mapBuilder.loadMarkets()["0005A0"] == "유가증권"
+
+
+def test_unclassified_company_has_no_industry_values(mapBuilder) -> None:
+    """분류하지 않은 회사는 기타 업종의 통계, 순위, 매출 합계에 포함하지 않는다."""
+    nodes = {node["id"]: node for node in mapBuilder.buildEcosystem({}, {}, {}, atlasFlows=[])["nodes"]}
+    company = nodes["0005A0"]
+    assert (company["industry"], company["industryName"], company["source"]) == ("", "업종 미분류", "listing")
+    assert (company["industryRank"], company["industryPeerCount"], company["marketShare"]) == (None, None, None)
+    assert nodes["000001"]["industryPeerCount"] == 3
+
+    assert list(mapBuilder.buildIndustryStats({})) == ["machinery"]
+    counts = {industry["id"]: industry["nodeCount"] for industry in mapBuilder.buildAtlas()["industries"]}
+    assert (counts["machinery"], counts["misc"]) == (3, 0)
+    assert mapBuilder.buildIndustryDetail("misc")["nodeCount"] == 0
 
 
 def test_map_stops_when_market_listing_is_missing(monkeypatch) -> None:
     """시장구분을 읽지 못하면 2,664개를 비운 채 발행하지 않고 중단한다."""
     builder = _load("buildIndustryMap")
     monkeypatch.setattr(builder, "loadKindMirror", lambda: None)
-    with pytest.raises(RuntimeError, match="시장구분"):
+    with pytest.raises(RuntimeError, match="상장법인 목록"):
         builder.loadMarkets()
 
-    listing = pl.DataFrame({"종목코드": ["5930", "035420", "1"], "시장구분": ["유가", "코스닥", None]})
+    listing = pl.DataFrame({"종목코드": ["005930", "035420", "000001"], "시장구분": ["유가", "코스닥", None]})
     monkeypatch.setattr(builder, "loadKindMirror", lambda: listing)
     assert builder.loadMarkets() == {"005930": "유가증권", "035420": "코스닥"}

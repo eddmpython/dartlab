@@ -70,10 +70,11 @@ def test_buildFinanceLite_filters_correctly(tmp_path, monkeypatch):
             "thstrm_add_amount": ["1000", "2000", "3000", "4000", "5000", "6000"],
             "reprt_code": ["11011"] * 6,
             "currency": ["KRW"] * 6,
+            "frmtrm_amount": [None] * 6,
             "frmtrm_add_amount": [None] * 6,
             "frmtrm_q_amount": [None] * 6,
         },
-        schema_overrides={"frmtrm_add_amount": pl.Utf8, "frmtrm_q_amount": pl.Utf8},
+        schema_overrides={"frmtrm_amount": pl.Utf8, "frmtrm_add_amount": pl.Utf8, "frmtrm_q_amount": pl.Utf8},
     )
     df.write_parquet(str(fakeFinance))
 
@@ -105,6 +106,7 @@ def test_buildFinanceLite_filters_correctly(tmp_path, monkeypatch):
         # 최근 12개월 계산에 사용하는 보고서 구분, 통화, 전년 동기 금액
         "reprt_code",
         "currency",
+        "frmtrm_amount",
         "frmtrm_add_amount",
         "frmtrm_q_amount",
     }, f"컬럼 스펙 위반: {result.columns}"

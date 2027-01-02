@@ -3924,6 +3924,25 @@ class Company:
         self._cache[cacheKey] = result
         return result
 
+    def _reportedAmounts(self, fsDivPref: str = "CFS") -> dict[str, dict[str, float | None]]:
+        """분기(``"2026Q3"``)마다 공시로 확정한 12개월 금액과 분기말 잔액. 산업지도와 터미널의 금액과 같다."""
+        cacheKey = f"_reportedAmounts_{fsDivPref}"
+        cacheHit, cached = lookupCache(self._cache, cacheKey)
+        if cacheHit:
+            return cached
+        from dartlab.core.dataLoader import _dataDir, loadData
+        from dartlab.providers.dart.finance.docsStatements import fillMissingStatements
+        from dartlab.providers.dart.finance.fiscal import filedFiscalMonth
+        from dartlab.providers.dart.finance.periodAmounts import companyAmounts
+
+        filed = fillMissingStatements(loadData(self.stockCode, category="finance"), self.stockCode)
+        if fsDivPref == "OFS":
+            filed = filed.filter(pl.col("fs_div") == "OFS")
+        fiscalMonth = filedFiscalMonth(_dataDir("finance") / f"{self.stockCode}.parquet")
+        amounts = {row.pop("asOf"): row for row in companyAmounts(filed, fiscalMonth).iter_rows(named=True)}
+        self._cache[cacheKey] = amounts
+        return amounts
+
     def _getRatiosInternal(self, fsDivPref: str = "CFS"):
         """내부용 재무비율 계산 (deprecation 없음)."""
         cacheKey = f"_ratios_{fsDivPref}"
@@ -3937,7 +3956,9 @@ class Company:
         result = None
         if ts is not None:
             series, _ = ts
-            result = calcRatios(series, annual=False, archetypeOverride=archetypeOverride)
+            amounts = self._reportedAmounts(fsDivPref)
+            latest = amounts[max(amounts)] if amounts else None
+            result = calcRatios(series, annual=False, archetypeOverride=archetypeOverride, amounts=latest)
 
         if _shouldFallbackToAnnualRatios(result, archetypeOverride):
             annual = self._getFinanceBuild("y", fsDivPref)

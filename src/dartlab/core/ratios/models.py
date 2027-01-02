@@ -15,6 +15,7 @@ class RatioResult:
     revenueTTM: float | None = None
     operatingIncomeTTM: float | None = None
     netIncomeTTM: float | None = None
+    ownersNetIncomeTTM: float | None = None
     operatingCashflowTTM: float | None = None
     investingCashflowTTM: float | None = None
 
@@ -137,16 +138,6 @@ class RatioResult:
 
     currency: str = "KRW"
     warnings: list[str] = field(default_factory=list)
-
-    _averageTotalAssets: float | None = field(default=None, repr=False)
-    _averageTotalEquity: float | None = field(default=None, repr=False)
-    _averageOwnersEquity: float | None = field(default=None, repr=False)
-    _averageCurrentLiabilities: float | None = field(default=None, repr=False)
-    _averageTangibleAssets: float | None = field(default=None, repr=False)
-    _averageInventories: float | None = field(default=None, repr=False)
-    _averageReceivables: float | None = field(default=None, repr=False)
-    _averagePayables: float | None = field(default=None, repr=False)
-    _averageNetDebt: float | None = field(default=None, repr=False)
 
     # ── 카테고리별 필드 그룹 (표시용) ──────────────────────────
     _DISPLAY_GROUPS: ClassVar[list[tuple[str, list[str]]]] = [

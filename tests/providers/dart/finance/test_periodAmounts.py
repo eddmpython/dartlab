@@ -9,19 +9,24 @@ from __future__ import annotations
 import polars as pl
 import pytest
 
-from dartlab.scan.io.accounts import (
+from dartlab.providers.dart.finance.accounts import (
     NI_IDS,
     NI_NMS,
     NI_OWNERS_IDS,
     NI_OWNERS_NMS,
     OCF_IDS,
     OCF_NMS,
+    OP_IDS,
+    OP_NMS,
     REVENUE_IDS,
     REVENUE_NMS,
     TA_IDS,
     TA_NMS,
     amountExpr,
+)
+from dartlab.providers.dart.finance.periodAmounts import (
     annualAccountValues,
+    companyAmounts,
     latestAccountValues,
     quarterAccountValues,
 )
@@ -339,3 +344,96 @@ def test_mixedOrMissingInputsAreRejected() -> None:
 def test_amountExprParsesFiledNumbers() -> None:
     frame = pl.DataFrame({"raw": ["1,234", "△300", "(2,000)", "25%", "-", ""]})
     assert frame.select(amountExpr("raw"))["raw"].to_list() == [1234.0, -300.0, -2000.0, 25.0, None, None]
+
+
+_OPERATING = {"operating": (OP_IDS, OP_NMS, {"IS", "CIS"})}
+_OWNERS = {
+    "income": (NI_IDS, NI_NMS, {"IS", "CIS"}),
+    "owners": (NI_OWNERS_IDS, NI_OWNERS_NMS, {"IS", "CIS"}),
+}
+
+
+def _operating(period: str, **values) -> dict:
+    return _row(period, "CIS", "dart_OperatingIncomeLoss", "영업이익", **values)
+
+
+def test_everyIncomeAccountSubtractsTheSameBasis() -> None:
+    """사업보고서가 사업 분할을 먼저 반영했으면 매출과 영업이익 모두 재작성한 누적을 뺀다(AK홀딩스, 억 원)."""
+    rows = [
+        _row("2024Q4", thstrm_amount=44_883),
+        _row("2025Q3", thstrm_amount=9_634, thstrm_add_amount=28_463),
+        _row("2025Q4", thstrm_amount=32_357, frmtrm_amount=38_101),
+        _row("2026Q3", thstrm_amount=10_523, thstrm_add_amount=30_155, frmtrm_add_amount=23_551),
+        _operating("2024Q4", thstrm_amount=1_303),
+        _operating("2025Q3", thstrm_amount=-557, thstrm_add_amount=-1_075),
+        _operating("2025Q4", thstrm_amount=-1_479, frmtrm_amount=511),
+        _operating("2026Q3", thstrm_amount=619, thstrm_add_amount=1_282, frmtrm_add_amount=-1_577),
+    ]
+    value = _value(rows, {**_REVENUE, **_OPERATING})
+    assert (value["revenue"], value["operating"]) == (38_961.0, 1_380.0)
+    assert _value(rows, _OPERATING)["operating"] == 1_380.0
+
+
+def test_originalBasisIsKeptWhenOnlyTheLatestReportRestated() -> None:
+    """사업보고서의 전년 금액이 그대로면 재작성은 그 뒤에 이루어졌으므로 원래 누적을 뺀다(한화, 억 원)."""
+    rows = [
+        _row("2024Q4", thstrm_amount=556_468),
+        _row("2025Q3", thstrm_amount=177_866, thstrm_add_amount=536_714),
+        _row("2025Q4", thstrm_amount=747_854, frmtrm_amount=556_468),
+        _row("2026Q3", thstrm_amount=180_000, thstrm_add_amount=540_000, frmtrm_add_amount=502_763),
+        _operating("2025Q3", thstrm_amount=13_442, thstrm_add_amount=37_516),
+        _operating("2025Q4", thstrm_amount=41_469),
+        _operating("2026Q3", thstrm_amount=14_000, thstrm_add_amount=40_301, frmtrm_add_amount=36_814),
+    ]
+    value = _value(rows, {**_REVENUE, **_OPERATING})
+    assert (value["revenue"], value["operating"]) == (751_140.0, 44_254.0)
+
+
+def _attributed(period: str, whole: int, owners: int, minority: int, comprehensive: int) -> list[dict]:
+    """순이익과 총포괄손익의 귀속을 같은 이름의 행으로 적은 보고서(이글루)."""
+    column = "thstrm_amount" if period.endswith("Q4") else "thstrm_add_amount"
+    unnamed = "-표준계정코드 미사용-"
+    return [
+        _row(period, account="ifrs-full_ProfitLoss", name="당기순이익(손실)", **{column: whole}),
+        _row(period, account=unnamed, name="지배기업소유지분", **{column: comprehensive}),
+        _row(period, account=unnamed, name="비지배지분", **{column: minority + 300}),
+        _row(period, account=unnamed, name="지배기업소유지분", **{column: owners}),
+        _row(period, account=unnamed, name="비지배지분", **{column: minority}),
+    ]
+
+
+def test_ownersShareWithoutAccountCodesIsFoundByItsSum() -> None:
+    """지배주주와 비지배지분의 합이 당기순이익인 행을 지배주주순이익으로 읽는다."""
+    rows = [
+        *_attributed("2025Q3", 1_634, 1_632, 2, 2_038),
+        *_attributed("2025Q4", 3_629, -41, 3_670, 347),
+        *_attributed("2026Q3", 9, 144, -135, 88),
+    ]
+    value = _value(rows, _OWNERS)
+    assert (value["income"], value["owners"]) == (2_004.0, -1_529.0)
+
+
+def test_periodsBeforeTheFirstConsolidationUseSeparateStatements() -> None:
+    """올해 처음 연결재무제표를 제출한 회사는 그 전 기간의 별도재무제표로 12개월을 계산한다(휴메딕스, 억 원)."""
+    profit = {"account": "ifrs-full_ProfitLoss", "name": "당기순이익"}
+    rows = [
+        _row("2025Q3", scope="재무제표", thstrm_amount=409, thstrm_add_amount=1_240),
+        _row("2025Q4", scope="재무제표", thstrm_amount=1_700),
+        _row("2026Q3", thstrm_amount=502, thstrm_add_amount=1_412, frmtrm_add_amount=1_240),
+        _row("2026Q3", scope="재무제표", thstrm_amount=400, thstrm_add_amount=1_200),
+        _row("2025Q3", scope="재무제표", thstrm_add_amount=440, **profit),
+        _row("2025Q4", scope="재무제표", thstrm_amount=500, **profit),
+        _row("2026Q3", thstrm_add_amount=175, **profit),
+        _row("2026Q3", account="ifrs-full_ProfitLossAttributableToOwnersOfParent", name="지배", thstrm_add_amount=170),
+    ]
+    value = _value(rows, {**_REVENUE, **_OWNERS})
+    assert (value["revenue"], value["income"], value["owners"]) == (1_872.0, 235.0, 230.0)
+
+
+def test_companyAmountsMatchTheMarketWideCalculation() -> None:
+    """한 회사의 원본 파일로 계산한 금액은 전 종목 계산과 같다."""
+    frame = pl.DataFrame(_income(), infer_schema_length=None)
+    filed = frame.drop("stockCode", "fs_nm").with_columns(pl.lit("CFS").alias("fs_div"))
+    latest = {row["asOf"]: row["revenue"] for row in companyAmounts(filed).iter_rows(named=True)}
+    assert latest["2026Q3"] == _value(_income(), _REVENUE)["revenue"]
+    assert companyAmounts(pl.DataFrame()).is_empty()

@@ -141,9 +141,9 @@ def test_openedgar_company_proxy(monkeypatch):
     monkeypatch.setattr("dartlab.core.edgarClient.loadTickers", lambda *args, **kwargs: _ticker_df())
     monkeypatch.setattr(
         "dartlab.core.edgarClient.EdgarClient.getJson",
-        lambda self, url: _submissions_payload()
-        if "submissions/CIK0000320193.json" in url
-        else _companyfacts_payload(),
+        lambda self, url: (
+            _submissions_payload() if "submissions/CIK0000320193.json" in url else _companyfacts_payload()
+        ),
     )
 
     company = OpenEdgar()("AAPL")

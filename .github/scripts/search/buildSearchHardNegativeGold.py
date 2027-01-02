@@ -304,9 +304,11 @@ def buildSameCompanySiblingFiling(
         candidates = indexes["byCompanyYearBase"].get((expected.companyKey, expected.year, expected.baseRole), [])
         forbidden = _first(
             candidates,
-            lambda row: row.sourceRef != expected.sourceRef
-            and row.sourceKind == "allFilings"
-            and row.eventRole != expected.eventRole,
+            lambda row: (
+                row.sourceRef != expected.sourceRef
+                and row.sourceKind == "allFilings"
+                and row.eventRole != expected.eventRole
+            ),
         ) or _first(candidates, lambda row: row.sourceRef != expected.sourceRef and row.sourceKind == "allFilings")
         if forbidden:
             out.append(
@@ -331,9 +333,11 @@ def buildSimilarEventOtherCompany(
             continue
         forbidden = _first(
             indexes["byBaseYear"].get((expected.baseRole, expected.year), []),
-            lambda row: row.sourceRef != expected.sourceRef
-            and row.sourceKind == "allFilings"
-            and row.companyKey != expected.companyKey,
+            lambda row: (
+                row.sourceRef != expected.sourceRef
+                and row.sourceKind == "allFilings"
+                and row.companyKey != expected.companyKey
+            ),
         )
         if forbidden:
             out.append(
@@ -359,10 +363,12 @@ def buildReportTypeMismatch(
             continue
         forbidden = _first(
             indexes["byCompanyYear"].get((expected.companyKey, expected.year), []),
-            lambda row: row.sourceRef != expected.sourceRef
-            and row.sourceKind == expected.sourceKind
-            and row.baseRole in reportRoles
-            and row.baseRole != expected.baseRole,
+            lambda row: (
+                row.sourceRef != expected.sourceRef
+                and row.sourceKind == expected.sourceKind
+                and row.baseRole in reportRoles
+                and row.baseRole != expected.baseRole
+            ),
         )
         if forbidden:
             out.append(

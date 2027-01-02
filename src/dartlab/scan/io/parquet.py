@@ -9,49 +9,27 @@ import polars as pl
 
 from dartlab.core.logger import getLogger
 from dartlab.core.utils.helpers import parseNumStr
-from dartlab.scan.io.accounts import (
-    _ACCOUNT_COLUMNS,
-    AccountSpecs,
+from dartlab.providers.dart.finance.accounts import (
+    BASIS_ACCOUNTS,
+    EQ_OWNERS_IDS,
+    NI_OWNERS_IDS,
+    accountMatches,
+    attributionRow,
 )
-from dartlab.scan.io.accounts import (
-    EQ_IDS as EQ_IDS,
-)
-from dartlab.scan.io.accounts import (
-    EQ_NMS as EQ_NMS,
-)
-from dartlab.scan.io.accounts import (
-    LIABILITY_IDS as LIABILITY_IDS,
-)
-from dartlab.scan.io.accounts import (
-    LIABILITY_NMS as LIABILITY_NMS,
-)
-from dartlab.scan.io.accounts import (
-    NI_IDS as NI_IDS,
-)
-from dartlab.scan.io.accounts import (
-    NI_NMS as NI_NMS,
-)
-from dartlab.scan.io.accounts import (
-    OP_IDS as OP_IDS,
-)
-from dartlab.scan.io.accounts import (
-    OP_NMS as OP_NMS,
-)
-from dartlab.scan.io.accounts import (
-    REVENUE_IDS as REVENUE_IDS,
-)
-from dartlab.scan.io.accounts import (
-    REVENUE_NMS as REVENUE_NMS,
-)
-from dartlab.scan.io.accounts import (
-    TA_IDS as TA_IDS,
-)
-from dartlab.scan.io.accounts import (
-    TA_NMS as TA_NMS,
-)
-from dartlab.scan.io.accounts import (
-    latestAccountValues as latestAccountValues,
-)
+from dartlab.providers.dart.finance.accounts import EQ_IDS as EQ_IDS
+from dartlab.providers.dart.finance.accounts import EQ_NMS as EQ_NMS
+from dartlab.providers.dart.finance.accounts import LIABILITY_IDS as LIABILITY_IDS
+from dartlab.providers.dart.finance.accounts import LIABILITY_NMS as LIABILITY_NMS
+from dartlab.providers.dart.finance.accounts import NI_IDS as NI_IDS
+from dartlab.providers.dart.finance.accounts import NI_NMS as NI_NMS
+from dartlab.providers.dart.finance.accounts import OP_IDS as OP_IDS
+from dartlab.providers.dart.finance.accounts import OP_NMS as OP_NMS
+from dartlab.providers.dart.finance.accounts import REVENUE_IDS as REVENUE_IDS
+from dartlab.providers.dart.finance.accounts import REVENUE_NMS as REVENUE_NMS
+from dartlab.providers.dart.finance.accounts import TA_IDS as TA_IDS
+from dartlab.providers.dart.finance.accounts import TA_NMS as TA_NMS
+from dartlab.providers.dart.finance.periodAmounts import _ACCOUNT_COLUMNS, AccountSpecs
+from dartlab.providers.dart.finance.periodAmounts import latestAccountValues as latestAccountValues
 from dartlab.scan.io.calendar import (
     QUARTER_ORDER as QUARTER_ORDER,
 )
@@ -402,12 +380,17 @@ _ACCOUNT_PERIOD_COLUMNS = (
 
 
 def _matchAccounts(source: pl.LazyFrame, accountSpecs: AccountSpecs) -> pl.LazyFrame:
-    """요청한 계정이 있는 연결·별도 재무제표 행만 남긴다. 총자산은 보고서의 금액 단위를 확인하기 위해 항상 포함한다."""
+    """요청한 계정이 있는 연결·별도 재무제표 행만 남긴다.
+
+    보고서의 금액 단위와 재작성 기준을 확인하는 총자산, 매출, 영업이익, 당기순이익은 항상 포함한다. 지배주주 금액을 요청하면
+    비지배지분의 몫을 적은 행도 포함한다.
+    """
+    accountSpecs = {**accountSpecs, **BASIS_ACCOUNTS}
     ids, names, divisions = (set().union(*(spec[i] for spec in accountSpecs.values())) for i in range(3))
-    requested = pl.col("sj_div").is_in(divisions) & (
-        pl.col("account_id").is_in(ids) | pl.col("account_nm").is_in(names)
-    )
-    assets = (pl.col("sj_div") == "BS") & (pl.col("account_id").is_in(TA_IDS) | pl.col("account_nm").is_in(TA_NMS))
+    requested = pl.col("sj_div").is_in(divisions) & accountMatches(ids, names)
+    assets = (pl.col("sj_div") == "BS") & accountMatches(TA_IDS, TA_NMS)
+    if (NI_OWNERS_IDS | EQ_OWNERS_IDS) & ids:
+        requested = requested | (pl.col("sj_div").is_in(divisions) & attributionRow())
     return source.filter(pl.col("fs_nm").str.contains("연결|재무제표") & (requested | assets))
 
 

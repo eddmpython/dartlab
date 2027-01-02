@@ -5,10 +5,10 @@ from __future__ import annotations
 import polars as pl
 import pytest
 
+from dartlab.providers.dart.finance.periodAmounts import coveredPeriods
 from dartlab.scan.debt.scanner import _debtMix
 from dartlab.scan.financial import latest
 from dartlab.scan.financial.profitability import profitRatios
-from dartlab.scan.io.accounts import coveredPeriods
 
 pytestmark = pytest.mark.unit
 

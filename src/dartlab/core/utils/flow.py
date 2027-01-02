@@ -11,8 +11,7 @@ calc 가 연간값을 얻으려면 4분기 합산이 필요. 이 모듈이 그 �
   ``toDict``, ``toDictBySnakeId``, ``_financeToDataFrame`` 모두가 호출.
 
 - ``annualSumFlow(flowData, qCol, allPeriods, withFallback)``
-  → 단일 컬럼 기준 합산. credit/metrics 의 fallback 경로 전용.
-  누적공시 fallback (배당금 1~2회 이벤트) + credit-mode 부분 합산 지원.
+  → 단일 컬럼 기준 합산. 누적공시 fallback (배당금 1~2회 이벤트) 지원.
 
 데이터 계약:
 
@@ -20,10 +19,9 @@ calc 가 연간값을 얻으려면 4분기 합산이 필요. 이 모듈이 그 �
   - IS/CIS/CF: **4분기 모두 있을 때만** 단순 합 (부분 합산 금지 → None)
   - BS: Q4 (= 연말잔액). 없으면 그 해 가장 최근 분기.
 
-- ``annualSumFlow`` (credit/legacy — lenient)
+- ``annualSumFlow`` (lenient)
   - 3 분기 이상 → 평균 × 4 (연환산)
   - 1~2 분기 + ``withFallback=True`` → Q1·Q2 None + Q4 단독 → Q4 그대로 (누적공시)
-  - 1~2 분기 + ``withFallback=False`` → 평균 × 4 (credit 모드 부정확 추정)
 """
 
 from __future__ import annotations
@@ -147,7 +145,7 @@ def annualSumFlow(
         qCol: 기준 컬럼. "Q" 가 없으면 그대로 `flowData.get(qCol)` 반환 (annual mode).
         allPeriods: 사용 가능한 모든 컬럼 (set/list/tuple 모두 OK).
         withFallback: True (analysis 모드) — `ttmSum` 의 누적공시 fallback 적용.
-                      False (credit 모드) — 1~2 분기도 부분 합산 후 연환산.
+                      False — 3분기 미만이면 None.
 
     Returns:
         연간 합산 float, 결손 시 None.
@@ -160,8 +158,6 @@ def annualSumFlow(
         >>> data = {"2025Q1": None, "2025Q2": None, "2025Q3": None, "2025Q4": 50}
         >>> annualSumFlow(data, "2025Q4", set(data.keys()), withFallback=True)
         50.0   # 누적공시 fallback (배당금 등)
-        >>> annualSumFlow(data, "2025Q4", set(data.keys()), withFallback=False)
-        200.0   # credit 모드: 50 * 4 (부정확 추정)
     """
     if "Q" not in qCol:
         return flowData.get(qCol)
@@ -183,9 +179,4 @@ def annualSumFlow(
             q2 = flowData.get(f"{year}Q2")
             if q1 is None and q2 is None:
                 return q4
-        return None
-
-    # credit 모드: 1~2 분기도 부분 데이터로 연환산 (부정확)
-    if valid:
-        return sum(valid) / len(valid) * 4
     return None

@@ -1,7 +1,6 @@
 """Sentinel — flow 합산 헬퍼 단일 진실의 원천.
 
-`core/finance/flow.py::annualSumFlow` 가 표준. credit `_ttmSum` 만 위임 유지
-(분기 부족 모드 — credit 안정성 보수). 나머지 헬퍼 (ttmSum/getFlowValue/
+`core/utils/flow.py::annualSumFlow` 가 표준. 나머지 헬퍼 (ttmSum/getFlowValue/
 _annualizeFlow) 는 Plan v4 에서 제거됨 — pivot annual 컬럼 자동 노출이 흡수.
 """
 
@@ -32,25 +31,6 @@ def test_annualSumFlow_fallback_pattern():
 
     result = annualSumFlow(_DATA_FALLBACK, "2025Q4", set(_PERIODS), withFallback=True)
     assert result == 50.0
-
-
-def test_annualSumFlow_credit_partial():
-    """credit 모드 (withFallback=False): 1~2 분기 부분 합산."""
-    from dartlab.core.utils.flow import annualSumFlow
-
-    data = {"2025Q4": 50.0}
-    result = annualSumFlow(data, "2025Q4", ["2025Q4"], withFallback=False)
-    assert result == 200.0  # 50 * 4 (부정확)
-
-
-def test_credit_ttmSum_delegates_to_annualSumFlow():
-    """credit `_ttmSum` 가 annualSumFlow 위임."""
-    from dartlab.core.utils.flow import annualSumFlow
-    from dartlab.credit.scoring.metrics import _ttmSum
-
-    a = _ttmSum(_DATA_FULL, "2025Q4", _PERIODS)
-    b = annualSumFlow(_DATA_FULL, "2025Q4", _PERIODS, withFallback=False)
-    assert a == b == 52.0
 
 
 def test_no_legacy_helper_imports():

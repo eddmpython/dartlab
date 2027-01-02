@@ -312,7 +312,7 @@ def _calendarizeWithFmMap(df: pl.DataFrame) -> pl.DataFrame:
         prebuild finance parquet 이 없어서 raw finance glob 을 DuckDB 로 읽은 뒤.
 
     How:
-        ``_fiscalMonthMap`` 의 결산월로 ``_calendarizeFiscalColumns`` 를 적용.
+        ``_fiscalMonthMap`` 의 결산월로 ``calendarizeFiscalColumns`` 를 적용.
 
     Requires:
         ``dartlab.scan.builders.kr.fiscal`` 의 결산월 SSOT.
@@ -320,7 +320,8 @@ def _calendarizeWithFmMap(df: pl.DataFrame) -> pl.DataFrame:
     SeeAlso:
         ``_loadRawFinanceViaDuckDb``.
     """
-    from dartlab.scan.builders.kr.fiscal import _calendarizeFiscalColumns, _fiscalMonthMap
+    from dartlab.providers.dart.finance.fiscal import calendarizeFiscalColumns
+    from dartlab.scan.builders.kr.fiscal import _fiscalMonthMap
 
     fmMap = _fiscalMonthMap()
     if not fmMap:
@@ -331,4 +332,4 @@ def _calendarizeWithFmMap(df: pl.DataFrame) -> pl.DataFrame:
         schema={"stockCode": pl.Utf8, "_fm": pl.Int32},
     )
     df = df.join(fmDf, on="stockCode", how="left").with_columns(pl.col("_fm").fill_null(12))
-    return _calendarizeFiscalColumns(df, pl.col("_fm")).drop("_fm")
+    return calendarizeFiscalColumns(df, pl.col("_fm")).drop("_fm")

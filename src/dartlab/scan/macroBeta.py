@@ -178,7 +178,8 @@ def _loadRevenueSeries() -> pl.DataFrame | None:
         {year}A : float — 연도별 매출 (원). 컬럼명 예: "2024A"
         데이터 없으면 None.
     """
-    from dartlab.scan.io.accounts import REVENUE_IDS, REVENUE_NMS, annualAccountValues
+    from dartlab.providers.dart.finance.accounts import REVENUE_IDS, REVENUE_NMS
+    from dartlab.providers.dart.finance.periodAmounts import annualAccountValues
     from dartlab.scan.io.parquet import financeAccountRows
 
     specs = {"revenue": (REVENUE_IDS, REVENUE_NMS, {"IS", "CIS"})}

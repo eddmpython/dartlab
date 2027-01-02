@@ -63,6 +63,64 @@ def yoyPct(cur: float | None, prev: float | None) -> float | None:
     return None
 
 
+def ownersShare(
+    netIncome: float | None,
+    equity: float | None,
+    ownersNetIncome: float | None,
+    ownersEquity: float | None,
+) -> tuple[float | None, float | None]:
+    """ROE, PER, PBR이 사용하는 순이익과 자본. 한쪽이라도 지배주주 금액이 없으면 둘 다 전체 금액이다.
+
+    Args:
+        netIncome: 당기순이익.
+        equity: 자본총계.
+        ownersNetIncome: 지배주주순이익.
+        ownersEquity: 지배주주지분.
+
+    Returns:
+        ``(순이익, 자본)``.
+
+    Raises:
+        없음.
+
+    Example:
+        >>> ownersShare(10.0, 200.0, 9.0, None)
+        (10.0, 200.0)
+    """
+    if ownersNetIncome is None or ownersEquity is None:
+        return netIncome, equity
+    return ownersNetIncome, ownersEquity
+
+
+def returnOnEquity(
+    netIncome: float | None,
+    equity: float | None,
+    ownersNetIncome: float | None = None,
+    ownersEquity: float | None = None,
+) -> float | None:
+    """자기자본이익률(%). 지배주주순이익을 기말 지배주주지분으로 나눈다.
+
+    지배주주 금액을 한쪽만 공시했거나 구분하지 않는 회사(별도 재무제표)는 분자와 분모 모두 전체 금액을 사용한다.
+
+    Args:
+        netIncome: 12개월 당기순이익.
+        equity: 기말 자본총계.
+        ownersNetIncome: 12개월 지배주주순이익.
+        ownersEquity: 기말 지배주주지분.
+
+    Returns:
+        백분율. 금액이 없거나 분모가 0 이하이면 ``None`` 이다.
+
+    Raises:
+        없음.
+
+    Example:
+        >>> returnOnEquity(10.0, 200.0, 9.0, 100.0)
+        9.0
+    """
+    return _safePctPositive(*ownersShare(netIncome, equity, ownersNetIncome, ownersEquity))
+
+
 def _yoy(vals: list[float | None], i: int, lag: int = 1) -> float | None:
     if i < lag:
         return None
@@ -257,26 +315,3 @@ def _pickSeries(
         if any(v is not None for v in values):
             return values
     return []
-
-
-def _averageLatest(
-    series: dict[str, dict[str, list[float | None]]],
-    sjDiv: str,
-    snakeIds: list[str],
-    lag: int,
-) -> float | None:
-    """최신값과 전년 동기값의 평균을 반환하고 시작값이 없으면 최신값을 쓴다."""
-    values = _pickSeries(series, sjDiv, snakeIds)
-    currentIndex = next((index for index in range(len(values) - 1, -1, -1) if values[index] is not None), None)
-    if currentIndex is None:
-        return None
-    current = values[currentIndex]
-    if current is None:
-        return None
-    previousIndex = currentIndex - lag
-    if previousIndex < 0:
-        return current
-    previous = values[previousIndex]
-    if previous is None:
-        return current
-    return (current + previous) / 2

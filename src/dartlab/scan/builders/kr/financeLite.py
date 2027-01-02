@@ -47,8 +47,8 @@ def buildFinanceLite(*, sinceYear: int | None = None, verbose: bool = True) -> P
     SeeAlso:
         ``buildFinance`` · ``LITE_ACCOUNTS``.
     """
+    from dartlab.providers.dart.finance.accounts import SCAN_ACCOUNT_KEYS, accountMatches, attributionRow
     from dartlab.providers.dart.finance.scanAccount import _buildFastKeys
-    from dartlab.scan.io.accounts import SCAN_ACCOUNT_KEYS
     from dartlab.scan.io.parquet import LITE_ACCOUNTS, LITE_SINCE_YEAR, LITE_SJ_DIVS
 
     effectiveSinceYear = LITE_SINCE_YEAR if sinceYear is None else sinceYear
@@ -65,10 +65,9 @@ def buildFinanceLite(*, sinceYear: int | None = None, verbose: bool = True) -> P
     allKeys: set[str] = set(SCAN_ACCOUNT_KEYS)
     for sid in LITE_ACCOUNTS:
         allKeys.update(_buildFastKeys(sid))
-    keysList = list(allKeys)
 
     if verbose:
-        say(f"[finance-lite] {len(LITE_ACCOUNTS)}계정 → {len(keysList)}키, sinceYear={effectiveSinceYear}")
+        say(f"[finance-lite] {len(LITE_ACCOUNTS)}계정 → {len(allKeys)}키, sinceYear={effectiveSinceYear}")
 
     t0 = time.perf_counter()
     keepCols = [
@@ -84,20 +83,26 @@ def buildFinanceLite(*, sinceYear: int | None = None, verbose: bool = True) -> P
         "thstrm_add_amount",
         "currency",
     ]
-    # 전년 동기 금액은 작년 같은 분기 보고서에 그 계정이 없을 때만 사용한다. 나머지를 비우면 파일이 절반으로 줄어든다.
-    comparatives = ["frmtrm_add_amount", "frmtrm_q_amount"]
+    comparatives = {
+        "frmtrm_amount": "thstrm_amount",
+        "frmtrm_add_amount": "thstrm_add_amount",
+        "frmtrm_q_amount": "thstrm_amount",
+    }
 
     source = pl.scan_parquet(str(srcPath)).filter(pl.col("sj_div").is_in(list(LITE_SJ_DIVS)))
     nextYear = (pl.col("bsns_year").cast(pl.Int32, strict=False) + 1).cast(pl.Utf8).alias("bsns_year")
     accountKeys = ["reprt_nm", "fs_nm", "sj_div", "account_id", "account_nm"]
-    accounts = source.filter(pl.col("account_id").is_in(keysList) | pl.col("account_nm").is_in(keysList))
+    accounts = source.filter(accountMatches(allKeys, allKeys) | attributionRow())
     reported = (
-        accounts.filter(pl.col("thstrm_amount").is_not_null()).select("stockCode", nextYear, *accountKeys).unique()
+        accounts.filter(pl.col("thstrm_amount").is_not_null())
+        .select("stockCode", nextYear, *accountKeys, *[pl.col(c).alias(f"_{c}") for c in set(comparatives.values())])
+        .unique(["stockCode", "bsns_year", *accountKeys], keep="first", maintain_order=True)
     )
+    interim = (pl.col("reprt_code") != "11011") & (pl.col("sj_div") == "BS")
     lf = (
         accounts.filter(pl.col("bsns_year").cast(pl.Int32, strict=False) >= effectiveSinceYear)
         .join(
-            reported.with_columns(pl.lit(True).alias("_reported")),
+            reported,
             on=["stockCode", "bsns_year", *accountKeys],
             how="left",
             nulls_equal=True,
@@ -105,7 +110,10 @@ def buildFinanceLite(*, sinceYear: int | None = None, verbose: bool = True) -> P
         )
         .select(
             *keepCols,
-            *[pl.when(pl.col("_reported").is_null()).then(pl.col(name)).alias(name) for name in comparatives],
+            *[
+                pl.when(pl.col(name).ne_missing(pl.col(f"_{prior}")) & ~interim).then(pl.col(name)).alias(name)
+                for name, prior in comparatives.items()
+            ],
         )
     )
     lf.sink_parquet(str(outputPath), compression="zstd")

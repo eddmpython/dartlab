@@ -9,6 +9,7 @@
 
 ```python
 import dartlab
+
 result = dartlab.scan("foreignBuyMomentum", universe="kospi200", window="20d")
 # ScanResult { table: DataFrame, refs: [Ref, ...] }
 ```

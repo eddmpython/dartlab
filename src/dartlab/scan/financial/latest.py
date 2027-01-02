@@ -6,55 +6,11 @@ from functools import lru_cache
 
 import polars as pl
 
-from dartlab.scan.io.accounts import (
-    CA_IDS,
-    CA_NMS,
-    CL_IDS,
-    CL_NMS,
-    EQ_IDS,
-    EQ_NMS,
-    EQ_OWNERS_IDS,
-    EQ_OWNERS_NMS,
-    FINCF_IDS,
-    FINCF_NMS,
-    ICF_IDS,
-    ICF_NMS,
-    LIABILITY_IDS,
-    LIABILITY_NMS,
-    NI_IDS,
-    NI_NMS,
-    NI_OWNERS_IDS,
-    NI_OWNERS_NMS,
-    OCF_IDS,
-    OCF_NMS,
-    OP_IDS,
-    OP_NMS,
-    REVENUE_IDS,
-    REVENUE_NMS,
-    TA_IDS,
-    TA_NMS,
-    annualAccountValues,
-    coveredPeriods,
-    latestAccountValues,
-)
+from dartlab.providers.dart.finance.accounts import HEADLINE_ACCOUNTS
+from dartlab.providers.dart.finance.periodAmounts import annualAccountValues, coveredPeriods, latestAccountValues
 from dartlab.scan.io.parquet import _ensureScanData, financeAccountRows, financeScanPath
 
-_ACCOUNTS = {
-    "revenue": (REVENUE_IDS, REVENUE_NMS, {"IS", "CIS"}),
-    "operatingIncome": (OP_IDS, OP_NMS, {"IS", "CIS"}),
-    "netIncome": (NI_IDS, NI_NMS, {"IS", "CIS"}),
-    "ownersNetIncome": (NI_OWNERS_IDS, NI_OWNERS_NMS, {"IS", "CIS"}),
-    "operatingCashflow": (OCF_IDS, OCF_NMS, {"CF"}),
-    "investingCashflow": (ICF_IDS, ICF_NMS, {"CF"}),
-    "financingCashflow": (FINCF_IDS, FINCF_NMS, {"CF"}),
-    "assets": (TA_IDS, TA_NMS, {"BS"}),
-    "currentAssets": (CA_IDS, CA_NMS, {"BS"}),
-    "liabilities": (LIABILITY_IDS, LIABILITY_NMS, {"BS"}),
-    "currentLiabilities": (CL_IDS, CL_NMS, {"BS"}),
-    "equity": (EQ_IDS, EQ_NMS, {"BS"}),
-    "ownersEquity": (EQ_OWNERS_IDS, EQ_OWNERS_NMS, {"BS"}),
-}
-_ANNUAL_ACCOUNTS = {name: _ACCOUNTS[name] for name in ("revenue", "operatingIncome", "netIncome", "assets")}
+_ANNUAL_ACCOUNTS = {name: HEADLINE_ACCOUNTS[name] for name in ("revenue", "operatingIncome", "netIncome", "assets")}
 
 
 def scanLatestFinancials() -> pl.DataFrame:
@@ -73,9 +29,7 @@ def scanLatestFinancials() -> pl.DataFrame:
         >>> scanLatestFinancials().filter(pl.col("stockCode") == "000660")["revenue"].item()  # doctest: +SKIP
         269344000000000.0
     """
-    values = latestAccountValues(financeAccountRows(_ACCOUNTS), _ACCOUNTS)
-    # 총계를 0으로 제출한 보고서가 있다(사조동아원 2026년 3분기).
-    return values.with_columns(pl.when(pl.col("assets", "liabilities") != 0).then(pl.col("assets", "liabilities")))
+    return latestAccountValues(financeAccountRows(HEADLINE_ACCOUNTS), HEADLINE_ACCOUNTS)
 
 
 def scanAnnualFinancials() -> pl.DataFrame:

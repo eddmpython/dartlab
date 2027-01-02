@@ -42,8 +42,7 @@ from pathlib import Path
 
 import polars as pl
 
-from dartlab.scan.financial.profitability import PROFIT_ACCOUNTS, profitRatios
-from dartlab.scan.io.accounts import (
+from dartlab.providers.dart.finance.accounts import (
     AP_IDS,
     AP_NMS,
     AR_IDS,
@@ -64,11 +63,14 @@ from dartlab.scan.io.accounts import (
     OCF_NMS,
     PPE_IDS,
     PPE_NMS,
+)
+from dartlab.providers.dart.finance.periodAmounts import (
     AccountSpecs,
     annualAccountValues,
     coveredPeriods,
     quarterAccountValues,
 )
+from dartlab.scan.financial.profitability import PROFIT_ACCOUNTS, profitRatios
 from dartlab.scan.io.parquet import financeAccountRows
 
 ROOT = Path(__file__).resolve().parents[3]
