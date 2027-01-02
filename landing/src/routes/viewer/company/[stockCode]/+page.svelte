@@ -13,7 +13,7 @@
 	import { companyHrefs, companyScreens } from '$lib/companyScreens';
 	import { ViewerStudio } from '@dartlab/ui-surfaces/viewer';
 
-	let { data }: { data: { code: string; vs?: string[]; vsRejected?: Array<{ code: string; reason: string }> } } = $props();
+	let { data }: { data: { code: string; notice: string; vs?: string[]; vsRejected?: Array<{ code: string; reason: string }> } } = $props();
 
 	// refreshAll: 같은 경로 + ?vs= 쿼리만 바뀌는 goto 가 load 를 다시 안 돌리는 케이스 방지.
 	function onNavigate(code: string, vs: string[]) {
@@ -30,6 +30,8 @@
 				/* 목록을 못 받으면 개요 탭만 숨긴다 */
 			});
 	});
+
+	let closedNotice = $state('');
 
 	const condition = useCompanyCondition();
 	const tabs = $derived(companyScreens(base, data.code, condition.current, { overview: companyPages.has(data.code) }));
@@ -54,7 +56,45 @@
 	bind:period={() => page.url.searchParams.get('period') ?? '', (period) => replaceParams({ period })}
 	{onNavigate} basePath={base} repoUrl={brand.repo} {header} {nav} />
 
+{#if data.notice && data.notice !== closedNotice}
+	<div class="symNotice" role="status">
+		<span>{data.notice}</span>
+		<button type="button" onclick={() => (closedNotice = data.notice)}>닫기</button>
+	</div>
+{/if}
+
 <style>
+	.symNotice {
+		position: fixed;
+		z-index: 90;
+		bottom: 20px;
+		left: 50%;
+		transform: translateX(-50%);
+		display: flex;
+		align-items: center;
+		gap: 14px;
+		width: max-content;
+		max-width: calc(100vw - 32px);
+		padding: 12px 16px;
+		border: 1px solid var(--dl-mkt-border);
+		border-radius: 12px;
+		background: var(--dl-mkt-card);
+		box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
+		color: var(--dl-ink);
+		font-size: 14px;
+		line-height: 1.5;
+		word-break: keep-all;
+	}
+	.symNotice button {
+		flex-shrink: 0;
+		font: inherit;
+		color: inherit;
+		background: none;
+		border: 1px solid var(--dl-mkt-border);
+		border-radius: 8px;
+		padding: 4px 12px;
+		cursor: pointer;
+	}
 	/* 기업 페이지 회사 줄(CompanyBar)과 같은 크기·간격·밑줄이다. */
 	.tabs {
 		display: flex;

@@ -951,7 +951,7 @@
 				</p>
 			{:else}
 				<p class="sub">
-					{filteredNodes.length.toLocaleString()}사 · {filteredLinks.length.toLocaleString()}관계
+					{(viewMode === 'treemap' ? allNodes : filteredNodes).length.toLocaleString()}사 · {filteredLinks.length.toLocaleString()}관계
 				</p>
 			{/if}
 		</div>

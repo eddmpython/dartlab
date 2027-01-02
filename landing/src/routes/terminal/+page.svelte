@@ -72,7 +72,7 @@
 </svelte:head>
 
 {#if ready}
-	<TerminalSurface {eng} {runtime} hosts={terminalHosts} links={terminalLinks} initial="005930" {cardsCodes} onOpenCards={openCards}
+	<TerminalSurface {eng} {runtime} hosts={terminalHosts} links={terminalLinks} {cardsCodes} onOpenCards={openCards}
 		companyScreens={screensOf} {onCompanyChange} theme={$termThemePref} onToggleTheme={toggleTermTheme} />
 {:else}
 	<div class="loading">HuggingFace · dartlab-data 연결 중 …</div>

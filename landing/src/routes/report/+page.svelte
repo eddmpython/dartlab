@@ -152,6 +152,7 @@
 <CompanyBar code={data.sym} name={corpName} active="report" hasOverview={companyPages.has(data.sym)} {switchTo} />
 
 <div class={['rptRoot', { dark: theme === 'dark' }]}>
+  {#if data.notice}<p class="symNotice" role="status">{data.notice}</p>{/if}
   <!-- ── 관점 칩 · 같은 회사를 5개 관점으로. 흰 칩, 선택한 칩만 보라. 오른쪽은 용지 화이트/다크 전환. ── -->
   <div class="rptTools">
     <div class="toolsInner">
@@ -459,6 +460,7 @@
   }
 
   /* ── 관점 칩 줄 · 회사 줄(머리글 56 + 회사 줄 54) 바로 아래에 붙어 다닌다. 폭은 용지와 같다. ── */
+  .symNotice { width: 820px; max-width: calc(100vw - 24px); margin: 0 auto; padding: 14px 0 0; font-size: 14px; color: var(--ink); word-break: keep-all; }
   .rptTools {
     position: sticky; top: 110px; z-index: 30;
     background: color-mix(in srgb, var(--backdrop) 92%, transparent); backdrop-filter: blur(6px);

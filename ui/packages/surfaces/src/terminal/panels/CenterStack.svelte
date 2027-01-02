@@ -278,6 +278,7 @@
 	const chartLast = $derived(chartCode === co.code && candles && candles.length ? candles[candles.length - 1] : null);
 	const lastCandle = $derived(chartLast && (!p.last || chartLast.t >= p.asOf.replaceAll('-', '')) ? chartLast : null);
 	const dispLast = $derived(lastCandle ? lastCandle.c : p.last);
+	const priceText = (v: number | null): string => (co.currency === 'USD' && v != null ? '$' + fmtNum(v, 2) : fmtNum(v));
 	// 수익률은 분할·병합·감자를 맞춘 가격으로, 시세 요약·스캔과 같은 기준(1개월·3개월·1년 전 같은 날)으로 계산한다.
 	const adjusted = $derived(lastCandle && candles ? adjustCandles(candles) : []);
 	const dispRet1m = $derived(monthReturn(adjusted, 1) ?? p.ret1m);
@@ -514,7 +515,7 @@
 		</nav>
 	</div>
 	<div class="symPrice">
-		<span class="symLast mono">{fmtNum(dispLast)}</span>
+		<span class="symLast mono">{priceText(dispLast)}</span>
 		<span class={'symChg ' + chgClass(dispRet1m)}>{dispRet1m == null ? '' : sign(dispRet1m, 2) + '% · 1M'}</span>
 	</div>
 	<div class="symStats">
@@ -575,7 +576,7 @@
 	title={{ kr: subject === 'index' ? '지수 차트' : '주가 차트', en: subject === 'index' ? 'INDEX CHART' : 'PRICE CHART' }}
 	sub={subject === 'index'
 		? (indexRef?.market === 'US' ? { kr: '미국 지수 · FRED (종가)', en: 'US index · FRED (close)' } : { kr: 'KR 지수 · 거래소 (EOD)', en: 'KR index · KRX (EOD)' })
-		: (chartSrcLine ? { kr: chartSrcLine, en: chartSrcLine } : { kr: '공공데이터 일별 · EOD', en: 'gov daily · EOD' })} flush>
+		: (chartSrcLine ? { kr: chartSrcLine, en: chartSrcLine } : { kr: '일별 · EOD', en: 'daily · EOD' })} flush>
 	{#snippet right()}<span class="eodBadge" title={lang === 'en' ? 'end-of-day daily data' : '일별 종가 기준(EOD)'}>EOD · {chartAsOf}</span>{/snippet}
 	{#if candles && chartCode}
 <!-- 소프트 스왑: 전환 중에도 직전 캔들로 마운트 유지 (code·name 은 candles 와 원자 갱신). 지수 주체면 회사 오버레이(공시·실적·밴드·피어) 비움. -->
@@ -591,7 +592,7 @@
 	{:else if subject === 'index'}
 		<div class="chartLoad">{lang === 'en' ? 'index series unavailable.' : '지수 시계열을 불러올 수 없음.'}</div>
 	{:else}
-		<div class="chartLoad">{lang === 'en' ? 'daily chart unavailable here · snapshot only.' : '이 기기에서 일별 차트 불가 · 스냅샷만.'} 52W {fmtNum(co.price.lo52)}~{fmtNum(co.price.hi52)}</div>
+		<div class="chartLoad">{lang === 'en' ? 'daily chart unavailable here · snapshot only.' : '이 기기에서 일별 차트 불가 · 스냅샷만.'} 52W {priceText(co.price.lo52)}~{priceText(co.price.hi52)}</div>
 	{/if}
 </Panel>
 
@@ -703,7 +704,8 @@
 				</div>
 			{/if}
 			<div class="valVerdict">
-				{#if v.upside == null}{lang === 'en' ? 'No fair value: both PER and PBR are needed (loss, capital impairment, foreign-currency filings or missing accounts).' : 'PER과 PBR을 모두 계산할 수 있는 회사만 적정가를 표시합니다. 적자, 자본잠식, 외화 공시, 미공시 항목이 있으면 계산하지 않습니다.'}
+				{#if !co.industry}{lang === 'en' ? 'No peer comparison: this company is not classified into an industry yet.' : '업종 미분류 회사는 업종 비교 가격을 표시하지 않습니다.'}
+				{:else if v.upside == null}{lang === 'en' ? 'No fair value: both PER and PBR are needed (loss, capital impairment, foreign-currency filings or missing accounts).' : 'PER과 PBR을 모두 계산할 수 있는 회사만 적정가를 표시합니다. 적자, 자본잠식, 외화 공시, 미공시 항목이 있으면 계산하지 않습니다.'}
 				{:else if v.upside > 8}{lang === 'en' ? `Below peer multiples · ~+${v.upside.toFixed(0)}% to fair value.` : `업종 중앙값 대비 저평가 · 적정가까지 약 +${v.upside.toFixed(0)}% 여력.`}
 				{:else if v.upside < -8}{lang === 'en' ? `Above peer median · ${Math.abs(v.upside).toFixed(0)}% rich.` : `업종 중앙값 대비 고평가 · 약 ${Math.abs(v.upside).toFixed(0)}% 비쌈.`}
 				{:else}{lang === 'en' ? 'Roughly in line with peers.' : '업종 평균 수준의 밸류에이션.'}{/if}

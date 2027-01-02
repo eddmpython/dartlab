@@ -1,5 +1,5 @@
 // DartLab Terminal · 공유 UI 헬퍼 (bilingual 해석 · tone 클래스 · 포맷).
-import type { Bilingual, Company, Lang, Tone } from '../lib/types';
+import type { Bilingual, Lang, Tone } from '../lib/types';
 
 type MaybeBilingual = Bilingual | { kr?: string; en?: string } | string | null | undefined;
 
@@ -27,19 +27,6 @@ export function gradeClass(t: Tone | string | undefined): string {
 		'gDot ' +
 		(({ up: 'gUp', good: 'gGood', warn: 'gWarn', down: 'gDn', neutral: 'gNeu' } as Record<string, string>)[t || 'neutral'] || 'gNeu')
 	);
-}
-// 파생 신용은 다섯 항목이 모두 공시된 회사만 산출한다. 산출하지 않은 회사는 없는 항목을 밝힌다.
-export function creditMissing(co: Company, lang: Lang): string {
-	const f = co.fundamentals;
-	const missing = [
-		f.dr == null && { kr: '부채비율', en: 'debt ratio' },
-		f.cr == null && { kr: '유동비율', en: 'current ratio' },
-		f.opm == null && { kr: '영업이익률', en: 'operating margin' },
-		co.financials.cf.op == null && { kr: '영업현금흐름', en: 'operating cash flow' },
-		f.roe == null && { kr: 'ROE', en: 'ROE' }
-	].filter((item) => !!item);
-	const names = missing.map((item) => item[lang]).join(', ');
-	return lang === 'en' ? `No derived credit: ${names} not available (${f.basis}).` : `신용 산출 불가: ${names} 값 없음 (${f.basis}).`;
 }
 export function chgClass(n: number | null | undefined): string {
 	return n != null && n > 0 ? 'tUp' : n != null && n < 0 ? 'tDn' : 'tNeu';

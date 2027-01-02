@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import logging
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -241,6 +242,44 @@ def loadNodes() -> list[IndustryNode]:
         return [IndustryNode.fromDict(d) for d in data]
     except (json.JSONDecodeError, OSError):
         return []
+
+
+def syncListing(nodes: list[IndustryNode], listing: list[dict]) -> list[IndustryNode]:
+    """산업 노드의 회사 목록을 현재 상장법인 목록과 일치시킨다.
+
+    목록에 없는 회사는 제외하고, 회사명은 목록의 이름을 사용한다. 노드에 없는 회사는 분류하지 않은 상태
+    (``industry="misc"``, ``source="listing"``, ``confidence=0``)로 추가한다. 산업과 공정은 사람이 ``nodes.json`` 과
+    ``overrides.json`` 에 등록한 다음에 정해진다.
+
+    Parameters
+    ----------
+    nodes : list[IndustryNode]
+        ``loadNodes()`` 결과.
+    listing : list[dict]
+        상장법인 목록 행. ``종목코드`` 와 ``회사명`` 을 사용한다.
+
+    Returns
+    -------
+    list[IndustryNode]
+        목록에 있는 회사의 노드. 기존 노드 뒤에 분류하지 않은 회사가 이어진다.
+
+    Raises:
+        없음.
+
+    Example:
+        >>> from dartlab.industry.build.pipeline import loadNodes, syncListing
+        >>> nodes = syncListing(loadNodes(), listing.to_dicts())
+    """
+    from dartlab.industry.build.stage4_review import applyOverrides
+
+    names = {row["종목코드"]: row["회사명"] for row in listing}
+    kept = [replace(n, corpName=names[n.stockCode]) for n in applyOverrides(nodes) if n.stockCode in names]
+    known = {node.stockCode for node in kept}
+    return kept + [
+        IndustryNode(stockCode=code, corpName=name, industry="misc", stage="", source="listing")
+        for code, name in names.items()
+        if code not in known
+    ]
 
 
 def loadEdges() -> list[IndustryEdge]:

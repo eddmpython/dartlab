@@ -1,3 +1,5 @@
+import { commonStockCode, isKrStockCode } from '@dartlab/ui-contracts';
+
 export interface CompanyCondition {
 	period: string;
 	vs: string[];
@@ -33,6 +35,14 @@ export function readCondition(params: Pick<URLSearchParams, 'get'>): CompanyCond
 	};
 }
 
+export function requestedCompany(requested: string, companies: { code: string; name: string }[]): { code: string; notice: string } {
+	const code = requested.trim().toUpperCase();
+	const common = commonStockCode(code);
+	const company = common && companies.find((candidate) => candidate.code === common);
+	if (!company) return { code, notice: '' };
+	return { code: company.code, notice: `요청한 ${code} 종목은 우선주입니다. 같은 회사의 보통주 ${company.name}(${company.code}) 화면을 표시합니다.` };
+}
+
 function query(params: Record<string, string[]>): string {
 	const parts = Object.entries(params)
 		.map(([key, values]) => [key, values.filter(Boolean)] as const)
@@ -66,7 +76,7 @@ export function companyScreens(
 	has: { overview: boolean; map?: boolean }
 ): CompanyScreen[] {
 	const hrefs = companyHrefs(base, code, condition);
-	const onMap = (has.map ?? true) && /^\d{6}$/.test(code);
+	const onMap = (has.map ?? true) && isKrStockCode(code);
 	const opens: Partial<Record<ScreenKey, boolean>> = { overview: has.overview, map: onMap, compare: onMap };
 	return LABELS.filter(({ key }) => opens[key] ?? true).map((item) => ({ ...item, href: hrefs[item.key] }));
 }

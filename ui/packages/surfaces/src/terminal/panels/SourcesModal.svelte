@@ -118,7 +118,16 @@
 			sync: { dir: 'landing/map', file: 'ecosystem.json', expectDays: 2 }
 		},
 		{
-			data: { kr: '신용 dCR·적정주가·종합판정·백테스트', en: 'dCR credit · fair value · verdict · backtest' },
+			data: { kr: '신용등급 dCR·분석 렌즈', en: 'dCR credit grade · analysis lenses' },
+			org: { kr: 'dartlab 패키지의 신용 엔진', en: 'dartlab credit engine' },
+			path: 'landing/lenses/{code}',
+			cadence: { kr: '매주', en: 'weekly' },
+			license: { kr: '비공식 · 투자조언 아님', en: 'unofficial · not advice' },
+			sync: { dir: 'landing/lenses', file: 'index.json', expectDays: 8 },
+			check: { workflow: 'lensProductsBuild.yml', expectDays: 8 }
+		},
+		{
+			data: { kr: '적정주가·종합판정·백테스트', en: 'fair value · verdict · backtest' },
 			org: { kr: 'dartlab 엔진 · 브라우저 계산', en: 'dartlab engine · in-browser' },
 			path: '·',
 			cadence: { kr: '즉시 (실데이터 입력)', en: 'instant (from real data)' },

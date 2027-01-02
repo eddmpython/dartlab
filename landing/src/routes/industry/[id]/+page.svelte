@@ -78,7 +78,8 @@
 		(Object.values(indMovers) as any[]).reduce((s, arr: any) => s + (arr?.length || 0), 0)
 	);
 
-	function formatRev(v: number): string {
+	function formatRev(v: number | null): string {
+		if (v == null) return '·';
 		if (v >= 10000) return `${(v / 10000).toFixed(1)}조원`;
 		return `${v.toLocaleString()}억원`;
 	}

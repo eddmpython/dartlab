@@ -34,7 +34,8 @@
 	import { viewerEntry } from '../lib/viewerEntry.svelte'; // 중앙 "공시뷰어" 버튼 신호 구독
 	import { disclosureFocus } from '../lib/disclosureFocus.svelte'; // 주가차트 공시 dot 클릭 → 그 날짜 행 스크롤+하이라이트
 	// 정량재무제표 = 공시뷰어 FinanceDialog 그대로 (한몸두입구) · 셸 주입 lazy 로더, 터미널 청크 무증가
-	import { tx, txc, chgClass, creditMissing, gradeClass, sign, toneClass, fmtNum } from '../ui/helpers';
+	import { tx, txc, chgClass, gradeClass, sign, toneClass, fmtNum } from '../ui/helpers';
+	import { creditScores, creditUnavailable, publishedCredit } from '../lib/publishedCredit';
 	import { fmtKRW, fmtMoney } from '../lib/engine';
 	import { lossSummary, controlShiftSummary, type ControlShift } from '../lib/holdings'; // 타법인출자 lossPct(앵커)·control-shift(지배이동) 순수계산
 	import type { ListedLookup } from '../lib/holdings'; // 피출자사명→상장 종목 해소 hook 타입
@@ -604,7 +605,7 @@
 							? m.v.toFixed(2)
 							: m.v.toFixed(1) + (m.unit === '%' ? '%' : '');
 
-	const cr = $derived(co.credit);
+	const cr = $derived(publishedCredit(lensBundle));
 	const ratioText = (v: number | null, digits: number): string => (v == null ? '·' : v.toFixed(digits) + '%');
 	const ch = $derived(co.changes);
 	const chMax = $derived(Math.max(...ch.map((c) => (c.v == null ? 0 : Math.abs(c.v))), 1));
@@ -851,11 +852,11 @@
 	<!-- CREDIT -->
 	<Panel {lang} className="eCredit" prov="derived" title={{ kr: '신용분석', en: 'CREDIT' }} sub={{ kr: '비공식', en: 'unofficial' }} flush>
 		{#if cr}
-			<div class="creditTop"><div class="creditGrade"><span class="cgVal tCredit">{cr.grade}</span><span class="cgSub">{lang === 'en' ? 'health' : '건전도'} <b class={toneClass(cr.tone)}>{cr.healthScore}</b>/100 · PD <b class="tNeu">{cr.pd}</b></span></div></div>
-			<div class="creditTracks">{#each cr.tracks as t (t.en)}<div class="ctRow"><span class="ctName">{txc(t, lang)}</span><div class="ctTrack"><div class="ctFill" style={`width:${t.score}%`}></div></div><span class="ctVal mono">{t.score}</span></div>{/each}</div>
-			<div class="creditDiv">{lang === 'en' ? `Debt ${cr.basis.debtRatio.toFixed(0)}%, current ${cr.basis.curr}%. ${cr.basis.asOf}. Heuristic dCR · not official.` : `부채비율 ${cr.basis.debtRatio.toFixed(0)}%, 유동비율 ${cr.basis.curr}%. ${cr.basis.asOf} 기준. 휴리스틱 dCR · 공식등급 아님.`}</div>
+			<div class="creditTop"><div class="creditGrade"><span class="cgVal tCredit" style="white-space:nowrap">{cr.grade}</span><span class="cgSub">{creditScores(cr)[lang]}</span></div></div>
+			<div class="creditTracks">{#each cr.tracks as t (t.en)}<div class="ctRow" style="grid-template-columns:72px 1fr 26px"><span class="ctName">{txc(t, lang)}</span><div class="ctTrack"><div class="ctFill" style={`width:${t.score}%`}></div></div><span class="ctVal mono">{t.score}</span></div>{/each}</div>
+			<div class="creditDiv">{cr.basis[lang]}. {lang === 'en' ? 'Not an agency rating.' : '신용평가사의 등급이 아닙니다.'}</div>
 		{:else}
-			<div class="storyEmpty">{creditMissing(co, lang)}</div>
+			<div class="storyEmpty">{lensState === 'loading' ? (lang === 'en' ? 'Loading the grade …' : '등급을 불러오는 중 …') : creditUnavailable(lensBundle)[lang]}</div>
 		{/if}
 	</Panel>
 	<!-- CHANGES -->
@@ -924,6 +925,8 @@
 				</div>
 				{#if corpMeta?.[p.code]?.product}<span class="peerProd">{corpMeta?.[p.code]?.product}</span>{/if}
 			</div>
+		{:else}
+			<div class="storyEmpty">{lang === 'en' ? 'Not classified into an industry yet.' : '업종 미분류 회사는 동종업종을 표시하지 않습니다.'}</div>
 		{/each}
 	</div>
 </Panel>
@@ -1176,8 +1179,8 @@
 		{#snippet right()}<span class="conf">{co.fundamentals.basis}</span>{/snippet}
 		<div class="aiQ">▸ {lang === 'en' ? `${co.name.kr} financial health` : `${co.name.kr} 재무건전성`}</div>
 		<div class="aiAnswer">{lang === 'en'
-			? `${cr ? `Derived dCR ${cr.grade} (health ${cr.healthScore}/100, PD ${cr.pd}). ` : ''}OP margin ${ratioText(co.fundamentals.opm, 1)}, ROE ${ratioText(co.fundamentals.roe, 1)}, debt ${ratioText(co.fundamentals.dr, 0)}. Filings as of ${co.fundamentals.basis}, price as of ${co.price.asOf}.`
-			: `${cr ? `dartlab 파생 신용 ${cr.grade} (건전도 ${cr.healthScore}/100, PD ${cr.pd}). ` : ''}영업이익률 ${ratioText(co.fundamentals.opm, 1)}, ROE ${ratioText(co.fundamentals.roe, 1)}, 부채비율 ${ratioText(co.fundamentals.dr, 0)}. 재무 ${co.fundamentals.basis}, 주가 ${co.price.asOf} 기준.`}</div>
+			? `${cr ? `dartlab credit grade ${cr.grade} (${creditScores(cr).en}, ${cr.basis.en}). ` : ''}OP margin ${ratioText(co.fundamentals.opm, 1)}, ROE ${ratioText(co.fundamentals.roe, 1)}, debt ${ratioText(co.fundamentals.dr, 0)}. Filings as of ${co.fundamentals.basis}, price as of ${co.price.asOf}.`
+			: `${cr ? `dartlab 신용등급 ${cr.grade} (${creditScores(cr).kr}, ${cr.basis.kr}). ` : ''}영업이익률 ${ratioText(co.fundamentals.opm, 1)}, ROE ${ratioText(co.fundamentals.roe, 1)}, 부채비율 ${ratioText(co.fundamentals.dr, 0)}. 재무 ${co.fundamentals.basis}, 주가 ${co.price.asOf} 기준.`}</div>
 	</Panel>
 </div>
 

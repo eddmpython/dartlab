@@ -48,34 +48,57 @@ def loadLatest() -> dict[str, dict]:
 
 
 @cache
+def loadListing() -> list[dict]:
+    """상장법인 목록. KRX 조회는 prebuild에서 차단되므로 발행된 목록을 사용한다."""
+    listing = loadKindMirror()
+    if listing is None:
+        raise RuntimeError("발행된 상장법인 목록을 읽지 못해 산업지도의 회사 목록을 만들 수 없습니다")
+    return listing.to_dicts()
+
+
+@cache
 def loadNodes() -> list[IndustryNode]:
-    """산업 노드. 매출은 최근 12개월이고, 12개월을 계산할 수 없는 회사만 노드에 저장된 사업연도 매출을 사용한다.
+    """현재 상장법인의 산업 노드. 매출은 최근 12개월이고, 12개월을 계산할 수 없는 회사는 비운다.
 
     외화로 공시하는 회사의 매출은 원화 매출과 순위나 비중을 비교할 수 없으므로 비운다.
+    분류하지 않은 회사는 산업을 비워 업종 통계와 순위에서 제외한다.
     """
 
     def revenue(node: IndustryNode) -> float | None:
         latest = loadLatest().get(node.stockCode, {})
-        return latest.get("revenue", node.revenue) if latest.get("currency", "KRW") == "KRW" else None
+        return latest.get("revenue") if latest.get("currency") == "KRW" else None
 
-    return [replace(node, revenue=revenue(node)) for node in pipeline.loadNodes()]
+    nodes = pipeline.syncListing(pipeline.loadNodes(), loadListing())
+    return [
+        replace(node, revenue=revenue(node), industry="" if node.source == "listing" else node.industry)
+        for node in nodes
+    ]
 
 
 @cache
 def loadEdges() -> list[IndustryEdge]:
-    return pipeline.loadEdges()
+    """양쪽 회사가 모두 산업 노드에 있는 거래와 출자 관계."""
+    names = {node.stockCode: node.corpName for node in loadNodes()}
+    return [
+        replace(edge, fromName=names[edge.fromCode], toName=names[edge.toCode])
+        for edge in pipeline.loadEdges()
+        if edge.fromCode in names and edge.toCode in names
+    ]
 
 
 def loadMarkets() -> dict[str, str]:
-    """상장법인 목록의 시장구분. KRX 조회는 prebuild에서 차단되므로 발행된 목록을 사용한다."""
-    listing = loadKindMirror()
-    if listing is None:
-        raise RuntimeError("발행된 상장법인 목록을 읽지 못해 시장구분을 채울 수 없습니다")
+    """상장법인 목록의 시장구분."""
     names = {"유가": "유가증권"}
-    return {
-        str(code).zfill(6): names.get(market, market)
-        for code, market in listing.select("종목코드", "시장구분").drop_nulls().iter_rows()
-    }
+    return {row["종목코드"]: names.get(row["시장구분"], row["시장구분"]) for row in loadListing() if row["시장구분"]}
+
+
+def _industryName(industryId: str) -> str:
+    taxonomy = loadTaxonomy()
+    return taxonomy[industryId].name if industryId in taxonomy else industryId or "업종 미분류"
+
+
+def _eok(revenue: float | None) -> int | None:
+    return None if revenue is None else round(revenue / 1e8)
 
 
 def _ensureDir(path: Path) -> None:
@@ -158,7 +181,7 @@ def buildIndustryDetail(industryId: str, scanMetrics: dict[str, dict] | None = N
                 "stage": n.stage,
                 "role": n.role,
                 "stream": n.stream,
-                "revenue": round((n.revenue or 0) / 1e8),  # 억
+                "revenue": _eok(n.revenue),  # 억
                 "confidence": n.confidence,
                 "source": n.source,
                 "roe": _roundOrNone(m.get("roe")),
@@ -242,7 +265,7 @@ def buildCompanyEgograph(stockCode: str) -> dict:
                 "corpName": n.corpName,
                 "industry": n.industry,
                 "stage": n.stage,
-                "revenue": round((n.revenue or 0) / 1e8),
+                "revenue": _eok(n.revenue),
             }
 
         egoEdges.append(
@@ -268,7 +291,7 @@ def buildCompanyEgograph(stockCode: str) -> dict:
             "stage": ego.stage,
             "role": ego.role,
             "stream": ego.stream,
-            "revenue": round((ego.revenue or 0) / 1e8),
+            "revenue": _eok(ego.revenue),
             "confidence": ego.confidence,
             "source": ego.source,
         },
@@ -704,6 +727,8 @@ def buildEcosystem(
     for n in nodes:
         byIndustry.setdefault(n.industry, []).append(n)
     for ind_id, members in byIndustry.items():
+        if not ind_id:
+            continue
         total = sum(m.revenue or 0 for m in members)
         industryRevTotals[ind_id] = total
         ranked = sorted((m for m in members if m.revenue), key=lambda x: x.revenue, reverse=True)
@@ -720,7 +745,7 @@ def buildEcosystem(
         return stageKey
 
     # 좌표 사전 계산 (관계 기반 — 산업 간 + 산업 내부 force-directed)
-    coords = _computeLayout(nodes, taxonomy, atlasFlows=atlasFlows, edges=edges)
+    coords = _computeLayout([n for n in nodes if n.industry], taxonomy, atlasFlows=atlasFlows, edges=edges)
 
     marketByCode = loadMarkets()
     latest = loadLatest()
@@ -733,13 +758,14 @@ def buildEcosystem(
         m = scanMetrics.get(n.stockCode, {})
         d = yoyDeltas.get(n.stockCode, {})
         ins = insiderMetrics.get(n.stockCode, {})
+        x, y = coords.get(n.stockCode, (None, None))
         nodeList.append(
             {
                 "id": n.stockCode,
                 "label": n.corpName,
                 "market": marketByCode.get(n.stockCode, ""),
                 "industry": n.industry,
-                "industryName": taxonomy[n.industry].name if n.industry in taxonomy else n.industry,
+                "industryName": _industryName(n.industry),
                 "stage": n.stage or "",
                 "stageName": _stageNameOf(n.industry, n.stage or ""),
                 "role": n.role or "",
@@ -748,7 +774,7 @@ def buildEcosystem(
                 "source": n.source or "",
                 "revenue": n.revenue,
                 "industryRank": rank,
-                "industryPeerCount": len(byIndustry.get(n.industry, [])),
+                "industryPeerCount": len(byIndustry[n.industry]) if n.industry else None,
                 # 키명 유지(전 소비처 동시 rename 회피) = 상장사매출비중, 시장점유율 아님
                 "marketShare": _roundOrNone(share, 2),
                 # scan 엔진 재무 지표 (색상/정렬 기준)
@@ -790,8 +816,8 @@ def buildEcosystem(
                 "empCount": None if m.get("empCount") is None else int(m["empCount"]),
                 "size": rev_log,
                 "color": ind_color.get(n.industry, "#9ca3af"),
-                "x": round(coords.get(n.stockCode, (0, 0))[0], 1),
-                "y": round(coords.get(n.stockCode, (0, 0))[1], 1),
+                "x": _roundOrNone(x),
+                "y": _roundOrNone(y),
             }
         )
 
@@ -941,13 +967,12 @@ def buildIndustryStats(scanMetrics: dict[str, dict], insiderMetrics: dict[str, d
     """
     nodes = loadNodes()
     edges = loadEdges()
-    taxonomy = loadTaxonomy()
 
     # 산업 → primary 노드 + scan 지표 결합
     insiderMetrics = insiderMetrics or {}
     byIndustry: dict[str, list[dict]] = {}
     for n in nodes:
-        if not n.primary:
+        if not n.primary or not n.industry:
             continue
         m = scanMetrics.get(n.stockCode, {})
         ins = insiderMetrics.get(n.stockCode, {})
@@ -1037,9 +1062,6 @@ def buildIndustryStats(scanMetrics: dict[str, dict], insiderMetrics: dict[str, d
             "std": round(std, 2),
         }
 
-    def _industryNameOf(iid: str) -> str:
-        return taxonomy[iid].name if iid in taxonomy else iid
-
     out: dict = {}
     for indId, members in byIndustry.items():
         # 평균 (None 제외)
@@ -1054,7 +1076,7 @@ def buildIndustryStats(scanMetrics: dict[str, dict], insiderMetrics: dict[str, d
         )[:5]
         # 위험: 부채 등급 고위험 또는 ROE 음수
         risks = [m for m in members if m.get("debtGrade") == "고위험" or (m.get("roe") is not None and m["roe"] < 0)]
-        risks.sort(key=lambda x: (x.get("debtRatio") or 0), reverse=True)
+        risks.sort(key=lambda x: x.get("debtRatio") or 0, reverse=True)
         riskFlags = risks[:5]
 
         # supply flows
@@ -1080,7 +1102,7 @@ def buildIndustryStats(scanMetrics: dict[str, dict], insiderMetrics: dict[str, d
         }
 
         out[indId] = {
-            "name": _industryNameOf(indId),
+            "name": _industryName(indId),
             "count": len(members),
             "distribution": distribution,
             "avgRoe": avgRoe,
@@ -1110,11 +1132,11 @@ def buildIndustryStats(scanMetrics: dict[str, dict], insiderMetrics: dict[str, d
                 for m in riskFlags
             ],
             "supplyTo": [
-                {**f, "fromName": _industryNameOf(f["fromIndustry"]), "toName": _industryNameOf(f["toIndustry"])}
+                {**f, "fromName": _industryName(f["fromIndustry"]), "toName": _industryName(f["toIndustry"])}
                 for f in supplyTo
             ],
             "supplyFrom": [
-                {**f, "fromName": _industryNameOf(f["fromIndustry"]), "toName": _industryNameOf(f["toIndustry"])}
+                {**f, "fromName": _industryName(f["fromIndustry"]), "toName": _industryName(f["toIndustry"])}
                 for f in supplyFrom
             ],
         }
@@ -1141,21 +1163,19 @@ def buildMovers(
     각 항목은 "왜 급변인가" 1줄 노트 포함 (재분류/회계이슈 주의).
     """
     nodes = loadNodes()
-    taxonomy = loadTaxonomy()
     codeMeta = {n.stockCode: n for n in nodes if n.primary}
 
     def _entry(code: str, extras: dict) -> dict | None:
         n = codeMeta.get(code)
         if not n:
             return None
-        ind = taxonomy[n.industry].name if n.industry in taxonomy else n.industry
         m = scanMetrics.get(code, {})
         d = yoyDeltas.get(code, {})
         return {
             "stockCode": code,
             "corpName": n.corpName,
             "industry": n.industry,
-            "industryName": ind,
+            "industryName": _industryName(n.industry),
             "revenue": n.revenue or 0,
             "roe": m.get("roe"),
             "opMargin": m.get("opMargin"),
@@ -1312,15 +1332,14 @@ def buildMovers(
 def buildSearchIndex() -> list[dict]:
     """회사명/코드 검색 인덱스. industry 는 영어 키(분포·동종 매칭용), industryName 은 화면에 보일 한글명."""
     nodes = loadNodes()
-    taxonomy = loadTaxonomy()
     return [
         {
             "stockCode": n.stockCode,
             "corpName": n.corpName,
             "industry": n.industry,
-            "industryName": taxonomy[n.industry].name if n.industry in taxonomy else n.industry,
+            "industryName": _industryName(n.industry),
             "stage": n.stage,
-            "revenue": round((n.revenue or 0) / 1e8),
+            "revenue": _eok(n.revenue),
         }
         for n in sorted(nodes, key=lambda x: x.revenue or 0, reverse=True)
     ]
@@ -1398,7 +1417,7 @@ def main() -> None:
     from dartlab.industry.build.hop2 import computeHop2
 
     print("  - 2-hop 공급망 사전 계산...")
-    hop2Data = computeHop2()
+    hop2Data = computeHop2(nodes, edges)
     print(f"    · {len(hop2Data)} 종목 × hop2 (허브는 1.5-hop 제한)")
 
     sortedCompanies = sorted(nodes, key=lambda n: n.revenue or 0, reverse=True)

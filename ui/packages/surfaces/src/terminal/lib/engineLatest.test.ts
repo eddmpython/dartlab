@@ -1,4 +1,4 @@
-// 터미널의 비율, 배수, 적정가, 신용이 산업지도 노드의 최신 기준 하나로 계산되는지 확인한다.
+// 터미널의 비율, 배수, 적정가가 산업지도 노드의 최신 기준 하나로 계산되는지 확인한다.
 import { describe, expect, it } from 'vitest';
 import { createEngine, fmtMoney } from './engine';
 import type { EcoNode, RawData } from './types';
@@ -53,11 +53,10 @@ describe('최신 기준 지표', () => {
 		expect(build(samsung, { '005940': 100e12 }).fundamentals.per).toBeCloseTo(CAP / 188_904_587_000_000, 6);
 	});
 
-	it('다섯 항목 중 하나라도 없으면 신용을 산출하지 않는다', () => {
-		expect(build(HYNIX).credit).toMatchObject({ basis: { debtRatio: 26.8, opm: 74.5, asOf: '2026Q3 · 12개월' } });
-		for (const key of ['roe', 'opMargin', 'debtRatio', 'currentRatio'] as const) expect(build({ ...HYNIX, [key]: null }).credit).toBeNull();
-		const { operatingCashflow: _, ...latest } = HYNIX.latest!;
-		expect(build({ ...HYNIX, latest }).credit).toBeNull();
+	it('비율로 신용등급을 계산하지 않는다', () => {
+		const co = build(HYNIX);
+		expect(co).not.toHaveProperty('credit');
+		expect(JSON.stringify(co)).not.toContain('dCR');
 	});
 
 	it('적자 회사는 PBR 하나로 적정가를 만들지 않는다', () => {

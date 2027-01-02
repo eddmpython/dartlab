@@ -112,7 +112,6 @@ const companyFixture = (overrides: Partial<Company> = {}): Company => ({
 	balance: { periods: [], rows: [] },
 	cashflow: { periods: [], rows: [] },
 	ratios: [],
-	credit: { grade: 'NA', healthScore: 0, pd: '·', tone: 'neutral', tracks: [], basis: { debtRatio: null, curr: null, opm: null } },
 	analysis: { summary: { kr: '', en: '' }, tracks: [] },
 	macroExposure: null,
 	peers: [],

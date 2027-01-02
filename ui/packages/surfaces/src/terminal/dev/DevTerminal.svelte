@@ -12,7 +12,7 @@
 	import type { ComponentProps } from 'svelte';
 	import TerminalSurface from '../TerminalSurface.svelte';
 
-	let { eng, runtime, hosts, links, initial = '005930' }: ComponentProps<typeof TerminalSurface> = $props();
+	let { eng, runtime, hosts, links, initial }: ComponentProps<typeof TerminalSurface> = $props();
 </script>
 
 <div class="devBanner mono">DEV 작업대 · 본진은 /terminal · 본 라우트는 noindex · WIP 는 surfaces terminal/dev/</div>

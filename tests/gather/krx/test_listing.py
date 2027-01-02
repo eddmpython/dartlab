@@ -418,6 +418,18 @@ class TestFetchKind:
             assert df.height == 0
             assert post.call_count == 3  # 소진까지 재시도
 
+    def test_excludes_spac_and_reit_only(self):
+        from dartlab.gather.krx.listing.registry import _fetchKind
+
+        kept = ["메리츠금융지주", "블리츠웨이엔터테인먼트", "아인스팩씨엔에스"]
+        excluded = ["롯데리츠", "이리츠코크렙", "삼성스팩10호", "KB제29호스팩", "에스케이증권제14호기업인수목적"]
+        rows = "".join(f"<tr><td>{name}</td><td>{i:06d}</td></tr>" for i, name in enumerate(kept + excluded))
+        response = MagicMock()
+        response.content = f"<table><tr><th>회사명</th><th>종목코드</th></tr>{rows}</table>".encode("euc-kr")
+
+        with patch("dartlab.gather.krx.listing.registry.httpx.post", return_value=response):
+            assert sorted(_fetchKind()["회사명"]) == kept
+
 
 # ══════════════════════════════════════
 # 9. _getSearchCache

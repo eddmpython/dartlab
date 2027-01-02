@@ -80,7 +80,7 @@
 		const groups = new Map<string, any[]>();
 		for (const n of nodes) {
 			if (n.isIndustry) continue;
-			const ind = n.industry || 'unknown';
+			const ind = n.industry || '업종 미분류';
 			if (!groups.has(ind)) groups.set(ind, []);
 			groups.get(ind)!.push(n);
 		}
@@ -296,7 +296,7 @@
 				style:top="{Math.max(hc.y0 - 44, 4)}px"
 			>
 				<strong>{hc.label}</strong>
-				<span class="tm-tt-ind">{indNameMap.get(hc.industry) || ''}</span>
+				<span class="tm-tt-ind">{indNameMap.get(hc.industry) || hc.industry}</span>
 				{#if hc._node}
 					<span class="tm-tt-metric">
 						ROE {hc._node.roe?.toFixed(1) ?? '-'}% · OPM {hc._node.opMargin?.toFixed(1) ?? '-'}%

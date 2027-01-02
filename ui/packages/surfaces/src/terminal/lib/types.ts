@@ -411,11 +411,10 @@ export interface CreditTrack {
 }
 export interface Credit {
 	grade: string;
-	healthScore: number;
-	pd: string;
-	tone: Tone;
+	healthScore: Num;
+	pd: Num;
 	tracks: CreditTrack[];
-	basis: { debtRatio: number; curr: number; opm: number; asOf: string };
+	basis: Bilingual;
 }
 export interface RiskFlag {
 	lv: 'red' | 'yellow' | 'green';
@@ -604,8 +603,6 @@ export interface Company {
 	balance: Statement;
 	cashflow: Statement;
 	ratios: RatioRow[];
-	/** 다섯 항목 중 하나라도 공시되지 않으면 null */
-	credit: Credit | null;
 	analysis: { summary: Bilingual; tracks: AnalysisTrack[] };
 	macroExposure: MacroExposurePayload | null;
 	peers: Peer[];

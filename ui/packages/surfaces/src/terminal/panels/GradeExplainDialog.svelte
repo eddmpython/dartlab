@@ -1,13 +1,16 @@
 <script lang="ts">
 	import { modal } from '../../modal';
 	// 스캔 등급 설명 다이얼로그 · "왜 이 등급인가". 좌 스파이더 / 우 근거 / 아래 기준.
-	// ★신규 능력 0: 데이터(co.radar·co.verdict·co.analysis.tracks·co.credit·co.grades)는 전부 엔진 산물(공동배선
+	// ★신규 능력 0: 데이터(co.radar·co.verdict·co.analysis.tracks·co.grades)는 전부 엔진 산물(공동배선
 	//   = 퍼블릭·로컬 동일). 모달 크롬은 전역 .scrimWrap/.scrModal/.scrHead/.scrClose 재사용. 레이더는 map RadarChart 재사용.
 	// 정직: 매수/매도 신호·목표주가·인과 금지. 결손 축은 채우지 않고 뺀다(0대체 금지). 등급 = 판정(근거+기준 동반).
 	import type { Company, Lang } from '../lib/types';
 	import { GRADE_SCALE } from '../lib/engine';
 	import { GRADE_GUIDE, CF_PATTERN_GUIDE, CF_PATTERN_SIGNS } from '../lib/gradeGuide';
-	import { txc, gradeClass, creditMissing } from '../ui/helpers';
+	import { useDartLabRuntime } from '@dartlab/ui-runtime';
+	import type { LensProductBundle } from '@dartlab/ui-contracts';
+	import { creditScores, creditUnavailable, publishedCredit } from '../lib/publishedCredit';
+	import { txc, gradeClass } from '../ui/helpers';
 	import RadarChart from '../../map/components/RadarChart.svelte';
 
 	interface Props {
@@ -20,8 +23,21 @@
 	const tcls = gradeClass; // 등급은 점 색(증감 색과 분리)
 	// 등급 톤 → 막대 색. 등급 점 팔레트(--g*)와 같은 색 · 증감 색(빨강 상승, 파랑 하락)과 섞지 않는다.
 	const TONE_COL: Record<string, string> = { up: 'var(--gUp)', good: 'var(--gGood)', neutral: 'var(--gNeu)', warn: 'var(--gWarn)', down: 'var(--gDn)' };
-	// 신용 구성 점수(0~100) → 같은 등급 색(높을수록 양호). credit.tone 임계(70/49)와 정합.
-	const creditCol = (s: number): string => (s >= 70 ? 'var(--gUp)' : s >= 50 ? 'var(--gGood)' : s >= 30 ? 'var(--gWarn)' : 'var(--gDn)');
+	const rt = useDartLabRuntime();
+	let lensBundle = $state<LensProductBundle | null>(null);
+	let lensLoaded = $state(false);
+	$effect(() => {
+		const { code } = co;
+		const show = (bundle: LensProductBundle | null) => {
+			if (co.code !== code) return;
+			lensBundle = bundle;
+			lensLoaded = true;
+		};
+		lensBundle = null;
+		lensLoaded = false;
+		rt.lens.products(code).then(show, () => show(null));
+	});
+	const credit = $derived(publishedCredit(lensBundle));
 
 	const vd = $derived(co.verdict);
 	const pct = $derived(co.percentile);
@@ -40,7 +56,7 @@
 		<div class="scrHead">
 			<span class="scrTitle">{lang === 'en' ? 'SCAN GRADE · why this grade' : '스캔 등급 · 왜 이 등급인가'}</span>
 			<span class={'geBand ' + tcls(vd.band.tone)}>{txc(vd.band, lang)} {#if vd.composite != null}<b class="mono">{vd.composite}</b>{/if}</span>
-			{#if co.credit}<span class="geCredit"><i>{lang === 'en' ? 'credit' : '신용'}</i> <b class="tCredit mono">{co.credit.grade}</b></span>{/if}
+			{#if credit}<span class="geCredit"><i>{lang === 'en' ? 'credit' : '신용'}</i> <b class="tCredit mono">{credit.grade}</b></span>{/if}
 			<button class="scrClose" onclick={onClose} aria-label="close">✕</button>
 		</div>
 
@@ -58,12 +74,11 @@
 			<div class="geWhy">
 				<div class="geCred">
 					<span class="geCredK">{lang === 'en' ? 'credit' : '신용'}</span>
-					{#if co.credit}
-						<b class="tCredit mono">{co.credit.grade}</b>
-						<span class="geCredX">{lang === 'en' ? 'health' : '건전도'} <b class="mono">{co.credit.healthScore}/100</b></span>
-						<span class="geCredX">PD <b class="mono">{co.credit.pd}</b></span>
+					{#if credit}
+						<b class="tCredit mono">{credit.grade}</b>
+						<span class="geCredX">{creditScores(credit)[lang]} ({credit.basis[lang]})</span>
 					{:else}
-						<span class="geCredX">{creditMissing(co, lang)}</span>
+						<span class="geCredX">{lensLoaded ? creditUnavailable(lensBundle)[lang] : ''}</span>
 					{/if}
 				</div>
 				{#if vd.strengths.length}
@@ -78,14 +93,14 @@
 						{#each vd.concerns as c}<span class="geTag dn">{txc(c, lang)}</span>{/each}
 					</div>
 				{/if}
-				<!-- 신용등급(dCR) 구성 · 레이더 우측 여백 채움 + 헤더 신용등급의 근거(5요소 0~100). -->
-				{#if co.credit}
+				<!-- 신용등급(dCR)을 산출한 축별 점수(0~100, 높을수록 양호) -->
+				{#if credit?.tracks.length}
 					<div class="geCredTracks">
 						<span class="geGl">{lang === 'en' ? 'Credit factors' : '신용 구성'}</span>
-						{#each co.credit.tracks as t (t.en)}
+						{#each credit.tracks as t (t.en)}
 							<div class="geCt">
 								<span class="geCtL">{txc(t, lang)}</span>
-								<div class="geCtTrack"><div class="geCtBar" style={`width:${Math.max(2, t.score)}%;background:${creditCol(t.score)}`}></div></div>
+								<div class="geCtTrack"><div class="geCtBar" style={`width:${Math.max(2, t.score)}%`}></div></div>
 								<span class="geCtV mono">{t.score}</span>
 							</div>
 						{/each}
@@ -159,8 +174,8 @@
 			</div>
 			<div class="geNote">
 				{lang === 'en'
-					? '※ "·" means that figure is absent from this company’s filings (not filled with 0). The composite verdict uses 5 bands plus a continuous 0-100 score (top); credit dCR (14 bands) is a separate scale. Cash flow is a category (8 patterns), so it has no ladder or ranking. A grade is an assessment with criteria · not a buy/sell signal.'
-					: '※ "·" 는 해당 수치가 이 회사 공시에 없다는 뜻(0으로 채우지 않음). 종합 판정은 5밴드 + 연속 0~100 점수(상단)·신용 dCR(14단)은 별도 스케일. 현금흐름은 8가지 유형(순서 없음)이라 등급 사다리·순위가 없다. 등급은 기준에 따른 판정이며 매수/매도 신호가 아니다.'}
+					? '※ "·" means that figure is absent from this company’s filings (not filled with 0). The composite verdict uses 5 bands plus a continuous 0-100 score (top); credit dCR (20 bands) is a separate scale. Cash flow is a category (8 patterns), so it has no ladder or ranking. A grade is an assessment with criteria · not a buy/sell signal.'
+					: '※ "·" 는 해당 수치가 이 회사 공시에 없다는 뜻(0으로 채우지 않음). 종합 판정은 5밴드 + 연속 0~100 점수(상단)·신용 dCR(20단)은 별도 스케일. 현금흐름은 8가지 유형(순서 없음)이라 등급 사다리·순위가 없다. 등급은 기준에 따른 판정이며 매수/매도 신호가 아니다.'}
 			</div>
 		</div>
 	</div>
@@ -459,7 +474,7 @@
 	.geCredX b {
 		color: var(--dl-ink, #c8cfdb);
 	}
-	/* 신용 구성 · 레이더 우측 여백 채움(dCR 등급 근거 5요소 0~100) */
+	/* 신용등급을 산출한 축별 점수 */
 	.geCredTracks {
 		display: flex;
 		flex-direction: column;
@@ -487,7 +502,8 @@
 	}
 	.geCtBar {
 		height: 100%;
-		border-radius: 4px; /* 색은 점수 톤(인라인, 터미널 토큰) */
+		border-radius: 4px;
+		background: var(--gGood);
 	}
 	.geCtV {
 		flex: 0 0 22px;

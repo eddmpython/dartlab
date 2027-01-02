@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import logging
 
-from dartlab.industry.build.pipeline import loadEdges, loadNodes
+from dartlab.industry.types import IndustryEdge, IndustryNode
 
 logger = logging.getLogger(__name__)
 
@@ -53,21 +53,24 @@ def _secondHop(
     return neighbors, via
 
 
-def computeHop2() -> dict[str, dict]:
+def computeHop2(nodes: list[IndustryNode], edges: list[IndustryEdge]) -> dict[str, dict]:
     """전 종목 2-hop 공급망 사전 계산 — "내 공급사의 공급사" 를 미리 찾아둔다.
 
     Capabilities:
-        nodes.json + edges.json 에서 인접 리스트를 구성하고, 회사별 2-hop 이웃·핵심 엣지·
+        노드와 엣지에서 인접 리스트를 구성하고, 회사별 2-hop 이웃·핵심 엣지·
         허브 플래그를 단일 dict 로 직렬화. 허브 노드 (degree > HUB_THRESHOLD) 는
         amount 있는 1-hop 거래 상대만 1 단계 더 확장 (1.5-hop) 해 폭증 방지.
 
-    nodes.json + edges.json 에서 인접 리스트를 구성하고, 각 회사별로
+    노드와 엣지에서 인접 리스트를 구성하고, 각 회사별로
     1-hop 이웃의 이웃(2-hop)을 탐색한다. 허브 노드(degree > 200)는
     amount 있는 거래의 상대만 1단계 더 확장(1.5-hop)하여 폭증을 방지한다.
 
     Parameters
     ----------
-    없음 — 내부적으로 loadNodes(), loadEdges() 호출.
+    nodes : list[IndustryNode]
+        발행하는 회사의 노드.
+    edges : list[IndustryEdge]
+        양쪽 회사가 모두 ``nodes`` 에 있는 엣지.
 
     Returns
     -------
@@ -102,7 +105,8 @@ def computeHop2() -> dict[str, dict]:
     Examples
     --------
     >>> from dartlab.industry.build.hop2 import computeHop2
-    >>> hop2 = computeHop2()
+    >>> from dartlab.industry.build.pipeline import loadEdges, loadNodes
+    >>> hop2 = computeHop2(loadNodes(), loadEdges())
     >>> hop2['005930']['hub']  # 삼성전자가 허브인지
     False
     >>> len(hop2['005930']['hop2Neighbors'])  # 2-hop 이웃 수
@@ -120,7 +124,7 @@ def computeHop2() -> dict[str, dict]:
         리스트 빌드 비용 때문.
 
     How:
-        loadNodes/loadEdges → 인접 리스트 → degree 계산 → 허브 식별 → 종목별 BFS 2-hop
+        nodes/edges → 인접 리스트 → degree 계산 → 허브 식별 → 종목별 BFS 2-hop
         탐색 (허브는 1.5-hop) → amount 우선 엣지 Top N → dict 반환.
 
     Requires:
@@ -136,9 +140,6 @@ def computeHop2() -> dict[str, dict]:
         AI 답변 "삼성전자 공급망의 공급망", "2 단계 거리 의존도" 류 답변 데이터 소스. ``hub``
         플래그가 True 인 회사는 답변에 "허브 노드 (간접 의존 다수)" 단서 명시 권장.
     """
-    nodes = loadNodes()
-    edges = loadEdges()
-
     nodeByCode = {n.stockCode: n for n in nodes}
 
     # 인접 리스트: stockCode → set(neighbor stockCode)

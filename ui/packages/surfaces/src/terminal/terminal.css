@@ -1303,14 +1303,21 @@
 .dlViewerSpin { width: 18px; height: 18px; border: 2px solid var(--tl-line, #1e2433); border-top-color: var(--amber); border-radius: 50%; animation: dlTermBoot2 0.8s linear infinite; }
 @keyframes dlTermBoot2 { to { transform: rotate(360deg); } }
 
-/* BOOT */
-.dlTerm .bootScreen { position: absolute; inset: 0; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; z-index: 50; }
-.dlTerm .bootMark { font-family: var(--cond); font-weight: 800; font-size: 30px; letter-spacing: 1px; color: var(--dl-ink-print); }
-.dlTerm .bootMark span { color: var(--amber); }
-.dlTerm .bootBar { width: 220px; height: 3px; background: var(--dl-bg-overlay); border-radius: 2px; overflow: hidden; position: relative; }
-.dlTerm .bootFill { height: 100%; width: 40%; background: linear-gradient(90deg, var(--amber), var(--credit)); position: absolute; animation: dlTermBoot 1.1s ease-in-out infinite; }
-@keyframes dlTermBoot { 0% { left: -40%; } 100% { left: 100%; } }
-.dlTerm .bootMsg { font-family: var(--mono); font-size: 10px; color: var(--dim); letter-spacing: 0.4px; }
+.dlTerm .symNotice {
+	display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: 0 0 auto; padding: 8px 14px;
+	background: rgba(var(--amber-rgb), 0.1); border-bottom: 1px solid var(--bd); color: var(--txt); font-size: 13px; line-height: 1.5;
+}
+.dlTerm .symNotice button, .dlTerm .noCompanyList button {
+	flex-shrink: 0; font: inherit; color: var(--txt); background: var(--panel); border: 1px solid var(--bdHi); border-radius: 8px; padding: 5px 12px; cursor: pointer;
+}
+.dlTerm .symNotice button:hover, .dlTerm .noCompanyList button:hover { border-color: var(--amber); color: var(--amber); }
+.dlTerm .noCompany { flex: 1; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 12vh 16px 40px; text-align: center; }
+.dlTerm .noCompany h1 { margin: 0; font-size: 28px; font-weight: 800; color: var(--txt); }
+.dlTerm .noCompany p { margin: 0; max-width: 560px; font-size: 15px; line-height: 1.6; color: var(--dim); word-break: keep-all; }
+.dlTerm .noCompanyList { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; width: 100%; max-width: 760px; margin-top: 10px; }
+.dlTerm .noCompanyList button { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 10px 12px; font-size: 14px; }
+.dlTerm .noCompanyList b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dlTerm .noCompanyList .mono { flex-shrink: 0; font-size: 12px; color: var(--dim); }
 
 @media (max-width: 1520px) {
 	.dlTerm main.board { grid-template-columns: 284px minmax(0, 1fr) 452px; }

@@ -32,6 +32,7 @@ export interface MarketRef {
 const RE_KR_CODE = /^\d[0-9A-Z]{5}$/;
 /** 6자리 *순수* 숫자. US CIK 와 모양이 겹치는 부분집합(모호 플래그 판정용). */
 const RE_KR_NUMERIC_CODE = /^\d{6}$/;
+const RE_KR_PREFERRED_CODE = /^\d[0-9A-Z]{4}[579KLM]$/;
 const RE_NUMERIC = /^\d+$/;
 const RE_HAS_ALPHA = /[A-Za-z]/;
 
@@ -106,4 +107,9 @@ export function isKrStockCode(code: string): boolean;
 export function isKrStockCode(code: unknown): code is string;
 export function isKrStockCode(code: unknown): boolean {
 	return typeof code === 'string' && RE_KR_CODE.test(normalizeKrCode(code));
+}
+
+export function commonStockCode(code: string): string | null {
+	const kr = normalizeKrCode(code);
+	return RE_KR_PREFERRED_CODE.test(kr) ? `${kr.slice(0, 5)}0` : null;
 }

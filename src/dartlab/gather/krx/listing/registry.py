@@ -59,6 +59,7 @@ _KIND_LOG_HEAD_CHARS = 120
 # KIND 가 접속 자체를 거부하는 상태 코드. 같은 주소에서 재시도해도 풀리지 않는다
 # (2026-11 GitHub Actions 러너에서 Access Denied 403 이 매일 반복).
 _KIND_DENIED_STATUS = frozenset({401, 403})
+_EXCLUDED_NAMES = r"스팩(\d+호)?$|기업인수목적|리츠$|^이리츠"
 # KIND 를 못 받아 공개 미러로 채운 목록을 메모리에 두는 시간(초). 지나면 다시 KIND 를 조회한다.
 _MIRROR_MEMORY_TTL = 3600.0
 # KIND 와 미러가 모두 비었을 때 빈 목록을 메모리에 두는 시간(초). 호출마다 재시도 대기를 다시
@@ -205,8 +206,9 @@ class _TableParser(HTMLParser):
 def _fetchKind() -> pl.DataFrame:
     """KRX KIND API에서 상장법인 목록 HTML 수집 → DataFrame 변환.
 
-    SPAC·리츠 제외, 6자리 종목코드만 포함. 전송 계층 일시 장애(연결 끊김·타임아웃·비-테이블
-    응답)는 5초·15초 간격으로 재시도하고, 소진 시 빈 DataFrame 반환(소비자 비크래시 계약).
+    SPAC·리츠 제외, 6자리 종목코드만 포함. 이름의 일부만 같은 회사(메리츠금융지주, 아인스팩씨엔에스)는 포함한다.
+    전송 계층 일시 장애(연결 끊김·타임아웃·비-테이블 응답)는 5초·15초 간격으로 재시도하고,
+    소진 시 빈 DataFrame 반환(소비자 비크래시 계약).
     HTTP 는 응답했는데 표가 없으면(파싱 행 2개 미만) 상태 코드·응답 길이·본문 앞 120자를 한 줄
     경고로 남겨, 재시도가 소진된 뒤에도 무엇 때문에 비었는지 로그에서 보이게 한다.
     접속 거부(401·403)는 같은 주소에서 재시도해도 풀리지 않으므로 경고를 남기고 바로 끝낸다.
@@ -266,7 +268,7 @@ def _fetchKind() -> pl.DataFrame:
 
     df = df.with_columns(pl.col("종목코드").cast(pl.Utf8).str.zfill(6))
     df = df.filter(pl.col("종목코드").str.contains(r"^[0-9A-Z]{6}$"))
-    df = df.filter(~pl.col("회사명").str.contains(r"스팩|리츠"))
+    df = df.filter(~pl.col("회사명").str.contains(_EXCLUDED_NAMES))
     df = df.unique(subset=["종목코드"]).sort("종목코드")
     return df
 

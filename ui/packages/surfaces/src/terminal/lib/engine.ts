@@ -1,5 +1,5 @@
 // DartLab Terminal · compute engine.
-//   · 비율, 배수, 적정가, 신용은 산업지도 노드의 최신 기준(최근 12개월 손익, 최신 기말 잔액)으로 계산한다.
+//   · 비율, 배수, 적정가는 산업지도 노드의 최신 기준(최근 12개월 손익, 최신 기말 잔액)으로 계산한다.
 //   · 노드가 없는 시장(US)과 로컬 실행은 finance 파일의 가장 최근 사업연도 하나로 계산한다.
 //   · 공시되지 않은 값은 기본 점수나 다른 기간의 값으로 대체하지 않고 표시하지 않는다.
 //   · 재무제표 표와 추세는 finance(연간)·quarters(분기)의 공시 금액이다.
@@ -8,7 +8,6 @@
 import type {
 	RawData,
 	Company,
-	Credit,
 	Valuation,
 	RiskFlag,
 	Verdict,
@@ -29,9 +28,11 @@ import type {
 	Hist,
 	RiskCatalogItem,
 } from './types';
+import { commonStockCode, isKrStockCode, resolveMarket } from '@dartlab/ui-contracts';
 import { multiplesFrom, ownersShare, PBR_MAX, PER_MAX, type Multiples } from '@dartlab/ui-runtime/data/valuation';
 import { RISK_RULES, evalRiskCatalog, type RiskRuleCtx } from './riskRules';
 import { INDUSTRY_TAILWIND_MAP, classifyTailwind } from './macroMappings';
+import type { SymbolMatch } from './symbolNotice';
 
 const SECTOR_EN: Record<string, string> = {
 	semiconductor: 'Semiconductors', auto: 'Automobile', energy: 'Energy', electronics: 'Electronics',
@@ -41,7 +42,7 @@ const SECTOR_EN: Record<string, string> = {
 	logistics: 'Logistics', cosmetics: 'Cosmetics', machinery: 'Machinery', paper: 'Paper', leisure: 'Leisure',
 	electrical: 'Electrical', plastic: 'Plastics', realestate: 'Real Estate', education: 'Education',
 	medicalDevice: 'Medical Devices', environment: 'Environment', buildingMaterials: 'Building Materials',
-	railroad: 'Railroad', consulting: 'Holding/Consulting', agriculture: 'Agriculture', misc: 'Misc'
+	railroad: 'Railroad', consulting: 'Holding/Consulting', agriculture: 'Agriculture', misc: 'Misc', '': 'Unclassified'
 };
 const SECTOR_KR: Record<string, string> = {
 	semiconductor: '반도체', auto: '자동차', energy: '에너지', electronics: '전자', chemical: '화학',
@@ -50,7 +51,7 @@ const SECTOR_KR: Record<string, string> = {
 	media: '미디어', battery: '2차전지', textile: '섬유의류', logistics: '물류', cosmetics: '화장품',
 	machinery: '기계', paper: '제지', leisure: '레저', electrical: '전기', plastic: '플라스틱',
 	realestate: '부동산', education: '교육', medicalDevice: '의료기기', environment: '환경',
-	buildingMaterials: '건자재', railroad: '철도', consulting: '지주', agriculture: '농업', misc: '기타'
+	buildingMaterials: '건자재', railroad: '철도', consulting: '지주', agriculture: '농업', misc: '기타', '': '업종 미분류'
 };
 // 등급 사다리 SSOT · gradeTone/gradeScore 가 위치(좋음→나쁨)로 톤·점수(0~1)를 도출. scan 엔진 실제 출력값과 일치.
 // 미수록 값(eff '해당없음'=N/A, stab '미확인')은 indexOf<0 → gradeScore null(레이더 스포크 생략)·gradeTone neutral(중립칩) · 거짓 순서 방지.
@@ -224,6 +225,7 @@ export interface Engine {
 	years: string[];
 	source: string;
 	buildCompany(code: string): Company | null;
+	matchSymbol(requested: string): SymbolMatch;
 	search(q: string): string | null;
 	suggest(q: string, n?: number): { code: string; name: string; industry: string }[];
 	featured(n?: number): string[];
@@ -295,7 +297,7 @@ export function createEngine(raw: RawData): Engine {
 		return {
 			stockCode: node.id,
 			corpName: node.label || indexed?.corpName || node.id,
-			industry: node.industry || indexed?.industry || 'misc',
+			industry: node.industry ?? indexed?.industry ?? 'misc',
 			stage: indexed?.stage || node.stageName,
 			revenue: node.revenue != null ? node.revenue / 1e8 : (indexed?.revenue ?? null)
 		};
@@ -336,11 +338,9 @@ export function createEngine(raw: RawData): Engine {
 			macroExposure: null
 		};
 	}
-	const hasTerminalPrice = (code: string): boolean => !!raw.prices.data[code];
-
 	// industry → nodes 인덱스 1 회 구축 → industryNodes O(1) (회사전환마다 2664 전수스캔 3 회 제거).
 	const byIndustry: Record<string, EcoNode[]> = {};
-	for (const n of Object.values(ecoByCode)) (byIndustry[n.industry] ||= []).push(n);
+	for (const n of Object.values(ecoByCode)) if (n.industry) (byIndustry[n.industry] ||= []).push(n);
 	const industryNodes = (industry: string): EcoNode[] => byIndustry[industry] || [];
 
 	// 회사별 최신 기준. 모든 비율과 배수가 이 값을 사용하므로 화면마다 기간이 달라지지 않는다.
@@ -417,39 +417,6 @@ export function createEngine(raw: RawData): Engine {
 			npm: ratio(income, won(fin.is.sales)),
 			dr: fin.ratios.debtRatio[at] ?? null,
 			cr: ratio(won(T.currAsset), won(T.currLiab))
-		};
-	}
-
-	// 파생 신용 · 다섯 항목(부채비율, 유동비율, 영업이익률, 영업현금흐름, ROE)이 모두 공시된 회사만 계산한다.
-	// 은행·보험·증권은 유동자산과 매출을 구분하지 않으므로 이 기준의 대상이 아니다.
-	function deriveCredit(l: Latest | null): Credit | null {
-		if (!l || l.dr == null || l.cr == null || l.opm == null || l.cash.op == null || l.roe == null) return null;
-		const sCap = Math.max(5, Math.min(100, 100 - l.dr / 6));
-		const sLiq = Math.max(5, Math.min(100, l.cr / 3));
-		const sProf = Math.max(5, Math.min(100, 50 + l.opm * 2.2));
-		const sCf = l.cash.op > 0 ? 92 : 35;
-		const sStab = Math.max(5, Math.min(100, 55 + l.roe * 1.4));
-		const health = Math.round(sCap * 0.26 + sLiq * 0.18 + sProf * 0.2 + sCf * 0.2 + sStab * 0.16);
-		const grades: [number, string][] = [
-			[95, 'dCR-AAA'], [88, 'dCR-AA+'], [82, 'dCR-AA'], [76, 'dCR-AA-'], [70, 'dCR-A+'], [63, 'dCR-A'],
-			[56, 'dCR-A-'], [49, 'dCR-BBB+'], [42, 'dCR-BBB'], [35, 'dCR-BBB-'], [28, 'dCR-BB+'], [20, 'dCR-BB'],
-			[12, 'dCR-B'], [0, 'dCR-CCC']
-		];
-		const grade = (grades.find((g) => health >= g[0]) || grades[grades.length - 1])[1];
-		const pd = Math.max(0.005, Math.min(28, Math.pow((100 - health) / 100, 3.1) * 30)).toFixed(2) + '%';
-		return {
-			grade,
-			healthScore: health,
-			pd,
-			tone: health >= 70 ? 'up' : health >= 49 ? 'good' : 'warn',
-			tracks: [
-				{ kr: '자본구조', en: 'Capital structure', score: Math.round(sCap) },
-				{ kr: '유동성', en: 'Liquidity', score: Math.round(sLiq) },
-				{ kr: '수익성', en: 'Profitability', score: Math.round(sProf) },
-				{ kr: '현금흐름', en: 'Cash flow', score: Math.round(sCf) },
-				{ kr: '자본수익성', en: 'Return on equity', score: Math.round(sStab) }
-			],
-			basis: { debtRatio: l.dr, curr: Math.round(l.cr), opm: l.opm, asOf: l.basis }
 		};
 	}
 
@@ -649,7 +616,7 @@ export function createEngine(raw: RawData): Engine {
 	// co.percentile (업종 고정) · buildCompany 가 매번 호출하는 핫패스. 무손상 유지(grades/price 미산출=콜드비용 0).
 	function industryPercentile(code: string): Company['percentile'] {
 		const node = ecoByCode[code];
-		if (!node) return null;
+		if (!node?.industry) return null;
 		const peers = industryNodes(node.industry);
 		return { industry: node.industryName || SECTOR_KR[node.industry] || node.industry, n: peers.length, metrics: buildFundMetrics(node, peers, true, false) };
 	}
@@ -680,7 +647,7 @@ export function createEngine(raw: RawData): Engine {
 
 	function derivePeers(code: string, industry: string): Company['peers'] {
 		return raw.index
-			.filter((r) => r.industry === industry)
+			.filter((r) => industry && r.industry === industry)
 			.sort((a, b) => (b.revenue || 0) - (a.revenue || 0))
 			.slice(0, 8)
 			.map((r) => ({
@@ -797,8 +764,8 @@ export function createEngine(raw: RawData): Engine {
 		const industry = idx ? idx.industry : 'misc';
 		const last = px?.currentPrice ?? null;
 		const mktcapKRW = px?.marketCap ?? null;
-		// 표시 통화 · finance 엔트리 currency 태그(US=USD). 기본 KRW(KR 무회귀).
-		const currency = (fin as { currency?: string }).currency ?? 'KRW';
+		const market = resolveMarket(code).market;
+		const currency = (fin as { currency?: string }).currency ?? (market === 'US' ? 'USD' : 'KRW');
 
 		const now = latestOf(code);
 		const { per, pbr, psr } = multiplesOf(code);
@@ -862,15 +829,14 @@ export function createEngine(raw: RawData): Engine {
 		const span = `${fy[0]}~${fy[fy.length - 1]}`;
 		const opmArr = fin.is.opMargin.filter((v): v is number => v != null);
 		const opmDelta = opmArr.length >= 2 ? opmArr[opmArr.length - 1] - opmArr[0] : null;
-		const credit = deriveCredit(now);
 		const financials = computeFinancials(fin, now);
 		const cashNow = financials.cf;
 		const cash = (v: Num): string => fmtMoney(v == null ? null : v * 1e12, currency);
 		const tn = (b: unknown): Tone => (b ? 'up' : 'warn');
 		const analysis = {
 			summary: {
-				kr: `${name}는 ${span} 매출 연평균 성장률 ${signed(salesCagr, 1, '%')}, 최근 영업이익률 ${pctText(opm)}. ROE ${pctText(roe)} · 부채비율 ${pctText(dr, 0)}.` + (credit ? ` dartlab 파생 신용 ${credit.grade}, 건전도 ${credit.healthScore}/100.` : ''),
-				en: `${name}: ${span} revenue CAGR ${signed(salesCagr, 1, '%')}, latest OP margin ${pctText(opm)}. ROE ${pctText(roe)} · debt ${pctText(dr, 0)}.` + (credit ? ` Derived credit ${credit.grade}, health ${credit.healthScore}/100.` : '')
+				kr: `${name}는 ${span} 매출 연평균 성장률 ${signed(salesCagr, 1, '%')}, 최근 영업이익률 ${pctText(opm)}. ROE ${pctText(roe)} · 부채비율 ${pctText(dr, 0)}.`,
+				en: `${name}: ${span} revenue CAGR ${signed(salesCagr, 1, '%')}, latest OP margin ${pctText(opm)}. ROE ${pctText(roe)} · debt ${pctText(dr, 0)}.`
 			},
 			tracks: [
 				{ kr: '수익성', en: 'Profitability', verdict: { kr: `영업이익률 ${pctText(opm)}, ${span} ${signed(opmDelta, 1, 'pp')}`, en: `OP margin ${pctText(opm)}, ${span} ${signed(opmDelta, 1, 'pp')}` }, tone: tn(opm != null && opm > 5), delta: pctText(opm) },
@@ -882,7 +848,7 @@ export function createEngine(raw: RawData): Engine {
 		};
 
 		const blog = raw.meta?.blog ? raw.meta.blog[code] : undefined;
-		const marketLabel = MARKET_LABEL[node.market || ''] || (currency === 'USD' ? 'US' : 'KRX');
+		const marketLabel = MARKET_LABEL[node.market || ''] || (market === 'US' ? 'US' : 'KRX');
 		// ── 종합(composite) 축의 동종업종 백분위 · 등급을 매긴 *근거* ──
 		// 핵심: 원시지표(영업이익률 등) 백분위가 아니라 *축 자체*를 백분위한다. 같은 축에서 동종사들의 등급을
 		// gradeScore(0~1)로 환산해 회사 순위를 낸다. "이 축에서 업종 상위 N%" = 그 등급의 근거.
@@ -970,7 +936,7 @@ export function createEngine(raw: RawData): Engine {
 			financials,
 			trendAnnual: trendFromFinance(fin),
 			trendQuarter: trendFromQuarters(code),
-			income, balance, cashflow, ratios, credit, analysis,
+			income, balance, cashflow, ratios, analysis,
 			macroExposure: fin.macroExposure ?? null,
 			peers: derivePeers(code, industry),
 			story: blog ? { title: blog.title, date: blog.date, readTime: blog.readTime, slug: normalizeBlogSlug(blog.slug) } : null,
@@ -986,16 +952,17 @@ export function createEngine(raw: RawData): Engine {
 		return co;
 	}
 
+	function matchSymbol(requested: string): SymbolMatch {
+		const code = requested.trim().toUpperCase().replace('.', '-');
+		if (buildCompany(code)) return { requested: code, shown: code, gap: null };
+		const common = commonStockCode(code);
+		if (common && buildCompany(common)) return { requested: code, shown: common, gap: 'preferred' };
+		return { requested: code, shown: null, gap: raw.prices.data[code] ? 'noFinance' : 'unknown' };
+	}
+
 	function search(q: string): string | null {
-		q = (q || '').trim();
-		if (!q) return null;
-		if (byCode[q]) return q;
-		const up = q.toUpperCase();
-		const hit = raw.index.find(
-			(r) => r.stockCode === q || r.corpName === q || r.corpName.includes(q) || r.corpName.toUpperCase() === up
-		);
-		if (hit) return hit.stockCode;
-		return null;
+		const code = (q || '').trim().toUpperCase();
+		return suggest(q, 1)[0]?.code ?? (isKrStockCode(code) || raw.prices.data[code] ? code : null);
 	}
 
 	// 출자 다이얼로그 · 피출자사명을 상장 종목으로 해소(보유지분 시가 환산용). 정규화 exact 매칭 +
@@ -1013,42 +980,32 @@ export function createEngine(raw: RawData): Engine {
 
 	// 자동완성: 코드/이름 부분일치 (viewer식 검색 드롭다운용)
 	function suggest(q: string, n = 8): { code: string; name: string; industry: string }[] {
-		q = (q || '').trim();
-		if (!q) return [];
-		const up = q.toUpperCase();
-		const out: { code: string; name: string; industry: string }[] = [];
-		const seen = new Set<string>();
-		const push = (r: RawData['index'][number]) => {
-			if (seen.has(r.stockCode)) return;
-			seen.add(r.stockCode);
-			out.push({ code: r.stockCode, name: r.corpName, industry: SECTOR_KR[r.industry] || r.industry });
-		};
-		// 1순위 정확/접두, 2순위 포함
+		const up = (q || '').trim().toUpperCase();
+		if (!up) return [];
+		const ranked: RawData['index'][] = [[], [], []];
 		for (const r of raw.index) {
-			if (out.length >= n) break;
-			if (r.stockCode === q || r.corpName === q || r.corpName.startsWith(q) || r.corpName.toUpperCase().startsWith(up) || r.stockCode.startsWith(q)) push(r);
+			const name = r.corpName.toUpperCase();
+			if (r.stockCode === up || name === up) ranked[0].push(r);
+			else if (r.stockCode.startsWith(up) || name.startsWith(up)) ranked[1].push(r);
+			else if (name.includes(up)) ranked[2].push(r);
 		}
-		for (const r of raw.index) {
-			if (out.length >= n) break;
-			if (r.corpName.includes(q) || r.corpName.toUpperCase().includes(up)) push(r);
-		}
-		return out;
+		return ranked.flat().slice(0, n).map((r) => ({ code: r.stockCode, name: r.corpName, industry: SECTOR_KR[r.industry] || r.industry }));
 	}
 
 	function featured(n = 14): string[] {
-		const out: string[] = [];
-		for (const r of raw.index) {
-			if (hasTerminalPrice(r.stockCode)) out.push(r.stockCode);
-			if (out.length >= n) break;
-		}
-		return out;
+		const cap = (code: string): number => raw.prices.data[code]?.marketCap ?? 0;
+		return raw.index
+			.filter((r) => r.market !== 'US' && cap(r.stockCode))
+			.map((r) => r.stockCode)
+			.sort((a, b) => cap(b) - cap(a))
+			.slice(0, n);
 	}
 
 	function sectorPerf() {
 		const agg: Record<string, number[]> = {};
 		for (const r of raw.index) {
 			const p = raw.prices.data[r.stockCode];
-			if (!p || p.return1m == null) continue;
+			if (!p || p.return1m == null || !r.industry) continue;
 			(agg[r.industry] = agg[r.industry] || []).push(p.return1m);
 		}
 		return Object.entries(agg)
@@ -1233,7 +1190,7 @@ export function createEngine(raw: RawData): Engine {
 
 	return {
 		raw, years, source: 'HuggingFace · dartlab-data',
-		buildCompany, search, suggest, featured, sectorPerf, sectorTailwinds, lookupListed, percentileIn, industryMacro, industryMembers, industryTrails,
+		buildCompany, matchSymbol, search, suggest, featured, sectorPerf, sectorTailwinds, lookupListed, percentileIn, industryMacro, industryMembers, industryTrails,
 		priceOf: (code: string) => raw.prices.data[code],
 		nameOf: (code: string) => (byCode[code] ? byCode[code].corpName : code)
 	};

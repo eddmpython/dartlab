@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { companyHref, companyPageCodes, loadCompanyPageCodes } from '$lib/companyLink';
 	import { replaceParams } from '$lib/companyCondition.svelte';
-	import { companyHrefs, comparisonHref, readCondition, splitCodes } from '$lib/companyScreens';
+	import { companyHrefs, comparisonHref, readCondition, requestedCompany, splitCodes } from '$lib/companyScreens';
 	import CompanyBar from '$lib/components/company/CompanyBar.svelte';
 	import Header from '$lib/components/sections/Header.svelte';
 	import Footer from '$lib/components/sections/Footer.svelte';
@@ -19,10 +19,25 @@
 	const nodes: any[] = $derived((data as any).ecosystem?.nodes || []);
 
 	// URL ?codes=A,B,C (공시뷰어 비교와 같은 최대 수) | legacy ?a=&b=
-	const codes = $derived.by(() => {
+	const requested = $derived.by(() => {
 		const q = page.url.searchParams;
-		const [first, ...rest] = q.get('codes') ? splitCodes(q.get('codes')) : [q.get('a'), q.get('b')].filter((c) => !!c) as string[];
+		return q.get('codes') ? splitCodes(q.get('codes')) : [q.get('a'), q.get('b')].filter((c) => !!c) as string[];
+	});
+	const names = $derived(new Map<string, string>(nodes.map((n) => [n.id, n.label])));
+	const matches = $derived.by(() => {
+		const companies = [...names].map(([code, name]) => ({ code, name }));
+		return requested.map((code) => requestedCompany(code, companies));
+	});
+	const codes = $derived.by(() => {
+		const [first, ...rest] = matches.map((match) => match.code).filter((code) => names.has(code));
 		return first ? [first, ...normalizeCompareTargets(first, rest).vs] : [];
+	});
+	let notices = $state<string[]>([]);
+	$effect(() => {
+		const found = matches
+			.map((match) => match.notice || (names.has(match.code) ? '' : `요청한 ${match.code} 종목은 회사 목록에 없어 비교하지 않습니다(리츠, 스팩, ETF, 상장폐지 등).`))
+			.filter(Boolean);
+		if (names.size && found.length) notices = found;
 	});
 	const codesKey = $derived(codes.join(','));
 	const period = $derived(readCondition(page.url.searchParams).period);
@@ -30,7 +45,7 @@
 
 	function industryPeers(code: string): string[] {
 		const self = nodes.find((n) => n.id === code);
-		if (!self) return [];
+		if (!self?.industry) return [];
 		return nodes
 			.filter((n) => n.industry === self.industry && n.id !== code && n.revenue)
 			.sort((a, b) => b.revenue - a.revenue)
@@ -69,10 +84,12 @@
 	const reference = $derived(nodes.find((n) => n.id === codes[0]));
 
 	function removeCompany(code: string) {
+		notices = [];
 		replaceParams({ codes: codes.filter((c) => c !== code).join(',') });
 	}
 
 	function addCompany() {
+		notices = [];
 		window.dispatchEvent(new CustomEvent('open-command-palette', { detail: { compareWith: codes, compareName: reference?.label } }));
 	}
 
@@ -230,9 +247,13 @@
 		{/if}
 	</header>
 
+	{#each notices as notice (notice)}
+		<p class="symNotice" role="status">{notice}</p>
+	{/each}
+
 	{#if codes.length && loading}
 		<div class="loading">데이터 로드 중…</div>
-	{:else if codes.length === 0}
+	{:else if requested.length === 0}
 		<div class="empty">
 			<p>비교할 회사를 선택해주세요.</p>
 			<p>URL 예시: <code>?codes=005930,000660,005380</code></p>
@@ -394,6 +415,17 @@
 		margin: 0;
 		font-size: 14px;
 		color: var(--dl-tool-ink-2);
+	}
+
+	.symNotice {
+		margin: 0 0 12px;
+		padding: 12px 16px;
+		border: 1px solid var(--dl-mkt-border);
+		border-radius: 12px;
+		background: var(--dl-mkt-card);
+		font-size: 14px;
+		line-height: 1.5;
+		word-break: keep-all;
 	}
 
 	.loading,

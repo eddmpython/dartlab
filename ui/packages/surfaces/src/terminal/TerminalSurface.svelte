@@ -31,6 +31,7 @@
 	import { warmCompany } from './lib/warmup';
 	import { fetchGithubStars } from './lib/githubStars';
 	import { readStore, writeStore } from './lib/termStore';
+	import { symbolNotice, type SymbolMatch } from './lib/symbolNotice';
 
 	interface Props {
 		eng: Engine;
@@ -55,22 +56,24 @@
 		theme?: 'light' | 'dark';
 		onToggleTheme?: () => void;
 	}
-	let { eng, runtime, hosts, links, cardsCodes, onOpenCards, initial = '005930', companyScreens, onCompanyChange, theme, onToggleTheme }: Props = $props();
+	let { eng, runtime, hosts, links, cardsCodes, onOpenCards, initial, companyScreens, onCompanyChange, theme, onToggleTheme }: Props = $props();
 	// 하위 패널 전체가 useDartLabRuntime() 컨텍스트로 같은 인스턴스를 본다 (컴포넌트 init 시 1회).
 	setDartLabRuntime(untrack(() => runtime));
 	// base path · $app/paths 대신 runtime 환경 계약 (ui/web 셸에서도 동작)
 	const base = $derived(runtime.env.basePath);
 	const allowTerminalAsk = $derived(runtime.env.kind === 'local');
 
-	// 종목 결정 우선순위: ?sym= 딥링크(산업·인사이트 등 내부 링크) > 마지막 본 종목(localStorage) > initial
+	// 종목 결정 우선순위: 요청한 종목(?sym= 딥링크, 셸이 준 initial) > 마지막 본 종목(localStorage) > 005930
 	const urlSym = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('sym') : null;
 	const lastSym = typeof localStorage !== 'undefined' ? localStorage.getItem(LAST_SYM_KEY) : null;
-	function initialSymbol() {
-		if (urlSym && eng.buildCompany(urlSym)) return urlSym;
-		if (lastSym && eng.buildCompany(lastSym)) return lastSym;
-		return eng.buildCompany(initial) ? initial : eng.featured(1)[0] || initial;
+	function openingMatch(): SymbolMatch {
+		const requested = urlSym || initial;
+		if (requested) return eng.matchSymbol(requested);
+		const last = lastSym ? eng.matchSymbol(lastSym) : null;
+		return last?.shown ? last : eng.matchSymbol('005930');
 	}
-	let sym = $state(initialSymbol());
+	let match = $state(openingMatch());
+	let sym = $state(untrack(() => match.shown ?? ''));
 	let lang = $state<Lang>('kr');
 	let sourcesOpen = $state(false);
 	let discussOpen = $state(false); // 종목 토론 드로어 (giscus)
@@ -171,6 +174,7 @@
 	});
 
 	const co = $derived(eng.buildCompany(sym));
+	const notice = $derived(symbolNotice(match, co && { code: co.code, name: co.name.kr }, lang));
 	const screens = $derived.by(() => {
 		if (!co) return [];
 		if (companyScreens) return companyScreens(co.code).filter((screen) => screen.key !== 'terminal');
@@ -265,15 +269,12 @@
 		flashTimer = setTimeout(() => (flash = null), ms);
 	}
 	function pick(code: string) {
-		const built = eng.buildCompany(code);
-		if (!built) {
-			setFlash(lang === 'en' ? 'no data' : '데이터 없음', 1400);
-			return;
-		}
-		sym = code;
-		onCompanyChange?.(code);
-		try { localStorage.setItem(LAST_SYM_KEY, code); } catch { /* 시크릿 모드 등 */ }
-		setFlash(code + ' · ' + built.name.kr);
+		match = eng.matchSymbol(code);
+		if (!match.shown) return;
+		sym = match.shown;
+		onCompanyChange?.(sym);
+		try { localStorage.setItem(LAST_SYM_KEY, sym); } catch { /* 시크릿 모드 등 */ }
+		setFlash(sym + ' · ' + eng.nameOf(sym));
 	}
 	function handleSectorFilter(id: string) {
 		sectorFilter = sectorFilter === id ? '' : id;
@@ -286,10 +287,8 @@
 	function go(e: Event) {
 		e.preventDefault();
 		const r = eng.search(cmd);
-		if (r) {
-			pick(r);
-			cmd = '';
-		} else setFlash(lang === 'en' ? 'no match' : '검색 결과 없음', 1300);
+		if (r) choose(r);
+		else setFlash(lang === 'en' ? 'no match' : '검색 결과 없음', 1300);
 	}
 
 	// clock
@@ -298,45 +297,57 @@
 		const id = setInterval(() => (now = new Date()), 1000);
 		return () => clearInterval(id);
 	});
+	const usCount = $derived(eng.raw.index.filter((row) => row.market === 'US').length);
 	const pad = (n: number) => String(n).padStart(2, '0');
 	const clock = $derived(`${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())} KST`);
 </script>
 
+{#snippet search()}
+	<form class="cmdBar" onsubmit={go} role="search">
+		<svg class="cmdIcon" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2" /><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+		<input class="cmdInput" bind:this={cmdInput} bind:value={cmd} spellcheck={false}
+			oninput={onInput} onkeydown={onKey} onfocus={onInput}
+			onblur={() => setTimeout(() => (showSuggest = false), 120)}
+			aria-label={lang === 'en' ? 'Search company' : '회사 검색'}
+			placeholder={lang === 'en' ? 'Company name or code' : '회사 이름 또는 종목코드'} />
+		<kbd class="cmdKbd">{cmdKey}</kbd>
+		{#if flash}<span class="cmdFlash">{flash}</span>{/if}
+		{#if showSuggest && suggestions.length}
+			<div class="suggest">
+				{#each suggestions as s, i (s.code)}
+					<button type="button" class={'suggestRow' + (i === selIdx ? ' on' : '')}
+						onmousedown={() => choose(s.code)} onmouseenter={() => (selIdx = i)}>
+						<span class="sgName">{s.name}</span>
+						<span class="sgCode mono">{s.code}</span>
+						<span class={'sgInd ' + s.cls}>{s.side}</span>
+					</button>
+				{/each}
+			</div>
+		{/if}
+	</form>
+{/snippet}
+
 <div class="dlTerm">
 	{#if !co}
-		<div class="bootScreen">
-			<img src="{base}/avatar.png" alt="DartLab" width="22" height="22" style="width:22px;height:22px;border-radius:50%" />
-			<div class="bootMark">DartLab <span>terminal</span></div>
-			<div class="bootBar"><div class="bootFill"></div></div>
-			<div class="bootMsg">{lang === 'en' ? 'company not found' : '회사 데이터를 찾을 수 없습니다'}</div>
-		</div>
+		<header class="topBar">
+			<BrandMark tag="terminal" href="{base}/" {base} title="dartlab" />
+			{@render search()}
+		</header>
+		<main class="noCompany">
+			<h1>{match.requested}</h1>
+			<p role="alert">{notice}</p>
+			<div class="noCompanyList">
+				{#each tickerCodes.slice(0, 8) as code (code)}
+					<button type="button" onclick={() => pick(code)}><b>{eng.nameOf(code)}</b><span class="mono">{code}</span></button>
+				{/each}
+			</div>
+		</main>
 	{:else}
 		<!-- 위 줄 한 줄: 브랜드 · 회사 검색 · 지금 회사 · 같은 회사로 여는 다른 화면 · 더보기 · 밝은/어두운 화면.
 		     옛 메뉴 버튼 줄과 종목 시세 띠(두 줄)는 더보기 메뉴와 검색창의 주요 회사 목록으로 옮겼다. -->
 		<header class="topBar">
 			<BrandMark tag="terminal" href="{base}/" {base} title="dartlab" />
-			<form class="cmdBar" onsubmit={go} role="search">
-				<svg class="cmdIcon" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2" /><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
-				<input class="cmdInput" bind:this={cmdInput} bind:value={cmd} spellcheck={false}
-					oninput={onInput} onkeydown={onKey} onfocus={onInput}
-					onblur={() => setTimeout(() => (showSuggest = false), 120)}
-					aria-label={lang === 'en' ? 'Search company' : '회사 검색'}
-					placeholder={lang === 'en' ? 'Company name or code' : '회사 이름 또는 종목코드'} />
-				<kbd class="cmdKbd">{cmdKey}</kbd>
-				{#if flash}<span class="cmdFlash">{flash}</span>{/if}
-				{#if showSuggest && suggestions.length}
-					<div class="suggest">
-						{#each suggestions as s, i (s.code)}
-							<button type="button" class={'suggestRow' + (i === selIdx ? ' on' : '')}
-								onmousedown={() => choose(s.code)} onmouseenter={() => (selIdx = i)}>
-								<span class="sgName">{s.name}</span>
-								<span class="sgCode mono">{s.code}</span>
-								<span class={'sgInd ' + s.cls}>{s.side}</span>
-							</button>
-						{/each}
-					</div>
-				{/if}
-			</form>
+			{@render search()}
 			<span class="coChip" title={co.name.kr + ' · ' + co.code + ' · ' + co.marketLabel}>
 				<b>{lang === 'en' && co.name.en ? co.name.en : co.name.kr}</b><span class="mono">{co.code}</span><span class="coMkt">{co.marketLabel}</span>
 			</span>
@@ -383,6 +394,12 @@
 				{/if}
 			</nav>
 		</header>
+		{#if notice}
+			<div class="symNotice" role="status">
+				<span>{notice}</span>
+				<button type="button" onclick={() => (match = { ...match, gap: null })}>{lang === 'en' ? 'Close' : '닫기'}</button>
+			</div>
+		{/if}
 		<DataMenu {runtime} code={co.code} corpName={co.name.kr} {lang} trigger={false} bind:open={dataOpen} />
 
 		<main class={'board phone-' + phoneTab}>
@@ -417,7 +434,7 @@
 			</span>
 			<span class="sbSpacer"></span>
 			<span class="sbItem dim mono">{clock}</span>
-			<span class="sbItem dim">prices {co.price.asOf} · {eng.raw.index.length} 종목 · KR</span>
+			<span class="sbItem dim">prices {co.price.asOf} · KR {eng.raw.index.length - usCount}{usCount ? ` · US ${usCount}` : ''} {lang === 'en' ? 'companies' : '종목'}</span>
 			<span class="sbItem"><b class="tUp">{co.code}</b> {co.name.kr} · {co.marketLabel}</span>
 		</footer>
 		<SourcesModal {lang} open={sourcesOpen} onClose={() => (sourcesOpen = false)} pricesAsOf={co.price.asOf} pricesUs={co.currency === 'USD'} macroAsOf={eng.raw.macro?.asOf ?? ''} financeLatest={finLatest || (co.trendQuarter?.periods.at(-1) ?? '')} />
