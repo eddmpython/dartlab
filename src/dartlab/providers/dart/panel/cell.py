@@ -951,7 +951,7 @@ def readRatios(
         - native 재무제표 항목만으로 재무비율 . 외부 price 0 → 밸류에이션 제외 statement-only.
 
     Guide:
-        - ``c.panel("ratios")`` 소문자 → 본 함수(native). 대문자 RATIOS 는 finance(파사드).
+        - 단독 ``Panel(code)("ratios")`` → 본 함수. ``Company.panel("ratios")`` 는 재무 자료의 최근 12개월 비율이다.
 
     AIContext:
         - 상태 없는 read. 공식·매핑·파서 core SSOT 호출(농장 0). 매핑 갭은 core accountMappings.json 보강.

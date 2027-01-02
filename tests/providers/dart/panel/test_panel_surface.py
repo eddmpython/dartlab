@@ -89,42 +89,33 @@ def test_freq_not_source_switch() -> None:
     assert "readStatement" in src  # native 는 readStatement, freq→readCellWide 버그 제거
 
 
-# ── native 재무비율 (소문자 ratios) vs finance 비율 (대문자 RATIOS) 디스패치 ──
+# ── 재무비율은 대소문자와 입도에 관계없이 파사드의 한 계산 ──
 
 
-def test_ratios_lowercase_native(monkeypatch) -> None:
-    """소문자 'ratios' → cell.readRatios(native 자급), showFn 미경유 (is/IS 대칭)."""
+def test_ratios_of_standalone_panel_use_filed_statements(monkeypatch) -> None:
+    """Company 없이 만든 Panel 의 재무비율은 공시 본문의 항목으로 계산한다."""
     import dartlab.providers.dart.panel.cell as C
     from dartlab.providers.dart.panel import Panel
 
     sentinel = pl.DataFrame({"ratio": ["roe"], "label": ["x"], "2024": [1.0]})
-    seen: dict = {}
-    monkeypatch.setattr(C, "readRatios", lambda code, **k: (seen.update(code=code), sentinel)[1])
-
-    p = Panel("005930fake")
-    p._showFn = lambda *a, **k: pytest.fail("native ratios 는 finance showFn 경유 금지")
-    p._strongFn = lambda key: True
-    out = p("ratios")
-    assert out is sentinel
-    assert seen["code"] == "005930fake"
+    monkeypatch.setattr(C, "readRatios", lambda code, **k: sentinel if code == "005930fake" else None)
+    assert Panel("005930fake")("ratios") is sentinel
 
 
-def test_ratios_uppercase_finance() -> None:
-    """대문자 'RATIOS' → key='ratios' 치환 후 finance showFn 위임 (기존 동작 보존)."""
+@pytest.mark.parametrize("key", ["ratios", "RATIOS"])
+@pytest.mark.parametrize(("freq", "expected"), [(None, None), ("quarter", "Q"), ("year", "Y"), ("Y", "Y")])
+def test_ratios_of_company_have_one_calculation(monkeypatch, key, freq, expected) -> None:
+    """Company 의 재무비율은 터미널과 같은 금액을 사용하는 파사드 계산 하나다."""
+    import dartlab.providers.dart.panel.cell as C
     from dartlab.providers.dart.panel import Panel
 
-    p = Panel("005930fake")
+    monkeypatch.setattr(C, "readRatios", lambda *a, **k: pytest.fail("본문 계산을 사용했다"))
     seen: dict = {}
-
-    def _show(key, **k):
-        seen["key"] = key
-        return pl.DataFrame({"x": [1]})
-
-    p._showFn = _show
-    p._strongFn = lambda key: key == "ratios"
-    out = p("RATIOS")
-    assert seen.get("key") == "ratios"  # 대문자 → 소문자 finance topic
-    assert out is not None
+    p = Panel("005930fake")
+    p._showFn = lambda topic, **options: seen.update(topic=topic, **options) or pl.DataFrame({"x": [1]})
+    p._strongFn = lambda topic: topic == "ratios"
+    assert p(key, freq=freq, scope="standalone") is not None
+    assert seen == {"topic": "ratios", "scope": "separate"} | ({"freq": expected} if expected else {})
 
 
 def test_guide_usage_string() -> None:

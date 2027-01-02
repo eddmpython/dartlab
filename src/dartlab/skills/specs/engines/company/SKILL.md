@@ -600,8 +600,8 @@ DART 공시 요약재무정보에서 숫자 브릿지 매칭으로 계정명을 
 ```python
 import dartlab
 with dartlab.Company("005930") as c:
-    print(c.panel("ratios").roe)                       # 8.29 (CFS)
-    print(c.panel("ratios", scope="separate").roe)     # 5.19 (OFS)
+    print(c.panel("ratios"))                       # 연결
+    print(c.panel("ratios", scope="separate"))     # 별도
 
 from dartlab.finance.summary import fsSummary
 result = fsSummary("005930")

@@ -3970,7 +3970,7 @@ class Company:
         self._cache[cacheKey] = result
         return result
 
-    def _buildRatios(self) -> pl.DataFrame | None:
+    def _buildRatios(self, freq: str = "Q", scope: str = "consolidated") -> pl.DataFrame | None:
         """[INTERNAL] 재무비율 DataFrame 빌더.
 
         사용자는 ``c.panel("ratios")`` 호출. show() 가 finance topic dispatch 에서
@@ -3978,7 +3978,7 @@ class Company:
         """
         from dartlab.providers.dart.builder.financeStatementBuilder import buildRatios
 
-        return buildRatios(self)
+        return buildRatios(self, freq, scope)
 
     def _buildFinanceSeries(self, *, freq: str = "Q", scope: str = "consolidated"):
         """[INTERNAL] finance series-tuple 빌더.

@@ -103,7 +103,7 @@ c.panel("IS", freq="year")          # freq="year" for annual aggregation
 
 ```python
 c.panel("is", freq="year")          # native income statement - report line items as-filed (since 2013)
-c.panel("ratios")                   # native financial ratios, computed from the five statements
+c.panel("ratios")                   # financial ratios: trailing 12 months and latest balances
 ```
 
 > Lowercase = native - line items exactly as filed, deep history reaching pre-XBRL (since 2013)

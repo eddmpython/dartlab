@@ -139,7 +139,7 @@ c = dartlab.Company("005930")       # 삼성전자
 c.panel()                           # 전체 공시 수평화 격자 (항목 × 기간)
 c.panel("IS")                       # 손익계산서 (finance 정규화 숫자)
 c.panel("is")                       # native 손익 - 사업보고서 항목 그대로 (XBRL+옛 통합 2013~)
-c.panel("ratios")                   # native 재무비율 (5표 항목으로 계산)
+c.panel("ratios")                   # 재무비율 (최근 12개월 손익, 분기말 잔액)
 c.panel("사업")                      # 사업 개요 등 공시 본문 행 검색
 c.filings()                         # 원문 공시 링크
 ```
@@ -214,7 +214,7 @@ c.panel("IS", freq="year")          # freq로 연간 합산
 
 ```python
 c.panel("is", freq="year")          # native 손익 - 사업보고서 항목 그대로 (2013~)
-c.panel("ratios")                   # native 재무비율, 5표 항목으로 계산
+c.panel("ratios")                   # 재무비율, 최근 12개월 손익과 분기말 잔액
 ```
 
 > 소문자=native: 사업보고서 항목 그대로, XBRL 이전까지 닿는 깊은 history (2013~)
@@ -388,7 +388,7 @@ c = dartlab.Company("005930")
 c.panel()                       # 잡는 순간 격자 -- 공시 항목 × 기간 전체
 c.panel("BS")                   # 재무상태표 -- finance 정규화 숫자
 c.panel("bs")                   # native 재무상태표 -- 사업보고서 항목 그대로 (2013~)
-c.panel("ratios")               # native 재무비율 -- 5표 항목으로 계산
+c.panel("ratios")               # 재무비율 -- 최근 12개월 손익과 분기말 잔액
 c.panel("매출")                  # 항목명 행 검색 (raw 공시)
 ```
 

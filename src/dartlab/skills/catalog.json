@@ -3980,8 +3980,7 @@
         "섹션 검색 행 (panel(key)) / 본문 전체검색 (panel.search(term))",
         "native 재무제표 (c.panel(\"is\", freq=\"year\") = 항목명×기간, XBRL+옛 통합 2011~)",
         "finance 재무제표 (c.panel(\"IS\", freq=\"year\") = 파사드 attach, deep history)",
-        "native 재무비율 (c.panel(\"ratios\") = BS/IS/CF native 항목 → core 공식, 자급, deep history)",
-        "finance 재무비율 (c.panel(\"RATIOS\") = 파사드 attach, 기존)",
+        "재무비율 (c.panel(\"ratios\") = 최근 12개월 손익과 분기말 잔액, freq=\"year\" 는 사업연도. 터미널과 같은 금액)",
         "N사 비교 wide (compare — 식별 컬럼 + 회사별 셀, 재무 topic 은 acode·원 환산, 다기간은 {code}␟{period})"
       ],
       "apiRefs": [

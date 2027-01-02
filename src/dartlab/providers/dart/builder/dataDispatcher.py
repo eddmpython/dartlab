@@ -64,7 +64,7 @@ def showFinanceTopic(
         >>> showFinanceTopic(c, "IS", freq="Y")
     """
     if topic == "ratios":
-        return company._applyPeriodFilter(company._buildRatios(), period)
+        return company._applyPeriodFilter(company._buildRatios(freq, scope), period)
     if topic == "ratioSeries":
         # dict 구조 — DataFrame 으로 변환 어려움. None 반환 + 사용자 안내.
         # 사용자는 c.panel("ratios") DataFrame 사용 권장.

@@ -49,7 +49,7 @@ _FINANCE_FREQ: dict[str, str] = {"year": "Y", "quarter": "Q", "ytd": "YTD"}
 def _financeOptions(freq: str | None, scope: str | None, period: str | None, asOf: str | None) -> dict[str, str]:
     """입도만 재무 모델의 표기로 바꾸고 미지정 옵션은 위임 대상의 기본값에 맡긴다."""
     mapped = _FINANCE_FREQ.get(freq, freq) if freq is not None else None
-    options = {"freq": mapped, "scope": scope, "period": period, "asOf": asOf}
+    options = {"freq": mapped, "scope": "separate" if scope == "standalone" else scope, "period": period, "asOf": asOf}
     return {name: value for name, value in options.items() if value is not None}
 
 
@@ -240,9 +240,9 @@ class Panel(pl.DataFrame):
             '  • c.panel.search("반도체")      본문 전체검색 (이름표 아닌 내용)\n'
             "  • 소스 = 대소문자:\n"
             '      KR 소문자 native     c.panel("is"/"bs"/"cf"/"cis"/"sce", freq="year")  재무제표 항목×기간\n'
-            '                           c.panel("ratios")                                  재무비율(자급)\n'
             "      US 소문자 native     EDGAR panel 단일 artifact payload 를 read-time 분해\n"
-            '      대문자 finance(파사드) c.panel("IS"/"BS"/"CF"/"RATIOS")                  강한 정규화 숫자(deep)\n'
+            '      대문자 finance(파사드) c.panel("IS"/"BS"/"CF")                           강한 정규화 숫자(deep)\n'
+            '                           c.panel("ratios")                                  재무비율(최근 12개월, freq="year" 는 사업연도)\n'
             '                           c.panel("dividend")                                정형공시(report 주입)\n'
             '  • freq = 입도            "year"(연)/"quarter"(분기)/"ytd"(누적) — 소스 스위치 아님\n'
             "  • tag = False            plain(태그 strip) / 기본 True = raw 원본 XML\n"
@@ -273,8 +273,8 @@ class Panel(pl.DataFrame):
             key: None(기본) 면 전체 격자. **소스 = 대소문자** — KR 소문자 5표(is/bs/cf/cis/sce) = native
                 재무제표(panel 자급, XBRL+옛 통합 전기간). EDGAR(US)도 별도 셀 artifact 없이 panel
                 payload 를 read-time 분해해 소문자 native 를 제공. 대문자 5표(IS/BS/CF/CIS/SCE) =
-                finance(파사드 _showFn 주입). 소문자 "ratios" = native 재무비율(BS/IS/CF native 항목 →
-                core 공식, 자급). canonicalKey("NT_D826380")·한글 섹션명("재고") = raw 공시 행 검색.
+                finance(파사드 _showFn 주입). KR "ratios" 는 대소문자와 관계없이 파사드의 재무비율
+                하나다. canonicalKey("NT_D826380")·한글 섹션명("재고") = raw 공시 행 검색.
             source: "auto"(기본) / "raw"(강제 raw 공시) / "finance"/"report"(강제 주입).
             tag: None(기본) 면 인스턴스 tag 상속, 명시하면 그 tag 로 재read(override). raw 검색만 적용.
             periods: None(기본) 면 인스턴스 그대로, 명시하면 그 period 로 재read.
@@ -338,7 +338,8 @@ class Panel(pl.DataFrame):
 
         # 소문자 재무표는 native 결과가 비어도 다른 소스의 숫자로 대체하지 않는다.
         code = getattr(self, "_code", None)
-        if key in _NATIVE_KEYS or key == "ratios":
+        bodyRatios = key == "ratios" and (self._marketNs != "kr" or getattr(self, "_showFn", None) is None)
+        if key in _NATIVE_KEYS or bodyRatios:
             nativeFreq = freq or "quarter"
             nativePeriods = periods or self._periods
             if self._marketNs == "kr" and code is not None:

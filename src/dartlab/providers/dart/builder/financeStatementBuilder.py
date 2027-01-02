@@ -415,13 +415,15 @@ def aggregateCisAnnual(qDf: pl.DataFrame) -> pl.DataFrame | None:
 # ── Ratios ───────────────────────────────────────────────────────
 
 
-def ratioSeries(company: Company):
-    """비율 분기 series + 연간 fallback — ``calcRatioSeries`` 위임 + 캐시.
+def ratioSeries(company: Company, freq: str = "Q", scope: str = "consolidated"):
+    """비율 series — ``calcRatioSeries`` 위임 + 캐시.
 
-    industry group 별 archetype override 적용. ``yoyLag=4`` (분기 단위 YoY).
+    industry group 별 archetype override 적용. 분기마다 최근 12개월, ``freq="Y"`` 는 사업연도 금액으로 계산한다.
 
     Args:
         company: Company 인스턴스.
+        freq: ``"Y"`` 이면 사업연도, 그 밖에는 분기.
+        scope: ``"consolidated"`` (연결) / ``"separate"`` (별도).
 
     Returns:
         ``(series, periods)`` 또는 None.
@@ -466,32 +468,34 @@ def ratioSeries(company: Company):
     """
     if not company._hasFinance:
         return None
-    cacheKey = "_ratioSeries_Q_CFS"
+    annual = freq == "Y"
+    fsDiv = "OFS" if scope == "separate" else "CFS"
+    cacheKey = f"_ratioSeries_{'Y' if annual else 'Q'}_{fsDiv}"
     cacheHit, cached = lookupCache(company._cache, cacheKey)
     if cacheHit:
         return cached
-    qResult = buildFinanceSeries(company, freq="Q")
-    if qResult is None:
+    built = buildFinanceSeries(company, freq="Y" if annual else "Q", scope=scope)
+    if built is None:
         return None
-    qSeries, periods = qResult
+    statements, periods = built
     # 2016-Q1 → 2016Q1 포맷 통일
-    normalizedPeriods = [p.replace("-", "") for p in periods]
+    normalizedPeriods = [str(p).replace("-", "") for p in periods]
     archetypeOverride = industryArchetype(getattr(company.sector, "industryGroup", None))
-    amounts = company._reportedAmounts()
+    amounts = company._reportedAmounts(fsDiv)
     rs = calcRatioSeries(
-        qSeries,
+        statements,
         normalizedPeriods,
-        annual=False,
+        annual=annual,
         archetypeOverride=archetypeOverride,
-        yoyLag=4,
-        amounts=[amounts.get(period) for period in normalizedPeriods],
+        yoyLag=1 if annual else 4,
+        amounts=[amounts.get(f"{period}Q4" if annual else period) for period in normalizedPeriods],
     )
     result = toSeriesDict(rs)
     company._cache[cacheKey] = result
     return result
 
 
-def buildRatios(company: Company) -> pl.DataFrame | None:
+def buildRatios(company: Company, freq: str = "Q", scope: str = "consolidated") -> pl.DataFrame | None:
     """[INTERNAL] 재무비율 DataFrame 빌더 — period 컬럼 역순 정렬 wide format.
 
     Capabilities:
@@ -502,6 +506,8 @@ def buildRatios(company: Company) -> pl.DataFrame | None:
 
     Args:
         company: Company 인스턴스.
+        freq: ``"Y"`` 이면 사업연도, 그 밖에는 분기.
+        scope: ``"consolidated"`` (연결) / ``"separate"`` (별도).
 
     Returns:
         pl.DataFrame | None — 비율 wide DataFrame. 컬럼 = meta + period N (역순). None 시 finance/
@@ -512,7 +518,7 @@ def buildRatios(company: Company) -> pl.DataFrame | None:
 
     Guide:
         - "사용자는 ``c.panel('ratios')`` 호출" — 본 함수는 dispatch 내부.
-        - "분기별 ROE 추세" → c.panel("ratios").filter(pl.col("항목")=="ROE").
+        - "분기별 ROE 추세" → c.panel("ratios").filter(pl.col("항목").str.contains("ROE")).
         - "industryGroup override" → ``ratioSeries`` 에서 자동 적용 (본 함수 무관).
 
     SeeAlso:
@@ -547,14 +553,14 @@ def buildRatios(company: Company) -> pl.DataFrame | None:
     Raises:
         없음.
     """
-    rs = ratioSeries(company)
+    rs = ratioSeries(company, freq, scope)
     if rs is None:
         return None
     series, periods = rs
     df = _ratioSeriesToDataFrame(series, periods)
     if df is not None:
         metaCols = [c for c in df.columns if not _isPeriodColumn(c)]
-        periodCols = [c for c in df.columns if _isPeriodColumn(c)]
+        periodCols = [c for c in df.columns if _isPeriodColumn(c) and (freq != "Y" or c.isdigit())]
         periodCols.sort(key=lambda p: (int(p[:4]), int(p[-1])), reverse=True)
         df = df.select(metaCols + periodCols)
     return df
