@@ -1,6 +1,5 @@
-// 블로그·정적 SEO 표면용 연간 5개년 IS/BS/CF · 데이터 SSOT(dart/finance/{code}.parquet)를
-// Node+브라우저 공통 hyparquet 로 직독, financeSource(터미널)와 **동일한** 28 표준계정(accounts.ts)으로
-// 표준화한다. 평행 재구현 추가 0.
+// 블로그·정적 SEO 표면용 연간 5개년·최근 분기 IS/BS/CF · 데이터 SSOT(dart/finance/{code}.parquet)를
+// Node+브라우저 공통 hyparquet 로 직독하고, 터미널과 같은 계산(periods.ts)으로 금액을 읽는다.
 //
 // SvelteKit 블로그 라우트 +page.server.ts 가 prerender(빌드타임·Node)에 호출 → 정적 HTML 에 구워진다.
 // 따라서 화석화가 구조적으로 불가능(매 빌드가 현재 매핑·현재 데이터로 재산출). 옛 sync_financials.py
@@ -8,21 +7,22 @@
 //
 // 윈도 정책: 연간(reprt_code 11011 = q4)만, 최신 maxYears 개 회계연도. 옛 bake 의 버그(최신 부분분기
 // 2026Q1 혼입·"최근 5개년" 표에 분기 섞임)를 구조적으로 배제.
-import { parseScope } from './statements';
-import { isKrStockCode, normalizeKrCode } from '@dartlab/ui-contracts';
+import { isKrStockCode, normalizeKrCode, type FinMode, type Num } from '@dartlab/ui-contracts';
 import { readParquetWholeFile, type FetchLike } from '../parquet/hfRange';
-import {
-	buildGrid,
-	FINANCE_COLUMNS,
-	isStock,
-	selectFreshestFinanceScope,
-	type RawRow
-} from './accounts';
+import { FINANCE_COLUMNS, type RawRow } from './accounts';
+import { financePeriods, share, type FinancePeriods } from './periods';
 
-export interface AnnualStmtRow {
+export interface FinanceStmtRow {
 	key: string;
 	label: string;
-	values: (number | null)[]; // 억원 (연도 축과 동일 순서)
+	values: Num[]; // 억원 (연도·분기 축과 동일 순서)
+	before: Num; // 최신 기간과 같은 기준의 전년 금액
+	growth: Num; // 최신 기간의 전년 대비 %
+}
+/** 영업이익률(%). before 는 최신 기간과 같은 기준의 전년 값이다. */
+export interface MarginRow {
+	values: Num[];
+	before: Num;
 }
 // index signature · 블로그 ComboChart 의 DataPoint({year; [k]: string|number|null}) 와 호환.
 export interface AnnualChartISPoint {
@@ -47,128 +47,71 @@ export interface AnnualChartCFPoint {
 }
 export interface CompanyAnnualFinance {
 	code: string;
-	scope: 'CFS' | 'OFS'; // 최신 공시 우선, 동률이면 연결
+	scope: 'CFS' | 'OFS'; // 최신 연도의 금액을 읽은 재무제표
 	years: string[]; // 최신 우선 · 예: ['2025','2024','2023','2022','2021']
 	asOf: string | null; // 최신 회계연도 라벨 (데이터 기준 시점)
-	is: AnnualStmtRow[];
-	bs: AnnualStmtRow[];
-	cf: AnnualStmtRow[];
+	is: FinanceStmtRow[];
+	bs: FinanceStmtRow[];
+	cf: FinanceStmtRow[];
+	opMargin: MarginRow;
 	charts: { is: AnnualChartISPoint[]; bs: AnnualChartBSPoint[]; cf: AnnualChartCFPoint[] };
 }
 
+type Period = FinancePeriods['periods'][number];
+
+const oku = (v: Num, digits = 4): Num => (v == null ? null : +(v / 1e8).toFixed(digits)); // 원 → 억원
+const chartValue = (rows: FinanceStmtRow[], key: string, i: number): Num => {
+	const v = rows.find((r) => r.key === key)?.values[i];
+	return v == null ? null : +v.toFixed(1);
+};
+
+function stmtRows(fin: FinancePeriods, mode: FinMode, used: Period[], latest: Period, defs: [key: string, label: string][]): FinanceStmtRow[] {
+	return defs.map(([key, label]) => ({
+		key,
+		label,
+		values: used.map((p) => oku(fin.amount(mode, key, p.y, p.q))),
+		before: oku(fin.compared(mode, key, latest.y, latest.q)?.before ?? null),
+		growth: fin.growth(mode, key, latest.y, latest.q)
+	}));
+}
+
+function marginRow(fin: FinancePeriods, mode: FinMode, used: Period[], latest: Period): MarginRow {
+	return {
+		values: used.map((p) => share(fin.amount(mode, 'operatingIncome', p.y, p.q), fin.amount(mode, 'revenue', p.y, p.q))),
+		before: share(fin.compared(mode, 'operatingIncome', latest.y, latest.q)?.before, fin.compared(mode, 'revenue', latest.y, latest.q)?.before)
+	};
+}
 
 // raw 행 → 연간 5개년 표준화 결과 (순수·테스트 가능, 네트워크 없음).
 export function buildAnnualFromRows(code: string, rows: RawRow[], maxYears = 5): CompanyAnnualFinance | null {
-	if (!rows || rows.length === 0) return null;
-	const scope = selectFreshestFinanceScope(rows, 4);
-	if (!scope) return null;
-	const parsed = parseScope(rows, scope, isKrStockCode(code));
-	if (parsed.length === 0) return null;
-	const grid = buildGrid(parsed);
-
+	const fin = financePeriods(rows, isKrStockCode(code));
 	// 연간 = q4 (reprt_code 11011). 부분분기(q1~q3)는 표에 절대 섞지 않는다.
-	const annual = (key: string, y: number): number | null => grid[key]?.get(`${y}-4`)?.amt ?? null;
+	const used = (fin?.periods ?? []).filter((p) => p.q === 4).slice(-maxYears).reverse(); // 최신 우선
+	const latest = used[0];
+	if (!fin || !latest) return null;
+	const years = used.map((p) => String(p.y));
 
-	// 연간(q4) 데이터가 있는 회계연도 · 핵심 계정 기준 · 최신 maxYears 개.
-	const yset = new Set<number>();
-	for (const k of ['revenue', 'assets', 'cfOperating', 'netIncome', 'equity']) {
-		for (const pk of grid[k]?.keys() ?? []) {
-			const parts = pk.split('-');
-			if (parts[1] === '4' && parts[0]) yset.add(Number(parts[0]));
-		}
-	}
-	const yrs = [...yset].filter((y) => Number.isFinite(y)).sort((a, b) => b - a).slice(0, maxYears); // 최신 우선
-	if (yrs.length === 0) return null;
-	const years = yrs.map(String);
-
-	const oku = (v: number | null): number | null => (v == null ? null : +(v / 1e8).toFixed(1)); // 원 → 억원
-	const rowVals = (key: string): (number | null)[] => yrs.map((y) => oku(annual(key, y)));
-	const deriveSub = (totalKey: string, partKey: string): (number | null)[] =>
-		yrs.map((y) => {
-			const t = annual(totalKey, y);
-			const p = annual(partKey, y);
-			return t != null && p != null ? oku(t - p) : null;
-		});
-	const grossProfitVals = (): (number | null)[] =>
-		yrs.map((y) => {
-			const direct = annual('grossProfit', y);
-			if (direct != null) return oku(direct);
-			const rev = annual('revenue', y);
-			const cogs = annual('costOfSales', y);
-			return rev != null && cogs != null ? oku(rev - cogs) : null;
-		});
-	const equityVals = (): (number | null)[] =>
-		yrs.map((y) => {
-			const e = annual('equity', y);
-			if (e != null) return oku(e);
-			const a = annual('assets', y);
-			const l = annual('liabilities', y);
-			return a != null && l != null ? oku(a - l) : null;
-		});
-
-	const is: AnnualStmtRow[] = [
-		{ key: 'revenue', label: '매출액', values: rowVals('revenue') },
-		{ key: 'costOfSales', label: '매출원가', values: rowVals('costOfSales') },
-		{ key: 'grossProfit', label: '매출총이익', values: grossProfitVals() },
-		{ key: 'operatingIncome', label: '영업이익', values: rowVals('operatingIncome') },
-		{ key: 'financeIncome', label: '금융수익', values: rowVals('financeIncome') },
-		{ key: 'financeCosts', label: '금융비용', values: rowVals('financeCosts') },
-		{ key: 'netIncome', label: '당기순이익', values: rowVals('netIncome') }
-	];
-	const bs: AnnualStmtRow[] = [
-		{ key: 'assets', label: '자산총계', values: rowVals('assets') },
-		{ key: 'currentAssets', label: '유동자산', values: rowVals('currentAssets') },
-		{ key: 'nonCurrentAssets', label: '비유동자산', values: deriveSub('assets', 'currentAssets') },
-		{ key: 'liabilities', label: '부채총계', values: rowVals('liabilities') },
-		{ key: 'currentLiabilities', label: '유동부채', values: rowVals('currentLiabilities') },
-		{ key: 'nonCurrentLiabilities', label: '비유동부채', values: deriveSub('liabilities', 'currentLiabilities') },
-		{ key: 'equity', label: '자본총계', values: equityVals() }
-	];
-	const cf: AnnualStmtRow[] = [
-		{ key: 'cfOperating', label: '영업활동현금흐름', values: rowVals('cfOperating') },
-		{ key: 'cfInvesting', label: '투자활동현금흐름', values: rowVals('cfInvesting') },
-		{ key: 'cfFinancing', label: '재무활동현금흐름', values: rowVals('cfFinancing') }
-	];
-
+	const is = stmtRows(fin, 'annual', used, latest, [
+		['revenue', '매출액'], ['costOfSales', '매출원가'], ['grossProfit', '매출총이익'], ['operatingIncome', '영업이익'],
+		['financeIncome', '금융수익'], ['financeCosts', '금융비용'], ['netIncome', '당기순이익']
+	]);
+	const bs = stmtRows(fin, 'annual', used, latest, [
+		['assets', '자산총계'], ['currentAssets', '유동자산'], ['nonCurrentAssets', '비유동자산'], ['liabilities', '부채총계'],
+		['currentLiabilities', '유동부채'], ['nonCurrentLiabilities', '비유동부채'], ['equity', '자본총계']
+	]);
+	const cf = stmtRows(fin, 'annual', used, latest, [['cfOperating', '영업활동현금흐름'], ['cfInvesting', '투자활동현금흐름'], ['cfFinancing', '재무활동현금흐름']]);
 	if (![...is, ...bs, ...cf].some((r) => r.values.some((v) => v != null))) return null;
 
-	const at = (arr: AnnualStmtRow[], key: string, i: number): number | null => arr.find((r) => r.key === key)?.values[i] ?? null;
 	const charts = {
-		is: years.map((y, i) => ({ year: y, 매출액: at(is, 'revenue', i), 영업이익: at(is, 'operatingIncome', i), 당기순이익: at(is, 'netIncome', i) })),
-		bs: years.map((y, i) => ({ year: y, 부채: at(bs, 'liabilities', i), 자본: at(bs, 'equity', i) })),
-		cf: years.map((y, i) => ({ year: y, 영업CF: at(cf, 'cfOperating', i), 투자CF: at(cf, 'cfInvesting', i), 재무CF: at(cf, 'cfFinancing', i) }))
+		is: years.map((year, i) => ({ year, 매출액: chartValue(is, 'revenue', i), 영업이익: chartValue(is, 'operatingIncome', i), 당기순이익: chartValue(is, 'netIncome', i) })),
+		bs: years.map((year, i) => ({ year, 부채: chartValue(bs, 'liabilities', i), 자본: chartValue(bs, 'equity', i) })),
+		cf: years.map((year, i) => ({ year, 영업CF: chartValue(cf, 'cfOperating', i), 투자CF: chartValue(cf, 'cfInvesting', i), 재무CF: chartValue(cf, 'cfFinancing', i) }))
 	};
-
-	return { code, scope, years, asOf: years[0] ?? null, is, bs, cf, charts };
-}
-
-// dart/finance/{code}.parquet(데이터 SSOT) 직독 → 연간 표준화. KR 6자리 코드 전용(EDGAR=Phase 2).
-// 미존재/실패 = null(정직 폴백 · 컴포넌트가 부재 표기). 빌드타임·브라우저 공통(hyparquet).
-export async function loadAnnualStatements(
-	code: string,
-	opts: { maxYears?: number; fetchFn?: FetchLike } = {}
-): Promise<CompanyAnnualFinance | null> {
-	const c = normalizeKrCode(code || '');
-	if (!isKrStockCode(c)) return null; // KR 상장사만 HF 정적 parquet 보유(영숫자 코드 0008Z0 포함)
-	let rows: RawRow[] | null = null;
-	try {
-		rows = await readParquetWholeFile<RawRow>(`dart/finance/${c}.parquet`, { columns: FINANCE_COLUMNS, fetchFn: opts.fetchFn });
-	} catch (e) {
-		console.warn('[blog/annual] finance parquet load failed', c, e);
-		return null;
-	}
-	if (!rows || rows.length === 0) return null;
-	return buildAnnualFromRows(c, rows, opts.maxYears ?? 5);
+	return { code, scope: fin.scopeOf(latest.y, latest.q), years, asOf: years[0] ?? null, is, bs, cf, opMargin: marginRow(fin, 'annual', used, latest), charts };
 }
 
 // ── 분기 뷰(라이브 테이블 = 무조건 분기 기준) ──
 // 블로그 회사글의 라이브 재무 테이블은 최신성을 위해 분기 단위로 노출한다(연간 5개년은 아래 궤적 컨텍스트).
-// DART 분기 단독액과 판본은 statements.ts에서 공통으로 확정한다.
-export interface QuarterlyStmtRow {
-	key: string;
-	label: string;
-	values: (number | null)[]; // 억원 · periods 축과 동순서(오래된→최신)
-}
 export interface QuarterlyChartISPoint {
 	year: string; // 분기 라벨(ComboChart x축 재사용) · 예 '25Q1'
 	매출액: number | null;
@@ -178,89 +121,36 @@ export interface QuarterlyChartISPoint {
 }
 export interface CompanyQuarterlyFinance {
 	code: string;
-	scope: 'CFS' | 'OFS';
+	scope: 'CFS' | 'OFS'; // 최신 분기의 금액을 읽은 재무제표
 	periods: string[]; // 오래된→최신 · 예 ['24Q1','24Q2',...,'25Q4']
 	asOf: string | null; // 최신 분기 라벨
-	is: QuarterlyStmtRow[];
-	bs: QuarterlyStmtRow[];
-	cf: QuarterlyStmtRow[];
+	is: FinanceStmtRow[];
+	bs: FinanceStmtRow[];
+	cf: FinanceStmtRow[];
+	opMargin: MarginRow;
 	charts: { is: QuarterlyChartISPoint[] };
 }
 
 // raw 행 → 분기 뷰(순수·네트워크 없음). maxQuarters 개 최신 분기.
 export function buildQuarterlyFromRows(code: string, rows: RawRow[], maxQuarters = 8): CompanyQuarterlyFinance | null {
-	if (!rows || rows.length === 0) return null;
-	const scope = selectFreshestFinanceScope(rows);
-	if (!scope) return null;
-	const parsed = parseScope(rows, scope);
-	if (parsed.length === 0) return null;
-	const grid = buildGrid(parsed);
-
-	// 사용 가능한 (year,q) · 매출 또는 자산 존재 기준 · 오래된→최신 정렬 후 최신 maxQuarters 개.
-	const pkSet = new Set<string>();
-	for (const key of ['revenue', 'operatingIncome', 'assets', 'cfOperating', 'netIncome']) {
-		for (const pk of grid[key]?.keys() ?? []) pkSet.add(pk);
-	}
-	const allPk = [...pkSet]
-		.map((pk) => {
-			const parts = pk.split('-').map(Number);
-			return { y: parts[0] ?? 0, q: parts[1] ?? 0 };
-		})
-		.filter((p) => Number.isFinite(p.y) && p.q >= 1 && p.q <= 4)
-		.sort((a, b) => a.y - b.y || a.q - b.q);
+	const fin = financePeriods(rows, isKrStockCode(code));
 	// 분기(Q1~Q3) 제출이 없으면(연간만 있는 회사) 분기 뷰를 만들지 않는다 · 연간값을 Q4 로 오표기 방지.
 	// financeSource `views.quarter = hasInterim ? ... : null` 미러. 연간 궤적 섹션이 대신 커버.
-	if (!allPk.some((p) => p.q !== 4)) return null;
-	const used = allPk.slice(-maxQuarters);
-	if (used.length === 0) return null;
-	const periods = used.map((p) => `${String(p.y).slice(2)}Q${p.q}`);
+	if (!fin?.periods.some((p) => p.q !== 4)) return null;
+	const used = fin.periods.slice(-maxQuarters);
+	const latest = used[used.length - 1]!;
+	const periods = used.map((p) => fin.quarterLabel(p.y, p.q).slice(2));
 
-	const oku = (v: number | null): number | null => (v == null ? null : +(v / 1e8).toFixed(1));
-	const rawSnap = (key: string, y: number, q: number): number | null => grid[key]?.get(`${y}-${q}`)?.amt ?? null;
 	// 값: BS = 시점 스냅샷, flow(IS·CF) = 단일분기 환산.
-	const rowVals = (key: string): (number | null)[] => used.map((p) => oku(isStock(key) ? rawSnap(key, p.y, p.q) : grid[key]?.get(`${p.y}-${p.q}`)?.quarter ?? null));
-
-	const is: QuarterlyStmtRow[] = [
-		{ key: 'revenue', label: '매출액', values: rowVals('revenue') },
-		{ key: 'operatingIncome', label: '영업이익', values: rowVals('operatingIncome') },
-		{ key: 'netIncome', label: '당기순이익', values: rowVals('netIncome') }
-	];
-	const bs: QuarterlyStmtRow[] = [
-		{ key: 'assets', label: '자산총계', values: rowVals('assets') },
-		{ key: 'liabilities', label: '부채총계', values: rowVals('liabilities') },
-		{ key: 'equity', label: '자본총계', values: rowVals('equity') }
-	];
-	const cf: QuarterlyStmtRow[] = [
-		{ key: 'cfOperating', label: '영업활동현금흐름', values: rowVals('cfOperating') },
-		{ key: 'cfInvesting', label: '투자활동현금흐름', values: rowVals('cfInvesting') },
-		{ key: 'cfFinancing', label: '재무활동현금흐름', values: rowVals('cfFinancing') }
-	];
+	const is = stmtRows(fin, 'quarter', used, latest, [['revenue', '매출액'], ['operatingIncome', '영업이익'], ['netIncome', '당기순이익']]);
+	const bs = stmtRows(fin, 'quarter', used, latest, [['assets', '자산총계'], ['liabilities', '부채총계'], ['equity', '자본총계']]);
+	const cf = stmtRows(fin, 'quarter', used, latest, [['cfOperating', '영업활동현금흐름'], ['cfInvesting', '투자활동현금흐름'], ['cfFinancing', '재무활동현금흐름']]);
 	if (![...is, ...bs, ...cf].some((r) => r.values.some((v) => v != null))) return null;
 
-	const at = (arr: QuarterlyStmtRow[], key: string, i: number): number | null => arr.find((r) => r.key === key)?.values[i] ?? null;
 	const charts = {
-		is: periods.map((label, i) => ({ year: label, 매출액: at(is, 'revenue', i), 영업이익: at(is, 'operatingIncome', i), 당기순이익: at(is, 'netIncome', i) }))
+		is: periods.map((year, i) => ({ year, 매출액: chartValue(is, 'revenue', i), 영업이익: chartValue(is, 'operatingIncome', i), 당기순이익: chartValue(is, 'netIncome', i) }))
 	};
-
-	return { code, scope, periods, asOf: periods[periods.length - 1] ?? null, is, bs, cf, charts };
-}
-
-// dart/finance/{code}.parquet 직독 → 분기 표준화. KR 6자리 전용 · 미존재/실패 = null.
-export async function loadQuarterlyStatements(
-	code: string,
-	opts: { maxQuarters?: number; fetchFn?: FetchLike } = {}
-): Promise<CompanyQuarterlyFinance | null> {
-	const c = normalizeKrCode(code || '');
-	if (!isKrStockCode(c)) return null;
-	let rows: RawRow[] | null = null;
-	try {
-		rows = await readParquetWholeFile<RawRow>(`dart/finance/${c}.parquet`, { columns: FINANCE_COLUMNS, fetchFn: opts.fetchFn });
-	} catch (e) {
-		console.warn('[blog/quarterly] finance parquet load failed', c, e);
-		return null;
-	}
-	if (!rows || rows.length === 0) return null;
-	return buildQuarterlyFromRows(c, rows, opts.maxQuarters ?? 8);
+	return { code, scope: fin.scopeOf(latest.y, latest.q), periods, asOf: periods[periods.length - 1] ?? null, is, bs, cf, opMargin: marginRow(fin, 'quarter', used, latest), charts };
 }
 
 // 연간 + 분기 동시 산출 · parquet 1회만 읽어(중복 다운로드/파싱 0) 두 뷰를 만든다. 블로그 라우트 진입점.

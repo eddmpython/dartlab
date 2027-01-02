@@ -2,7 +2,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { readParquetWholeFile } from '../../../data/parquet/hfRange';
 import fixture from '../../../../../../shared/testing/cashFlowFixture';
-import { buildQuarterlyFromRows } from '../../../data/finance/annual';
+import { buildAnnualFromRows, buildQuarterlyFromRows } from '../../../data/finance/annual';
 import { describe, expect, it } from 'vitest';
 import { bundleFromRows } from './financeSource';
 import type { RawRow } from '../../../data/finance/accounts';
@@ -168,7 +168,7 @@ it.each(fixture.dartCfsMillions)('공시 원문 연결 당기 누적액과 터�
 		const bundle = bundleFromRows(rows, 'CFS', 'KRW');
 		const report = buildQuarterlyFromRows(code, rows);
 		expect(stmt(bundle, 'CF', 'cfOperating').at(-1)).toBeCloseTo(operating[2]! / 1e6, 8);
-		expect(report?.cf.find(r => r.key === 'cfOperating')?.values.at(-1)).toBe(Number((operating[2]! / 100).toFixed(1)));
+		expect(report?.cf.find(r => r.key === 'cfOperating')?.values.at(-1)).toBeCloseTo(operating[2]! / 100, 4);
 	}
 });
 
@@ -216,7 +216,7 @@ describe('회계기간과 원금액 보존', () => {
 		const other = { ...op, account_nm: '신용손실충당금 반영전 영업이익', account_id: '-표준계정코드 미사용-' };
 		for (const rows of [[op, year], [year, op]]) {
 			expect(stmt(bundleFromRows(rows), 'IS', 'operatingIncome')).toEqual([1.953108, 0.304173]);
-			expect(buildQuarterlyFromRows('105560', rows)?.is.find(r => r.key === 'operatingIncome')?.values.at(-1)).toBe(3041.7);
+			expect(buildQuarterlyFromRows('105560', rows)?.is.find(r => r.key === 'operatingIncome')?.values.at(-1)).toBe(3041.73);
 		}
 		expect(stmt(bundleFromRows([other, year, asset('CFS', 2023, codeOf(3), 1e9)]), 'IS', 'operatingIncome').at(-1)).toBeNull();
 		expect(stmt(bundleFromRows([{ ...op, account_nm: other.account_nm }, year]), 'IS', 'operatingIncome').at(-1)).toBeNull();
@@ -269,8 +269,8 @@ describe('DART 연결 영업이익 원문 대조', () => {
 				const company = buildQuarterlyFromRows(name.split('.')[0]!, rows);
 				// 앞의 네 분기는 이 보고서에 함께 공시된 전년 동기 금액이다.
 				expect(stmt(terminal, 'IS', 'operatingIncome').slice(-4), label).toEqual(expected.map(v => +(v / 1e12).toFixed(12)));
-				expect(company?.is.find(r => r.key === 'operatingIncome')?.values, label)
-					.toEqual(expected.map(v => +(v / 1e8).toFixed(1)));
+				expect(company?.is.find(r => r.key === 'operatingIncome')?.values.slice(-4), label)
+					.toEqual(expected.map(v => +(v / 1e8).toFixed(4)));
 				compared += 4;
 			}
 		}
@@ -374,6 +374,61 @@ describe('최근 12개월 지표는 산업지도·스캔과 같은 기준이다'
 		// 2026년 12개월은 분할한 사업을 제외한 금액이고 1년 전 12개월은 포함한 금액이다. 그대로 비교하면 -2.7%가 된다.
 		expect(row('ttm').yoy).toEqual([null, null, null, null, 30.3, null, null, null]);
 		expect(bundle!.views.quarter!.tabCards.profitability.find((c) => c.key === 'seasonality')?.heat?.yoy[1]).toEqual([37.1, 11.5, 39.9, null]);
+		expect(buildQuarterlyFromRows('207940', split)?.is[0]).toMatchObject({ values: [12564, 9995, 10142, 12575, 12857, 12571, 13209, 14903], before: 12575, growth: 18.5 });
+		expect(buildAnnualFromRows('207940', split)?.is[0]).toMatchObject({ values: [45570, 34971], before: 34971, growth: 30.3 });
+	});
+
+	type Filed = [year: number, q: number, amount: number, ytd: number | null, before?: number | null, beforeYtd?: number];
+	const filedRows = (id: string, nm: string, filed: Filed[], scope = 'CFS'): RawRow[] => filed.map(([y, q, amount, ytd, before, beforeYtd]) => ({
+		...flow('IS', id, nm, y, q, amount), fs_div: scope, thstrm_add_amount: ytd,
+		frmtrm_amount: q === 4 ? before : null, frmtrm_q_amount: q === 4 ? null : before, frmtrm_add_amount: beforeYtd
+	}));
+	const OPERATING = 'dart_OperatingIncomeLoss';
+
+	it('재작성한 회사의 매출과 영업이익은 같은 기준의 누적을 뺀다', () => {
+		const company = [
+			...filedRows(REVENUE, '매출액', [
+				[2024, 3, 1124705358457, 3450494995192], [2024, 4, 4488280532801, null], [2025, 3, 963433675914, 2846301364027, 1124705358457, 3450494995192],
+				[2025, 4, 3235721337340, null, 3810134357114], [2026, 3, 1052227250862, 3015458335742, 794320096760, 2355094967206]
+			]),
+			...filedRows(OPERATING, '영업이익', [
+				[2024, 3, 56859923731, 176260568867], [2024, 4, 130320128409, null], [2025, 3, -55756085788, -107519083851, 56859923731, 176260568867],
+				[2025, 4, -147853720731, null, 51103013034], [2026, 3, 61925771570, 128225689794, -70049462619, -157726239282]
+			])
+		];
+		const income = bundleFromRows(company, 'CFS', 'KRW')?.views.ttm?.statements.IS;
+		expect(at(income?.find((r) => r.key === 'revenue')?.values)).toBe(3.896084705876);
+		expect(at(income?.find((r) => r.key === 'operatingIncome')?.values)).toBe(0.138098208345);
+	});
+
+	it('지배주주순이익을 표준계정코드 없이 적은 회사는 비지배지분과 합쳐 당기순이익이 되는 금액을 사용한다', () => {
+		const unused = '-표준계정코드 미사용-';
+		const owned = ([[2025, 3, 1634311523, 1632220867, 2090656, 2037864998, 2122053], [2025, 4, 3629261620, -41051290, 3670312910, 347490576, 3670057198], [2026, 3, 9418401, 143859532, -134441131, 87860412, -139637735]] as const).flatMap(
+			([y, q, net, owners, minority, ownersTotal, minorityTotal]) => ([[NET, '당기순이익', net], [unused, '비지배지분', minorityTotal], [unused, '지배기업소유지분', ownersTotal], [unused, '지배기업소유지분', owners], [unused, '비지배지분', minority]] as const).map(
+				([id, nm, amount], ord) => ({ ...flow('IS', id, nm, y, q, amount), ord, thstrm_add_amount: q === 4 ? null : amount })
+			)
+		);
+		const equity = [...balance('ifrs-full_Equity', '자본총계', 138601234385), ...balance('ifrs-full_EquityAttributableToOwnersOfParent', '지배기업 소유주지분', 71719714740)];
+		expect(ratioOf(bundleFromRows([...owned, ...equity], 'CFS', 'KRW'), 'quarter', 'roe')).toBe(-2.1); // (1.44 - 0.41 - 16.32) ÷ 717.2억
+	});
+
+	it('올해 처음 연결재무제표를 작성한 회사는 과거 기간의 별도재무제표 금액으로 계산한다', () => {
+		const separate = filedRows(REVENUE, '매출액', [[2025, 3, 40913366212, 124031870892], [2025, 4, 170052787103, null, 161872958430], [2026, 3, 50225048578, 141167199258, 40913366212, 124031870892]], 'OFS');
+		const company = [...separate, ...separate.slice(2).map((r) => ({ ...r, fs_div: 'CFS' }))];
+		const bundle = bundleFromRows(company, undefined, 'KRW');
+		expect(bundle?.scope).toBe('CFS');
+		expect(at(bundle?.views.ttm?.statements.IS.find((r) => r.key === 'revenue')?.values)).toBe(0.187188115469);
+		expect([buildAnnualFromRows('200670', company)?.scope, buildQuarterlyFromRows('200670', company)?.scope]).toEqual(['OFS', 'CFS']);
+		const net = filedRows(NET, '당기순이익', [[2025, 3, 300, 700], [2025, 4, 1000, null]], 'OFS');
+		const latest = [...filedRows(NET, '당기순이익', [[2026, 3, 300, 900]]), ...filedRows(OWNERS, '지배기업의 소유주에게 귀속되는 당기순이익', [[2026, 3, 200, 600]])];
+		const equity = [...balance('ifrs-full_Equity', '자본총계', 9000), ...balance('ifrs-full_EquityAttributableToOwnersOfParent', '지배기업 소유주지분', 6000)].filter((r) => r.bsns_year === 2026 && r.reprt_code === codeOf(3));
+		expect(ratioOf(bundleFromRows([...net, ...latest, ...equity], undefined, 'KRW'), 'quarter', 'roe')).toBe(15); // (600 + 1,000 - 700) ÷ 6,000
+	});
+
+	it('금액의 단위를 잘못 제출한 보고서를 제외한다', () => {
+		const report = (q: number, unit: number) => [asset('CFS', 2024, codeOf(q), 1.6e11 * unit), { ...flow('IS', REVENUE, '매출액', 2024, q, 2e10 * unit), thstrm_add_amount: 2e10 * q * unit }];
+		const values = (unit: number) => bundleFromRows([...report(1, 1), ...report(2, unit), ...report(3, 1)], 'CFS', 'KRW')?.views.quarter?.statements.IS.find((r) => r.key === 'revenue')?.values;
+		expect([values(1), values(1000)]).toEqual([[0.02, 0.02, 0.02], [0.02, 0.02]]);
 	});
 
 	it('취득액을 음수로 공시한 회사도 12개월 합계를 양수로 계산한다', () => {

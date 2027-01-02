@@ -5,23 +5,9 @@
 // 타입 정본 = contracts (옛 로컬 재정의는 contracts 로 승격 완료 · 중복 정의 금지).
 import type { FinCard, FinMode, FinScope, FinSeries, Num, StmtKind, StmtRow, TerminalFinance, TerminalFinanceBundle } from '@dartlab/ui-contracts';
 import { resolveMarket } from '@dartlab/ui-contracts';
-import { parseScope } from '../../../data/finance/statements';
+import { financePeriods, share, type FinancePeriods } from '../../../data/finance/periods';
 import { moduleFallbackCore, type DataCore } from '../../../data/fetch/request';
-// 28 표준계정·계정매칭·파싱 primitive 는 data/finance/accounts.ts 단일 SSOT (블로그 annual.ts 와 공유).
-import {
-	buildGrid,
-	calendarQuarter,
-	comparedRows,
-	FINANCE_COLUMNS,
-	fiscalRows,
-	isStock,
-	latestFinancePeriod,
-	num,
-	Q_BY_CODE,
-	selectFreshestFinanceScope,
-	type Parsed,
-	type RawRow
-} from '../../../data/finance/accounts';
+import { FINANCE_COLUMNS, num, Q_BY_CODE, type RawRow } from '../../../data/finance/accounts';
 
 const browser = typeof window !== 'undefined';
 
@@ -60,7 +46,7 @@ const STMT_DEF: Record<StmtKind, { key: string; kr: string; en: string }[]> = {
 
 const TRILLION = 1e12; // 조 KRW 환산
 
-// 표시 모드: 연간 / 분기(standalone 단일분기) / TTM(직전 4분기 합). 기본 = 분기 (계약 FinMode·번들 정의는 contracts).
+// 표시 모드: 연간 / 분기(석 달) / TTM(최근 12개월). 기본 = 분기 (계약 FinMode·번들 정의는 contracts).
 
 // raw 행 캐시·번들 결과 캐시(옛 rowsCache·bundleCache Map)는 폐기 · fetch 코어가 parquet read 레벨에서
 // 캐시(60분 TTL·LRU 256)·dedup 한다(데이터 워크벤치 SSOT 이관 P1). transform(번들 빌드)은 재실행되어도
@@ -112,14 +98,8 @@ export function bundleFromRows(rows: RawRow[], scope?: FinScope, currency?: 'KRW
 	const dart = currency ? currency === 'KRW' : rows.some((r) =>
 		/^\d{14}$/.test(r.rcept_no ?? '') || r.currency === 'KRW' ||
 		((r.sj_div === 'IS' || r.sj_div === 'CIS') && num(r.thstrm_add_amount) != null));
-	const { rows: ordered, yearEnd } = dart ? fiscalRows(rows) : { rows, yearEnd: 4 };
-	const avail: FinScope[] = (['CFS', 'OFS'] as FinScope[]).filter((s) => latestFinancePeriod(ordered, s) != null);
-	if (avail.length === 0) return null;
-	// 자동 = 최신 유효 공시 범위. 같은 기간까지 있으면 연결 우선. 사용자가 지정한 가용 범위는 그대로 유지한다.
-	const fallback = selectFreshestFinanceScope(ordered);
-	if (!fallback) return null;
-	const useScope: FinScope = scope && avail.includes(scope) ? scope : fallback;
-	const bundle = buildBundle(ordered, useScope, avail, dart, yearEnd);
+	const fin = financePeriods(rows, dart, scope);
+	const bundle = fin && buildBundle(fin, dart);
 	if (bundle && currency) bundle.currency = currency;
 	return bundle;
 }
@@ -201,8 +181,7 @@ function buildSceBridge(rows: RawRow[], fs: string, ociFromCis: (year: number) =
 	return { key: 'sceBridge', title: `자본변동 브리지 · FY${String(year).slice(2)}`, unit: '조', kind: 'waterfall', steps, series: [] };
 }
 
-function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart: boolean, yearEnd: number): TerminalFinanceBundle | null {
-	const parsed = parseScope(rows, fs, dart);
+function buildBundle({ rows, scope, availScopes, periods: allPk, amount, growth, quarterLabel }: FinancePeriods, dart: boolean): TerminalFinanceBundle | null {
 	const filedDates: Record<string, string> = {}; // 실적 발표 마커는 정정일과 구분해 최초 접수일 사용
 	for (const r of rows) {
 		const q0 = Q_BY_CODE[String(r.reprt_code || '')];
@@ -213,134 +192,21 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 			if (!filedDates[k] || rc < filedDates[k]) filedDates[k] = rc;
 		}
 	}
-	if (parsed.length === 0) return null;
-
-	// 표준계정 × (year,q) 매핑 · STD 별 독립 매칭 (row 소비/순서 의존 없음).
-	// id 매칭 우선, 없으면 nm 키워드. 같은 셀 다중 후보 시 account_detail='-' 우선·ord 최소.
-	const filed = buildGrid(parsed);
-	// 다음 해 보고서에 함께 공시된 전년 금액. 보고서가 수집되지 않은 기간을 채우고, 재작성한 금액을 알려준다.
-	// 사용하는 규칙은 산업지도·스캔의 공통 계산(src/dartlab/scan/io/accounts.py)과 같다.
-	const later = buildGrid(dart ? parseScope(comparedRows(rows), fs) : []);
-	// 취득액을 음수로 공시하는 회사가 있다(2026년 3분기 67개). 영업현금흐름에서 빼는 금액이므로 양수로 맞춘다.
-	for (const { capex } of [filed, later]) for (const [period, point] of capex ?? []) {
-		if (point.amt < 0) capex!.set(period, { ...point, amt: -point.amt, quarter: point.quarter == null ? point.quarter : -point.quarter });
-	}
-	/** 연초부터의 누적. 사업보고서는 연간 금액이다. */
-	const total = (point: Parsed | undefined): Num => (!point ? null : point.q === 4 || point.sj === 'CF' ? point.amt : (point.cumulative ?? null));
-	// 누적 매출이 음수인 보고서는 부호를 잘못 제출했다(참좋은여행 2026년 3분기 -590억 원).
-	for (const [period, point] of dart ? [...(filed.revenue ?? [])] : []) {
-		if ((total(point) ?? 0) >= 0) continue;
-		filed.revenue!.delete(period);
-		later.revenue?.delete(`${point.year - 1}-${point.q}`);
-	}
-	const restated = (a: Num, b: Num): boolean | null => (a == null || b == null ? null : Math.abs(a - b) > Math.max(Math.abs(a), Math.abs(b)) * 0.01);
-	// 그 사업연도의 사업보고서 금액에서 뺄 수 있는 누적. 사업을 분할하거나 매각하면 사업보고서부터 그 사업을 제외하므로 분기보고서의
-	// 누적과 기준이 다르다(삼성바이오로직스 2025년). 다음 해 1분기 보고서부터 전년 금액이 달라졌으면 두 누적 가운데 남은 분기가 앞선
-	// 분기 평균에 더 가까워지는 쪽을 고르고, 1분기가 그대로면 부호나 단위를 잘못 제출해 차이가 네 배 넘게 줄 때만 재작성 금액을 쓴다.
-	const comparable = (key: string, y: number, q: number): Num => {
-		const at = (grid: typeof filed, n: number): Num => total(grid[key]?.get(`${y}-${n}`));
-		const own = at(filed, q), next = at(later, q), whole = at(filed, 4) ?? at(later, 4);
-		if (own == null || next == null || whole == null) return own ?? next;
-		const gap = (cumulative: number): number => Math.abs((whole - cumulative) / (4 - q) - cumulative / q);
-		return gap(next) < gap(own) / ((restated(at(filed, 1), at(later, 1)) ?? true) ? 1 : 4) ? next : own;
-	};
-	// 표시 금액. 다음 해에 재작성했으면 재작성한 금액이다. 계정코드가 다르면 다른 이익일 수 있으므로 누적의 차이를 구하지 않는다.
-	const grid: typeof filed = {};
-	for (const [key, points] of Object.entries(filed)) {
-		const shown = grid[key] = new Map<string, Parsed>();
-		for (const period of new Set([...points.keys(), ...(later[key]?.keys() ?? [])])) {
-			const own = points.get(period), next = later[key]?.get(period), point = (own ?? next)!;
-			const amt = point.q === 4 || isStock(key) ? (next ?? point).amt : point.amt;
-			shown.set(period, { ...point, amt, cumulative: own?.cumulative ?? next?.cumulative, quarter: (point.q < 4 ? next?.quarter : null) ?? own?.quarter });
-		}
-		if (!dart || isStock(key)) continue;
-		for (const [period, point] of shown) {
-			const prior = shown.get(`${point.year}-${point.q - 1}`);
-			if (!prior || prior.id !== point.id || (!/^(?:ifrs|dart)/.test(point.id) && prior.nm !== point.nm)) continue;
-			const now = point.q === 4 ? total(points.get(period) ?? later[key]?.get(period)) : point.quarter == null ? total(point) : null;
-			const before = point.q === 4 ? comparable(key, point.year, 3) : total(prior);
-			if (now != null && before != null) shown.set(period, { ...point, quarter: now - before });
-		}
-	}
-	// 자산총계와 부채총계를 0으로 제출한 보고서가 있다(사조동아원 2026년 2·3분기). 부채비율 0%로 표시하지 않는다.
-	for (const points of [grid.assets, grid.liabilities]) for (const [period, point] of points ?? []) if (point.amt === 0) points!.delete(period);
-
-	// 사용 가능한 (year,q) 모음 (자산총계 또는 매출 존재 기준) · 분기 우선
-	const pkSet = new Set<string>();
-	for (const key of ['revenue', 'operatingIncome', 'assets', 'cfOperating', 'netIncome']) {
-		for (const pk of grid[key]?.keys() ?? []) pkSet.add(pk);
-	}
-	const allPk = Array.from(pkSet)
-		.map((pk) => {
-			const parts = pk.split('-').map(Number); // pk = `${year}-${q}` 구성이라 두 토큰 항상 존재
-			return { pk, y: parts[0] ?? 0, q: parts[1] ?? 0 };
-		})
-		.sort((a, b) => a.y - b.y || a.q - b.q);
-	if (allPk.length === 0) return null;
 
 	// 분기(Q1~Q3) 존재 여부 → 분기·TTM 모드 가능. annual 은 Q4(연간) 존재 시.
 	const hasInterim = allPk.some((p) => p.q !== 4);
 	const hasAnnual = allPk.some((p) => p.q === 4);
 
-	const rawV = (key: string, y: number, q: number): Num => grid[key]?.get(`${y}-${q}`)?.amt ?? null;
 	// EDGAR 행의 연도는 달력 연도다. 9월에 결산하는 Apple 의 2025년 합계 4,356억 달러는 회계연도 2025 매출 4,162억 달러와 다르다.
 	const annualLabel = (y: number): string => `${dart ? 'FY' : 'CY'}${String(y).slice(2)}`;
 
-	const standalone = (key: string, y: number, q: number): Num => {
-		if (dart) return grid[key]?.get(`${y}-${q}`)?.quarter ?? null;
-		// EDGAR terminalStmt는 1~3분기 단독액과 완전한 연도의 합계를 발행한다.
-		const amount = rawV(key, y, q);
-		if (q !== 4 || amount == null) return amount;
-		const first = rawV(key, y, 1), second = rawV(key, y, 2), third = rawV(key, y, 3);
-		return first != null && second != null && third != null ? amount - (first + second + third) : null;
-	};
-
-	// 최근 12개월 = 당해 누적 + 직전 연간 - 전년 동기 누적. 산업지도와 스캔의 공통 계산(src/dartlab/scan/io/accounts.py)과
-	// 같은 식이다. 누적액 대신 분기 단독액을 발행하는 EDGAR 는 연속한 네 분기의 합이다.
-	const trailing = (key: string, y: number, q: number): Num => {
-		// 시점마다 그때 공시된 기준으로 계산한다. 연간 금액만 재작성한 금액을 쓰면 추이의 한 시점만 기준이 달라진다.
-		const whole = (year: number): Num => total(filed[key]?.get(`${year}-4`) ?? later[key]?.get(`${year}-4`));
-		if (q === 4) return whole(y);
-		if (dart) {
-			const now = total(grid[key]?.get(`${y}-${q}`)), before = comparable(key, y - 1, q), full = whole(y - 1);
-			const sum = now != null && before != null && full != null ? now + full - before : null;
-			// 사업보고서만 기준을 바꾸고 이후 보고서를 재작성하지 않은 회사다(아이톡시). 계산할 수 있는 금액이 공시되지 않았다.
-			return key === 'revenue' && sum != null && sum < 0 ? null : sum;
-		}
-		let sum = 0;
-		for (let k = 0; k < 4; k++) {
-			const order = 4 * y + q - 1 - k;
-			const v = standalone(key, Math.floor(order / 4), (order % 4) + 1);
-			if (v == null) return null;
-			sum += v;
-		}
-		return sum;
-	};
-
-	// 표시 모드의 금액. 잔액은 시점, 흐름은 연간 · 석 달 · 최근 12개월이다.
-	const amount = (mode: FinMode, key: string, y: number, q: number): Num =>
-		isStock(key) || mode === 'annual' ? rawV(key, y, q) : mode === 'quarter' ? standalone(key, y, q) : trailing(key, y, q);
-
-	// 전년 대비(%)는 한 보고서에 함께 공시된 두 금액을 비교한다. 표시 금액은 다음 해 보고서의 금액이 우선이므로 전년 금액은 이미 같은
-	// 보고서의 것이고, 올해 금액은 원래 보고서에서 읽는다. 4분기와 최근 12개월은 작년 보고서의 금액으로 계산하므로, 올해 보고서가 작년
-	// 금액을 재작성했으면 같은 기준의 전년 금액이 없다.
-	const growth = (mode: FinMode, key: string, y: number, q: number): Num => {
-		const whole = isStock(key) || (q === 4 && mode !== 'quarter'), derived = !whole && (q === 4 || mode === 'ttm');
-		const own = filed[key]?.get(`${y}-${q}`), shown = amount(mode, key, y, q);
-		const prev = whole ? rawV(key, y - 1, q) : amount(mode, key, y - 1, q);
-		if (shown == null || prev == null || prev === 0) return null;
-		if (derived && restated(total(filed[key]?.get(`${y - 1}-${q}`)), total(later[key]?.get(`${y - 1}-${q}`)))) return null;
-		const cur = (whole ? own?.amt : derived ? null : own?.quarter) ?? shown;
-		return +(((cur - prev) / Math.abs(prev)) * 100).toFixed(1);
-	};
-
 	// SCE 브리지 (모드 무관 · 최신 연간 1개 스냅샷). OCI 폴백 = 같은 연도 CIS 연간(총포괄−순이익).
 	const ociFromCis = (y: number): Num => {
-		const tci = rawV('cisComprehensive', y, 4);
-		const niC = rawV('cisNetIncome', y, 4);
+		const tci = amount('annual', 'cisComprehensive', y, 4);
+		const niC = amount('annual', 'cisNetIncome', y, 4);
 		return tci != null && niC != null ? tci - niC : null;
 	};
-	const sceBridge = buildSceBridge(rows, fs, ociFromCis);
+	const sceBridge = buildSceBridge(rows, scope, ociFromCis);
 
 	// 분기 시즌성 히트맵 · 연도(최신 위)×분기 standalone 매출 격자, 색 = 전년동기比 (모드 무관 스냅샷).
 	// YoY 첫 비교 연도를 살리기 위해 값은 최근 8년 표시·비교는 9년째까지 본다.
@@ -351,7 +217,7 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 		const vals: Num[][] = [];
 		const yoyG: Num[][] = [];
 		for (const y of years.slice(-8).reverse()) {
-			const rv = [1, 2, 3, 4].map((q) => standalone('revenue', y, q));
+			const rv = [1, 2, 3, 4].map((q) => amount('quarter', 'revenue', y, q));
 			if (!rv.some((v) => v != null)) continue;
 			heatRows.push(annualLabel(y));
 			vals.push(rv.map(v => v == null ? null : v / TRILLION));
@@ -371,7 +237,7 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 		// 실제 정식 공시(예: 메모리 슈퍼사이클 분기 급증)를 조용히 삭제해 최신 분기가 누락되는
 		// 회귀를 일으켰다 · 값 기준 파괴적 삭제는 폐지하고, 원본 공시값을 표시한다.
 		if (used.length === 0) return null;
-		const periods = used.map((p) => (isAnnual ? annualLabel(p.y) : calendarQuarter(p.y, p.q, yearEnd).slice(2)));
+		const periods = used.map((p) => (isAnnual ? annualLabel(p.y) : quarterLabel(p.y, p.q).slice(2)));
 
 		const valAtIdx = (key: string, i: number): Num => { const p = used[i]; return p ? amount(mode, key, p.y, p.q) : null; };
 
@@ -379,8 +245,7 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 		// 정밀도 12자리(=1원). 백만 원으로 반올림하면 매출이 수백만 원인 회사의 전년 대비가 산업지도와 달라진다. 반올림은 표시할 때 한다.
 		const ser = (key: string): Num[] => used.map((_, i) => { const v = valAtIdx(key, i); return v == null ? null : +(v / TRILLION).toFixed(12); });
 		const raw = (key: string): Num[] => used.map((_, i) => valAtIdx(key, i));
-		const divide = (n: Num[], d: Num[], scale = 100, digits = 1): Num[] =>
-			used.map((_, i) => (n[i] != null && d[i] != null && d[i]! > 0 ? +((n[i]! / d[i]!) * scale).toFixed(digits) : null));
+		const divide = (n: Num[], d: Num[], scale = 100, digits = 1): Num[] => used.map((_, i) => share(n[i], d[i], scale, digits));
 		const ratio = (numK: string, denK: string, scale = 100): Num[] => divide(raw(numK), raw(denK), scale);
 		// 자본과 자산의 수익률, 회전, 운전자본 일수는 모든 모드에서 최근 12개월 손익을 기말 잔액과 비교한다.
 		// 한 분기 금액을 잔액으로 나누면 연간 값의 4분의 1이 되어 산업지도·스캔의 같은 지표와 달라진다.
@@ -405,21 +270,6 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 				for (const [k, sign] of parts) { const v = valAtIdx(k, i); if (v != null) { s += sign * v; any = true; } }
 				return any ? +(s / TRILLION).toFixed(12) : null;
 			});
-
-		// 보조: grossProfit 없으면 revenue - costOfSales
-		const grossProfitSer = (): Num[] => {
-			const gp = raw('grossProfit');
-			const rev = raw('revenue');
-			const cogs = raw('costOfSales');
-			return used.map((_, i) => {
-				const direct = gp[i];
-				if (direct != null) return direct;
-				return rev[i] != null && cogs[i] != null ? rev[i]! - cogs[i]! : null;
-			});
-		};
-		const gpRatio = (): Num[] => {
-			return divide(grossProfitSer(), raw('revenue'));
-		};
 
 		const C = { rev: '#5b9bf0', op: '#fb923c', net: '#34d399', good: '#34d399', warn: '#fbbf24', purple: '#a78bfa', red: '#f0616f', blue: '#60a5fa', cyan: '#22d3ee', dim: '#64748b' };
 
@@ -516,7 +366,7 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 			] },
 			costStructureCard,
 			{ key: 'marginTrend', title: '이익률', unit: '%', series: [
-				{ name: 'GPM', data: gpRatio(), color: C.warn, type: 'line' },
+				{ name: 'GPM', data: ratio('grossProfit', 'revenue'), color: C.warn, type: 'line' },
 				{ name: 'OPM', data: ratio('operatingIncome', 'revenue'), color: C.op, type: 'line' },
 				{ name: 'NPM', data: ratio('netIncome', 'revenue'), color: C.net, type: 'line' }
 			] },
@@ -729,7 +579,7 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 		const ratios: StmtRow[] = [
 			{ key: 'roe', kr: 'ROE (12개월)', en: 'ROE (12M)', unit: '%', values: roe },
 			{ key: 'roa', kr: 'ROA (12개월)', en: 'ROA (12M)', unit: '%', values: roa },
-			{ key: 'gpm', kr: '매출총이익률', en: 'Gross margin', unit: '%', values: gpRatio() },
+			{ key: 'gpm', kr: '매출총이익률', en: 'Gross margin', unit: '%', values: ratio('grossProfit', 'revenue') },
 			{ key: 'opm', kr: '영업이익률', en: 'Operating margin', unit: '%', values: ratio('operatingIncome', 'revenue') },
 			{ key: 'npm', kr: '순이익률', en: 'Net margin', unit: '%', values: ratio('netIncome', 'revenue') },
 			{ key: 'debtRatio', kr: '부채비율', en: 'Debt/Equity', unit: '%', values: ratio('liabilities', 'equity') },
@@ -754,5 +604,5 @@ function buildBundle(rows: RawRow[], fs: FinScope, availScopes: FinScope[], dart
 	if (modes.length === 0) return null;
 	const defaultMode: FinMode = views.quarter ? 'quarter' : views.annual ? 'annual' : modes[0]!; // 윗줄 length 가드로 항상 존재
 
-	return { currency: 'KRW', scope: fs, availScopes, modes, views, defaultMode, filedDates };
+	return { currency: 'KRW', scope, availScopes, modes, views, defaultMode, filedDates };
 }

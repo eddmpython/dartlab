@@ -204,6 +204,7 @@ function relativeValues(
 ): Array<number | null> {
 	const groups = new Map<string, Array<{ index: number; value: number }>>();
 	for (let index = 0; index < nodes.length; index++) {
+		if (define.by === 'industry' && !nodes[index].industry) continue;
 		const value = operandValue(nodes[index], define.field);
 		if (value === null) continue;
 		const group = define.by === 'industry' ? String(nodes[index].industry ?? '') : '__all__';

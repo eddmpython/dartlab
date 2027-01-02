@@ -5,7 +5,7 @@
 	import ComboChart from './ComboChart.svelte';
 	import StackBar from './StackBar.svelte';
 	import HFDataLink from './HFDataLink.svelte';
-	import type { AnnualStmtRow, CompanyAnnualFinance, CompanyQuarterlyFinance, QuarterlyStmtRow } from '@dartlab/ui-runtime/data/finance/annual';
+	import type { CompanyAnnualFinance, CompanyQuarterlyFinance, FinanceStmtRow } from '@dartlab/ui-runtime/data/finance/annual';
 
 	interface Props {
 		code: string;
@@ -51,7 +51,7 @@ c.select("BS", freq="Q")  # 재무상태표
 c.select("CF", freq="Q")  # 현금흐름표</code></pre>
 	</blockquote>
 
-	{#snippet qtable(rows: QuarterlyStmtRow[], periods: string[])}
+	{#snippet qtable(rows: FinanceStmtRow[], periods: string[])}
 		<div class="cf-tablewrap">
 			<table class="cf-table">
 				<thead>
@@ -106,7 +106,7 @@ c.select("BS", freq="Y")  # 재무상태표
 c.select("CF", freq="Y")  # 현금흐름표</code></pre>
 	</blockquote>
 
-	{#snippet table(rows: AnnualStmtRow[], years: string[])}
+	{#snippet table(rows: FinanceStmtRow[], years: string[])}
 		<div class="cf-tablewrap">
 			<table class="cf-table">
 				<thead>

@@ -1,8 +1,7 @@
 // 재무제표 28 표준계정 매핑 + 계정매칭 · 단일 SSOT.
 //
 // 원래 financeSource.ts(터미널 번들)에 인라인돼 있던 STD 테이블·매칭 규칙·파싱 primitive 를
-// 여기로 추출한다. financeSource.ts(브라우저 터미널)와 annual.ts(블로그·정적 SEO 빌드타임)가
-// **같은 표준화**를 공유 · 평행 재구현 추가 0. src/dartlab/viz/display/finance/accounts.py(_STANDARDS)
+// 여기로 추출한다. 기간별 금액을 계산하는 periods.ts 가 이 표준화를 사용한다. src/dartlab/viz/display/finance/accounts.py(_STANDARDS)
 // 포팅의 TS 정본.
 //
 // Node+브라우저 안전(svelte·DOM 의존 0) · annual.ts 가 SvelteKit prerender(Node)에서 import 한다.
@@ -26,6 +25,12 @@ function plainName(nm: string): string {
 		.replace(/^연결/, '')
 		.replace(/^(?:당기|분기|반기)(?:연결)?/, '당기')
 		.replace(/^(영업|투자|재무)활동(?:으로인한|으로부터의|에서의|의)?(?:순?현금흐름(?:액|합계|유입)?|순현금(?:유입|유출))$/, '$1활동현금흐름');
+}
+
+export function matchesAccount(s: StdAcct, id: string, nm: string): boolean {
+	if (s.ids.includes(id)) return true;
+	const plain = plainName(nm);
+	return s.kw.some((k) => plain.startsWith(k)) && !s.ex?.some((x) => plain.includes(x));
 }
 
 // ── 표준계정 (accounts.py _STANDARDS 포팅) ──
@@ -178,23 +183,23 @@ export function comparedRows(rows: RawRow[]): RawRow[] {
 export type FinanceScope = 'CFS' | 'OFS';
 
 /** 연결·별도 자동 선택 SSOT. 최신 유효 공시가 같은 경우에만 연결을 우선한다. */
-export function latestFinancePeriod(rows: RawRow[], scope: FinanceScope, quarter?: number): number | null {
+export function latestFinancePeriod(rows: RawRow[], scope: FinanceScope): number | null {
 	let latest: number | null = null;
 	for (const row of rows) {
 		if ((row.fs_div || '') !== scope) continue;
 		if (!['IS', 'CIS', 'BS', 'CF'].includes(String(row.sj_div || ''))) continue;
 		const q = Q_BY_CODE[String(row.reprt_code || '')];
 		const year = Number(row.bsns_year);
-		if (!q || (quarter != null && q !== quarter) || !Number.isFinite(year) || num(row.thstrm_amount) == null) continue;
+		if (!q || !Number.isFinite(year) || num(row.thstrm_amount) == null) continue;
 		const period = year * 10 + q;
 		if (latest == null || period > latest) latest = period;
 	}
 	return latest;
 }
 
-export function selectFreshestFinanceScope(rows: RawRow[], quarter?: number): FinanceScope | null {
-	const cfs = latestFinancePeriod(rows, 'CFS', quarter);
-	const ofs = latestFinancePeriod(rows, 'OFS', quarter);
+export function selectFreshestFinanceScope(rows: RawRow[]): FinanceScope | null {
+	const cfs = latestFinancePeriod(rows, 'CFS');
+	const ofs = latestFinancePeriod(rows, 'OFS');
 	if (cfs == null) return ofs == null ? null : 'OFS';
 	if (ofs == null) return 'CFS';
 	return ofs > cfs ? 'OFS' : 'CFS';
@@ -229,7 +234,7 @@ export function num(v: unknown): number | null {
 const inStatement = (p: Parsed, sj: StdAcct['sj']): boolean => p.sj === sj || (sj === 'IS' && p.sj === 'CIS');
 
 // 표준계정 × (year,q) 격자 · STD 별 독립 매칭(행 소비/순서 의존 없음). 표준계정코드 순서, 계정명 순으로 선택하고
-// 같은 코드의 후보가 여럿이면 account_detail='-' 우선·ord 최소. financeSource buildBundle 의 인라인 로직과 동일.
+// 같은 코드의 후보가 여럿이면 account_detail='-' 우선·ord 최소.
 export function buildGrid(parsed: Parsed[]): Record<string, Map<string, Parsed>> {
 	const score = (x: Parsed, s: StdAcct) => {
 		const at = s.ids.indexOf(x.id);
@@ -240,11 +245,7 @@ export function buildGrid(parsed: Parsed[]): Record<string, Map<string, Parsed>>
 		const m = new Map<string, Parsed>();
 		const disputed = new Set<string>();
 		for (const p of parsed) {
-			if (!inStatement(p, s.sj)) continue;
-			const idHit = s.ids.length > 0 && s.ids.includes(p.id);
-			const nm = idHit ? '' : plainName(p.nm);
-			const nmHit = !idHit && s.kw.some((k) => nm.startsWith(k)) && !s.ex?.some((x) => nm.includes(x));
-			if (!idHit && !nmHit) continue;
+			if (!inStatement(p, s.sj) || !matchesAccount(s, p.id, p.nm)) continue;
 			const pk = `${p.year}-${p.q}`;
 			const cur = m.get(pk);
 			const priority = score(p, s);

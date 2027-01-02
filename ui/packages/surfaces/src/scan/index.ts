@@ -25,7 +25,7 @@ export {
 	type CompanyChange,
 	type DbState
 } from './duckSql';
-export { loadFinanceLiteRuntime, loadCompanyFinanceLitePeriods } from './financeLiteRuntime';
+export { loadFinanceLiteRuntime } from './financeLiteRuntime';
 
 // ── 페이로드·메트릭·프리셋·타입 ──
 export { encodeScanPayload, decodeScanPayload } from './url';

@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { fmtPct } from '@dartlab/ui-format/pct';
-	import type { FilingPort, RegularFiling } from '@dartlab/ui-contracts';
+	import { isKrStockCode, type FilingPort, type Num, type RegularFiling } from '@dartlab/ui-contracts';
+	import { financePeriods } from '@dartlab/ui-runtime/data/finance/periods';
+	import { loadFinanceRows } from '@dartlab/ui-runtime/data/financeRows';
 	import type { DartDb } from './duckSql';
 	import { FINANCE_COMPLETED_YEARS, financeMetricKey } from './financeAccounts';
-	import { loadCompanyFinanceLitePeriods, type CompanyFinancePeriodRow } from './financeLiteRuntime';
 	import { gradeTone, toneColor } from './grade';
 	import type { ScanNode } from './types';
 
@@ -20,11 +21,13 @@
 	type Point = { year: string; label: string; [key: string]: number | string | null };
 	type ChartHover = { title: string; x: number; y: number; lines: string[] };
 
+	type QuarterAmounts = { period: string; label: string; amount: (key: string) => Num };
+
 	const DETAIL_PERIOD_LIMIT = 12;
 
 	let { node, db: _db, financeLoading = false, onClose, filing, basePath = '' }: Props = $props();
 	let filings = $state<RegularFiling[]>([]);
-	let financePeriods = $state<CompanyFinancePeriodRow[]>([]);
+	let quarters = $state.raw<QuarterAmounts[]>([]);
 	let filingsLoading = $state(false);
 	let periodsLoading = $state(false);
 	let chartHover = $state<ChartHover | null>(null);
@@ -43,17 +46,27 @@
 				if (node.id === code) filingsLoading = false;
 			});
 		periodsLoading = true;
-		void loadCompanyFinanceLitePeriods(code, fetch, DETAIL_PERIOD_LIMIT)
+		void loadQuarters(code)
 			.then((rows) => {
-				if (node.id === code) financePeriods = rows;
+				if (node.id === code) quarters = rows;
 			})
 			.catch(() => {
-				if (node.id === code) financePeriods = [];
+				if (node.id === code) quarters = [];
 			})
 			.finally(() => {
 				if (node.id === code) periodsLoading = false;
 			});
 	});
+
+	async function loadQuarters(code: string): Promise<QuarterAmounts[]> {
+		const rows = isKrStockCode(code) ? await loadFinanceRows(code) : null;
+		const fin = rows && financePeriods(rows, true);
+		if (!fin?.periods.some((p) => p.q !== 4)) return [];
+		return fin.periods.slice(-DETAIL_PERIOD_LIMIT).map(({ y, q }) => {
+			const period = fin.quarterLabel(y, q);
+			return { period, label: `${period.slice(2, 4)}.${period.slice(5)}Q`, amount: (key) => fin.amount('quarter', key, y, q) };
+		});
+	}
 
 	function valueAt(accountId: string, year: string): number | null {
 		const value = (node as Record<string, unknown>)[financeMetricKey(accountId, year)];
@@ -64,19 +77,14 @@
 		return value == null ? null : value / 1e8;
 	}
 
-	function periodValueAt(period: CompanyFinancePeriodRow, accountId: string): number | null {
-		const value = period.values[accountId];
-		return typeof value === 'number' && Number.isFinite(value) ? value : null;
-	}
-
 	let isData = $derived.by<Point[]>(() =>
-		financePeriods.length
-			? financePeriods.map((period) => ({
+		quarters.length
+			? quarters.map((period) => ({
 					year: period.period,
 					label: period.label,
-					sales: wonToEok(periodValueAt(period, 'sales')),
-					op: wonToEok(periodValueAt(period, 'operating_profit')),
-					net: wonToEok(periodValueAt(period, 'net_income'))
+					sales: wonToEok(period.amount('revenue')),
+					op: wonToEok(period.amount('operatingIncome')),
+					net: wonToEok(period.amount('netIncome'))
 				}))
 			: FINANCE_COMPLETED_YEARS.map((year) => ({
 					year,
@@ -87,14 +95,12 @@
 				}))
 	);
 	let bsData = $derived.by<Point[]>(() =>
-		financePeriods.length
-			? financePeriods.map((period) => {
-					const currentLiabilities = wonToEok(periodValueAt(period, 'current_liabilities'));
-					const noncurrentLiabilities = wonToEok(periodValueAt(period, 'noncurrent_liabilities'));
-					const totalLiabilities = sumNullable(currentLiabilities, noncurrentLiabilities);
-					const operatingLiabilities = wonToEok(periodValueAt(period, 'trade_payables'));
-					const equity = wonToEok(periodValueAt(period, 'total_stockholders_equity'));
-					const retainedEarnings = wonToEok(periodValueAt(period, 'retained_earnings'));
+		quarters.length
+			? quarters.map((period) => {
+					const totalLiabilities = wonToEok(period.amount('liabilities'));
+					const operatingLiabilities = wonToEok(period.amount('payables'));
+					const equity = wonToEok(period.amount('equity'));
+					const retainedEarnings = wonToEok(period.amount('retainedEarnings'));
 					return {
 						year: period.period,
 						label: period.label,
@@ -126,13 +132,13 @@
 				})
 	);
 	let cfData = $derived.by<Point[]>(() =>
-		financePeriods.length
-			? financePeriods.map((period) => ({
+		quarters.length
+			? quarters.map((period) => ({
 					year: period.period,
 					label: period.label,
-					ocf: wonToEok(periodValueAt(period, 'operating_cashflow')),
-					icf: wonToEok(periodValueAt(period, 'investing_cashflow')),
-					fcf: wonToEok(periodValueAt(period, 'financing_cashflow'))
+					ocf: wonToEok(period.amount('cfOperating')),
+					icf: wonToEok(period.amount('cfInvesting')),
+					fcf: wonToEok(period.amount('cfFinancing'))
 				}))
 			: FINANCE_COMPLETED_YEARS.map((year) => ({
 					year,

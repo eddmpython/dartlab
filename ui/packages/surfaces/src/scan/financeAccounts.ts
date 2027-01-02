@@ -14,8 +14,10 @@ export interface FinanceAccountSpec {
 	group: Exclude<FinanceMetricGroup, 'financeRatio' | 'financeGrowth'>;
 	statement: 'IS' | 'BS' | 'CF';
 	higherBetter?: boolean;
-	ids: readonly string[];
-	names: readonly string[];
+	/** 터미널과 같은 표준계정(STD)으로 읽는 계정의 키. */
+	std?: string;
+	ids?: readonly string[];
+	names?: readonly string[];
 }
 
 /** 사업보고서가 모두 제출된 최근 4개 사업연도. 12월 결산 법인의 제출 기한이 3월 31일이므로 4월부터 직전 연도를 포함한다. */
@@ -33,9 +35,7 @@ export const FINANCE_ACCOUNTS: readonly FinanceAccountSpec[] = [
 		label: '매출액',
 		group: 'financeIncome',
 		statement: 'IS',
-		higherBetter: true,
-		ids: ['ifrs-full_Revenue', 'dart_OperatingRevenue'],
-		names: ['매출액', '수익(매출액)', '영업수익']
+		higherBetter: true
 	},
 	{
 		id: 'cost_of_sales',
@@ -43,8 +43,7 @@ export const FINANCE_ACCOUNTS: readonly FinanceAccountSpec[] = [
 		group: 'financeIncome',
 		statement: 'IS',
 		higherBetter: false,
-		ids: ['ifrs-full_CostOfSales'],
-		names: ['매출원가']
+		std: 'costOfSales'
 	},
 	{
 		id: 'gross_profit',
@@ -52,8 +51,7 @@ export const FINANCE_ACCOUNTS: readonly FinanceAccountSpec[] = [
 		group: 'financeIncome',
 		statement: 'IS',
 		higherBetter: true,
-		ids: ['ifrs-full_GrossProfit'],
-		names: ['매출총이익']
+		std: 'grossProfit'
 	},
 	{
 		id: 'operating_expenses',
@@ -73,9 +71,7 @@ export const FINANCE_ACCOUNTS: readonly FinanceAccountSpec[] = [
 		label: '영업이익',
 		group: 'financeIncome',
 		statement: 'IS',
-		higherBetter: true,
-		ids: ['dart_OperatingIncomeLoss', 'ifrs-full_ProfitLossFromOperatingActivities'],
-		names: ['영업이익', '영업이익(손실)', '영업손익']
+		higherBetter: true
 	},
 	{
 		id: 'finance_income',
@@ -83,8 +79,7 @@ export const FINANCE_ACCOUNTS: readonly FinanceAccountSpec[] = [
 		group: 'financeIncome',
 		statement: 'IS',
 		higherBetter: true,
-		ids: ['ifrs-full_FinanceIncome', 'ifrs-full_RevenueFromInterest', 'dart_InterestIncomeFinanceIncome'],
-		names: ['금융수익', '이자수익']
+		std: 'financeIncome'
 	},
 	{
 		id: 'finance_costs',
@@ -92,8 +87,7 @@ export const FINANCE_ACCOUNTS: readonly FinanceAccountSpec[] = [
 		group: 'financeIncome',
 		statement: 'IS',
 		higherBetter: false,
-		ids: ['ifrs-full_FinanceCosts', 'ifrs-full_InterestExpense', 'dart_InterestExpenseFinanceExpense'],
-		names: ['금융비용', '금융원가', '이자비용']
+		std: 'financeCosts'
 	},
 	{
 		id: 'profit_before_tax',
@@ -110,17 +104,14 @@ export const FINANCE_ACCOUNTS: readonly FinanceAccountSpec[] = [
 		group: 'financeIncome',
 		statement: 'IS',
 		higherBetter: false,
-		ids: ['ifrs-full_IncomeTaxExpenseContinuingOperations'],
-		names: ['법인세비용']
+		std: 'incomeTax'
 	},
 	{
 		id: 'net_income',
 		label: '당기순이익',
 		group: 'financeIncome',
 		statement: 'IS',
-		higherBetter: true,
-		ids: ['ifrs-full_ProfitLoss'],
-		names: ['당기순이익', '당기순이익(손실)']
+		higherBetter: true
 	},
 	{
 		id: 'cash_and_cash_equivalents',
@@ -128,17 +119,14 @@ export const FINANCE_ACCOUNTS: readonly FinanceAccountSpec[] = [
 		group: 'financeBalance',
 		statement: 'BS',
 		higherBetter: true,
-		ids: ['ifrs-full_CashAndCashEquivalents'],
-		names: ['현금및현금성자산']
+		std: 'cash'
 	},
 	{
 		id: 'current_assets',
 		label: '유동자산',
 		group: 'financeBalance',
 		statement: 'BS',
-		higherBetter: true,
-		ids: ['ifrs-full_CurrentAssets'],
-		names: ['유동자산']
+		higherBetter: true
 	},
 	{
 		id: 'inventories',
@@ -146,8 +134,7 @@ export const FINANCE_ACCOUNTS: readonly FinanceAccountSpec[] = [
 		group: 'financeBalance',
 		statement: 'BS',
 		higherBetter: false,
-		ids: ['ifrs-full_Inventories', 'ifrs-full_InventoriesTotal'],
-		names: ['재고자산']
+		std: 'inventories'
 	},
 	{
 		id: 'trade_receivables',
@@ -155,8 +142,7 @@ export const FINANCE_ACCOUNTS: readonly FinanceAccountSpec[] = [
 		group: 'financeBalance',
 		statement: 'BS',
 		higherBetter: false,
-		ids: ['ifrs-full_TradeAndOtherCurrentReceivables', 'dart_ShortTermTradeReceivable'],
-		names: ['매출채권', '매출채권및기타채권', '매출채권 및 기타채권']
+		std: 'receivables'
 	},
 	{
 		id: 'noncurrent_assets',
@@ -190,9 +176,7 @@ export const FINANCE_ACCOUNTS: readonly FinanceAccountSpec[] = [
 		label: '유동부채',
 		group: 'financeBalance',
 		statement: 'BS',
-		higherBetter: false,
-		ids: ['ifrs-full_CurrentLiabilities'],
-		names: ['유동부채']
+		higherBetter: false
 	},
 	{
 		id: 'shortterm_borrowings',
@@ -200,8 +184,7 @@ export const FINANCE_ACCOUNTS: readonly FinanceAccountSpec[] = [
 		group: 'financeBalance',
 		statement: 'BS',
 		higherBetter: false,
-		ids: ['dart_ShortTermBorrowings', 'ifrs-full_ShorttermBorrowings'],
-		names: ['단기차입금', '단기차입부채']
+		std: 'shortDebt'
 	},
 	{
 		id: 'trade_payables',
@@ -209,8 +192,7 @@ export const FINANCE_ACCOUNTS: readonly FinanceAccountSpec[] = [
 		group: 'financeBalance',
 		statement: 'BS',
 		higherBetter: false,
-		ids: ['ifrs-full_TradeAndOtherCurrentPayables', 'dart_ShortTermTradePayables'],
-		names: ['매입채무', '매입채무및기타채무', '매입채무 및 기타채무']
+		std: 'payables'
 	},
 	{
 		id: 'noncurrent_liabilities',
@@ -226,9 +208,7 @@ export const FINANCE_ACCOUNTS: readonly FinanceAccountSpec[] = [
 		label: '자본총계',
 		group: 'financeBalance',
 		statement: 'BS',
-		higherBetter: true,
-		ids: ['ifrs-full_Equity'],
-		names: ['자본총계']
+		higherBetter: true
 	},
 	{
 		id: 'retained_earnings',
@@ -236,8 +216,7 @@ export const FINANCE_ACCOUNTS: readonly FinanceAccountSpec[] = [
 		group: 'financeBalance',
 		statement: 'BS',
 		higherBetter: true,
-		ids: ['ifrs-full_RetainedEarnings'],
-		names: ['이익잉여금']
+		std: 'retainedEarnings'
 	},
 	{
 		id: 'operating_cashflow',
@@ -245,8 +224,7 @@ export const FINANCE_ACCOUNTS: readonly FinanceAccountSpec[] = [
 		group: 'financeCashflow',
 		statement: 'CF',
 		higherBetter: true,
-		ids: ['ifrs-full_CashFlowsFromUsedInOperatingActivities'],
-		names: ['영업활동현금흐름', '영업활동으로 인한 현금흐름']
+		std: 'cfOperating'
 	},
 	{
 		id: 'investing_cashflow',
@@ -254,16 +232,14 @@ export const FINANCE_ACCOUNTS: readonly FinanceAccountSpec[] = [
 		group: 'financeCashflow',
 		statement: 'CF',
 		higherBetter: false,
-		ids: ['ifrs-full_CashFlowsFromUsedInInvestingActivities'],
-		names: ['투자활동현금흐름', '투자활동으로 인한 현금흐름']
+		std: 'cfInvesting'
 	},
 	{
 		id: 'financing_cashflow',
 		label: '재무활동현금흐름',
 		group: 'financeCashflow',
 		statement: 'CF',
-		ids: ['ifrs-full_CashFlowsFromUsedInFinancingActivities'],
-		names: ['재무활동현금흐름', '재무활동으로 인한 현금흐름']
+		std: 'cfFinancing'
 	},
 	{
 		id: 'cash_and_cash_equivalents_at_the_end_of_year',
@@ -353,7 +329,7 @@ export function buildFinanceMetricDefs(): MetricDef[] {
 				group: account.group,
 				type: 'number',
 				unit: '억원',
-				definition: `${year}년 사업보고서의 ${account.label}. 연결재무제표가 있으면 연결 금액이다.`,
+				definition: `${year}년 사업보고서의 ${account.label}. 최신 보고서에 연결재무제표가 있으면 연결 금액이다.`,
 				higherBetter: account.higherBetter,
 				source: 'finance5y',
 				format: fmtWonAsEok,

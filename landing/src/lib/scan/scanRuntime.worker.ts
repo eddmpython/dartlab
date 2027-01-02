@@ -77,7 +77,7 @@ function normalizeNode(node: NodeRow): NodeRow {
 function buildIndustries(nodes: NodeRow[]) {
 	const groups = new Map<string, { id: string; name: string; color: string; count: number }>();
 	for (const node of nodes) {
-		const id = String(node.industry || node.market || 'KRX');
+		const id = String(node.industry ?? node.market ?? 'KRX');
 		const item = groups.get(id) ?? {
 			id,
 			name: String(node.industryName || id),

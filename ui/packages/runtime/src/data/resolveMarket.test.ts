@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isKrStockCode, normalizeKrCode, resolveMarket } from '@dartlab/ui-contracts';
+import { commonStockCode, isKrStockCode, normalizeKrCode, resolveMarket } from '@dartlab/ui-contracts';
 
 // S1-L2.1 게이트 · priority-비대칭 식별자 라우팅. 핵심: 6자리 숫자는 KR코드 ∩ US CIK
 // 모양 충돌이라 자동판정은 KR(모호 플래그), US CIK 는 명시 market 필요.
@@ -77,5 +77,12 @@ describe('normalizeKrCode', () => {
 	it('공백 제거 + 대문자 · 숫자 코드는 무변', () => {
 		expect(normalizeKrCode(' 0008z0 ')).toBe('0008Z0');
 		expect(normalizeKrCode('005930')).toBe('005930');
+	});
+});
+
+describe('commonStockCode', () => {
+	it('우선주 코드만 보통주 코드로 변환한다', () => {
+		expect(['005935', '005387', '03473K', '0220WL'].map(commonStockCode)).toEqual(['005930', '005380', '034730', '0220W0']);
+		expect(['005930', '005931', '0155E0', 'AAPL', ''].map(commonStockCode)).toEqual([null, null, null, null, null]);
 	});
 });

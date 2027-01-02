@@ -52,8 +52,10 @@ describe('저장된 JSON screen spec 브라우저 실행', () => {
 			}
 			return node(id, values);
 		};
+		const unclassified = ['C', 'D'].map((id) => ({ ...build(id, [100, 110, 121, 140], [5, 6, 7, 8], [70, 70, 70, 70], [10, 12, 14, 30]), industry: '' }));
 		const projection = materializeScreenSpec(
 			[
+				...unclassified,
 				build('A', [100, 110, 121, 140], [5, 6, 7, 8], [70, 70, 70, 70], [10, 12, 14, 20]),
 				build('B', [100, 99, 98, 97], [5, 4, -1, 2], [80, 80, 80, 80], [10, 9, 8, 7])
 			],
@@ -61,6 +63,6 @@ describe('저장된 JSON screen spec 브라우저 실행', () => {
 		);
 		const grid = buildVerdictGrid(projection.nodes, projection.conds, projection.metrics);
 		expect(grid.members.map((item) => item.id)).toEqual(['A']);
-		expect((projection.nodes[0] as Record<string, unknown>)['@roeIndPct']).toBe(100);
+		expect(projection.nodes.map((item) => (item as Record<string, unknown>)['@roeIndPct'])).toEqual([null, null, 100, 50]);
 	});
 });

@@ -1,5 +1,5 @@
 // DART 손익계산서와 현금흐름표의 판본 선택과 분기 환산은 상세표, 터미널, 정적 재무표에서 공유한다.
-import { num, Q_BY_CODE, STD_BY_KEY, type Parsed, type RawRow } from './accounts';
+import { matchesAccount, num, Q_BY_CODE, STD_BY_KEY, type Parsed, type RawRow } from './accounts';
 
 export interface RawFinanceRow {
 	amendment_scope?: unknown;
@@ -227,6 +227,52 @@ function incomeFromSheets(selected: RawFinanceRow[], evidence?: Evidence, kind?:
 	return result;
 }
 
+const OWNERS_SHARES = [
+	{ whole: STD_BY_KEY.netIncome!, owners: STD_BY_KEY.ownersNetIncome!, minority: 'ifrs-full_ProfitLossAttributableToNoncontrollingInterests' },
+	{ whole: STD_BY_KEY.equity!, owners: STD_BY_KEY.ownersEquity!, minority: 'ifrs-full_NoncontrollingInterests' }
+];
+
+/**
+ * 지배주주 몫을 표준계정코드 없이 적은 보고서에 지배주주 행을 지정한다. 같은 이름의 행이 순이익과 총포괄손익에 반복되므로
+ * 비지배지분과 합쳐 전체 금액이 되는 행을 선택한다(이글루). 비지배지분만 적은 보고서는 전체 금액에서 차감한다.
+ */
+function labelOwners(rows: RawFinanceRow[]): RawFinanceRow[] {
+	const code = (r: RawFinanceRow) => text(r.account_id).replace(/^ifrs_/, 'ifrs-full_');
+	const amount = (r: RawFinanceRow) => num(r.thstrm_add_amount) ?? num(r.thstrm_amount);
+	const reports = new Map<string, RawFinanceRow[]>();
+	for (const row of rows) {
+		if (amount(row) == null || !['', '-'].includes(text(row.account_detail))) continue;
+		const key = `${row.bsns_year}-${row.reprt_code}-${row.sj_div === 'BS'}`;
+		const report = reports.get(key);
+		if (report) report.push(row);
+		else reports.set(key, [row]);
+	}
+	const labeled = new Map<RawFinanceRow, string>(), added: RawFinanceRow[] = [];
+	for (const report of reports.values()) {
+		const { whole, owners, minority } = OWNERS_SHARES[report[0]!.sj_div === 'BS' ? 1 : 0]!;
+		if (report.some((r) => owners.ids.includes(code(r)))) continue;
+		const total = report.find((r) => whole.ids.includes(code(r))) ?? report.find((r) => matchesAccount(whole, code(r), text(r.account_nm)));
+		if (!total) continue;
+		const shares = report.filter((r) => text(r.account_nm).includes('지배') && !/포괄|계속|중단/.test(text(r.account_nm)) && !/^(?:ifrs|dart)/.test(code(r)));
+		const others = report.filter((r) => code(r) === minority || (shares.includes(r) && text(r.account_nm).includes('비지배')));
+		const sum = amount(total)!;
+		const named = report.find((r) => owners === STD_BY_KEY.ownersNetIncome && text(r.account_nm).replace(/\s/g, '') === '지배기업소유주지분순이익');
+		let best: { row: RawFinanceRow; gap: number } | null = named ? { row: named, gap: 0 } : null;
+		for (const row of named ? [] : shares) for (const other of others) {
+			const gap = Math.abs(amount(row)! + amount(other)! - sum);
+			if (!others.includes(row) && gap <= Math.abs(sum) * 0.01 && (!best || gap < best.gap)) best = { row, gap };
+		}
+		const stated = others.find((r) => code(r) === minority);
+		const rest = (a: unknown, b: unknown) => (num(a) != null && num(b) != null ? num(a)! - num(b)! : null);
+		if (best) labeled.set(best.row, owners.ids[0]!);
+		else if (stated) added.push({
+			...stated, account_id: owners.ids[0], account_nm: owners.key,
+			thstrm_amount: rest(total.thstrm_amount, stated.thstrm_amount), thstrm_add_amount: rest(total.thstrm_add_amount, stated.thstrm_add_amount)
+		});
+	}
+	return [...rows.map((r) => (labeled.has(r) ? { ...r, account_id: labeled.get(r) } : r)), ...added];
+}
+
 export function dartIncome(rows: RawFinanceRow[], scope: string, evidence?: Evidence, kind?: string): Income[] {
 	return incomeFromSheets(currentSheets(rows, scope, evidence, kind), evidence, kind);
 }
@@ -234,10 +280,10 @@ export function dartIncome(rows: RawFinanceRow[], scope: string, evidence?: Evid
 // 재무표와 차트의 손익 출처와 현금흐름 기준을 일치시킨다.
 export function parseScope(rows: RawRow[], fs: string, dart = true): Parsed[] {
 	const selected = dart ? currentSheets(rows, fs) : [];
-	const out: Parsed[] = [...cashFromSheets(selected), ...incomeFromSheets(selected)];
-	for (const r of rows) {
+	const out: Parsed[] = [...cashFromSheets(selected), ...incomeFromSheets(labelOwners(selected.filter((r) => r.sj_div !== 'CF')))];
+	const rest = rows.filter((r) => r.fs_div === fs && (!dart || r.sj_div === 'BS'));
+	for (const r of dart ? labelOwners(rest) : rest) {
 		const sj = text(r.sj_div);
-		if (r.fs_div !== fs || (dart && ['IS', 'CIS', 'CF'].includes(sj))) continue;
 		const q = Q_BY_CODE[String(r.reprt_code || '')];
 		const year = Number(r.bsns_year);
 		const amt = num(r.thstrm_amount);

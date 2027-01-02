@@ -7,7 +7,7 @@ import { companyStudy } from '$lib/companyStudy/study.server';
 import { companyAnnual, companyCards, companyFinance, companyMarket, companyPageCodes, industryPlace } from '$lib/server/companyData';
 import { PUBLISHED_CARD_NEWS, PUBLISHED_REELS } from '$lib/instagram';
 import type { Currency } from '$lib/report/format';
-import type { CompanyAnnualFinance, CompanyQuarterlyFinance } from '@dartlab/ui-runtime/data/finance/annual';
+import type { CompanyAnnualFinance, CompanyQuarterlyFinance, FinanceStmtRow, MarginRow } from '@dartlab/ui-runtime/data/finance/annual';
 import type { EntryGenerator, PageServerLoad } from './$types';
 
 export const prerender = true;
@@ -39,13 +39,19 @@ interface Change {
 	text: string;
 }
 
-function changeOf(current: number, prior: number | null | undefined): Change | null {
-	if (prior == null) return null;
-	if (prior > 0 && current < 0) return { dir: 'down', text: '적자 전환' };
-	if (prior < 0 && current > 0) return { dir: 'up', text: '흑자 전환' };
-	if (prior <= 0) return null;
-	const pct = ((current - prior) / prior) * 100;
-	return { dir: pct >= 0.05 ? 'up' : pct <= -0.05 ? 'down' : 'flat', text: `${Math.abs(pct).toFixed(1)}%` };
+const dirOf = (change: number): Change['dir'] => (change > 0 ? 'up' : change < 0 ? 'down' : 'flat');
+
+function changeOf(current: number, { before, growth }: FinanceStmtRow): Change | null {
+	if (before == null || growth == null) return null;
+	if (before > 0 && current < 0) return { dir: 'down', text: '적자 전환' };
+	if (before < 0 && current > 0) return { dir: 'up', text: '흑자 전환' };
+	return before > 0 ? { dir: dirOf(growth), text: `${Math.abs(growth).toFixed(1)}%` } : null;
+}
+
+function marginChange(current: number, { before }: MarginRow): Change | null {
+	if (before == null) return null;
+	const diff = Math.round((current - before) * 10) / 10;
+	return { dir: dirOf(diff), text: `${Math.abs(diff).toFixed(1)}%p` };
 }
 
 interface CompanyNumber {
@@ -57,25 +63,17 @@ interface CompanyNumber {
 /** 최근 사업연도의 매출, 영업이익, 영업이익률, 순이익. */
 function headlineNumbers(annual: CompanyAnnualFinance | null, currency: Currency): { year: string; scope: string; items: CompanyNumber[]; opMargin: number | null } | null {
 	if (!annual?.asOf) return null;
-	const row = (key: string) => annual.is.find((r) => r.key === key)?.values ?? [];
-	const revenue = row('revenue');
-	const op = row('operatingIncome');
-	const net = row('netIncome');
 	const items: CompanyNumber[] = [];
-	if (revenue[0] != null) items.push({ label: '매출', value: eokLabel(revenue[0], currency), change: changeOf(revenue[0], revenue[1]) });
-	if (op[0] != null) items.push({ label: '영업이익', value: eokLabel(op[0], currency), change: changeOf(op[0], op[1]) });
-	let opMargin: number | null = null;
-	if (revenue[0] && op[0] != null) {
-		opMargin = Math.round((op[0] / revenue[0]) * 1000) / 10;
-		const prior = revenue[1] && op[1] != null ? Math.round((op[1] / revenue[1]) * 1000) / 10 : null;
-		const diff = prior == null ? null : Math.round((opMargin - prior) * 10) / 10;
-		items.push({
-			label: '영업이익률',
-			value: `${opMargin.toFixed(1)}%`,
-			change: diff == null ? null : { dir: diff > 0 ? 'up' : diff < 0 ? 'down' : 'flat', text: `${Math.abs(diff).toFixed(1)}%p` }
-		});
-	}
-	if (net[0] != null) items.push({ label: '순이익', value: eokLabel(net[0], currency), change: changeOf(net[0], net[1]) });
+	const add = (key: string, label: string) => {
+		const row = annual.is.find((r) => r.key === key);
+		const value = row?.values[0];
+		if (row && value != null) items.push({ label, value: eokLabel(value, currency), change: changeOf(value, row) });
+	};
+	add('revenue', '매출');
+	add('operatingIncome', '영업이익');
+	const opMargin = annual.opMargin.values[0] ?? null;
+	if (opMargin != null) items.push({ label: '영업이익률', value: `${opMargin.toFixed(1)}%`, change: marginChange(opMargin, annual.opMargin) });
+	add('netIncome', '순이익');
 	return items.length ? { year: annual.asOf, scope: annual.scope === 'OFS' ? '별도' : '연결', items, opMargin } : null;
 }
 
@@ -96,26 +94,23 @@ function withRo(text: string): string {
 /** 최근 분기 요약 · 최신 분기의 매출과 전년 같은 분기 대비 변화, 영업이익률, 최근 4개 분기 표. */
 function latestQuarter(quarterly: CompanyQuarterlyFinance | null) {
 	if (!quarterly?.asOf) return null;
-	const at = (key: string) => quarterly.is.find((r) => r.key === key)?.values ?? [];
-	const revenue = at('revenue');
-	const op = at('operatingIncome');
-	const n = quarterly.periods.length;
-	const last = n - 1;
-	const rev = revenue[last];
-	if (rev == null) return null;
-	const margin = (i: number) => (revenue[i] && op[i] != null ? Math.round((op[i]! / revenue[i]!) * 1000) / 10 : null);
-	// 같은 분기의 전년 값은 4칸 앞이다. 분기 이름이 맞는지 확인하고 쓴다.
-	const prior = n >= 5 && quarterly.periods[last - 4]?.slice(2) === quarterly.periods[last].slice(2) ? revenue[last - 4] : null;
+	const row = (key: string) => quarterly.is.find((r) => r.key === key);
+	const revenue = row('revenue');
+	const op = row('operatingIncome');
+	const last = quarterly.periods.length - 1;
+	const rev = revenue?.values[last];
+	if (!revenue || rev == null) return null;
+	const margin = (i: number) => quarterly.opMargin.values[i] ?? null;
 	const revenueText = eokLabel(rev, 'KRW');
 	const rows = [];
 	for (let i = last; i >= Math.max(0, last - 3); i--) {
-		rows.push({ label: quarterLabel(quarterly.periods[i]), revenue: eokShort(revenue[i]), op: eokShort(op[i]), opMargin: margin(i) });
+		rows.push({ label: quarterLabel(quarterly.periods[i]), revenue: eokShort(revenue.values[i]), op: eokShort(op?.values[i] ?? null), opMargin: margin(i) });
 	}
 	return {
 		label: quarterLabel(quarterly.periods[last]),
 		revenue: revenueText,
 		revenueRo: withRo(revenueText),
-		change: changeOf(rev, prior),
+		change: changeOf(rev, revenue),
 		opMargin: margin(last),
 		rows
 	};
