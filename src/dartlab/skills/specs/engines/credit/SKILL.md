@@ -687,9 +687,11 @@ data/credit/              # 내부 데이터 (git 미추적)
 ├── history/ · audit/ · external_grades.json · transition.json · periodic/
 ```
 
-### SSOT 헬퍼 위임
+### 평가 기간과 화면 표시
 
-`credit/metrics.py` 의 `_toDict` / `_annualCols` 는 `analysis/financial/_helpers.py` 의 `toDictBySnakeId` / `annualColsFromPeriods` 를 alias 위임 (Plan v9 P0). credit 은 analysis calc 함수는 호출하지 않지만, 데이터 변환 헬퍼는 SSOT 단일 경로 사용.
+등급은 최신 분기까지 12개월 손익과 현금흐름, 그 분기말 잔액으로 산출하고, 앞선 두 결산 연도의 점수와 가중 평균한다. 12개월 금액을 계산할 수 없으면 계산할 수 있는 가장 최근 기간으로 평가한다. `latestPeriod` 가 평가한 기간이다.
+
+터미널은 등급을 계산하지 않고 `landing/lenses/{code}.json` 에 발행된 `product` 의 등급, 건전도, 부도확률, 축별 점수를 표시한다(`lensProductsBuild.yml`, 매주).
 
 ## 관련 코드 (소비 대상)
 

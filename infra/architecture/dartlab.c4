@@ -266,24 +266,36 @@ model {
       targetOwner 'webCash'
     }
   }
+  webPeriods = process '웹 기간별 금액 계산' {
+    description '사업연도, 분기, 최근 12개월 금액과 같은 기준의 전년 금액을 모든 화면에 제공한다.'
+    metadata {
+      code 'ui/packages/runtime/src/data/finance/periods.ts'
+      entry 'financePeriods'
+      targetOwner 'webCash'
+      targetEntry 'parseScope'
+    }
+  }
   webBundle = result '터미널 재무표와 차트' {
     metadata {
       code 'ui/packages/runtime/src/adapters/public/sources/financeSource.ts'
       entry 'bundleFromRows'
-      targetOwner 'webCash'
-      targetEntry 'parseScope'
+      targetOwner 'webPeriods'
+      targetEntry 'financePeriods'
     }
   }
   webQuarter = result '기업 분기 재무표' {
     metadata {
       code 'ui/packages/runtime/src/data/finance/annual.ts'
       entry 'buildQuarterlyFromRows'
-      targetOwner 'webCash'
-      targetEntry 'parseScope'
+      targetOwner 'webPeriods'
+      targetEntry 'financePeriods'
     }
   }
   filings -[data]-> webCash '국내 재무 공시'
   webCash -[data]-> webStatement '원 단위 금액'
+  webCash -[data]-> webPeriods '계정별 공시 금액'
+  webPeriods -[data]-> webBundle '분기·연간·12개월 금액'
+  webPeriods -[data]-> webQuarter '분기 금액과 증가율'
   webCash -[data]-> webBundle '분기 단독액과 보류'
   webCash -[data]-> webQuarter '분기 단독액과 보류'
   filings -[data]-> sheetChoice '재무 자료'

@@ -1211,7 +1211,7 @@
         "engines.viz.priceChart",
         "engines.viz.financialStructureCharts"
       ],
-      "bodyPreview": "## 엔진 역할\n\n`viz`는 차트 자료와 근거를 생성한다. `emit_chart(spec)`의 결과는 에이전트 이벤트로 전달된다. 정적 차트 자료는 `landing/static/charts/{code}/manifest.json`에서 조회한다. 로컬 채팅은 제목, 요약과 출처를 표시한다. 공유 컴포넌트의 지원 범위만으로 특정 화면에 차트가 표시된다고 판단하지 않는다.\n\n**evidence 회로 강제** — 모든 ChartSpec 은 `evidenceBinding` 또는 `evidenceIds` 가 채워져야 emit. drill-back 으로 차트 점 클릭 시 source 데이터 패널 진입.\n\n## 공개 호출 방식\n\n```python\n# RunPython 안에서\nfrom dartlab.viz import emit_chart, emit_diagram\nimport dartlab\n\nc = dartlab.Company(\"005930\")\nratios = c.panel(\"ratios\", freq=\"Q\")\n\n# 1. 시계열 line\nemit_chart({\n    \"chartType\": \"lin"
+      "bodyPreview": "## 엔진 역할\n\n`viz`는 차트 자료와 근거를 생성한다. `emit_chart(spec)`의 결과는 에이전트 이벤트로 전달된다. 정적 차트 자료는 `landing/static/charts/{code}/manifest.json`에서 조회한다. 로컬 채팅은 제목, 요약과 출처를 표시한다. 공유 컴포넌트의 지원 범위만으로 특정 화면에 차트가 표시된다고 판단하지 않는다.\n\n**evidence 회로 강제** — 모든 ChartSpec 은 `evidenceBinding` 또는 `evidenceIds` 가 채워져야 emit. drill-back 으로 차트 점 클릭 시 source 데이터 패널 진입.\n\n## 공개 호출 방식\n\n```python\n# RunPython 안에서\nfrom dartlab.viz import emit_chart, emit_diagram\nimport dartlab\n\nc = dartlab.Company(\"005930\")\nratios = c.panel(\"ratios\", freq=\"Q\")\n\n# 1. 시계열 line\nemit_chart({\n    \"chartType\": \"line\",\n    \"title\": \"영업이익률 추이\",\n    \"data\": [{\"p"
     },
     {
       "id": "engines.viz.balanceStructureTrend",
