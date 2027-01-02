@@ -108,10 +108,8 @@ describe('분기별 분석 자료', () => {
 	/** 그래프의 모든 요소가 영역 안에 있는지 확인합니다. 보고서 제출 후 예정된 사건은 최신 분기의 오른쪽 한 분기까지 표시합니다. */
 	const inside = ({ fills, lines, bars, dots, labels, rules }: Drawing, axis: string[]) => {
 		const numbers = [...fills, ...lines].flatMap(({ d }) => d.match(/-?[\d.]+/g)!.map(Number));
-		for (const value of [...numbers, ...dots.flatMap(({ x, y }) => [x, y]), ...labels.flatMap(({ x, y }) => [x, y]), ...bars.flatMap(({ x, y, w, h }) => [x, y, x + w, y + h]), ...rules]) {
-			expect(value).toBeGreaterThanOrEqual(-0.01);
-			expect(value).toBeLessThanOrEqual(100 + 100 / axis.length);
-		}
+		const values = [...numbers, ...dots.flatMap(({ x, y }) => [x, y]), ...labels.flatMap(({ x, y }) => [x, y]), ...bars.flatMap(({ x, y, w, h }) => [x, y, x + w, y + h]), ...rules];
+		expect(values.filter((value) => !(value >= -0.01 && value <= 100 + 100 / axis.length))).toEqual([]);
 	};
 	it.each(quarterCodes)('%s의 모든 그래프는 비교하는 분기를 그래프 영역 안에 표시합니다', (code) => {
 		const { axis, rows } = quarterStudy(code)!;
