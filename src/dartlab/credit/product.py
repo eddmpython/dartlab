@@ -224,7 +224,8 @@ def buildCreditProduct(
         "falsifiers": falsifiers,
         "payload": {
             "blockRefs": blockRefs,
-            "gradeHistory": _gradeHistory(company, result),
+            "healthScore": result.get("healthScore"),
+            "axes": [{key: row.get(key) for key in ("name", "score", "weight")} for row in validAxes],
             "coverage": {
                 "validAxes": len(validAxes),
                 "totalAxes": len(axes),
@@ -386,52 +387,6 @@ def _assumptionRows(value: Any) -> list[dict[str, Any]]:
     if not isinstance(value, dict):
         return []
     return [{"id": str(key), "value": item, "source": "userOrScenarioOverride"} for key, item in value.items()]
-
-
-def _gradeHistory(company: Any, result: dict[str, Any]) -> list[dict[str, Any]]:
-    history = result.get("metricsHistory")
-    if not isinstance(history, list) or not history:
-        return []
-    try:
-        from dartlab.credit.features.sectorThresholds import getThresholds
-        from dartlab.credit.scoring.creditScorecard import mapTo20Grade, scoreMetric
-
-        sectorInfo = getattr(company, "sector", None)
-        sector = getattr(sectorInfo, "sector", None) if sectorInfo is not None else None
-        industryGroup = getattr(sectorInfo, "industryGroup", None) if sectorInfo is not None else None
-        thresholds = getThresholds(sector, industryGroup)
-    except (ImportError, AttributeError, KeyError, TypeError, ValueError):
-        return []
-
-    rows = []
-    metricThresholds = (
-        ("ffoToDebt", "ffo_to_debt"),
-        ("debtToEbitda", "debt_to_ebitda"),
-        ("ebitdaInterestCoverage", "ebitda_interest_coverage"),
-        ("debtRatio", "debt_ratio"),
-        ("currentRatio", "current_ratio"),
-    )
-    for periodRow in history:
-        if not isinstance(periodRow, dict):
-            continue
-        scores = []
-        for metric, threshold in metricThresholds:
-            value = scoreMetric(periodRow.get(metric), thresholds[threshold])
-            if value is not None:
-                scores.append(value)
-        if not scores:
-            continue
-        periodScore = round(sum(scores) / len(scores), 2)
-        grade, _, pdEstimate = mapTo20Grade(periodScore)
-        rows.append(
-            {
-                "period": periodRow.get("period"),
-                "score": periodScore,
-                "grade": grade,
-                "pdEstimate": pdEstimate,
-            }
-        )
-    return rows
 
 
 __all__ = ["attachCreditProduct", "blockedCreditResult", "buildCreditProduct"]

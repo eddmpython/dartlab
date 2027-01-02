@@ -6,17 +6,14 @@
 
 from __future__ import annotations
 
-from dartlab.core.utils.helpers import (
-    annualColsFromPeriods,
-    toDictBySnakeId,
-)
+from dartlab.core.utils.helpers import toDictBySnakeId
 from dartlab.credit.scoring._metricsArithmetic import (
+    _assessmentCols,
     _cv,
     _div,
+    _flowAt,
     _getRatios,
-    _isQuarterlyFallback,
     _positiveBaseRatio,
-    _ttmSum,
 )
 from dartlab.credit.scoring._metricsFetchers import (
     _calcSegmentHHI,
@@ -26,13 +23,11 @@ from dartlab.credit.scoring._metricsFetchers import (
     _fetchProfile,
     _fetchRank,
     _fetchSegmentComposition,
+    _periodAmounts,
 )
 from dartlab.synth.borrowings import sumBorrowingsKorean
 
-# SSOT 위임: _toDict / _annualCols 는 analysis/_helpers 의 함수와 동일 로직.
-# 호환을 위한 alias — 신규 코드는 toDictBySnakeId / annualColsFromPeriods 직접 호출.
 _toDict = toDictBySnakeId
-_annualCols = annualColsFromPeriods
 
 
 # ═══════════════════════════════════════════════════════════
@@ -65,41 +60,6 @@ _IS_ACCOUNTS = ("매출액", "영업이익", "당기순이익", "금융비용", 
 _CF_ACCOUNTS = ("영업활동현금흐름", "유형자산의취득", "4.금융비용", "금융비용")
 
 
-def _flowValues(col: str, *, quarterlyMode: bool, allPeriods: set, rows: tuple):
-    """한 기간의 유량 항목을 뽑는다. 분기 fallback 이면 최근 네 분기를 합친다.
-
-    잔액 항목(자산, 부채)은 시점 값이라 그대로 읽으면 되지만 유량 항목(매출, 이익, 현금흐름)은
-    기간 합이라 분기 자료에서 연간을 만들려면 더해야 한다. 그 차이를 안 지키면 분기만 공시하는
-    회사의 매출이 네 배 작게 잡힌다.
-
-    이자비용은 손익계산서에 없는 회사가 있어 금융비용, 현금흐름표 금융비용 순으로 내려간다.
-    """
-    rev, oi, ni, dep, ocf, capex, intCost, finCost, cfFinCost = rows
-    if quarterlyMode:
-        revenue = _ttmSum(rev, col, allPeriods)
-        opIncome = _ttmSum(oi, col, allPeriods)
-        netIncome = _ttmSum(ni, col, allPeriods)
-        depreciation = _ttmSum(dep, col, allPeriods)
-        ocfVal = _ttmSum(ocf, col, allPeriods)
-        capexVal = _ttmSum(capex, col, allPeriods)
-        ie = (
-            _ttmSum(intCost, col, allPeriods)
-            or _ttmSum(finCost, col, allPeriods)
-            or _ttmSum(cfFinCost, col, allPeriods)
-        )
-    else:
-        revenue = rev.get(col)
-        opIncome = oi.get(col)
-        netIncome = ni.get(col)
-        depreciation = dep.get(col)
-        ocfVal = ocf.get(col)
-        capexVal = capex.get(col)
-        ie = intCost.get(col) or finCost.get(col) or cfFinCost.get(col)
-    if capexVal is not None:
-        capexVal = abs(capexVal)
-    return revenue, opIncome, netIncome, depreciation, ocfVal, capexVal, ie
-
-
 def _loadCreditStatements(company) -> tuple[dict, list, dict, dict] | None:
     """신용 지표가 필요한 세 재무제표를 한 번에 읽는다. 필수 둘이 없으면 None.
 
@@ -109,17 +69,17 @@ def _loadCreditStatements(company) -> tuple[dict, list, dict, dict] | None:
     계정 목록을 상수로 빼 둔 이유는 회사마다 표기가 갈려 fallback 이 계속 늘기 때문이다.
     목록이 본문 안에 있으면 새 표기를 더할 때 데이터 수집 로직을 지나며 읽게 된다.
     """
-    bsParsed = _toDict(company.select("BS", list(_BS_ACCOUNTS)))
+    bsParsed = _toDict(company.select("BS", list(_BS_ACCOUNTS), strict=False))
     if bsParsed is None:
         return None
     bsData, bsPeriods = bsParsed
 
-    isParsed = _toDict(company.select("IS", list(_IS_ACCOUNTS)))
+    isParsed = _toDict(company.select("IS", list(_IS_ACCOUNTS), strict=False))
     if isParsed is None:
         return None
     isData, _ = isParsed
 
-    cfParsed = _toDict(company.select("CF", list(_CF_ACCOUNTS)))
+    cfParsed = _toDict(company.select("CF", list(_CF_ACCOUNTS), strict=False))
     cfData: dict = cfParsed[0] if cfParsed is not None else {}
     return bsData, bsPeriods, isData, cfData
 
@@ -143,13 +103,13 @@ def calcAllMetrics(company, *, basePeriod: str | None = None) -> dict | None:
 
     Args:
         company: DartCompany 또는 EdgarCompany 인스턴스.
-        basePeriod: 분석 기준 기간 (예 ``"2024"``). None 시 최신 9 년.
+        basePeriod: 분석 기준 기간 (예 ``"2024"``). None 이면 최신 분기까지 12개월과 그 앞의 결산 연도.
 
     Returns
     -------
     dict | None
         history : list[dict] — 기간별 지표 시계열. 각 dict 포함 키:
-            period : str — 기간 (예: "2024")
+            period : str — 기간. 첫 행은 최신 분기(예: "2026Q3", 12개월 손익과 분기말 잔액), 나머지는 결산 연도
             totalAssets : float | None — 자산총계 (원)
             totalBorrowing : float | None — 총차입금 (원)
             ebitda : float | None — EBITDA (원)
@@ -173,7 +133,7 @@ def calcAllMetrics(company, *, basePeriod: str | None = None) -> dict | None:
         businessStability : dict — 사업 안정성 지표
             opMarginCV : float | None — 영업이익률 변동계수 (%)
             revenueCV : float | None — 매출 변동계수 (%)
-            latestRevenue : float | None — 최신 매출 (원)
+            latestRevenue : float | None — 최신 12개월 매출 (원)
             avgMargin : float | None — 평균 영업이익률 (%)
             segmentHHI : float | None — 부문 HHI (점)
         reliability : dict — 재무 신뢰성 (Beneish M, Piotroski F 등)
@@ -195,8 +155,7 @@ def calcAllMetrics(company, *, basePeriod: str | None = None) -> dict | None:
         (15.2, '적정')
 
     Guide:
-        9 년 시계열 산출 (basePeriod=None). 부분 분기 (R25-1 partial period)
-        는 evaluateCompany 가 건너뛴다. 본 함수는 모든 행 반환.
+        12개월 손익과 현금흐름을 모두 계산할 수 없는 최신 분기는 제외하고, 계산할 수 있는 가장 최근 기간부터 반환한다.
 
     SeeAlso:
         - ``credit.engine.evaluateCompany``: 본 함수 호출자
@@ -208,7 +167,7 @@ def calcAllMetrics(company, *, basePeriod: str | None = None) -> dict | None:
         필요할 때 (드물다).
 
     How:
-        company.select BS/IS/CF → 9 년 시계열 → 30+ metric piecewise 계산 → notes 보강 →
+        company.select BS/IS/CF → 최신 분기와 결산 연도 시계열 → 30+ metric piecewise 계산 → notes 보강 →
         businessStability/reliability/disclosureRisk 합성.
 
     Requires:
@@ -241,32 +200,28 @@ def calcAllMetrics(company, *, basePeriod: str | None = None) -> dict | None:
         return None
     bsData, bsPeriods, isData, cfData = statements
 
-    yCols = _annualCols(bsPeriods, basePeriod, 9)
+    yCols = _assessmentCols(bsPeriods, bsData.get("자산총계", {}), basePeriod)
     if len(yCols) < 2:
         return None
 
-    # Q4 fallback 감지 — IS/CF 플로우 변수에 TTM 합산 필요
-    _quarterlyMode = _isQuarterlyFallback(yCols)
-    _allPeriods = set(bsPeriods)
-
-    # 행 추출. 차입금 fallback 은 col loop 안에서 sumBorrowingsKorean 에 위임한다.
-    # 예전에는 여기서 비유동부채, 이익잉여금, 매출총이익을 꺼내 놓고 이름에 담지 않아
-    # 그대로 버렸다. 세 줄은 아무 일도 하지 않으면서 "이 값을 쓴다" 고 읽히던 자리다.
-    ta = bsData.get("자산총계", {})
-    tl = bsData.get("부채총계", {})
-    eq = bsData.get("자본총계", {})
-    ca = bsData.get("유동자산", {})
-    cl = bsData.get("유동부채", {})
+    balances = {
+        "assets": bsData.get("자산총계", {}),
+        "liabilities": bsData.get("부채총계", {}),
+        "equity": bsData.get("자본총계", {}),
+        "currentAssets": bsData.get("유동자산", {}),
+        "currentLiabilities": bsData.get("유동부채", {}),
+    }
+    flows = {
+        "revenue": isData.get("매출액", {}),
+        "operatingIncome": isData.get("영업이익", {}),
+        "netIncome": isData.get("당기순이익", {}),
+        "operatingCashflow": cfData.get("영업활동현금흐름", {}),
+    }
     cash = bsData.get("현금및현금성자산", {})
-
-    rev = isData.get("매출액", {})
-    oi = isData.get("영업이익", {})
-    ni = isData.get("당기순이익", {})
     finCost = isData.get("금융비용", {})
     intCost = isData.get("이자비용", {})
     dep = isData.get("감가상각비", {})
 
-    ocf = cfData.get("영업활동현금흐름", {})
     capex = cfData.get("유형자산의취득", {})
     # CF 이자비용 fallback (IS에 이자비용/금융비용이 없는 기업용)
     cfFinCost = cfData.get("4.금융비용", {}) or cfData.get("금융비용", {})
@@ -282,22 +237,19 @@ def calcAllMetrics(company, *, basePeriod: str | None = None) -> dict | None:
     revenues = []
 
     for col in yCols[:-1]:
-        totalAssets = ta.get(col)
-        totalDebt = tl.get(col)
-        equity = eq.get(col)
-        curAssets = ca.get(col)
-        curLiab = cl.get(col)
+        amounts = _periodAmounts(company, col, balances, flows)
+        totalAssets, totalDebt, equity = amounts["assets"], amounts["liabilities"], amounts["equity"]
+        curAssets, curLiab = amounts["currentAssets"], amounts["currentLiabilities"]
+        revenue, opIncome = amounts["revenue"], amounts["operatingIncome"]
+        netIncome, ocfVal = amounts["netIncome"], amounts["operatingCashflow"]
         cashVal = cash.get(col)
+        depreciation, capexVal = _flowAt(dep, col), _flowAt(capex, col)
+        if capexVal is not None:
+            capexVal = abs(capexVal)
+        ie = next((v for row in (intCost, finCost, cfFinCost) if (v := _flowAt(row, col))), None)
 
         # 차입금 분리/통합 fallback 위임 (synth.borrowings.sumBorrowingsKorean)
         stBorrow, ltBorrow, totalBorrowing = sumBorrowingsKorean(bsData, col)
-
-        revenue, opIncome, netIncome, depreciation, ocfVal, capexVal, ie = _flowValues(
-            col,
-            quarterlyMode=_quarterlyMode,
-            allPeriods=_allPeriods,
-            rows=(rev, oi, ni, dep, ocf, capex, intCost, finCost, cfFinCost),
-        )
 
         # EBITDA
         ebitda = (opIncome + (depreciation or 0)) if opIncome is not None else None
@@ -373,11 +325,14 @@ def calcAllMetrics(company, *, basePeriod: str | None = None) -> dict | None:
 
     if not history:
         return None
+    observed = (i for i, row in enumerate(history) if row["ebitda"] is not None or row["ocf"] is not None)
+    start = next(observed, 0)
+    history, opMargins, revenues = history[start:], opMargins[start:], revenues[start:]
 
     # ── 축 5: 사업 안정성 (전체 기간 대상) ──
     opMarginCV = _cv(opMargins)
     revenueCV = _cv(revenues)
-    latestRevenue = revenues[0] if revenues else None
+    latestRevenue = revenues[0]
     avgMargin = None
     validMargins = [m for m in opMargins if m is not None]
     if validMargins:

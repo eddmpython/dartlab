@@ -1,4 +1,4 @@
-"""credit/scoring/metrics 작은 헬퍼: 안전 나눗셈·변동계수·분기 fallback·TTM 합산.
+"""credit/scoring/metrics 작은 헬퍼: 안전 나눗셈·변동계수·평가 기간·12개월 합산.
 
 credit/scoring/metrics.py 가 999 줄 god module 이라 작은 헬퍼 분리.
 identity 보존을 위해 metrics.py 가 본 모듈에서 re-export 한다.
@@ -6,8 +6,8 @@ identity 보존을 위해 metrics.py 가 본 모듈에서 re-export 한다.
 함수:
 - _div(a, b, pct): 안전 나눗셈 (None/0 가드, 절대값 분모)
 - _cv(values): 변동계수 (CV % = std / |mean| × 100)
-- _isQuarterlyFallback(cols): _annualCols 결과 Q4 fallback 여부
-- _ttmSum(flowData, qCol, allPeriods): credit 차입금 TTM 합산
+- _assessmentCols(periods, totalAssets, basePeriod): 최신 분기말과 그 앞의 결산 연도
+- _flowAt(flowData, col): 연도는 연간 금액, 분기는 그 분기까지 12개월 금액
 - _getRatios(company): company._finance.ratios 안전 접근
 
 ``_getRatios`` 본체는 L1.5 ``synth.companyAccess.ratiosOf`` 로 내려갔다. analysis 의
@@ -17,8 +17,7 @@ identity 보존을 위해 metrics.py 가 본 모듈에서 re-export 한다.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
-
+from dartlab.core.utils.helpers import annualColsFromPeriods
 from dartlab.synth.companyAccess import ratiosOf as _getRatios
 
 
@@ -53,22 +52,27 @@ def _cv(values: list) -> float | None:
     return round((variance**0.5) / abs(mean) * 100, 2)
 
 
-def _isQuarterlyFallback(cols: list[str]) -> bool:
-    """``_annualCols`` 결과가 4자리 연도가 아닌 Q4 fallback 인지 판별."""
-    return bool(cols) and "Q" in cols[0]
+def _assessmentCols(periods: list[str], totalAssets: dict, basePeriod: str | None = None) -> list[str]:
+    cols = annualColsFromPeriods(periods, basePeriod, 9)
+    if not cols or "Q" in cols[0] or f"{cols[0]}Q4" in periods:
+        return cols
+    quarters = sorted((p for p in periods if p.startswith(f"{cols[0]}Q")), reverse=True)
+    latest = next((q for q in quarters if totalAssets.get(q) is not None), None)
+    return cols if latest is None else [latest, *cols[1:]]
 
 
-def _ttmSum(flowData: dict, qCol: str, allPeriods: Iterable[str]) -> float | None:
-    """credit 차입금 산출용 TTM 합산. annualSumFlow credit 모드 alias."""
-    from dartlab.core.utils.flow import annualSumFlow
-
-    return annualSumFlow(flowData, qCol, allPeriods, withFallback=False)
+def _flowAt(flowData: dict, col: str) -> float | None:
+    if "Q" not in col:
+        return flowData.get(col)
+    end = int(col[:4]) * 4 + int(col[-1]) - 1
+    values = [v for i in range(end - 3, end + 1) if (v := flowData.get(f"{i // 4}Q{i % 4 + 1}")) is not None]
+    return sum(values) if len(values) == 4 else None
 
 
 __all__ = [
+    "_assessmentCols",
     "_cv",
     "_div",
+    "_flowAt",
     "_getRatios",
-    "_isQuarterlyFallback",
-    "_ttmSum",
 ]

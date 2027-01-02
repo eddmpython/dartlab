@@ -19,6 +19,7 @@ identity 보존을 위해 engine.py 가 본 모듈에서 re-export 한다.
 
 from __future__ import annotations
 
+from dartlab.credit._engineCHS import _closingPrices, _sharesOutstanding
 from dartlab.credit._engineConfig import _CONFIG
 
 
@@ -69,31 +70,17 @@ def _notchForCapex(latest, **_) -> list[tuple[int, str]]:
 
 def _notchForMarketCap(company, **_) -> list[tuple[int, str]]:
     """규칙 6: 시가총액 상위 = 시장이 인정한 시장 지위."""
-    try:
-        priceData = company.gather("price") if hasattr(company, "gather") else None
-        if priceData is None or len(priceData) == 0:
-            return []
-        epsResult = company.select("IS", ["기본주당이익", "당기순이익"])
-        from dartlab.core.utils.helpers import toDict as _tdNotch
-
-        epsParsed = _tdNotch(epsResult)
-        if not epsParsed:
-            return []
-        ed, ep = epsParsed
-        eps = (ed.get("기본주당이익", {}) or {}).get(ep[0] if ep else "")
-        niE = (ed.get("당기순이익", {}) or {}).get(ep[0] if ep else "")
-        closeCol = "close" if "close" in priceData.columns else "종가"
-        if not (eps and abs(eps) > 0 and niE and closeCol in priceData.columns):
-            return []
-        shares = abs(niE / eps)
-        latestClose = priceData[closeCol].drop_nulls().to_list()[-1]
-        mktCap = shares * latestClose
-        if mktCap > _CONFIG["mktcap_top30"]:
-            return [(3, f"시가총액 {mktCap / 1e12:.0f}조 (시장 지위)")]
-        if mktCap > _CONFIG["mktcap_top100"]:
-            return [(1, f"시가총액 {mktCap / 1e12:.0f}조")]
-    except (TypeError, ValueError, KeyError, AttributeError, IndexError, ZeroDivisionError):
-        pass
+    closes = _closingPrices(company)
+    if not closes:
+        return []
+    shares = _sharesOutstanding(company)
+    if not shares:
+        return []
+    marketCap = shares * closes[-1]
+    if marketCap > _CONFIG["mktcap_top30"]:
+        return [(3, f"시가총액 {marketCap / 1e12:.0f}조 (시장 지위)")]
+    if marketCap > _CONFIG["mktcap_top100"]:
+        return [(1, f"시가총액 {marketCap / 1e12:.0f}조")]
     return []
 
 
@@ -104,7 +91,7 @@ def _notchForConsecutiveProfit(metrics, **_) -> list[tuple[int, str]]:
         niHistory = [h.get("operatingIncome") for h in metrics["history"][:5]]
         allPositive = all(v is not None and v > 0 for v in niHistory)
         if allPositive:
-            return [(1, f"연속 {histLen}기 영업흑자 (경영 안정성)")]
+            return [(1, "연속 5기 영업흑자 (경영 안정성)")]
     return []
 
 

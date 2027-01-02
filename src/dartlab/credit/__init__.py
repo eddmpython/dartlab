@@ -434,7 +434,7 @@ def credit(
 
         return blockedCreditResult(
             company,
-            reason="해당 시장에는 검증된 dCR calibration이 없거나 필수 재무 근거가 부족합니다.",
+            reason="dCR 등급은 필요한 재무제표를 공시한 국내 일반기업에만 발행합니다.",
             basePeriod=basePeriod,
         )
 
@@ -541,7 +541,7 @@ def creditCompany(
 
         return blockedCreditResult(
             company,
-            reason="해당 시장에는 검증된 dCR calibration이 없거나 필수 재무 근거가 부족합니다.",
+            reason="dCR 등급은 필요한 재무제표를 공시한 국내 일반기업에만 발행합니다.",
             basePeriod=basePeriod,
         )
 

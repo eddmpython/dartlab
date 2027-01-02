@@ -1,7 +1,7 @@
 """credit 엔진 단위 테스트 — MockCompany로 합성 데이터 사용.
 
 coverage 대상:
-- credit/metrics.py: calcAllMetrics, _div, _cv, _toDict, _annualCols
+- credit/metrics.py: calcAllMetrics, _div, _cv, _toDict
 - credit/engine.py: evaluateCompany, _isFinancial, _isHolding, _isCaptiveFinance
 - credit/calcs.py: calcCreditMetrics, calcCreditScore
 - core/finance/creditScorecard.py: scoreMetric, weightedScore, mapTo20Grade,
@@ -457,21 +457,6 @@ class TestMetricsHelpers:
         from dartlab.credit.scoring.metrics import _cv
 
         assert _cv([1, -1, 0]) is None
-
-    def test_annualCols(self):
-        from dartlab.credit.scoring.metrics import _annualCols
-
-        periods = ["2024", "2023", "2022", "2021", "2024Q4"]
-        result = _annualCols(periods, None, 3)
-        assert result == ["2024", "2023", "2022"]
-
-    def test_annualCols_basePeriod(self):
-        from dartlab.credit.scoring.metrics import _annualCols
-
-        periods = ["2024", "2023", "2022"]
-        result = _annualCols(periods, "2023", 5)
-        assert "2024" not in result
-        assert "2023" in result
 
 
 class TestCalcAllMetrics:

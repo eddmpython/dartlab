@@ -65,6 +65,9 @@ def testCreditProductPreservesGradeAndExposesCoverage() -> None:
     assert product["conclusion"]["label"] == "dCR-AA"
     assert product["confidence"]["score"] == 90.0
     assert product["scenarios"][1]["id"] == "moderateStress"
+    assert product["payload"]["healthScore"] == 87.5
+    assert product["payload"]["axes"][0] == {"name": "채무상환능력", "score": 10.0, "weight": 40}
+    assert len(product["payload"]["axes"]) == 3
     debtService = next(row for row in product["claims"] if row["id"] == "credit.debtService")
     assert debtService["direction"] == "adverse"
     assert debtService["basis"] == "creditNarrative"

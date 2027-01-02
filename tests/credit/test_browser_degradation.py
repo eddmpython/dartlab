@@ -119,3 +119,16 @@ def test_chsAdjustment_distinguishesMissingPricesFromInvalidData() -> None:
     with pytest.raises(SourceAttemptsExhaustedError) as caught:
         _calcCHSAdjustment(company, 70.0)
     assert caught.value is invalid
+
+
+@pytest.mark.unit
+def test_marketCapNotch_usesReportedSharesAndSkipsWithoutPrices() -> None:
+    from dartlab.core.sourceErrors import SourceUnavailableError
+    from dartlab.credit._engineNotch import _notchForMarketCap
+
+    company = Mock()
+    company._profileAccessor.sharesOutstanding = 100_000_000
+    company.gather.return_value = pl.DataFrame({"date": ["20261229", "20261230"], "close": [90_000.0, 110_000.0]})
+    assert _notchForMarketCap(company) == [(1, "시가총액 11조")]
+    company.gather.side_effect = SourceUnavailableError("미제공")
+    assert _notchForMarketCap(company) == []

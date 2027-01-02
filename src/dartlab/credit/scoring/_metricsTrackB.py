@@ -4,18 +4,18 @@ from __future__ import annotations
 
 import math
 
-from dartlab.core.utils.helpers import annualColsFromPeriods, toDictBySnakeId
+from dartlab.core.utils.extract import getTTM
+from dartlab.core.utils.helpers import toDictBySnakeId
 from dartlab.credit.scoring._metricsArithmetic import (
+    _assessmentCols,
     _cv,
     _div,
-    _getRatios,
-    _isQuarterlyFallback,
+    _flowAt,
     _positiveBaseRatio,
-    _ttmSum,
 )
+from dartlab.credit.scoring._metricsFetchers import _fetchReportedAmounts, _periodAmounts
 
 _toDict = toDictBySnakeId
-_annualCols = annualColsFromPeriods
 
 
 def _positiveFinite(value) -> bool:
@@ -53,7 +53,7 @@ def calcSeparateMetrics(company) -> dict | None:
     Returns
     -------
     dict | None
-        period : str | None — 별도재무제표 기간
+        period : str | None — 별도재무제표의 최신 분기. 손익과 현금흐름은 이 분기까지 12개월, 잔액은 이 분기말
         totalAssets : float — 별도 자산총계 (원)
         totalBorrowing : float — 별도 총차입금 (원)
         ebitda : float — 별도 EBITDA (원)
@@ -85,7 +85,7 @@ def calcSeparateMetrics(company) -> dict | None:
         지주사 답변 시.
 
     How:
-        company._getFinanceBuild("y", "OFS") 추출 → 최신 기간 BS/IS/CF 값 → 파생 비율 산출.
+        company._getFinanceBuild("q", "OFS") 추출 → 분기말 잔액과 최근 네 분기 합계 → 파생 비율 산출.
 
     Requires:
         - L1 raw: 별도재무제표 (OFS) 보유
@@ -100,7 +100,7 @@ def calcSeparateMetrics(company) -> dict | None:
         인용 금지.
     """
     try:
-        ofs = company._getFinanceBuild("y", "OFS")
+        ofs = company._getFinanceBuild("q", "OFS")
     except (AttributeError, TypeError, FileNotFoundError):
         return None
     if ofs is None:
@@ -110,29 +110,32 @@ def calcSeparateMetrics(company) -> dict | None:
     if not periods:
         return None
 
-    bs = series.get("BS", {})
-    is_ = series.get("IS", {})
-    cf = series.get("CF", {})
-    idx = -1  # 최신 기간
+    balances = {key: values[-1] for key, values in series.get("BS", {}).items() if len(values) == len(periods)}
 
-    def _val(data: dict, key: str) -> float | None:
-        vals = data.get(key)
-        if vals is None or not isinstance(vals, list):
-            return None
-        return vals[idx] if abs(idx) <= len(vals) else None
+    def _balance(*keys: str) -> float | None:
+        return next((v for key in keys if (v := balances.get(key))), None)
 
-    ta = _val(bs, "total_assets")
-    tl = _val(bs, "total_liabilities")
-    eq = _val(bs, "total_stockholders_equity")
-    stb = _val(bs, "shortterm_borrowings") or 0
-    ltb = _val(bs, "longterm_borrowings") or 0
-    bonds = _val(bs, "bonds_payable") or _val(bs, "debentures") or 0
-    cash = _val(bs, "cash_and_cash_equivalents") or 0
-    oi = _val(is_, "operating_profit") or 0
-    rev = _val(is_, "sales") or _val(is_, "revenue") or 0
-    dep = _val(is_, "depreciation") or _val(is_, "depreciation_and_amortisation") or 0
-    ocfVal = _val(cf, "operating_cashflow") or _val(cf, "cash_flows_from_operating_activities") or 0
-    capexVal = abs(_val(cf, "purchase_of_property_plant_and_equipment") or 0)
+    def _flow(statement: str, *keys: str) -> float:
+        return next((v for key in keys if (v := getTTM(series, statement, key, maxTrailingNones=0))), 0)
+
+    period = periods[-1].replace("-", "")
+    reported = _fetchReportedAmounts(company, period, "OFS") or {
+        "assets": _balance("total_assets"),
+        "liabilities": _balance("total_liabilities"),
+        "equity": _balance("total_stockholders_equity"),
+        "operatingIncome": _flow("IS", "operating_profit"),
+        "revenue": _flow("IS", "sales", "revenue"),
+        "operatingCashflow": _flow("CF", "operating_cashflow", "cash_flows_from_operating_activities"),
+    }
+    ta, tl, eq = reported["assets"], reported["liabilities"], reported["equity"]
+    oi, rev = reported["operatingIncome"] or 0, reported["revenue"] or 0
+    ocfVal = reported["operatingCashflow"] or 0
+    stb = _balance("shortterm_borrowings") or 0
+    ltb = _balance("longterm_borrowings") or 0
+    bonds = _balance("bonds_payable", "debentures") or 0
+    cash = _balance("cash_and_cash_equivalents") or 0
+    dep = _flow("IS", "depreciation", "depreciation_and_amortisation")
+    capexVal = abs(_flow("CF", "purchase_of_property_plant_and_equipment"))
 
     if ta is None or ta == 0:
         return None
@@ -143,7 +146,7 @@ def calcSeparateMetrics(company) -> dict | None:
     fcfVal = ocfVal - capexVal if ocfVal else None
 
     result = {
-        "period": periods[idx] if abs(idx) <= len(periods) else None,
+        "period": period,
         "totalAssets": ta,
         "totalBorrowing": totalBorrowing,
         "ebitda": ebitda,
@@ -240,64 +243,55 @@ def calcFinancialMetrics(company, *, basePeriod: str | None = None) -> dict | No
     bsResult = company.select(
         "BS",
         ["자산총계", "부채총계", "자본총계", "유동자산", "유동부채", "현금및현금성자산", "현금및예치금"],
+        strict=False,
     )
     bsParsed = _toDict(bsResult)
     if bsParsed is None:
         return None
     bsData, bsPeriods = bsParsed
 
-    isResult = company.select("IS", ["이자수익", "금융이익", "당기순이익", "대손상각비", "영업이익"])
+    isResult = company.select("IS", ["이자수익", "금융이익", "당기순이익", "대손상각비", "영업이익"], strict=False)
     isParsed = _toDict(isResult)
     if isParsed is None:
         return None
     isData, _ = isParsed
 
-    cfResult = company.select("CF", ["영업활동현금흐름"])
+    cfResult = company.select("CF", ["영업활동현금흐름"], strict=False)
     cfParsed = _toDict(cfResult)
     cfData = cfParsed[0] if cfParsed else {}
 
-    yCols = _annualCols(bsPeriods, basePeriod, 9)
+    yCols = _assessmentCols(bsPeriods, bsData.get("자산총계", {}), basePeriod)
     if len(yCols) < 2:
         return None
 
-    _qMode = _isQuarterlyFallback(yCols)
-    _allP = set(bsPeriods)
-
     # 금융업: 금융이익(순영업수익)을 우선. 이자수익은 부수 항목일 수 있음
     financialIncome = isData.get("금융이익", {}) or isData.get("이자수익", {})
-    ni = isData.get("당기순이익", {})
     provision = isData.get("대손상각비", {})
-    oi = isData.get("영업이익", {})
-    ta = bsData.get("자산총계", {})
-    eq = bsData.get("자본총계", {})
     cash = bsData.get("현금및현금성자산", {}) or bsData.get("현금및예치금", {})
-    ca = bsData.get("유동자산", {})
-    cl = bsData.get("유동부채", {})
-    ocf = cfData.get("영업활동현금흐름", {})
+    balances = {
+        "assets": bsData.get("자산총계", {}),
+        "equity": bsData.get("자본총계", {}),
+        "currentAssets": bsData.get("유동자산", {}),
+        "currentLiabilities": bsData.get("유동부채", {}),
+    }
+    flows = {
+        "netIncome": isData.get("당기순이익", {}),
+        "operatingIncome": isData.get("영업이익", {}),
+        "operatingCashflow": cfData.get("영업활동현금흐름", {}),
+    }
 
     history = []
     roaList = []
     revList = []
 
     for col in yCols[:-1]:
-        totalAssets = ta.get(col)
-        equity = eq.get(col)
+        amounts = _periodAmounts(company, col, balances, flows)
+        totalAssets, equity = amounts["assets"], amounts["equity"]
+        curAssets, curLiab = amounts["currentAssets"], amounts["currentLiabilities"]
+        netIncome, opIncome = amounts["netIncome"], amounts["operatingIncome"]
+        ocfVal = amounts["operatingCashflow"]
         cashVal = cash.get(col)
-        curAssets = ca.get(col)
-        curLiab = cl.get(col)
-
-        if _qMode:
-            incomeValue = _ttmSum(financialIncome, col, _allP)
-            netIncome = _ttmSum(ni, col, _allP)
-            provCharge = _ttmSum(provision, col, _allP)
-            opIncome = _ttmSum(oi, col, _allP)
-            ocfVal = _ttmSum(ocf, col, _allP)
-        else:
-            incomeValue = financialIncome.get(col)
-            netIncome = ni.get(col)
-            provCharge = provision.get(col)
-            opIncome = oi.get(col)
-            ocfVal = ocf.get(col)
+        incomeValue, provCharge = _flowAt(financialIncome, col), _flowAt(provision, col)
 
         if not _positiveFinite(totalAssets):
             continue

@@ -4,8 +4,8 @@ credit/features/narrative.py 가 934 줄이라 trend 라인 5 + 인과 빌더 3 
 identity 보존을 위해 narrative.py 가 본 모듈에서 re-export 한다.
 
 추세 라인 헬퍼:
-- _trendRevenueLine — 매출 전년비
-- _trendOpIncomeLine — 영업이익 전년비 (|>30%|)
+- _trendRevenueLine — 직전 결산 연도 대비 매출
+- _trendOpIncomeLine — 직전 결산 연도 대비 영업이익 (|>30%|)
 - _trendDebtEbitdaLine — Debt/EBITDA 변화
 - _trendDebtRatioLine — 부채비율 변화 (|>5pp|)
 - _trendMultiYearStoryLine — 3~5년 시계열 V자/연속 추세
@@ -26,18 +26,23 @@ def _fmtTril(v) -> str:
     return formatKr(v, withWon=True, nullStr="N/A")
 
 
+def _periodLabel(row: dict) -> str:
+    period = str(row.get("period") or "직전 결산")
+    return f"{period}년" if period.isdigit() else period
+
+
 def _trendRevenueLine(h0: dict, h1: dict) -> str | None:
-    """매출 전년비."""
+    """직전 결산 연도 대비 매출."""
     rev0, rev1 = h0.get("revenue"), h1.get("revenue")
     if not (rev0 and rev1 and rev1 != 0):
         return None
     chg = (rev0 - rev1) / abs(rev1) * 100
     direction = "증가" if chg > 0 else "감소"
-    return f"매출 전년비 {'+' if chg > 0 else ''}{chg:.0f}% {direction}"
+    return f"매출 {_periodLabel(h1)} 대비 {'+' if chg > 0 else ''}{chg:.0f}% {direction}"
 
 
 def _trendOpIncomeLine(h0: dict, h1: dict) -> str | None:
-    """영업이익 전년비 (|>30%|)."""
+    """직전 결산 연도 대비 영업이익 (|>30%|)."""
     oi0, oi1 = h0.get("operatingIncome"), h1.get("operatingIncome")
     if not (oi0 and oi1 and oi1 != 0):
         return None
@@ -76,26 +81,23 @@ def _trendMultiYearStoryLine(history: list[dict]) -> str | None:
     """3~5년 Debt/EBITDA 시계열 스토리 (V자 or 연속 개선/악화)."""
     if len(history) < 4:
         return None
-    deList = [h.get("debtToEbitda") for h in history[:5]]
-    validDe = [(i, v) for i, v in enumerate(deList) if v is not None]
-    if len(validDe) < 3:
+    observed = [h for h in reversed(history[:5]) if h.get("debtToEbitda") is not None]
+    labels = [_periodLabel(h) for h in observed]
+    values = [h["debtToEbitda"] for h in observed]
+    if len(set(values)) < 3:
         return None
-    values = [v for _, v in validDe]
-    peak = max(values)
-    trough = min(values)
-    peakIdx = values.index(peak)
-    troughIdx = values.index(trough)
-    periods = [h.get("period", "") for h in history[:5]]
-    if peak > trough * 2 and peakIdx > troughIdx:
+    peak = values.index(max(values))
+    trough = values.index(min(values[: peak + 1]))
+    if values[peak] > values[trough] * 2 and values[peak] > values[-1] * 2:
         return (
-            f"Debt/EBITDA가 {periods[troughIdx]}년 {trough:.1f}배에서 "
-            f"{periods[peakIdx]}년 {peak:.1f}배까지 악화 후 "
-            f"{periods[0]}년 {values[0]:.1f}배로 회복."
+            f"Debt/EBITDA가 {labels[trough]} {values[trough]:.1f}배에서 "
+            f"{labels[peak]} {values[peak]:.1f}배까지 악화 후 "
+            f"{labels[-1]} {values[-1]:.1f}배로 회복."
         )
-    if all(values[i] >= values[i + 1] for i in range(len(values) - 1)):
-        return f"Debt/EBITDA가 {len(values)}개년 연속 개선 추세."
-    if all(values[i] <= values[i + 1] for i in range(len(values) - 1)):
-        return f"Debt/EBITDA가 {len(values)}개년 연속 악화 추세."
+    if values == sorted(values, reverse=True):
+        return f"Debt/EBITDA가 {len(values)}개 기간 연속 개선 추세."
+    if values == sorted(values):
+        return f"Debt/EBITDA가 {len(values)}개 기간 연속 악화 추세."
     return None
 
 

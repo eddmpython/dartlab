@@ -10,6 +10,8 @@ L1.5 scan 의 disclosureRisk/governance.scorer/screen.rank 와 core.companyAcces
 
 from __future__ import annotations
 
+from dartlab.credit.scoring._metricsArithmetic import _flowAt
+
 # ═══════════════════════════════════════════════════════════
 # notes / sections / scan 데이터 수집
 # ═══════════════════════════════════════════════════════════
@@ -207,6 +209,19 @@ def _fetchRank(company) -> dict | None:
         return None
 
 
+def _fetchReportedAmounts(company, period: str, scope: str = "CFS") -> dict:
+    reported = getattr(company, "_reportedAmounts", None)
+    return (reported(scope).get(period if "Q" in period else f"{period}Q4") or {}) if reported is not None else {}
+
+
+def _periodAmounts(company, period: str, balances: dict[str, dict], flows: dict[str, dict]) -> dict:
+    if reported := _fetchReportedAmounts(company, period):
+        return {name: reported[name] for name in (*balances, *flows)}
+    return {name: row.get(period) for name, row in balances.items()} | {
+        name: _flowAt(row, period) for name, row in flows.items()
+    }
+
+
 def _fetchNotes(company, key: str) -> list[dict] | None:
     """notes에서 DataFrame을 dict 리스트로 안전하게 추출."""
     try:
@@ -351,5 +366,7 @@ __all__ = [
     "_fetchNotes",
     "_fetchProfile",
     "_fetchRank",
+    "_fetchReportedAmounts",
     "_fetchSegmentComposition",
+    "_periodAmounts",
 ]

@@ -155,8 +155,8 @@ def _evaluateFinancial(
     observedProxyMetrics = sum(1 for axis in axes for item in axis["metrics"] if item.get("status") == "observed")
     totalProxyMetrics = sum(len(axis["metrics"]) for axis in axes)
     blockedReason = (
-        "금융업 공통 재무제표 프록시는 유형별 규제자본·자산위험·자금조달/유동성 calibration을 "
-        "대체할 수 없어 dCR 등급과 PD를 발행하지 않습니다."
+        "금융회사의 공통 재무제표로는 규제자본, 자산위험, 자금조달을 평가할 수 없어 "
+        "dCR 등급과 부도확률을 발행하지 않습니다."
     )
     sectorLabel = f"{getSectorLabel(sector)} (금융 회계프록시 진단)"
 

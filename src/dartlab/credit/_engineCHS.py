@@ -25,28 +25,34 @@ def _chsSkip(reason: str) -> dict:
     return {"status": "unavailable", "reason": reason, "adjustedScore": None, "adjustment": 0}
 
 
-def _estimateShares(company, ta, tl, latestPrice):
-    shares = None
+def _closingPrices(company) -> list[float] | None:
     try:
-        epsData = company.select("IS", ["기본주당이익", "당기순이익"])
-        if epsData is not None:
-            from dartlab.core.utils.helpers import toDictBySnakeId
+        prices = company.gather("price") if hasattr(company, "gather") else None
+    except (GatherError, ExceptionGroup) as exc:
+        if not isOptionalSourceError(exc):
+            raise
+        return None
+    except (RuntimeError, OSError, ImportError, ValueError, KeyError, AttributeError):
+        return None
+    if prices is None:
+        return None
+    column = next((c for c in ("close", "종가") if c in prices.columns), None)
+    if column is None:
+        return None
+    return (prices.sort("date") if "date" in prices.columns else prices)[column].drop_nulls().to_list()
 
-            epsParsed = toDictBySnakeId(epsData)
-            if epsParsed:
-                epsDict, epsPeriods = epsParsed
-                eps = (epsDict.get("기본주당이익", {}) or {}).get(epsPeriods[0] if epsPeriods else "")
-                niForEps = (epsDict.get("당기순이익", {}) or {}).get(epsPeriods[0] if epsPeriods else "")
-                if eps and abs(eps) > 0 and niForEps:
-                    shares = abs(niForEps / eps)
-    except (TypeError, ValueError, KeyError, AttributeError, ZeroDivisionError):
-        pass
 
-    # fallback: 자본/주가
-    if not shares:
-        eq = ta - tl if ta and tl else None
-        shares = eq / latestPrice if eq and latestPrice > 0 else None
-    return shares
+def _sharesOutstanding(company) -> float | None:
+    from dartlab.core.utils.helpers import toDictBySnakeId
+
+    if shares := getattr(getattr(company, "_profileAccessor", None), "sharesOutstanding", None):
+        return shares
+    parsed = toDictBySnakeId(company.select("IS", ["기본주당이익", "당기순이익"], strict=False))
+    if parsed is None:
+        return None
+    data, periods = parsed
+    eps, income = data.get("기본주당이익", {}), data.get("당기순이익", {})
+    return next((abs(income[p] / eps[p]) for p in periods if eps.get(p) and income.get(p)), None)
 
 
 def _applyChsScore(chsPd: float, baseScore: float) -> dict:
@@ -104,20 +110,14 @@ def _calcCHSAdjustment(company, baseScore: float) -> dict:
     try:
         from dartlab.synth.distress import calcCHS
 
-        # 시세 수집 실패 시 기본 신용점수를 유지한다. 공급자별 오류에 자료 오류가 포함되면 전파한다.
-        try:
-            priceData = company.gather("price") if hasattr(company, "gather") else None
-        except (GatherError, ExceptionGroup) as exc:
-            if not isOptionalSourceError(exc):
-                raise
+        closes = _closingPrices(company)
+        if closes is None:
             return _chsSkip("price_unavailable")
-        except (RuntimeError, OSError, ImportError, ValueError, KeyError, AttributeError):
-            return _chsSkip("price_unavailable")
-        if priceData is None or len(priceData) < 20:
+        if len(closes) < 20:
             return _chsSkip("price_insufficient")
 
-        bs = company.select("BS", ["자산총계", "부채총계", "현금및현금성자산", "현금및예치금"])
-        is_ = company.select("IS", ["당기순이익"])
+        bs = company.select("BS", ["자산총계", "부채총계", "현금및현금성자산", "현금및예치금"], strict=False)
+        is_ = company.select("IS", ["당기순이익"], strict=False)
         from dartlab.core.utils.helpers import toDictBySnakeId
 
         bsParsed = toDictBySnakeId(bs)
@@ -141,23 +141,12 @@ def _calcCHSAdjustment(company, baseScore: float) -> dict:
         if not all(v is not None and v != 0 for v in [ta, tl]):
             return _chsSkip("assets_or_liabilities_missing")
 
-        # 주가 데이터에서 시가총액, 변동성, 수익률 추출
-        prices = priceData.sort("date") if "date" in priceData.columns else priceData
-        closeCol = "close" if "close" in prices.columns else "종가"
-        if closeCol not in prices.columns:
-            return _chsSkip("close_column_missing")
-
-        closes = prices[closeCol].drop_nulls().to_list()
-        if len(closes) < 20:
-            return _chsSkip("close_series_too_short")
-
         latestPrice = closes[-1]
         if latestPrice <= 0:
             return _chsSkip("latest_price_nonpositive")
 
-        # 주식수 추정: EPS 역산 (가장 신뢰)
-        shares = _estimateShares(company, ta, tl, latestPrice)
-        if not shares or shares <= 0:
+        shares = _sharesOutstanding(company)
+        if not shares:
             return _chsSkip("shares_unknown")
 
         marketCap = shares * latestPrice
@@ -189,4 +178,4 @@ def _calcCHSAdjustment(company, baseScore: float) -> dict:
         return _chsSkip(f"calc_error:{type(exc).__name__}")
 
 
-__all__ = ["_calcCHSAdjustment", "_chsSkip"]
+__all__ = ["_calcCHSAdjustment", "_chsSkip", "_closingPrices", "_sharesOutstanding"]

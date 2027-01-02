@@ -231,7 +231,8 @@ def evaluateCompany(
             - ``eCR`` (str|None): 현금흐름등급 (Track B 는 None)
             - ``outlook`` (str): 전망 ("안정적"/"긍정적"/"부정적")
             - ``sector``/``captiveFinance``/``holding`` (str/bool)
-            - ``latestPeriod`` (str)
+            - ``latestPeriod`` (str): 평가 기준 기간. ``"2026Q3"`` 이면 그 분기까지 12개월 손익과 그 분기말 잔액,
+              ``"2025"`` 이면 그 결산 연도
             - ``chsAdjustment``/``notchAdjustment`` (dict|None)
             - ``divergenceExplanation`` (list[str])
             - ``methodologyVersion`` (str)
@@ -282,14 +283,14 @@ def evaluateCompany(
         AntiPatterns:
             - Track B 금융사의 ``grade``/``pdEstimate``/``eCR`` None을 누락 오류로
               해석 금지. 유형별 규제지표 calibration 전 의도적 비발행이다.
-            - basePeriod 미지정 시 최신이 partial quarter 인 경우 자동
-              skip (R25-1) - currentScore 와 score 차이 발생 가능, 정상.
+            - ``score`` 는 ``currentScore`` 와 앞선 두 결산 연도를 가중 평균한
+              값이므로 두 점수가 다른 것은 정상이다.
         OutputSchema:
             상기 22 키 dict. detail=True 시 metricsHistory + narratives 추가.
         Prerequisites:
             Company.finance + sectorThresholds 로드 + 종가 cache (CHS 입력).
         Freshness:
-            finance = 최신 분기. CHS = 종가 cache 동기화.
+            손익·현금흐름 = 최신 분기까지 12개월, 잔액 = 최신 분기말. CHS = 종가 cache 동기화.
         Dataflow:
             company → _getSectorInfo → Track 분기 → calcAllMetrics →
             가중평균 → calcCHS → notch 7 룰 → mapTo20Grade → dict.
@@ -331,11 +332,7 @@ def evaluateCompany(
     if metrics is None or not metrics.get("history"):
         return None
 
-    _CORE_METRIC_KEYS = ("ebitda", "ocf", "netIncome", "interestExpense")
-    history = metrics["history"]
-    # 최신 행에 시점 잔액만 있으면 손익 또는 현금흐름이 관측된 최근 행으로 평가한다.
-    observed = (row for row in history if any(row.get(k) is not None for k in _CORE_METRIC_KEYS))
-    latest = dict(next(observed, history[0]))
+    latest = dict(metrics["history"][0])
     applied, ignored, adjustments = _applyCreditOverrides(latest, requestedOverrides)
     card = _scoreCompany(company, latest, metrics, sector, industryGroup)
     result = _assessCredit(company, latest, metrics, card, basePeriod)
