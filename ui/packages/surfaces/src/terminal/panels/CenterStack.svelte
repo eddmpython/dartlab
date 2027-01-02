@@ -309,6 +309,7 @@
 	const roeDriver = $derived.by<{ kr: string; en: string; tone: Tone } | null>(() => {
 		const { netMargin, assetTurn, equityMult } = dp;
 		if (netMargin == null || assetTurn == null || equityMult == null) return null;
+		if (netMargin <= 0) return { kr: '순손실', en: 'net loss', tone: 'down' };
 		if (equityMult >= 2.5 && netMargin < 8) return { kr: '레버리지형', en: 'leverage-led', tone: 'warn' };
 		if (netMargin >= 10) return { kr: '마진형', en: 'margin-led', tone: 'good' };
 		if (assetTurn >= 1) return { kr: '회전형', en: 'turnover-led', tone: 'up' };
@@ -676,6 +677,7 @@
 		</div>
 		<div class="dpVerdict">
 			{#if !roeDriver}{lang === 'en' ? 'Insufficient data for ROE decomposition.' : 'ROE 분해 데이터 부족.'}
+			{:else if roeDriver.tone === 'down'}{lang === 'en' ? `Net loss attributable to owners · net margin ${dp.netMargin?.toFixed(1)}% over the last 12 months.` : `지배주주 기준 순손실 · 최근 12개월 순이익률 ${dp.netMargin?.toFixed(1)}%. 이익이 없어 ROE의 원인을 분류하지 않습니다.`}
 			{:else if roeDriver.tone === 'warn'}{lang === 'en' ? `Leverage-led · equity multiplier ${dp.equityMult?.toFixed(1)}×, margin only ${dp.netMargin?.toFixed(1)}%. Returns lean on debt.` : `차입 의존 ROE · 자본승수 ${dp.equityMult?.toFixed(1)}배, 순이익률 ${dp.netMargin?.toFixed(1)}%. 레버리지가 수익률을 떠받침.`}
 			{:else if roeDriver.tone === 'good'}{lang === 'en' ? `Margin-led · net margin ${dp.netMargin?.toFixed(1)}% drives returns. Durable quality.` : `마진형 ROE · 순이익률 ${dp.netMargin?.toFixed(1)}% 가 견인. 질 높은 수익률.`}
 			{:else if roeDriver.tone === 'up'}{lang === 'en' ? `Turnover-led · asset turn ${dp.assetTurn?.toFixed(2)}× drives returns.` : `회전형 ROE · 자산회전 ${dp.assetTurn?.toFixed(2)}회 가 견인. 효율 중심.`}
