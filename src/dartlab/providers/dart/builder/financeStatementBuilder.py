@@ -398,17 +398,13 @@ def aggregateCisAnnual(qDf: pl.DataFrame) -> pl.DataFrame | None:
         m = _QUARTER_COL_RE.match(col)
         if m:
             yearGroups.setdefault(m.group(1), []).append(col)
-    if not yearGroups:
-        return None
     # 4분기 모두 있는 연도만 합산 (strict)
     years = sorted([y for y, qs in yearGroups.items() if len(qs) == 4], reverse=True)
     if not years:
         return None
     metaCols = [c for c in qDf.columns if not _QUARTER_COL_RE.match(c)]
     exprs = [pl.col(c) for c in metaCols]
-    for year in years:
-        qs = sorted(yearGroups[year])
-        exprs.append(pl.sum_horizontal([pl.col(q) for q in qs]).alias(year))
+    exprs += [pl.sum_horizontal(sorted(yearGroups[year])).alias(year) for year in years]
     return qDf.select(exprs)
 
 
@@ -558,12 +554,10 @@ def buildRatios(company: Company, freq: str = "Q", scope: str = "consolidated") 
         return None
     series, periods = rs
     df = _ratioSeriesToDataFrame(series, periods)
-    if df is not None:
-        metaCols = [c for c in df.columns if not _isPeriodColumn(c)]
-        periodCols = [c for c in df.columns if _isPeriodColumn(c) and (freq != "Y" or c.isdigit())]
-        periodCols.sort(key=lambda p: (int(p[:4]), int(p[-1])), reverse=True)
-        df = df.select(metaCols + periodCols)
-    return df
+    if df is None:
+        return None
+    periodCols = [c for c in df.columns if _isPeriodColumn(c) and (freq != "Y" or c.isdigit())]
+    return df.select("분류", "항목", *sorted(periodCols, reverse=True))
 
 
 # ── Statement (BS/IS/CF/CIS) build/dispatch ──────────────────────
