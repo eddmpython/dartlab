@@ -385,6 +385,30 @@ def test_everyIncomeAccountSubtractsTheSameBasis() -> None:
     assert _value(rows, _OPERATING)["operating"] == 1_380.0
 
 
+def test_restatementAfterTheAnnualReportKeepsTheFiledCumulative() -> None:
+    """2026년 1분기 보고서가 전년 매출을 그대로 공시했으면 사업보고서는 재작성 전 기준이다(한국첨단솔루션, 백만 원)."""
+    rows = _reports(
+        ("2024Q3", 7_180, 18_810, 8_190, 20_940),
+        ("2024Q4", 21_740, None, 19_480),
+        ("2025Q1", 4_330, 4_330, 3_640, 3_640),
+        ("2025Q3", 4_470, 14_260, 5_530, 13_840),
+        ("2025Q4", 18_900, None, 21_740),
+        ("2026Q1", 6_240, 6_240, 4_330, 4_330),
+        ("2026Q3", 2_350, 10_490, 3_590, 11_670),
+    )
+    assert _value(rows, _REVENUE)["revenue"] == 10_490 + 18_900 - 14_260
+
+
+def test_twelveMonthRevenueIsEmptyBelowTheCurrentCumulative() -> None:
+    """연간 매출이 전년 누적 매출보다 작게 공시된 회사는 12개월 매출을 계산할 수 없다(THE E&M, 백만 원)."""
+    rows = _reports(
+        ("2025Q3", 4_260, 13_360, 5_010, 17_120),
+        ("2025Q4", 12_340, None, 22_200),
+        ("2026Q3", 6_740, 20_260, 4_260, 13_360),
+    )
+    assert _value(rows, _REVENUE)["revenue"] is None
+
+
 def test_originalBasisIsKeptWhenOnlyTheLatestReportRestated() -> None:
     """사업보고서의 전년 금액이 그대로면 재작성은 그 뒤에 이루어졌으므로 원래 누적을 뺀다(한화, 억 원)."""
     rows = [

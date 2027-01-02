@@ -94,7 +94,10 @@ export function financePeriods(filings: RawRow[], dart: boolean, requested?: Fin
 			const whole = own('revenue', y, 4), before = own('revenue', y, q), after = next('revenue', y, q);
 			if (whole != null && before != null && after != null && before > whole && after <= whole) return true;
 			const key = ['revenue', 'operatingIncome', 'netIncome'].find((k) => restated(k, y, q));
-			return key != null && Math.abs((change(key, y - 1, 4) ?? 0) - (change(key, y - 1, q) ?? 0)) > Math.abs(change(key, y, q)!) / 2;
+			if (key == null || Math.abs((change(key, y - 1, 4) ?? 0) - (change(key, y - 1, q) ?? 0)) <= Math.abs(change(key, y, q)!) / 2) return false;
+			const paceGap = (sum: Num): number => (whole != null && sum != null && sum > 0 ? Math.abs(((whole - sum) * q) / (sum * (4 - q)) - 1) : NaN);
+			const first = change('revenue', y, 1);
+			return !(first != null && Math.abs(first) <= 0.01 && paceGap(before) < paceGap(after));
 		})()));
 		return basis;
 	};
@@ -139,7 +142,7 @@ export function financePeriods(filings: RawRow[], dart: boolean, requested?: Fin
 		if (dart) {
 			const now = total(grid[key]?.get(`${y}-${q}`)), before = comparable(key, y - 1, q), full = whole(y - 1);
 			const sum = now != null && before != null && full != null ? now + full - before : null;
-			return key === 'revenue' && sum != null && sum < 0 ? null : sum;
+			return key === 'revenue' && sum != null && sum < now! ? null : sum;
 		}
 		let sum = 0;
 		for (let k = 0; k < 4; k++) {

@@ -10,7 +10,16 @@ import polars as pl
 # 신규 변형 발견 시 여기서만 추가 → scan/{efficiency,growth,profitability,valuation} 자동 반영.
 
 REVENUE_IDS = {"Revenue", "revenue", "ifrs-full_Revenue", "dart_Revenue"}
-REVENUE_NMS = {"매출액", "매출액(수익)", "수익(매출액)", "영업수익", "영업수익(매출액)", "Ⅰ.매출액", "I.영업수익"}
+REVENUE_NMS = {
+    "매출",
+    "매출액",
+    "매출액(수익)",
+    "수익(매출액)",
+    "영업수익",
+    "영업수익(매출액)",
+    "Ⅰ.매출액",
+    "I.영업수익",
+}
 
 OP_IDS = {
     "ProfitLossFromOperatingActivities",

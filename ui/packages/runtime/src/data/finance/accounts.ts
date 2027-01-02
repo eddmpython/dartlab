@@ -20,7 +20,7 @@ function plainName(nm: string): string {
 	return nm
 		.replace(/\s/g, '')
 		.replace(/^(?:[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫIVX]+|\d+)[.,]/, '')
-		.replace(/^수익\(매출액\)/, '매출액')
+		.replace(/^(?:수익\(매출액\)|매출$)/, '매출액')
 		.replace(/\([^)]*\)/g, '')
 		.replace(/^연결/, '')
 		.replace(/^(?:당기|분기|반기)(?:연결)?/, '당기')

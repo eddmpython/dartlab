@@ -249,7 +249,8 @@ def _comparableCumulative(table: pl.DataFrame, flows: list[str]) -> pl.DataFrame
 
     계정마다 따로 판단하면 매출과 영업이익의 기준이 달라진다(AK홀딩스). 매출, 영업이익, 당기순이익 가운데 재작성한 첫 계정으로
     회사와 기간마다 한 번 판단한다. 누적 매출이 연간 매출보다 크면 재작성한 누적을 사용하고, 부호만 반대로 제출한 계정은
-    나중 금액을 사용한다(카프로).
+    나중 금액을 사용한다(카프로). 다음 해 1분기 보고서가 전년 매출을 재작성하지 않았고 남은 기간의 매출이 원래 누적의 속도에
+    더 가까우면, 사업보고서가 나온 다음에 재작성한 것이므로 원래 누적을 사용한다(한국첨단솔루션 2025년).
     """
     basis = list(BASIS_ACCOUNTS)
     columns = [f"{name}{kind}" for name in basis for kind in ("", "Later")]
@@ -262,7 +263,12 @@ def _comparableCumulative(table: pl.DataFrame, flows: list[str]) -> pl.DataFrame
         table.filter(~pl.col("_annual"))
         .join(
             pl.concat(
-                annual.select("stockCode", pl.col("_period") - back, *[pl.col(c).alias(f"{c}Annual") for c in columns])
+                annual.select(
+                    "stockCode",
+                    pl.col("_period") - back,
+                    pl.lit(4 - back).alias("_elapsed"),
+                    *[pl.col(c).alias(f"{c}Annual") for c in columns],
+                )
                 for back in (1, 2, 3)
             ),
             on=["stockCode", "_period"],
@@ -278,6 +284,19 @@ def _comparableCumulative(table: pl.DataFrame, flows: list[str]) -> pl.DataFrame
             on=["stockCode", "_period"],
             how="left",
         )
+        .join(
+            pl.concat(
+                table.select(
+                    "stockCode",
+                    pl.col("_period") + elapsed - 1,
+                    pl.lit(elapsed).alias("_elapsed"),
+                    pl.col("~revenue", "~revenueLater").name.suffix("First"),
+                )
+                for elapsed in (1, 2, 3)
+            ),
+            on=["stockCode", "_period", "_elapsed"],
+            how="left",
+        )
     )
 
     def _applied(name: str) -> pl.Expr:
@@ -290,7 +309,16 @@ def _comparableCumulative(table: pl.DataFrame, flows: list[str]) -> pl.DataFrame
     )
     filed, later, whole = pl.col("~revenue"), pl.col("~revenueLater"), pl.col("~revenueAnnual")
     exceeded = ((filed > whole) & (later <= whole)).fill_null(False)
-    chosen = quarters.select("stockCode", "_period", (decided | exceeded).alias("_laterBasis"))
+
+    def _paceGap(amount: pl.Expr) -> pl.Expr:
+        rest = amount * (4 - pl.col("_elapsed")) / pl.col("_elapsed")
+        return pl.when(amount > 0).then((whole - amount - rest).abs() / rest)
+
+    restatedAfterward = (_restatedRatio("~revenueFirst", "~revenueLaterFirst").abs() <= _RESTATED_RATIO) & (
+        _paceGap(filed) < _paceGap(later)
+    )
+    applied = exceeded | (decided & ~restatedAfterward.fill_null(False))
+    chosen = quarters.select("stockCode", "_period", applied.alias("_laterBasis"))
 
     def _choose(name: str) -> pl.Expr:
         own, next_ = pl.col(name), pl.col(f"{name}Later")
@@ -490,7 +518,7 @@ def trailingAccountValues(rows: pl.DataFrame, accountSpecs: AccountSpecs) -> pl.
     def _rolling(name: str) -> pl.Expr:
         total = pl.col(name) + pl.col(f"{name}Annual") - pl.col(f"{name}Subtracted")
         if accountSpecs[name][0] == REVENUE_IDS:
-            total = pl.when(total >= 0).then(total)
+            total = pl.when(total >= pl.col(name)).then(total)
         return pl.when("_annual").then(pl.coalesce(f"{name}Later", name)).otherwise(total).alias(name)
 
     return (
