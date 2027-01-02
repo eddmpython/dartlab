@@ -478,6 +478,7 @@ def main(argv: list[str] | None = None) -> int:
         changed = [line.strip() for line in text.splitlines() if line.strip()]
     else:
         changed = readChanged("finance")
+    changed = [name for name in changed if not name.endswith(".arrow")]
     if not changed:
         print("[financeReceipts] 변경 없음. 원장을 만들지 않는다.", flush=True)
         return 0

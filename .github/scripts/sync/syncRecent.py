@@ -18,6 +18,7 @@ import os
 import re
 import sys
 import time
+from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -118,7 +119,7 @@ def _savePendingFilings(dataDir: str, targetFilings: dict, failures: list[dict] 
     for stockCode, perCat in targetFilings.items():
         for filings in perCat.values():
             for row in filings:
-                if wanted is None or (stockCode, row["rcept_no"]) in wanted:
+                if row["rcept_no"] and (wanted is None or (stockCode, row["rcept_no"]) in wanted):
                     rows.append({**row, "stock_code": stockCode})
     if not rows:
         pending.unlink(missing_ok=True)
@@ -260,6 +261,53 @@ def _listWindows(end: datetime, lookbackDays: int) -> list[tuple[str, str]]:
     return windows
 
 
+_REPORT_ORDER = ("11013", "11012", "11014", "11011")
+
+
+def _periodRank(key: tuple[str, str]) -> tuple[str, int]:
+    """(사업연도, 보고서 코드)의 시간 순서. 사업보고서 코드 11011 이 가장 늦다."""
+    return key[0], _REPORT_ORDER.index(key[1])
+
+
+def _laggingFilings(financeDir: Path, codeToFilings: dict[str, list[dict]]) -> dict[str, dict]:
+    """목록에서 가장 많은 분기를 기준으로, 재무가 직전 분기에서 멈췄고 목록에도 없는 회사의 보고서를 만든다.
+
+    케이티, 현대모비스, 태웅의 2026년 3분기 보고서는 공시 목록에 나타나지 않아 47일 동안 수집되지 않았다.
+    """
+    import polars as pl
+
+    from dartlab.providers.dart.finance.fiscal import filedFiscalMonth
+
+    listed = {(sc, _financeKey(row)) for sc, rows in codeToFilings.items() for row in rows}
+    counts = Counter(key for sc, key in listed if key and _FISCAL_MONTHS.get(sc, 12) == 12)
+    if not counts:
+        return {}
+    year, report = latest = counts.most_common(1)[0][0]
+    order = _REPORT_ORDER.index(report)
+    before = (year, _REPORT_ORDER[order - 1]) if order else (str(int(year) - 1), _REPORT_ORDER[-1])
+    name = next(row["report_nm"] for rows in codeToFilings.values() for row in rows if _financeKey(row) == latest)
+    lagging: dict[str, dict] = {}
+    for path in sorted(financeDir.glob("*.parquet")):
+        source = pl.scan_parquet(path)
+        columns = {"sj_div", "collect_status", "bsns_year", "reprt_code", "corp_code", "corp_name"}
+        if (path.stem, latest) in listed or not columns <= set(source.collect_schema().names()):
+            continue
+        filed = source.filter((pl.col("sj_div") == "BS") & pl.col("collect_status").ne_missing("document"))
+        rows = filed.select("bsns_year", "reprt_code", "corp_code", "corp_name").unique().collect()
+        periods = set(rows.select("bsns_year", "reprt_code").iter_rows())
+        if before not in periods or latest in periods or filedFiscalMonth(path) != 12:
+            continue
+        company = rows.row(0, named=True)
+        lagging[path.stem] = {
+            "stock_code": path.stem,
+            "corp_code": company["corp_code"],
+            "corp_name": company["corp_name"],
+            "report_nm": name,
+            "rcept_no": "",
+        }
+    return lagging
+
+
 def _discoverNewFilings(keys: str, lookbackDays: int, dataDir: str) -> tuple[set[str], dict[str, list[dict]]]:
     """최근 N일 정기공시에서 새 보고서 있는 종목 + rcept_no 매핑 반환.
 
@@ -379,7 +427,15 @@ def _discoverNewFilings(keys: str, lookbackDays: int, dataDir: str) -> tuple[set
                 "report": missingReport,
             }
 
-    skipped = len(allCandidateCodes) - len(targetCodes)
+    lagging = _laggingFilings(financeDir, codeToFilings)
+    for sc, row in lagging.items():
+        targetCodes.add(sc)
+        for rows in targetFilings.setdefault(sc, {"finance": [], "report": []}).values():
+            rows.append(row)
+    if lagging:
+        print(f"[syncRecent] 목록에 없고 최신 분기가 없는 회사: {', '.join(lagging)}")
+
+    skipped = len(allCandidateCodes - targetCodes)
     reportNames = filtered["report_nm"].unique().to_list()
     print(f"[syncRecent] 최근 {lookbackDays}일 정기공시: {filtered.height}건, {len(allCandidateCodes)}개 종목")
     print(f"[syncRecent] 보고서 유형: {reportNames}")
@@ -443,7 +499,7 @@ def _verifyCollectedRcepts(
     return failures
 
 
-def _fillFromDocuments(failures: list[dict[str, str]], dataDir: str) -> list[str]:
+def _fillFromDocuments(targetFilings: dict[str, dict[str, list[dict]]], dataDir: str) -> list[str]:
     """재무 API가 반환하지 않은 최신 분기를 정기보고서 본문으로 보완하고, 보완한 종목을 반환한다.
 
     금융회사처럼 여러 해의 재무가 없는 회사는 제외하고, 직전 분기까지 수집된 회사만 대상으로 한다.
@@ -457,21 +513,23 @@ def _fillFromDocuments(failures: list[dict[str, str]], dataDir: str) -> list[str
     from dartlab.core.hfRetry import retryHfCall
     from dartlab.providers.dart.finance.docsStatements import newerStatements
 
-    requested: dict[str, set[tuple[str, str]]] = {}
-    for row in failures:
-        key = _reportNmToFinanceKey(row["reportNm"], _FISCAL_MONTHS.get(row["stockCode"], 12))
-        if row["category"] == "finance" and key is not None:
-            requested.setdefault(row["stockCode"], set()).add(key)
     filled: list[str] = []
-    for stockCode, periods in sorted(requested.items()):
+    for stockCode, filings in sorted(targetFilings.items()):
+        periods = {key for row in filings.get("finance", []) if (key := _financeKey({**row, "stock_code": stockCode}))}
         path = Path(dataDir) / DATA_RELEASES["finance"]["dir"] / f"{stockCode}.parquet"
-        if not path.exists():
+        if not periods or not path.exists():
             continue
         stored = pl.read_parquet(path)
         if "sj_div" not in stored.columns:
             continue
         collected = set(stored.filter(pl.col("sj_div") == "BS").select("bsns_year", "reprt_code").unique().iter_rows())
-        if not collected or len(periods - collected) > 2 or max(periods) < max(collected):
+        absent = periods - collected
+        if (
+            not collected
+            or not absent
+            or len(absent) > 2
+            or max(map(_periodRank, periods)) < max(map(_periodRank, collected))
+        ):
             continue
         try:
             panel = retryHfCall(
@@ -721,7 +779,7 @@ def main():
 
     verifyFailures = _verifyCollectedRcepts(targetFilings, dataDir, categories)
     _savePendingFilings(dataDir, targetFilings, verifyFailures)
-    _fillFromDocuments(verifyFailures, dataDir)
+    _fillFromDocuments(targetFilings, dataDir)
     if verifyFailures:
         import json
 

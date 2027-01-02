@@ -252,7 +252,7 @@ def testMainWritesOneLedgerFromTheChangedManifest(tmp_path: Path, monkeypatch: p
     assert receipts.main(["--finance-dir", str(financeDir), "--out-dir", "dist/financeReceipts"]) == 0
     assert not (tmp_path / "dist" / "financeReceipts").exists()
 
-    (tmp_path / "dist" / "changed_finance.txt").write_text("005930.parquet\n", encoding="utf-8")
+    (tmp_path / "dist" / "changed_finance.txt").write_text("005930.parquet\n005930.arrow\n", encoding="utf-8")
     code = receipts.main(
         [
             "--finance-dir",
@@ -272,7 +272,7 @@ def testMainWritesOneLedgerFromTheChangedManifest(tmp_path: Path, monkeypatch: p
     assert pl.read_parquet(written[0]).height == 2
 
     # full 재빌드 job 은 카테고리 없는 dist/changed.txt 를 쓴다. 명시한 매니페스트를 그대로 읽는다.
-    (tmp_path / "dist" / "changed.txt").write_text("005930.parquet\n", encoding="utf-8")
+    (tmp_path / "dist" / "changed.txt").write_text("005930.parquet\n005930.arrow\n", encoding="utf-8")
     fullCode = receipts.main(
         [
             "--finance-dir",

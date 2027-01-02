@@ -110,11 +110,43 @@ def test_fill_from_documents_supplements_only_companies_with_collected_statement
     monkeypatch.setattr(huggingface_hub, "hf_hub_download", lambda **_: str(tmp_path / "panel.parquet"))
     monkeypatch.setattr(docsStatements, "newerStatements", lambda stored, panel: added)
 
-    failures = [
-        {"category": "finance", "stockCode": code, "reportNm": "분기보고서 (2026.09)", "rceptNo": "x"}
-        for code in ("000001", "000002", "000003")
-    ]
-    assert _loadSyncRecent()._fillFromDocuments(failures, str(tmp_path)) == ["000002"]
+    report = {"report_nm": "분기보고서 (2026.09)", "rcept_no": "x"}
+    targets = {code: {"finance": [report], "report": []} for code in ("000001", "000002", "000003")}
+    assert _loadSyncRecent()._fillFromDocuments(targets, str(tmp_path)) == ["000002"]
     assert pl.read_parquet(folder / "000001.parquet").height == 1
     stored = pl.read_parquet(folder / "000002.parquet")
     assert sorted(stored["reprt_code"]) == ["11012", "11014"]
+
+
+def test_lagging_companies_are_collected_even_when_the_filing_list_omits_them(tmp_path: Path) -> None:
+    """목록에 없어도 직전 분기에서 멈춘 회사를 찾고, 이미 수집했거나 오래전에 중단된 회사는 제외한다."""
+    import polars as pl
+
+    def store(code: str, *periods: tuple[str, str], status: str = "collected") -> None:
+        rows = [
+            {"sj_div": "BS", "bsns_year": year, "reprt_code": report, "corp_code": "c" + code, "corp_name": code}
+            | {"rcept_no": year + report, "thstrm_nm": "제 1 기", "thstrm_dt": "", "collect_status": "collected"}
+            for year, report in periods
+        ]
+        rows[-1]["collect_status"] = status
+        pl.DataFrame(rows).write_parquet(tmp_path / f"{code}.parquet")
+
+    store("000001", ("2026", "11013"), ("2026", "11012"))
+    store("000002", ("2026", "11012"), ("2026", "11014"))
+    store("000003", ("2025", "11011"))
+    store("000004", ("2026", "11012"))
+    store("000005", ("2026", "11012"), ("2026", "11014"), status="document")
+    listed = {
+        code: [{"stock_code": code, "report_nm": "분기보고서 (2026.09)", "rcept_no": "r" + code}]
+        for code in ("000002", "000004")
+    }
+    found = _loadSyncRecent()._laggingFilings(tmp_path, listed)
+    assert set(found) == {"000001", "000005"}
+    assert found["000001"] == {
+        "stock_code": "000001",
+        "corp_code": "c000001",
+        "corp_name": "000001",
+        "report_nm": "분기보고서 (2026.09)",
+        "rcept_no": "",
+    }
+    assert _loadSyncRecent()._laggingFilings(tmp_path, {}) == {}
