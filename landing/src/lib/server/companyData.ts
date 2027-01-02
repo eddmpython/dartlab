@@ -8,6 +8,7 @@ import { readParquetWholeFile } from '@dartlab/ui-runtime/data/parquet/hfRange';
 import { originUrl } from '@dartlab/ui-runtime/data/origins/registry';
 import { getCompanyCodes } from '$lib/blog/posts';
 import { profiles } from '$lib/companyStudy/companies';
+import { ledgerOf } from '$lib/companyStudy/statement';
 import { PUBLISHED_CARD_NEWS, PUBLISHED_REELS } from '$lib/instagram';
 import { contractToCards, resolveSlideImage } from '$lib/cards/contract';
 import type { CarouselCard, CarouselContract, ContractIndex } from '$lib/cards/model';
@@ -25,6 +26,9 @@ export function companyFinance(code: string): Promise<CompanyFinance> {
 	}
 	return hit;
 }
+
+/** 첫 화면의 결론과 이유를 작성하는 분기별 금액. 받지 못하면 null 이고 화면은 분석 자료에 있는 금액만 쓴다. */
+export const companyLedger = (code: string) => readParquetWholeFile<RawRow>(`dart/finance/${code}.parquet`, { columns: FINANCE_COLUMNS }).then((rows) => rows && ledgerOf(rows)).catch(() => null);
 
 /** 기업 페이지의 연간 재무. 값은 한국 회사가 억원, 미국 회사가 억 달러다(둘 다 1억 단위). */
 export interface CompanyAnnual {

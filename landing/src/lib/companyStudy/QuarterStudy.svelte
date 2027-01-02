@@ -5,8 +5,9 @@
 	import { replaceParams } from '$lib/companyCondition.svelte';
 	import QuarterFigure from './QuarterFigure.svelte';
 	import QuarterGlance from './QuarterGlance.svelte';
+	import QuarterHero from './QuarterHero.svelte';
 	import QuarterProof from './QuarterProof.svelte';
-	import { duel, keep, leaders, opening, versus, type StudyCompany } from './quarters';
+	import { duel, gauges, keep, leaders, opening, versus, type StudyCompany } from './quarters';
 
 	// last이면 1년 전 대신 직전 분기와 비교합니다.
 	let { company, peers, period, last, vs }: { company: StudyCompany; peers: StudyCompany[]; period: string; last: boolean; vs: string[] } = $props();
@@ -33,7 +34,7 @@
 		const changed = pair.from === at - 4 ? list.find((one) => quarterOf(one)?.against) : undefined;
 		const other = changed ? span(study.axis.indexOf(quarterOf(changed)!.against!)) : pair;
 		const causes = other.from === at - 4 ? list.map((one) => quarterOf(one)?.cause) : [];
-		const [title, reasons] = peer ? leaders(list, other, causes) : opening(study, other, { cause: causes[0], outflow: now.outflow });
+		const { title, reasons } = peer ? leaders(list, other, causes) : opening(company, other, { cause: causes[0], outflow: now.outflow });
 		return { title, reasons: changed ? [...reasons, `${changed.name}의 1년 전 금액은 회계 기준이 달라 ${other.when} 금액과 비교합니다.`] : reasons, span: other };
 	});
 
@@ -59,27 +60,11 @@
 	});
 </script>
 
-{#snippet arrow(label: string, to: number, d: string)}
-	<button type="button" aria-label={label} disabled={!study.quarters[to]} onclick={() => pick(study.quarters[to].period)}><svg viewBox="0 0 24 24" aria-hidden="true"><path {d} /></svg></button>
-{/snippet}
-
 <div class="study">
-	<div class="hero">
-		<div class="top">
-			<h1>{company.name} <small>{company.code}</small></h1>
-			<div class="turn" role="group" aria-label="분기 이동">
-				{@render arrow('이전 분기', order + 1, 'm14 7-5 5 5 5')}
-				<b aria-live="polite">{now.label}</b>
-				{@render arrow('다음 분기', order - 1, 'm10 7 5 5-5 5')}
-			</div>
-			<div class="with" role="group" aria-label="비교 선택">
-				<span>비교</span>
-				{#each choices as { label, on, change } (label)}<button type="button" aria-pressed={on} onclick={() => replaceParams(change)}>{label}</button>{/each}
-			</div>
-		</div>
-		<h2>{keep(glance.title)}</h2>
-		{#each glance.reasons as reason (reason)}<p class="lead">{keep(reason)}</p>{/each}
-		<QuarterGlance companies={list} axis={study.axis} {...glance.span} />
+	<div class="first">
+		<QuarterHero code={company.code} name={company.name} label={now.label} older={study.quarters[order + 1]?.period} newer={study.quarters[order - 1]?.period} {choices} said={glance}>
+			<QuarterGlance companies={list.map((one) => ({ ...one, gauges: gauges(one.study, list.length > 1) }))} axis={study.axis} {...glance.span} />
+		</QuarterHero>
 	</div>
 
 	<aside>
@@ -126,29 +111,9 @@
 <style>
 	/* 본문은 한 단이며 목차는 왼쪽 여백에 표시합니다. */
 	.study { --page: var(--dl-mkt-bg); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 840px) minmax(0, 1fr); max-width: 1536px; margin: 0 auto; padding: 0 24px; color: var(--dl-ink); word-break: keep-all; }
-	.hero, .board { grid-column: 2; }
+	.first, .board { grid-column: 2; }
 	aside { grid-area: 2 / 1; }
-	h1, h2, h3, h4, p { margin: 0; }
-
-	.top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding-top: 24px; }
-	h1 { font-size: 22px; line-height: 36px; font-weight: 800; letter-spacing: -0.035em; }
-	h1 small { margin-left: 2px; font-size: 14px; font-weight: 400; letter-spacing: 0; color: var(--dl-ink-dim); }
-	.turn, .with { display: flex; align-items: center; }
-	.turn b { font-size: 16px; font-weight: 700; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
-	.turn button { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 999px; background: none; color: var(--dl-ink); cursor: pointer; }
-	.turn button:hover { background: var(--dl-accent-soft); color: var(--dl-accent); }
-	.turn button:disabled { background: none; color: var(--dl-ink-faint); cursor: default; }
-	svg { width: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-	.with { gap: 4px; margin-left: auto; }
-	.with span { margin-right: 6px; font-size: 14px; color: var(--dl-ink-dim); }
-	.with button { height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: none; color: var(--dl-ink-mute); font: 600 16px/1 var(--dl-font-ui); letter-spacing: -0.03em; white-space: nowrap; cursor: pointer; }
-	.with button:hover { color: var(--dl-accent); }
-	.with [aria-pressed='true'] { background: var(--dl-accent-soft); color: var(--dl-accent); font-weight: 700; }
-
-	h2 { margin-top: 44px; font-size: 38px; line-height: 1.38; font-weight: 800; letter-spacing: -0.045em; text-wrap: balance; }
-	.lead { font-size: 18px; line-height: 1.75; letter-spacing: -0.02em; color: var(--dl-ink-mute); text-wrap: pretty; }
-	h2 + .lead { margin-top: 16px; }
-	.hero > :global(:last-child) { margin-top: 36px; }
+	h3, h4, p { margin: 0; }
 
 	nav { position: sticky; top: 56px; display: grid; justify-items: start; gap: 2px; padding-top: 104px; }
 	nav a { padding: 4px 0; font-size: 14px; line-height: 1.5; letter-spacing: -0.02em; color: var(--dl-ink-dim); text-decoration: none; }
@@ -177,15 +142,7 @@
 	}
 	@media (max-width: 720px) {
 		.study { padding: 0 16px; }
-		.top { padding-top: 12px; gap: 4px; }
-		.turn { margin: 0 -8px 0 auto; }
-		.with { width: 100%; margin: 0 0 0 -2px; }
-		.with button { padding: 0 11px; }
-		h2 { margin-top: 24px; font-size: 27px; }
-		.lead, .term { font-size: 17px; line-height: 1.65; }
-		h2 + .lead { margin-top: 12px; }
-		.lead + .lead { margin-top: 6px; }
-		.hero > :global(:last-child) { margin-top: 24px; }
+		.term { font-size: 17px; line-height: 1.65; }
 		.question { padding-top: 72px; }
 		h3 { font-size: 16px; }
 		.answer { font-size: 24px; }

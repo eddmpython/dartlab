@@ -1,5 +1,8 @@
 // 분기별 분석 화면의 자료 형식입니다. quarters와 cells의 순서는 같고 최신 분기가 첫 번째입니다. 그래프의 시간축(axis)은 과거부터 최신 순서입니다.
 // 그래프는 회사 자료가 아니라 질문이 결정합니다(questions.json의 figure). 질문이 묻는 값을 표시하는 그래프만 사용합니다.
+import { josa, openingOf, won, type Gauge, type Opening } from './opening';
+import { ITEMS, type Item as Account, type Ledger } from './statement';
+
 /** area: 구성 비중의 이동, pair: 규모와 이익, gap: 두 값의 차이와 원인, climb: 기간마다 늘어난 양과 원인, fill: 필요한 금액 대비 확보한 금액,
  *  inout: 늘린 양과 줄인 양, grid: 대상별 손익, lane: 발표와 이행, waterfall: 합계를 구성하는 항목 */
 export const figures = ['area', 'pair', 'gap', 'climb', 'fill', 'inout', 'grid', 'lane', 'waterfall'] as const;
@@ -83,7 +86,8 @@ export interface QuarterFile {
 type Asked = { title: string; topic: string; figure: Figure };
 export type QuarterRow = Row & Asked;
 export interface QuarterStudyData extends Omit<QuarterFile, 'rows' | 'open'> { rows: QuarterRow[]; open: (QuarterFile['open'][number] & Asked)[] }
-export interface StudyCompany { code: string; name: string; study: QuarterStudyData }
+/** ledger는 재무제표 전체의 분기별 금액입니다. 없으면 질문의 답에 사용한 금액만 사용합니다. */
+export interface StudyCompany { code: string; name: string; study: QuarterStudyData; ledger?: Ledger | null }
 
 /** 금액은 1조 이상이면 조와 억으로 표시합니다. */
 export function show(value: number, unit = '', digits = 0) {
@@ -95,23 +99,14 @@ export function show(value: number, unit = '', digits = 0) {
 }
 export const amount = (value: number, { unit, digits }: { unit: string; digits?: number }) => (value || unit === '%' ? show(value, unit, digits) + (unit === '억' ? ' 원' : '') : `0${unit === '억' ? '원' : unit.replace('만 ', '')}`);
 
-/** 마지막 글자의 받침에 따라 조사를 선택합니다. 한글이 아닌 %는 받침이 없는 글자로 처리합니다. */
-function particle(word: string, [closed, open]: [string, string]) {
-	const last = word.charCodeAt(word.length - 1) - 0xac00;
-	return last > 0 && last % 28 ? closed : open;
-}
-const josa = (word: string, pair: [string, string]) => word + particle(word, pair);
-
 /** 분기 이름입니다. 연초부터 누적한 값에는 분기 대신 누적한 기간을 사용합니다. */
 export const quarterName = (period: string, sum?: boolean) => (sum ? `1~${Number(period.slice(5)) * 3}월` : `${period.slice(5)}분기`);
 
-/** 첫 화면에서 회사의 상태를 판단하는 다섯 수치입니다. 재무제표에서 계산하므로 모든 회사에 같은 항목을 사용하고, 모두 높을수록 좋습니다. state는 증감 대신 표시하는 상태입니다. */
-export interface Gauge { name: string; unit: string; digits?: number; values: number[]; state?: (value: number) => [text: string, good: boolean] }
 const ofRow = ({ rows }: QuarterStudyData, id: string) => rows.find((row) => row.id === id)!;
 const ofSeries = (study: QuarterStudyData, id: string, name: string) => ofRow(study, id).series!.find((item) => item.name === name)!.values;
 const margins = (study: QuarterStudyData) => ofRow(study, '55').key!.values as number[];
 const cover = (study: QuarterStudyData) => ofRow(study, '25').key!.values as number[];
-/** 회사를 비교하면(relative) 규모가 다르므로 이익과 현금흐름은 금액 대신 비율을 사용합니다. */
+/** 첫 화면에서 회사의 상태를 판단하는 다섯 수치입니다. 회사를 비교하면(relative) 규모가 다르므로 이익과 현금흐름은 금액 대신 비율을 사용합니다. */
 export function gauges(study: QuarterStudyData, relative = false): Gauge[] {
 	const [sale, profit, net] = ['매출', '영업이익', '순이익'].map((name) => ofSeries(study, '55', name));
 	const flow = ofSeries(study, '21', '영업활동 현금흐름');
@@ -126,28 +121,41 @@ export function gauges(study: QuarterStudyData, relative = false): Gauge[] {
 		{ name: '1년 안에 갚을 차입금 대비 현금', unit: '%', values: cover(study), state: (value) => (value < 100 ? ['현금이 더 적음', false] : ['현금이 더 많음', true]) }
 	];
 }
-/** 비교하는 금액보다 달라진 비율입니다. 부호가 바뀌었거나 비교하는 금액이 작아 비율이 의미 없으면 표시하지 않습니다. */
-export function change(now: number, before: number) {
-	if (now === before) return '변동 없음';
-	const rate = (now / before - 1) * 100;
-	return now > 0 && before > 0 && rate < 300 ? (rate > 0 ? '+' : '') + show(rate, '%', 1) : '';
-}
-
 /** 비교하는 두 분기의 순서(from, at)와 이전 분기의 이름(when)입니다. */
 export interface Span { from: number; at: number; when: string }
-/** 첫 화면의 결론 한 문장과 그 이유입니다. */
-export type Opening = [title: string, reasons: string[]];
 const turned = (values: number[], { from, at }: Pick<Span, 'from' | 'at'>) => (values[at] / values[from] - 1) * 100;
 const percent = (rate: number) => `${Math.abs(rate).toFixed(1)}%`;
 
-/** 매출과 순이익이 비교하는 분기와 얼마나 다른지 먼저 설명하고, 순이익이 줄거나 현금이 나간 이유를 이어서 설명합니다. 이유가 없는 분기에는 이익률의 변화를 설명합니다. */
-export function opening(study: QuarterStudyData, span: Span, { cause, outflow }: Pick<Quarter, 'cause' | 'outflow'> = {}): Opening {
-	const [sale, net] = ['매출', '순이익'].map((name) => turned(ofSeries(study, '55', name), span));
-	const title = `${span.when}보다 매출은 ${percent(sale)}${sale > 0 === net > 0 ? ',' : sale > 0 ? ' 늘었지만' : ' 줄었지만'} 순이익은 ${percent(net)} ${net > 0 ? '늘' : '줄'}었습니다.`;
-	const reasons = [cause && `순이익은 ${cause.name} ${cause.amount}의 영향으로 줄었습니다.`, outflow && `${outflow} 영업활동에서 현금 ${amount(-ofSeries(study, '21', '영업활동 현금흐름')[span.at], { unit: '억' })}이 나갔습니다.`].filter((text) => typeof text === 'string');
-	if (reasons.length) return [title, reasons];
-	const [a, b] = [span.from, span.at].map((i) => margins(study)[i]);
-	return [title, [`영업이익률은 ${a === b ? `${show(b, '%', 1)}로 같습니다.` : `${show(a, '%', 1)}에서 ${show(b, '%', 1)}로 ${b > a ? '높아' : '낮아'}졌습니다.`}`]];
+/** 질문의 답에 사용한 금액(억 원)을 모든 회사와 같은 결론 규칙에 전달합니다. */
+function ledgerFrom(study: QuarterStudyData): Ledger {
+	const filed: Partial<Record<Account, number[]>> = {
+		revenue: ofSeries(study, '55', '매출'), operatingIncome: ofSeries(study, '55', '영업이익'), netIncome: ofSeries(study, '55', '순이익'),
+		cfOperating: ofSeries(study, '21', '영업활동 현금흐름'), cash: ofSeries(study, '25', '현금'), currentAssets: ofSeries(study, '25', '현금')
+	};
+	const each = <T>(read: (values: (number | null)[], i: number) => T) => Object.fromEntries(ITEMS.map((item) => {
+		const values = study.axis.map((_, i) => filed[item]?.[i] ?? null).map((value) => value && value * 1e8);
+		return [item, values.map((_, i) => read(values, i))];
+	})) as Record<Account, T[]>;
+	return {
+		axis: study.axis, receipts: [], scopes: study.axis.map(() => 'CFS'), names: {},
+		values: each((values, i) => values[i]!),
+		yearly: each((values, i) => (values[i] == null || values[i - 4] == null ? null : [values[i], values[i - 4]!]))
+	};
+}
+/** 재무제표의 금액으로 작성한 결론과 이유입니다. 보고서에서 확인한 원인이 있는 분기에는 그 원인을 설명합니다. */
+export function opening({ study, ledger }: StudyCompany, { from, at, when }: Span, { cause, outflow }: Pick<Quarter, 'cause' | 'outflow'> = {}): Opening {
+	const shown = ledgerFrom(study);
+	// 회계 기준을 변경해 과거 금액을 다시 작성한 회사가 있으므로, 화면에 표시하는 매출과 이익이 재무제표와 같은 분기에만 재무제표 전체를 사용합니다.
+	const same = (i: number) => (['revenue', 'operatingIncome', 'netIncome'] as const).every((item) => {
+		const [filed, amount] = [ledger?.values[item][ledger.axis.indexOf(study.axis[i])], shown.values[item][i]!];
+		return filed != null && Math.abs(filed - amount) <= Math.abs(amount) * 0.01;
+	});
+	const whole = same(from) && same(at) ? ledger! : shown;
+	const { title, reasons: [why, ...rest] } = openingOf(whole, whole.axis.indexOf(study.axis[at]), whole.axis.indexOf(study.axis[from]), when)!;
+	return { title, reasons: [
+		cause ? `순이익은 ${cause.name} ${cause.amount}의 영향으로 줄었습니다.` : why,
+		...(outflow ? [`${outflow} 영업활동에서 현금 ${josa(won(ofSeries(study, '21', '영업활동 현금흐름')[at] * 1e8), ['이', '가'])} 나갔습니다.`] : rest)
+	].filter((text) => text !== undefined) };
 }
 /** 두 회사의 증감을 한 문장으로 설명합니다. 방향이 같으면 동사를 한 번만 사용합니다. 금액은 늘거나 줄고 단가는 오르거나 내립니다. */
 function turns(name: string, rates: number[], firms: string[], price?: boolean) {
@@ -162,7 +170,7 @@ export function leaders(companies: StudyCompany[], span: Span, causes: Quarter['
 	const title = margin && margin === cash ? `${josa(cash, ['이', '가'])} 영업이익률과 차입금 대비 현금이 모두 높습니다.` : `영업이익률은 ${margin || '두 회사가 같고'}${margin ? ',' : ''} 차입금\u00a0대비\u00a0현금은 ${cash ? `${josa(cash, ['이', '가'])} 높` : '두 회사가 같'}습니다.`;
 	const [sale, net] = ['매출', '순이익'].map((name) => turns(name, companies.map(({ study }) => turned(ofSeries(study, '55', name), span)), firms));
 	const [one, two] = causes;
-	return [title, [`${span.when}보다 ${sale}`, `${net}${one && one.name === two?.name ? ` 두 회사 모두 ${one.name}의 영향입니다.` : ''}`]];
+	return { title, reasons: [`${span.when}보다 ${sale}`, `${net}${one && one.name === two?.name ? ` 두 회사 모두 ${one.name}의 영향입니다.` : ''}`] };
 }
 
 /** 회사를 비교하는 수치의 이름과 단위입니다. 두 회사는 규모가 다르므로 금액은 그 분기 매출 대비 비율로 환산하고, 단가는 첫 분기를 100으로 표시합니다. */
@@ -197,7 +205,7 @@ export function versus(rows: QuarterRow[], companies: StudyCompany[], at: number
 	// 두 값이 모두 음수이면 더 나쁜 회사를 먼저 설명합니다.
 	const worse = a < 0 && b < 0;
 	const [one, two] = [a, b].map((value, s) => ({ firm: firms[s], value })).sort((x, y) => (worse ? x.value - y.value : y.value - x.value));
-	return `${josa(name, ['은', '는'])} ${worse ? '두 회사 모두 마이너스이며 ' : ''}${one.firm}(${say(one.value)})${particle(one.firm, ['이', '가'])} ${two.firm}(${say(two.value)})보다 ${worse ? '낮' : unit === '%' ? '높' : '많'}습니다.`;
+	return `${josa(name, ['은', '는'])} ${worse ? '두 회사 모두 마이너스이며 ' : ''}${one.firm}(${say(one.value)})${josa(one.firm, ['이', '가']).slice(one.firm.length)} ${two.firm}(${say(two.value)})보다 ${worse ? '낮' : unit === '%' ? '높' : '많'}습니다.`;
 }
 
 /** 날짜, 숫자와 단위, 기호와 조사가 줄 끝에서 나뉘지 않게 줄바꿈 없는 붙임표와 공백을 사용합니다. */

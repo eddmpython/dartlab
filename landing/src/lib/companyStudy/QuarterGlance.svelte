@@ -1,31 +1,39 @@
 <script lang="ts">
 	// 첫 화면에서 회사의 상태를 판단하는 다섯 수치를 한 줄에 하나씩 표시합니다. 한 회사는 값, 변화, 분기별 막대를, 두 회사는 수치마다 막대 두 개를 표시합니다.
 	// 강조색은 보고 있는 분기나 회사이고 진한 회색은 비교하는 분기나 회사입니다. 빈 막대는 마이너스입니다.
-	import { amount, change, gauges, quarterName, type Gauge, type Span, type StudyCompany } from './quarters';
+	import { change, type Gauge } from './opening';
+	import { amount, quarterName, type Span } from './quarters';
 
-	let { companies, axis, from, at, when }: { companies: StudyCompany[]; axis: string[] } & Span = $props();
-	const all = $derived(companies.map(({ study }) => gauges(study, companies.length > 1)));
-	/** 값마다 막대의 시작 위치와 길이입니다. 음수는 기준선의 반대쪽에 표시합니다. */
-	const bars = (values: number[]) => {
-		const [low, high] = [Math.min(0, ...values), Math.max(0, ...values)];
+	let { companies, axis, from, at, when }: { companies: { code: string; name: string; gauges: Gauge[] }[]; axis: string[] } & Span = $props();
+	const all = $derived(companies.map(({ gauges }) => gauges));
+	/** 값마다 막대의 시작 위치와 길이입니다. 음수는 기준선의 반대쪽에 표시하고, 금액이 없는 분기는 비웁니다. */
+	const bars = (values: (number | null)[]) => {
+		const [low, high] = [Math.min(0, ...values.map(Number)), Math.max(0, ...values.map(Number))];
 		const place = (value: number) => ((value - low) / (high - low || 1)) * 100;
-		return { zero: place(0), list: values.map((value) => ({ start: Math.min(place(0), place(value)), size: Math.abs(place(value) - place(0)) })) };
+		return { zero: place(0), list: values.map((value) => value != null && { start: Math.min(place(0), place(value)), size: Math.abs(place(value) - place(0)) }) };
 	};
+	const show = (gauge: Gauge, value: number | null) => (value == null ? '공시 없음' : (gauge.text?.(value) ?? amount(value, gauge)));
 	/** 증감이나 상태입니다. 나빠졌거나 부족한 수치는 주의 색으로 표시합니다. */
-	const note = ({ values, state }: Gauge): [text: string, good: boolean] => state?.(values[at]) ?? [change(values[at], values[from]), values[at] >= values[from]];
-	const long = $derived(all[0].map((_, k) => Math.max(...all.map((list) => Math.abs(list[k].values[at])))));
+	const note = ({ values, state }: Gauge): [text: string, good: boolean] => {
+		const [now, before] = [values[at], values[from]];
+		if (now == null) return ['', true];
+		return state?.(now) ?? (before == null ? ['', true] : [change(now, before), now >= before]);
+	};
+	/** 연도는 1분기 위치에 표시합니다. 첫 분기는 다음 연도와 겹치지 않을 때만, 마지막 두 분기는 그래프를 벗어나므로 표시하지 않습니다. */
+	const named = (i: number) => (axis[i].endsWith('Q1') ? i < axis.length - 2 : !i && !axis.slice(1, 3).some((quarter) => quarter.endsWith('Q1')));
+	const long = $derived(all[0].map((_, k) => Math.max(...all.map((list) => Math.abs(list[k].values[at] ?? 0)))));
 </script>
 
 {#if companies.length > 1}
 	<div class="firms">
-		<p class="names">{#each companies as { code, name }, i (code)}<span><i class={{ now: !i }}></i>{name}</span>{/each}{#if all.some((list) => list.some(({ values }) => values[at] < 0))}<span class="empty"><i class="minus"></i>마이너스</span>{/if}</p>
+		<p class="names">{#each companies as { code, name }, i (code)}<span><i class={{ now: !i }}></i>{name}</span>{/each}{#if all.some((list) => list.some(({ values }) => values[at]! < 0))}<span class="empty"><i class="minus"></i>마이너스</span>{/if}</p>
 		{#each all[0] as gauge, k (gauge.name)}
 			<h3>{gauge.name}</h3>
 			<div>
 				{#each all as list, i (i)}
-					{const value = $derived(list[k].values[at])}
+					{const value = $derived(list[k].values[at] ?? 0)}
 					{const state = $derived(gauge.state?.(value))}
-					<p><i class={{ now: !i, minus: value < 0 }} style:--size={Math.abs(value) / long[k]}></i><b>{amount(value, gauge)}</b>{#if state}<span class={{ bad: !state[1] }}>{state[0]}</span>{/if}</p>
+					<p><i class={{ now: !i, minus: value < 0 }} style:--size={Math.abs(value) / long[k]}></i><b>{show(gauge, value)}</b>{#if state}<span class={{ bad: !state[1] }}>{state[0]}</span>{/if}</p>
 				{/each}
 			</div>
 		{/each}
@@ -38,15 +46,15 @@
 			{const [text, good] = $derived(note(gauge))}
 			<section>
 				<h3>{gauge.name}</h3>
-				<b>{amount(gauge.values[at], gauge)}</b>
+				<b>{show(gauge, gauge.values[at])}</b>
 				<span class={{ bad: !good }}>{text}</span>
 				<div class="bars" aria-hidden="true">
-					{#each list as { start, size }, i (i)}<i class={{ now: i === at, was: i === from }} style:left="{((i + 0.16) / axis.length) * 100}%" style:width="{68 / axis.length}%" style:bottom="{start}%" style:height="{size}%"></i>{/each}
+					{#each list as bar, i (i)}{#if bar}<i class={{ now: i === at, was: i === from }} style:left="{((i + 0.16) / axis.length) * 100}%" style:width="{68 / axis.length}%" style:bottom="{bar.start}%" style:height="{bar.size}%"></i>{/if}{/each}
 					<s style:bottom="{zero}%"></s>
 				</div>
 			</section>
 		{/each}
-		<p class="years" aria-hidden="true">{#each axis as quarter, i (quarter)}{#if !i || quarter.endsWith('Q1')}<span style:left="{(i / axis.length) * 100}%">{quarter.slice(0, 4)}년</span>{/if}{/each}</p>
+		<p class="years" aria-hidden="true">{#each axis as quarter, i (quarter)}{#if named(i)}<span style:left="{(i / axis.length) * 100}%">{quarter.slice(0, 4)}</span>{/if}{/each}</p>
 	</div>
 {/if}
 
@@ -98,7 +106,7 @@
 		section span { grid-area: change; }
 		.bars { grid-area: bars; }
 		.years { width: 124px; }
-		.years span { font-size: 12px; letter-spacing: -0.05em; }
+		.years span { font-size: 12px; }
 		.firms { display: block; }
 		.firms > h3 { padding: 14px 0 2px; }
 		.firms > div { padding: 0 0 12px; border: 0; }

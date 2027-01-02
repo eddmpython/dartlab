@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { draw, type Drawing } from './figures';
-import { amount, change, duel, figures, gauges, keep, leaders, opening, quarterName, show, versus, type StudyCompany } from './quarters';
+import { amount, duel, figures, gauges, keep, leaders, opening, quarterName, show, versus, type StudyCompany } from './quarters';
 import { quarterCodes, quarterStudy } from './quarters.server';
 import questions from './questions.json';
 
@@ -16,20 +16,20 @@ describe('분기별 분석 자료', () => {
 	it('수치와 기간을 읽기 쉬운 단위로 표시합니다', () => {
 		expect([show(14261, '억'), show(20000, '억'), show(-1611, '억'), show(25.1, '%', 2)]).toEqual(['1조 4,261억', '2조', '−1,611억', '25.10%']);
 		expect([amount(2898, { unit: '억' }), amount(0, { unit: '%', digits: 1 }), amount(0, { unit: '만 주' })]).toEqual(['2,898억 원', '0.0%', '0주']);
-		expect([change(14261, 12544), change(18, 18), change(-1611, 116), change(222, 16)]).toEqual(['+13.7%', '변동 없음', '', '']);
 		expect([quarterName('2026Q3'), quarterName('2026Q3', true)]).toEqual(['3분기', '1~9월']);
 		expect(keep('눈금이 다릅니다(억 원).')).toBe('눈금이 다릅니다(억\u00a0원).');
 	});
 	it('첫 화면은 결론 한 문장과 이유, 같은 다섯 수치로 설명합니다', () => {
 		const span = (at: number) => ({ from: at - 4, at, when: '1년 전' });
-		expect(opening(one, span(10), one.quarters[0])).toEqual(['1년 전보다 매출은 13.7% 늘었지만 순이익은 36.6% 줄었습니다.', ['순이익은 환율 변동에 따른 외화환산 손실 927억 원의 영향으로 줄었습니다.', '매출로 기록했지만 아직 받지 못한 렌탈 대금(금융리스채권)이 2,604억 원 늘어 영업활동에서 현금 1,611억 원이 나갔습니다.']]);
-		// 이유가 없는 분기에는 이익률의 변화를 설명합니다.
-		expect(opening(one, span(7))).toEqual(['1년 전보다 매출은 13.3%, 순이익은 41.4% 늘었습니다.', ['영업이익률은 16.3%에서 14.2%로 낮아졌습니다.']]);
-		const [title, reasons] = leaders(firms, span(10), firms.map(({ study }) => study.quarters[0].cause));
+		expect(opening(firms[0], span(10), one.quarters[0])).toEqual({ title: '1년 전보다 매출은 13.7% 늘었지만 순이익은 36.6% 줄었습니다.', reasons: ['순이익은 환율 변동에 따른 외화환산 손실 927억 원의 영향으로 줄었습니다.', '매출로 기록했지만 아직 받지 못한 렌탈 대금(금융리스채권)이 2,604억 원 늘어 영업활동에서 현금 1,611억 원이 나갔습니다.'] });
+		// 보고서에서 확인한 원인이 없는 분기에는 재무제표로 설명합니다. 재무제표 전체를 받지 못했고 영업이익으로 설명할 수 없으면 결론만 표시합니다.
+		expect(opening(firms[0], span(8))).toEqual({ title: '1년 전보다 매출은 13.2%, 순이익은 31.1% 늘었습니다.', reasons: ['매출이 늘어 영업이익이 2,112억 원에서 2,509억 원으로 늘었습니다.', '순이익은 최근 9개 분기 가운데 가장 많습니다.'] });
+		expect(opening(firms[0], span(7))).toEqual({ title: '1년 전보다 매출은 13.3%, 순이익은 41.4% 늘었습니다.', reasons: [] });
+		const { title, reasons } = leaders(firms, span(10), firms.map(({ study }) => study.quarters[0].cause));
 		expect([title, ...reasons].map((text) => text.replaceAll('\u00a0', ' '))).toEqual(['영업이익률은 코웨이, 차입금 대비 현금은 쿠쿠홈시스가 높습니다.', '1년 전보다 매출은 코웨이가 13.7% 늘고 쿠쿠홈시스가 0.6% 줄었습니다.', '순이익은 코웨이가 36.6%, 쿠쿠홈시스가 35.6% 줄었습니다. 두 회사 모두 환율 변동에 따른 외화환산 손실의 영향입니다.']);
 		// 한 회사가 두 수치에서 모두 앞서면 회사 이름을 반복하지 않습니다. 쿠쿠홈시스의 2025년 4분기는 1년 전 금액과 회계 기준이 달라 두 회사를 모두 3분기와 비교합니다.
 		expect(two.quarters.map(({ against }) => against)).toEqual([undefined, undefined, undefined, '2025Q3', undefined]);
-		expect(leaders(firms, { from: 6, at: 7, when: '2025년 3분기' })[0]).toBe('쿠쿠홈시스가 영업이익률과 차입금 대비 현금이 모두 높습니다.');
+		expect(leaders(firms, { from: 6, at: 7, when: '2025년 3분기' }).title).toBe('쿠쿠홈시스가 영업이익률과 차입금 대비 현금이 모두 높습니다.');
 		expect([one, two].map((study) => gauges(study, true).map(({ values }) => values[10]))).toEqual([[14261, 18.3, 7.8, -11.3, 18], [2898, 15.6, 7.3, -10.1, 261]]);
 		for (const study of [one, two]) for (const relative of [false, true]) for (const { values } of gauges(study, relative)) expect(values.slice(4).every(Number.isFinite)).toBe(true);
 	});
