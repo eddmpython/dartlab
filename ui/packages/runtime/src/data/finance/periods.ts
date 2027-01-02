@@ -29,6 +29,8 @@ export interface FinancePeriods {
 	periods: { y: number; q: number }[];
 	scopeOf(y: number, q: number): FinanceScope;
 	quarterLabel(y: number, q: number): string;
+	/** 그 기간의 보고서에 기재된 계정 이름. */
+	accountName(key: string, y: number, q: number): string | null;
 	amount(mode: FinMode, key: string, y: number, q: number): Num;
 	compared(mode: FinMode, key: string, y: number, q: number): { now: number; before: number } | null;
 	growth(mode: FinMode, key: string, y: number, q: number): Num;
@@ -181,6 +183,7 @@ export function financePeriods(filings: RawRow[], dart: boolean, requested?: Fin
 		periods,
 		scopeOf: (y, q) => (separate.has(`${y}-${q}`) ? 'OFS' : scope),
 		quarterLabel: (y, q) => calendarQuarter(y, q, yearEnd),
+		accountName: (key, y, q) => grid[key]?.get(`${y}-${q}`)?.nm ?? null,
 		amount,
 		compared,
 		growth: (mode, key, y, q) => {
