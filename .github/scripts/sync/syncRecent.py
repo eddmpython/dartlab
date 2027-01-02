@@ -18,7 +18,6 @@ import os
 import re
 import sys
 import time
-from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -119,7 +118,7 @@ def _savePendingFilings(dataDir: str, targetFilings: dict, failures: list[dict] 
     for stockCode, perCat in targetFilings.items():
         for filings in perCat.values():
             for row in filings:
-                if row["rcept_no"] and (wanted is None or (stockCode, row["rcept_no"]) in wanted):
+                if wanted is None or (stockCode, row["rcept_no"]) in wanted:
                     rows.append({**row, "stock_code": stockCode})
     if not rows:
         pending.unlink(missing_ok=True)
@@ -269,43 +268,31 @@ def _periodRank(key: tuple[str, str]) -> tuple[str, int]:
     return key[0], _REPORT_ORDER.index(key[1])
 
 
-def _laggingFilings(financeDir: Path, codeToFilings: dict[str, list[dict]]) -> dict[str, dict]:
-    """목록에서 가장 많은 분기를 기준으로, 재무가 직전 분기에서 멈췄고 목록에도 없는 회사의 보고서를 만든다.
+_QUARTER_REPORTS = {"1분기": "11013", "2분기": "11012", "3분기": "11014", "4분기": "11011"}
 
-    케이티, 현대모비스, 태웅의 2026년 3분기 보고서는 공시 목록에 나타나지 않아 47일 동안 수집되지 않았다.
+
+def _attachedFilings(rows: list[dict], path: Path) -> list[dict]:
+    """첨부를 추가한 원본 보고서 가운데 저장되지 않은 분기의 행을 반환한다.
+
+    감사인의 검토보고서를 추가하면 접수번호는 그대로이고 목록의 이름만 '[첨부추가]분기보고서'로 바뀐다. 케이티, 현대모비스,
+    태웅의 2026년 3분기 보고서는 첨부만 바꾼 정정으로 처리되어 47일 동안 수집되지 않았다.
     """
     import polars as pl
 
-    from dartlab.providers.dart.finance.fiscal import filedFiscalMonth
-
-    listed = {(sc, _financeKey(row)) for sc, rows in codeToFilings.items() for row in rows}
-    counts = Counter(key for sc, key in listed if key and _FISCAL_MONTHS.get(sc, 12) == 12)
-    if not counts:
-        return {}
-    year, report = latest = counts.most_common(1)[0][0]
-    order = _REPORT_ORDER.index(report)
-    before = (year, _REPORT_ORDER[order - 1]) if order else (str(int(year) - 1), _REPORT_ORDER[-1])
-    name = next(row["report_nm"] for rows in codeToFilings.values() for row in rows if _financeKey(row) == latest)
-    lagging: dict[str, dict] = {}
-    for path in sorted(financeDir.glob("*.parquet")):
-        source = pl.scan_parquet(path)
-        columns = {"sj_div", "collect_status", "bsns_year", "reprt_code", "corp_code", "corp_name"}
-        if (path.stem, latest) in listed or not columns <= set(source.collect_schema().names()):
-            continue
-        filed = source.filter((pl.col("sj_div") == "BS") & pl.col("collect_status").ne_missing("document"))
-        rows = filed.select("bsns_year", "reprt_code", "corp_code", "corp_name").unique().collect()
-        periods = set(rows.select("bsns_year", "reprt_code").iter_rows())
-        if before not in periods or latest in periods or filedFiscalMonth(path) != 12:
-            continue
-        company = rows.row(0, named=True)
-        lagging[path.stem] = {
-            "stock_code": path.stem,
-            "corp_code": company["corp_code"],
-            "corp_name": company["corp_name"],
-            "report_nm": name,
-            "rcept_no": "",
-        }
-    return lagging
+    original = {_financeKey(row) for row in rows if not _ATTACHMENT_ONLY_RE.match(row["report_nm"])}
+    attached = {key: row for row in rows if (key := _financeKey(row)) and key not in original}
+    if not attached or not path.exists():
+        return list(attached.values())
+    source = pl.scan_parquet(path)
+    columns = source.collect_schema().names()
+    if "collect_status" in columns:
+        source = source.filter(pl.col("collect_status").fill_null("collected") == "collected")
+    if "reprt_code" in columns:
+        stored = set(source.select("bsns_year", "reprt_code").unique().collect().iter_rows())
+    else:
+        periods = source.select("year", "quarter").unique().collect().iter_rows()
+        stored = {(year, _QUARTER_REPORTS.get(quarter)) for year, quarter in periods}
+    return [row for key, row in attached.items() if key not in stored]
 
 
 def _discoverNewFilings(keys: str, lookbackDays: int, dataDir: str) -> tuple[set[str], dict[str, list[dict]]]:
@@ -401,6 +388,7 @@ def _discoverNewFilings(keys: str, lookbackDays: int, dataDir: str) -> tuple[set
         if _FISCAL_MONTHS.get(sc, 12) == 12 and (financeDir / f"{sc}.parquet").exists():
             _FISCAL_MONTHS[sc] = filedFiscalMonth(financeDir / f"{sc}.parquet")
 
+    folders = {"finance": financeDir, "report": reportDir}
     targetCodes: set[str] = set()
     targetFilings: dict[str, list[dict]] = {}
     missingFinanceCount = 0
@@ -410,8 +398,11 @@ def _discoverNewFilings(keys: str, lookbackDays: int, dataDir: str) -> tuple[set
         existingFinance = _existingRceptNos(financeDir, sc)
         existingReport = _existingRceptNos(reportDir, sc)
 
-        missingFinance = _keyMissingRows(rows, existingFinance)
-        missingReport = _keyMissingRows(rows, existingReport)
+        attached = {name: _attachedFilings(rows, folder / f"{sc}.parquet") for name, folder in folders.items()}
+        missingFinance = _keyMissingRows(rows, existingFinance) + attached["finance"]
+        missingReport = _keyMissingRows(rows, existingReport) + attached["report"]
+        if attached["finance"]:
+            print(f"[syncRecent] 첨부를 추가한 원본 보고서 수집: {sc} {attached['finance'][0]['report_nm']}")
 
         if missingFinance:
             missingFinanceCount += 1
@@ -427,15 +418,7 @@ def _discoverNewFilings(keys: str, lookbackDays: int, dataDir: str) -> tuple[set
                 "report": missingReport,
             }
 
-    lagging = _laggingFilings(financeDir, codeToFilings)
-    for sc, row in lagging.items():
-        targetCodes.add(sc)
-        for rows in targetFilings.setdefault(sc, {"finance": [], "report": []}).values():
-            rows.append(row)
-    if lagging:
-        print(f"[syncRecent] 목록에 없고 최신 분기가 없는 회사: {', '.join(lagging)}")
-
-    skipped = len(allCandidateCodes - targetCodes)
+    skipped = len(allCandidateCodes) - len(targetCodes)
     reportNames = filtered["report_nm"].unique().to_list()
     print(f"[syncRecent] 최근 {lookbackDays}일 정기공시: {filtered.height}건, {len(allCandidateCodes)}개 종목")
     print(f"[syncRecent] 보고서 유형: {reportNames}")

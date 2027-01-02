@@ -118,35 +118,25 @@ def test_fill_from_documents_supplements_only_companies_with_collected_statement
     assert sorted(stored["reprt_code"]) == ["11012", "11014"]
 
 
-def test_lagging_companies_are_collected_even_when_the_filing_list_omits_them(tmp_path: Path) -> None:
-    """목록에 없어도 직전 분기에서 멈춘 회사를 찾고, 이미 수집했거나 오래전에 중단된 회사는 제외한다."""
+def test_reports_with_added_attachments_are_collected_when_the_quarter_is_not_stored(tmp_path: Path) -> None:
+    """원본이 '[첨부추가]'로만 표시된 분기는 저장되지 않았을 때 수집한다. 저장했거나 원본이 있으면 추가하지 않는다."""
     import polars as pl
 
-    def store(code: str, *periods: tuple[str, str], status: str = "collected") -> None:
-        rows = [
-            {"sj_div": "BS", "bsns_year": year, "reprt_code": report, "corp_code": "c" + code, "corp_name": code}
-            | {"rcept_no": year + report, "thstrm_nm": "제 1 기", "thstrm_dt": "", "collect_status": "collected"}
-            for year, report in periods
-        ]
-        rows[-1]["collect_status"] = status
-        pl.DataFrame(rows).write_parquet(tmp_path / f"{code}.parquet")
+    syncRecent = _loadSyncRecent()
+    attached = {"stock_code": "030200", "report_nm": "[첨부추가]분기보고서 (2026.09)", "rcept_no": "20261116001593"}
+    original = attached | {"report_nm": "분기보고서 (2026.09)", "rcept_no": "20261116000001"}
+    finance, report = tmp_path / "finance.parquet", tmp_path / "report.parquet"
+    rows = [
+        {"bsns_year": "2026", "reprt_code": "11012", "collect_status": "collected"},
+        {"bsns_year": "2026", "reprt_code": "11014", "collect_status": "document"},
+    ]
+    pl.DataFrame(rows).write_parquet(finance)
+    pl.DataFrame({"year": ["2026"], "quarter": ["2분기"]}).write_parquet(report)
+    for path in (finance, report, tmp_path / "absent.parquet"):
+        assert syncRecent._attachedFilings([attached], path) == [attached]
+        assert syncRecent._attachedFilings([attached, original], path) == []
 
-    store("000001", ("2026", "11013"), ("2026", "11012"))
-    store("000002", ("2026", "11012"), ("2026", "11014"))
-    store("000003", ("2025", "11011"))
-    store("000004", ("2026", "11012"))
-    store("000005", ("2026", "11012"), ("2026", "11014"), status="document")
-    listed = {
-        code: [{"stock_code": code, "report_nm": "분기보고서 (2026.09)", "rcept_no": "r" + code}]
-        for code in ("000002", "000004")
-    }
-    found = _loadSyncRecent()._laggingFilings(tmp_path, listed)
-    assert set(found) == {"000001", "000005"}
-    assert found["000001"] == {
-        "stock_code": "000001",
-        "corp_code": "c000001",
-        "corp_name": "000001",
-        "report_nm": "분기보고서 (2026.09)",
-        "rcept_no": "",
-    }
-    assert _loadSyncRecent()._laggingFilings(tmp_path, {}) == {}
+    pl.DataFrame([rows[0] | {"reprt_code": "11014"}]).write_parquet(finance)
+    pl.DataFrame({"year": ["2026"], "quarter": ["3분기"]}).write_parquet(report)
+    for path in (finance, report):
+        assert syncRecent._attachedFilings([attached], path) == []
